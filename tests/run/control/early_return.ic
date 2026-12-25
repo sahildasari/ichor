@@ -1,0 +1,45 @@
+fn first_factor(n: i64) -> i64 {
+    var d = 2
+    while d * d <= n {
+        if n % d == 0 { return d }
+        d += 1
+    }
+    n
+}
+
+fn describe(n: i64) -> str {
+    if n < 0 { return "negative" }
+    if n == 0 { return "zero" }
+    for i in 1..4 {
+        if i == n { return "small" }
+    }
+    "big"
+}
+
+fn log_until(n: i64) {
+    for i in 0..10 {
+        if i == n { return }
+        print("{i} ")
+    }
+    println("unreachable for small n")
+}
+
+fn deep(n: i64) -> i64 {
+    loop {
+        match n {
+            0 => return 100,
+            _ => {
+                if n > 5 { return 200 }
+                return 300
+            }
+        }
+    }
+}
+
+fn main() {
+    println("{first_factor(91)} {first_factor(97)} {first_factor(4)}")
+    println("{describe(-1)} {describe(0)} {describe(2)} {describe(9)}")
+    log_until(3)
+    println("")
+    println("{deep(0)} {deep(9)} {deep(1)}")
+}

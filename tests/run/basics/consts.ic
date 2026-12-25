@@ -1,0 +1,35 @@
+const MAX_ROWS: u64 = 25
+const DOUBLE: u64 = MAX_ROWS * 2
+const NAME: str = "ichor"
+const GREETING: str = "hello, " + NAME
+const PI: f64 = 3.14159
+const TAU: f64 = PI * 2.0
+const FLAG: bool = MAX_ROWS > 10 && !false
+const LETTER: char = 'q'
+const MASK: u8 = 0xf0 | 0x0f
+const SHIFTED: u32 = 1 << 20
+const NEG: i8 = -128
+const WRAPPED: u8 = u8.wrap(300)
+const WIDE: i64 = i64(MASK) + 1
+const INFERRED = 40 + 2
+const LATER: i64 = DEFINED_AFTER + 1
+const DEFINED_AFTER: i64 = 9
+
+fn main() {
+    println(MAX_ROWS)
+    println(DOUBLE)
+    println(NAME)
+    println(GREETING)
+    println(TAU)
+    println(FLAG)
+    println(LETTER)
+    println(MASK)
+    println(SHIFTED)
+    println(NEG)
+    println(WRAPPED)
+    println(WIDE)
+    println(INFERRED)
+    println(LATER)
+    let x: u64 = MAX_ROWS + 1
+    println(x)
+}

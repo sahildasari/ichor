@@ -1,0 +1,29 @@
+// every integer type, its limits, and literal inference from context
+fn show_u8(x: u8) -> str { x.show() }
+
+fn main() {
+    println("{i8.MIN} {i8.MAX}")
+    println("{i16.MIN} {i16.MAX}")
+    println("{i32.MIN} {i32.MAX}")
+    println("{i64.MIN} {i64.MAX}")
+    println("{u8.MIN} {u8.MAX}")
+    println("{u16.MIN} {u16.MAX}")
+    println("{u32.MIN} {u32.MAX}")
+    println("{u64.MIN} {u64.MAX}")
+    let a: i8 = -128
+    let b: u64 = 18446744073709551615
+    let c: i32 = -2147483648
+    println("{a} {b} {c}")
+    // a literal takes its type from the other operand
+    let d: u16 = 40000
+    let e = d + 1
+    let f = 1 + d
+    println("{e} {f}")
+    // ... from a parameter type
+    println(show_u8(255))
+    // ... and from nothing: i64
+    let g = 3000000000
+    println(g * 3)
+    let h: u32 = 0xffff_ffff
+    println(h)
+}

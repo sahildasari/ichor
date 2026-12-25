@@ -1,0 +1,38 @@
+fn add(a: i64, b: i64) -> i64 { a + b }
+fn nothing() {}
+fn unit_explicit() -> () { () }
+fn greet(name: str, times: u8) {
+    for _ in 0..times { println("hi {name}") }
+}
+fn fact(n: u64) -> u64 { if n <= 1 { 1 } else { n * fact(n - 1) } }
+fn is_even(n: u64) -> bool { if n == 0 { true } else { is_odd(n - 1) } }
+fn is_odd(n: u64) -> bool { if n == 0 { false } else { is_even(n - 1) } }
+fn pair(n: i64) -> (i64, i64) { (n, n * n) }
+fn many(a: i8, b: u16, c: f32, d: bool, e: char, f: str, g: ()) -> str {
+    "{a} {b} {c} {d} {e} {f} {g}"
+}
+// a unit function may end with an expression of any type
+fn ignore_tail() { add(1, 2) }
+fn trailing_comma(
+    a: i64,
+    b: i64,
+) -> i64 {
+    a - b
+}
+
+fn main() {
+    println(add(2, 3))
+    nothing()
+    println(unit_explicit())
+    greet("you", 2)
+    println(fact(20))
+    println("{is_even(10)} {is_odd(10)}")
+    println(pair(7))
+    println(many(-1, 2, 3.5, true, 'x', "s", ()))
+    ignore_tail()
+    println(trailing_comma(
+        10,
+        4,
+    ))
+    println(add(add(1, 2), add(3, add(4, 5))))
+}

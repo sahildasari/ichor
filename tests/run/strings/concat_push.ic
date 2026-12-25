@@ -1,0 +1,40 @@
+fn greet(name: str) -> str { "hello, " + name + "!" }
+
+fn build(n: i64) -> str {
+    var out = ""
+    for i in 0..n {
+        out.push("{i}")
+        if i + 1 < n { out.push(",") }
+    }
+    out
+}
+
+fn main() {
+    println(greet("you"))
+    var s = "ab"
+    s.push("cd")
+    s += "ef"
+    s.push_char('!')
+    s.push_char('é')
+    println(s)
+    println(s.len())
+    let t = s + s
+    println(t)
+    println(build(5))
+    var lit = "literal"
+    lit.push(" grows")
+    println(lit)
+    println("literal")
+    s.clear()
+    println("[{s}]")
+    s.push("again")
+    println(s)
+    var big = ""
+    for _ in 0..1000 { big.push("xy") }
+    println(big.len())
+    var selfy = "ab"
+    selfy.push(selfy.clone())
+    println(selfy)
+    let c = "copy me".clone()
+    println(c)
+}

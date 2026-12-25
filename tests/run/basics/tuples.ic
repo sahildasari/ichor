@@ -1,0 +1,30 @@
+fn swap_pair(p: (i64, str)) -> (str, i64) { (p.1, p.0) }
+
+fn main() {
+    let t = (1, "two", 3.0)
+    println(t.0)
+    println(t.1)
+    println(t.2)
+    println(t)
+    let nested = ((1, 2), (3, (4, 5)))
+    println(nested.1.1.0)
+    println(nested)
+    let (a, b) = (10, 20)
+    println(a + b)
+    let ((c, d), e) = ((1, 2), 3)
+    println(c + d + e)
+    println(swap_pair((7, "seven")))
+    var m = (1, 2)
+    m.0 = 5
+    m.1 += 10
+    println(m)
+    let single = (42,)
+    println(single)
+    println(single.0)
+    let u = ()
+    println(u)
+    let with_unit = (1, ())
+    println(with_unit)
+    let small: (u8, i16) = (255, -3)
+    println(small)
+}

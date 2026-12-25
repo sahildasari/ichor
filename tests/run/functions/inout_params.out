@@ -1,0 +1,8 @@
+3
+13
+Counter { n: 6, name: renamed }
+Counter { n: 0, name: fresh }
+2 1
+1;2;
+15
+(43, t)

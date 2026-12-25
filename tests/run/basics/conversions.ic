@@ -1,0 +1,45 @@
+fn main() {
+    // lossless T(x)
+    let a: u8 = 200
+    println(u32(a) + 100000)
+    println(i64(a) - 300)
+    println(i16(a))
+    let b: u32 = 4000000000
+    println(i64(b))
+    println(u64(b))
+    println(f64(b))
+    let c: i16 = -3
+    println(f32(c))
+    println(f64(i64.MAX))
+    println(f64(f32(0.5)))
+    println(u32('A'))
+    println(i64('z'))
+    println(char(u8(97)))
+    println(u8(255))
+    println(i64(5))
+    println(f64(3))
+    // wrap: two's complement truncation
+    println(u8.wrap(300))
+    println(u8.wrap(-1))
+    println(i8.wrap(200))
+    println(i32.wrap(4294967296))
+    println(u64.wrap(-1))
+    println(i16.wrap(a))
+    // sat: clamp
+    println(u8.sat(300))
+    println(u8.sat(-5))
+    println(i8.sat(1000))
+    println(i8.sat(-1000))
+    println(u8.sat(3.99))
+    println(i32.sat(1e20))
+    println(i32.sat(-1e20))
+    println(i64.sat(0.0 / 0.0))
+    println(u64.sat(-0.5))
+    println(i64.sat(b))
+    println(u16.sat(u64.MAX))
+    // from: nearest float
+    println(f64.from(7))
+    println(f32.from(16777217))
+    println(f64.from(u64.MAX))
+    println(f32.from(0.1))
+}

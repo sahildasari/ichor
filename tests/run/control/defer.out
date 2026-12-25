@@ -1,0 +1,18 @@
+block: body
+block: deferred
+early: inner
+early: exit
+10
+early: fell through
+early: exit
+0
+  end of iteration 0
+  body 1
+  end of iteration 1
+  end of iteration 2
+1
+n = 0
+n = 1
+main: end of body
+main: second to last
+main: last

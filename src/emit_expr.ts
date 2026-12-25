@@ -191,6 +191,7 @@ export function emitInto(f: FnGen, e: TExpr, dest: string | null): void {
   }
   const v = emitExpr(f, e);
   if (dest !== null) f.line(`${dest} = ${v};`);
+  else if (f.isTemp(v)) f.line(`(void)${v};`);
   else if (!isAtom(v) && exprClass(e) >= PANIC && !isUnitLike(e.type)) f.line(`(void)${v};`);
 }
 
@@ -220,7 +221,9 @@ export function emitPlace(f: FnGen, e: TExpr): string {
 export function emitScrutinee(f: FnGen, e: TExpr): string {
   if (isPlace(e)) return emitPlace(f, e);
   const s = emitExpr(f, e);
-  return f.isTemp(s) ? s : f.spill(e.type, s);
+  const t = f.isTemp(s) ? s : f.spill(e.type, s);
+  f.line(`(void)${t};`); // a pattern may not look at the value at all
+  return t;
 }
 
 /** A value of the right C type for code that is never reached. */

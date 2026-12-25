@@ -1,0 +1,21 @@
+fn main() {
+    let x = -2.5
+    println(x.abs())
+    println(2.0.pow(10.0))
+    println(x.min(1.0))
+    println(x.max(1.0))
+    println(7.9.clamp(0.0, 5.0))
+    println(9.0.sqrt())
+    println(2.7.floor())
+    println(2.1.ceil())
+    println(2.5.round())
+    println(-2.7.trunc())
+    println(0.0.sin())
+    println(0.0.cos())
+    println(0.0.tan())
+    println(1.0.ln())
+    println(0.0.exp())
+    println(1.0.is_nan())
+    let y: f32 = 2.0
+    println(y.sqrt())
+}

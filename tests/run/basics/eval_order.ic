@@ -1,0 +1,46 @@
+// Ichor evaluates operands, arguments and fields left to right.
+fn tick(inout log: str, name: str, v: i64) -> i64 {
+    log.push(name)
+    v
+}
+
+struct Three { a: i64, b: i64, c: i64 } deriving Show
+
+fn add3(a: i64, b: i64, c: i64) -> i64 { a + b + c }
+
+fn bump(inout x: i64) -> i64 {
+    x += 10
+    x
+}
+
+fn main() {
+    var log = ""
+    let s = tick(&log, "a", 1) + tick(&log, "b", 2) * tick(&log, "c", 3)
+    println("{s} {log}")
+    log.clear()
+    let t = add3(tick(&log, "x", 1), tick(&log, "y", 2), tick(&log, "z", 3))
+    println("{t} {log}")
+    log.clear()
+    let u = (tick(&log, "1", 1), tick(&log, "2", 2), tick(&log, "3", 3))
+    println("{u} {log}")
+    log.clear()
+    let v = Three { c: tick(&log, "c", 3), a: tick(&log, "a", 1), b: tick(&log, "b", 2) }
+    println("{v} {log}")
+    log.clear()
+    let w = "{tick(&log, "p", 1)}-{tick(&log, "q", 2)}"
+    println("{w} {log}")
+    // a variable read before a later operand changes it keeps its old value
+    var x = 1
+    let y = x + bump(&x)
+    println("{y} {x}")
+    var z = 1
+    let r = bump(&z) + z
+    println("{r} {z}")
+    var k = 5
+    k += bump(&k)
+    println(k)
+    // comparison operands too
+    log.clear()
+    let lt = tick(&log, "l", 1) < tick(&log, "r", 2)
+    println("{lt} {log}")
+}

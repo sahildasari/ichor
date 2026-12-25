@@ -568,7 +568,15 @@ export function parseStmt(p: Parser): A.Stmt {
       }
       case "defer": {
         p.next();
-        const expr = parseExpr(p);
+        let expr = parseExpr(p);
+        const n = p.peek();
+        if (n.kind === "op" && ASSIGN_OPS.has(n.text) && !n.nl) {
+          // `defer count += 1`: a deferred assignment is a one-statement block
+          p.next();
+          const value = parseExpr(p);
+          const span = p.spanFrom(expr.span);
+          expr = { kind: "Block", span, stmts: [{ kind: "Assign", span, op: n.text as A.AssignOp, target: expr, value }] };
+        }
         return { kind: "Defer", span: p.spanFrom(t.span), expr };
       }
       case "assert": {

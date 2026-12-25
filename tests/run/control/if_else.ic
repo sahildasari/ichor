@@ -1,0 +1,24 @@
+fn sign(n: i64) -> i64 {
+    if n > 0 { 1 } else if n < 0 { -1 } else { 0 }
+}
+
+fn main() {
+    println("{sign(5)} {sign(-5)} {sign(0)}")
+    let x = 10
+    if x > 5 { println("gt") }
+    if x > 50 { println("never") } else { println("le 50") }
+    if x == 1 {
+        println("one")
+    } else if x == 10 {
+        println("ten")
+    } else {
+        println("other")
+    }
+    // else on its own line continues the if
+    if x < 0 { println("neg") }
+    else { println("non-neg") }
+    // branches with different value types are fine when the value is unused
+    if x > 0 { 1 } else { "s" }
+    let big = if x > 5 && x < 20 { true } else { false }
+    println(big)
+}

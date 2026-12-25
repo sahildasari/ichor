@@ -1,0 +1,22 @@
+fn main() {
+    let a: u8 = 0b1100
+    let b: u8 = 0b1010
+    println(a & b)
+    println(a | b)
+    println(a ^ b)
+    println(~a)
+    println(a << 2)
+    println(a >> 2)
+    let c: i32 = -16
+    println(c >> 2)
+    println(c << 1)
+    println(~c)
+    println(1 << 62)
+    let d: u8 = 255
+    println(d << 4)
+    // precedence: | lowest, then ^, then &, then shifts, then + -
+    println(1 | 2 ^ 3 & 4 << 1 + 1)
+    let e: u64 = 1
+    println(e << 63)
+    println(~0)
+}

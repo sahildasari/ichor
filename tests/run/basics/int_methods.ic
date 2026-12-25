@@ -1,0 +1,18 @@
+fn main() {
+    let x = -5
+    println(x.abs())
+    println(2.pow(10))
+    println(3.min(4))
+    println(3.max(4))
+    println(15.clamp(0, 10))
+    println((-3).clamp(0, 10))
+    println(x.show() + "!")
+    let u: u8 = 7
+    println(u.abs())
+    println(u.pow(2))
+    println(i64.MAX.min(0))
+    println(min(3, 9))
+    println(max(3, 9))
+    println(min("pear", "apple"))
+    println(max(2.5, 1.5))
+}

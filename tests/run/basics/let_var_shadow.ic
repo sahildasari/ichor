@@ -1,0 +1,34 @@
+fn main() {
+    let x = 1
+    let x = x + 1
+    println(x)
+    let x = "now a string {x}"
+    println(x)
+    var n = 0
+    n = n + 5
+    n += 1
+    n -= 2
+    n *= 10
+    n /= 4
+    n %= 7
+    println(n)
+    var bits: u8 = 1
+    bits <<= 3
+    bits |= 1
+    bits ^= 0xff
+    bits &= 0xf0
+    bits >>= 4
+    println(bits)
+    {
+        let x = 99
+        println(x)
+        n = 1000
+    }
+    println(x)
+    println(n)
+    let y: i32 = 7
+    let z: f64 = 0.5
+    println("{y} {z}")
+    let _ = 5
+    let _unused = 6
+}

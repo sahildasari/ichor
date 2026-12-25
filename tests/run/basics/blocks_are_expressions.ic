@@ -1,0 +1,29 @@
+fn pick(n: i64) -> str {
+    if n < 0 { "neg" } else if n == 0 { "zero" } else { "pos" }
+}
+
+fn main() {
+    let a = {
+        let t = 10
+        t * 2
+    }
+    println(a)
+    let b = if a > 15 { "big" } else { "small" }
+    println(b)
+    let c = { let q = 1; q + 1 } + { 3 }
+    println(c)
+    println(pick(-1) + pick(0) + pick(1))
+    let d = match a { 20 => "twenty", _ => "other" }
+    println(d)
+    let e = loop { break 7 }
+    println(e)
+    // a block ending in a statement has type ()
+    let u = { let k = 1; }
+    println(u)
+    let w = if false { 1 }
+    println(w)
+    let nested = if a == 20 { if b == "big" { 1 } else { 2 } } else { 3 }
+    println(nested)
+    let f = { { { 5 } } }
+    println(f)
+}

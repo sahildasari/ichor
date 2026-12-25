@@ -1,0 +1,12 @@
+fn main() {
+    println("tab:\there")
+    println("quote: \" backslash: \\")
+    println("braces: \{ and \}")
+    println("unicode: \u{e9} \u{1F600}")
+    println("nul byte length: {"a\0b".len()}")
+    println("two
+lines")
+    println(r"raw: \n {not interpolated} \")
+    println("")
+    println("cr:\r.".len())
+}

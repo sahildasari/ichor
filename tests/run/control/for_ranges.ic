@@ -1,0 +1,50 @@
+fn main() {
+    for i in 0..5 { print("{i} ") }
+    println("")
+    for i in 0..=5 { print("{i} ") }
+    println("")
+    for i in 3..3 { print("never {i}") }
+    for i in 5..2 { print("never {i}") }
+    for i in 3..=3 { print("once {i}") }
+    println("")
+    for i in 4..=2 { print("never {i}") }
+    // bounds are evaluated once
+    var n = 3
+    for i in 0..n {
+        n += 10
+        print("{i} ")
+    }
+    println(n)
+    // the full range of a small type must terminate
+    var count = 0
+    let zero: u8 = 0
+    for b in zero..=255 {
+        let x: u8 = b
+        if x == 255 { count += 1000 }
+        count += 1
+    }
+    println(count)
+    var total: i64 = 0
+    for i in i8.MIN..=i8.MAX { total += i64(i) }
+    println(total)
+    // negative ranges and typed bounds
+    for i in -2..2 { print("{i} ") }
+    println("")
+    let lo: u8 = 250
+    for i in lo..255 { print("{i} ") }
+    println("")
+    // continue and break
+    for i in 0..10 {
+        if i % 2 == 0 { continue }
+        if i > 6 { break }
+        print("{i} ")
+    }
+    println("")
+    for _ in 0..3 { print("x") }
+    println("")
+    // nested
+    for i in 1..4 {
+        for j in 1..=i { print("{i * j} ") }
+        println("")
+    }
+}

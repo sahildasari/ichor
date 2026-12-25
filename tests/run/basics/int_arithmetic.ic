@@ -1,0 +1,22 @@
+fn main() {
+    println(1 + 2 * 3)
+    println((1 + 2) * 3)
+    println(7 / 2)
+    println(-7 / 2)
+    println(7 % 3)
+    println(-7 % 3)
+    println(7 % -3)
+    println(10 - 2 - 3)
+    println(100 / 10 / 5)
+    println(2 * 3 % 4)
+    println(-(3 + 4))
+    println(1_000_000 * 3)
+    println(0xff + 0b1010 + 0o17)
+    let a: u8 = 200
+    let b: u8 = 55
+    println(a + b)
+    let m = i64.MIN
+    println(m)
+    println(i64.MAX)
+    println(m % -1)
+}

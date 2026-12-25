@@ -1,0 +1,31 @@
+// `return`, `break`, `continue` and `panic(..)` have type Never and fit anywhere.
+fn pick(n: i64) -> i64 {
+    let v = if n > 0 { n } else { return -1 }
+    v * 2
+}
+
+fn must(n: i64) -> i64 {
+    let v: i64 = if n >= 0 { n } else { panic("negative") }
+    v + 1
+}
+
+fn first_even(limit: i64) -> i64 {
+    var i = 1
+    loop {
+        let x = if i % 2 == 0 { i } else {
+            i += 1
+            continue
+        }
+        if x > limit { break 0 }
+        break x
+    }
+}
+
+fn main() {
+    println(pick(4))
+    println(pick(-4))
+    println(must(1))
+    println(first_even(10))
+    let t = match 3 { 3 => "three", _ => unreachable() }
+    println(t)
+}

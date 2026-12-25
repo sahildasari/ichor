@@ -1,0 +1,35 @@
+fn find_first_square_over(limit: i64) -> i64 {
+    var i = 0
+    loop {
+        i += 1
+        if i * i > limit { break i * i }
+    }
+}
+
+fn main() {
+    println(find_first_square_over(50))
+    var n = 0
+    let label = loop {
+        n += 1
+        if n == 3 { break "three" }
+        if n > 10 { break "ten" }
+    }
+    println(label)
+    // break without a value: the loop has type ()
+    var c = 0
+    loop {
+        c += 1
+        if c == 4 { break }
+    }
+    println(c)
+    // nested loops: break applies to the innermost
+    var outer = 0
+    let r = loop {
+        outer += 1
+        let inner = loop { break outer * 10 }
+        if inner >= 30 { break inner + 1 }
+    }
+    println(r)
+    let t = loop { break (1, "a") }
+    println(t)
+}

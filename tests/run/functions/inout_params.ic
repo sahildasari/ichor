@@ -1,0 +1,45 @@
+struct Counter { n: i64, name: str } deriving Show
+
+fn bump(inout n: i64) { n += 1 }
+fn bump_by(inout n: i64, by: i64) -> i64 {
+    n += by
+    n
+}
+fn rename(inout c: Counter, name: str) { c.name = name.clone() }
+fn reset(inout c: Counter) { c = Counter { n: 0, name: "fresh" } }
+fn swap_ints(inout a: i64, inout b: i64) {
+    let t = a
+    a = b
+    b = t
+}
+fn append(inout s: str, n: i64) { s.push("{n};") }
+fn forward(inout n: i64) { bump(&n); bump(&n) }
+fn set_pair(inout p: (i64, str)) { p.0 = 42 }
+
+fn main() {
+    var x = 1
+    bump(&x)
+    bump(&x)
+    println(x)
+    println(bump_by(&x, 10))
+    var c = Counter { n: 5, name: "a" }
+    bump(&c.n)
+    rename(&c, "renamed")
+    println(c)
+    reset(&c)
+    println(c)
+    var a = 1
+    var b = 2
+    swap_ints(&a, &b)
+    println("{a} {b}")
+    var s = ""
+    append(&s, 1)
+    append(&s, 2)
+    println(s)
+    forward(&x)
+    println(x)
+    var t = (1, "t")
+    set_pair(&t)
+    bump(&t.0)
+    println(t)
+}

@@ -1,0 +1,10 @@
+tab:	here
+quote: " backslash: \
+braces: { and }
+unicode: é 😀
+nul byte length: 3
+two
+lines
+raw: \n {not interpolated} \
+
+5

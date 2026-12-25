@@ -1,0 +1,28 @@
+fn main() {
+    println(1.0)
+    println(0.1)
+    println(1.5 + 2.25)
+    println(1.0 / 3.0)
+    println(0.1 + 0.2)
+    println(2.5e-3)
+    println(1e21)
+    println(1e20)
+    println(123456789.125)
+    println(1.0e-7)
+    println(0.000001)
+    println(-0.5)
+    println(7.5 % 2.0)
+    println(1.0 / 0.0)
+    println(-1.0 / 0.0)
+    println(100.0)
+    println(3.0e10)
+    let a: f32 = 0.1
+    println(a)
+    let b: f32 = 16777216.0
+    println(b + 1.0)
+    println(f32(1.5) * 2.0)
+    println(5e-324)
+    println(1.7976931348623157e308)
+    println(2.0.sqrt())
+    println((0.0 / 0.0).is_nan())
+}

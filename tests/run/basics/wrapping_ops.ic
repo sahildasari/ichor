@@ -1,0 +1,20 @@
+fn main() {
+    let a: u8 = 250
+    println(a +% 10)
+    println(a -% 251)
+    println(a *% 2)
+    let b: i8 = 127
+    println(b +% 1)
+    println(b *% 2)
+    let c: i8 = -128
+    println(c -% 1)
+    let d: i32 = 2147483647
+    println(d +% d)
+    let e: u64 = 18446744073709551615
+    println(e +% 2)
+    println(e *% e)
+    let f: i64 = i64.MAX
+    println(f +% 1)
+    let g: u16 = 65535
+    println(g *% g)
+}

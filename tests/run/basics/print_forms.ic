@@ -1,0 +1,15 @@
+// print does not add a newline; println does; eprintln goes to stderr
+fn main() {
+    print("a")
+    print("b")
+    println("c")
+    println("")
+    eprintln("not on stdout")
+    println(42)
+    println(-7)
+    println(2.5)
+    println(true)
+    println('x')
+    println(())
+    print(1); print(2); println(3)
+}

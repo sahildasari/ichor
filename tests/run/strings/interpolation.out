@@ -1,0 +1,11 @@
+hi Ada, you are 37
+123
+nested: inner 36
+call: 42 method: 3 field: 1
+tuple: (1, a, s, 2.5)
+struct: Point { x: 3, y: -4 }
+bool: true unit: ()
+cond: young
+Ada
+6
+a2b

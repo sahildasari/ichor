@@ -1,0 +1,19 @@
+fn loud(name: str, v: bool) -> bool {
+    println("eval {name}")
+    v
+}
+
+fn main() {
+    println(true && false)
+    println(true || false)
+    println(!true)
+    println(1 < 2 && 2 < 3)
+    println(1 == 1 || 1 == 2)
+    // short circuit
+    println(loud("a", false) && loud("b", true))
+    println(loud("c", true) || loud("d", false))
+    println(loud("e", true) && loud("f", false) || loud("g", true))
+    println(true == true)
+    println(true != false)
+    println(false < true)
+}

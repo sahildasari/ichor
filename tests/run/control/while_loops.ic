@@ -1,0 +1,26 @@
+fn main() {
+    var i = 0
+    var sum = 0
+    while i < 5 {
+        sum += i
+        i += 1
+    }
+    println(sum)
+    // break and continue
+    var n = 0
+    while true {
+        n += 1
+        if n % 2 == 0 { continue }
+        if n > 7 { break }
+        print("{n} ")
+    }
+    println("")
+    // a condition that needs statements is re-evaluated every time round
+    var k = 0
+    while { k += 1; k } < 4 { print("k{k} ") }
+    println("")
+    var a = 10
+    while a > 0 && a != 4 { a -= 3 }
+    println(a)
+    while false { println("never") }
+}

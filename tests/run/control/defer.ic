@@ -1,0 +1,44 @@
+// `defer` runs when the enclosing block exits by any path, last registered first.
+fn early(n: i64) -> i64 {
+    defer println("early: exit")
+    if n > 0 {
+        defer println("early: inner")
+        return n * 2
+    }
+    println("early: fell through")
+    0
+}
+
+fn loops() {
+    for i in 0..3 {
+        defer println("  end of iteration {i}")
+        if i == 0 { continue }
+        if i == 2 { break }
+        println("  body {i}")
+    }
+}
+
+fn value() -> i64 {
+    var x = 1
+    defer x += 100
+    x
+}
+
+fn main() {
+    defer println("main: last")
+    defer println("main: second to last")
+    {
+        defer println("block: deferred")
+        println("block: body")
+    }
+    println(early(5))
+    println(early(0))
+    loops()
+    println(value())
+    var n = 0
+    while n < 2 {
+        defer n += 1
+        println("n = {n}")
+    }
+    println("main: end of body")
+}

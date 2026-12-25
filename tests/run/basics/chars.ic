@@ -1,0 +1,22 @@
+fn main() {
+    let a = 'a'
+    let nl = '\n'
+    let quote = '\''
+    let back = '\\'
+    let smile = '\u{1F600}'
+    let e_acute = 'é'
+    println(a)
+    println(u32(nl))
+    println(quote)
+    println(back)
+    println(smile)
+    println(u32(smile))
+    println(e_acute)
+    println(u32(e_acute))
+    println(char(u8(65)))
+    println(a == 'a')
+    println(a < 'b')
+    println("{a}{a}{smile}")
+    println(a.show().len())
+    println(smile.show().len())
+}
