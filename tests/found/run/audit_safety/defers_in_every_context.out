@@ -1,0 +1,22 @@
+end
+[pz, p., p1p2, p2, p1, o0., o01o02, o02, o01, g2, acc0, t0, ]
+Er { s: e1, l: [l1] }
+[acc1|e1l1]
+o2p
+[acc2|g2|o2]
+o3
+[acc3|g2|and|o3.|pz]
+Er { s: o4, l: [] }
+[acc4|g2|o41|o4.|pz]
+Er { s: o5, l: [] }
+[acc5|g2|o51|o52|o5.|pz]
+len
+[pz, p., p1p2, p2, p1, o6., o61o62, acc6|g2|o61|o62]
+t7ret
+[pz, p., p1p2, p2, p1, o7., o71o72, o72, o71, g2, acc7, t7, ]
+Er { s: e8, l: [l8] }
+[pz, p., p1p2, p2, p1, o8., o81o82, o82, o81, g2, acc8, t8, ]
+end
+[pz, p., p1p2, p2, p1, o9., o91o92, o92, o91, g2, acc9, t9, ]
+end
+[pz, p., p1p2, p2, p1, o10., o101o102, o102, o101, g2, acc10, t10, ]
