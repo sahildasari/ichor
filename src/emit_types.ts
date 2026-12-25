@@ -9,6 +9,7 @@
 // function          ic_f_<module>__<name>[_of<N>_<arg>..]   method  ic_f_<module>__<Type>__<name>[..]
 // derived helpers   ic_show_<mangled>, ic_eq_<mangled>, ic_cmp_<mangled>, ic_clone_<mangled>
 
+import { flattenErrs } from "./errsets.ts";
 import { ice } from "./diag.ts";
 import type { Type, IntType, FnInfo, ConstValue, NominalInfo } from "./types.ts";
 import { prune, intMin } from "./types.ts";
@@ -41,7 +42,9 @@ export function mangleType(t0: Type): string {
     case "hasher":
       return "Hasher";
     case "fn":
-      return `fn${t.params.length}_${t.params.map((p) => (p.mode === "read" ? "" : p.mode + "_") + mangleType(p.type)).join("_")}_to_${mangleType(t.ret)}`;
+      return `fn${t.params.length}_${t.params.map((p) => (p.mode === "read" ? "" : p.mode + "_") + mangleType(p.type)).join("_")}_to_${mangleType(t.ret)}` + flattenErrs(t.errs).map((e) => `_err_${mangleType(e)}`).join("");
+    case "errset":
+      return `errs${t.types.length}_${t.types.map(mangleType).join("_")}`;
     case "proj":
       return ice(`associated type ${t.name} of an unknown type reached code generation`);
     case "param":
@@ -93,7 +96,9 @@ export function typeKey(t0: Type): string {
     case "hasher":
       return "Hasher";
     case "fn":
-      return `fn(${t.params.map((p) => `${p.mode} ${typeKey(p.type)}`).join(",")})->${typeKey(t.ret)}`;
+      return `fn(${t.params.map((p) => `${p.mode} ${typeKey(p.type)}`).join(",")})->${typeKey(t.ret)}!${flattenErrs(t.errs).map(typeKey).sort().join("|")}`;
+    case "errset":
+      return `errs(${t.types.map(typeKey).sort().join("|")})`;
     case "proj":
       return ice(`associated type ${t.name} of an unknown type reached code generation`);
     case "param":

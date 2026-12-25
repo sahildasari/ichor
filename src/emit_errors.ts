@@ -26,6 +26,8 @@ import { emitExpr, emitInto, emitArgs, isUnitLike, showValue } from "./emit_expr
 import { patTest, patBind } from "./emit_pattern.ts";
 import { takeNow, ownPattern, dropValue } from "./emit_own.ts";
 import { evidenceArgs, ifaceCallString, hostEvidence } from "./emit_caps.ts";
+import { callValueString } from "./emit_closure.ts";
+import { flattenErrs } from "./errsets.ts";
 
 interface ErrState {
   ids: Map<string, number>;
@@ -43,7 +45,7 @@ function state(g: CGen): ErrState {
 export function errsOfFn(fn: FnInfo, typeArgs: Type[]): Type[] {
   if (fn.errors.length === 0 || fn.generics.length === 0) return fn.errors;
   const s = makeSubst(fn.generics, typeArgs);
-  return fn.errors.map((t) => substType(t, s));
+  return flattenErrs(fn.errors.map((t) => substType(t, s)));
 }
 
 /** The set without duplicates, in canonical order. */
@@ -169,6 +171,10 @@ export function emitFallibleOperand(f: FnGen, e: TExpr): { tmp: string; errs: Ty
   } else if (e.kind === "IfaceCall") {
     errs = e.method.errors;
     call = ifaceCallString(f, e);
+  } else if (e.kind === "CallValue") {
+    const t = prune(e.callee.type);
+    errs = t.k === "fn" ? flattenErrs(t.errs) : [];
+    call = callValueString(f, e);
   } else {
     return ice(`a ${e.kind} node is not a fallible operand`, e.span);
   }

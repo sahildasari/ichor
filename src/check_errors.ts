@@ -18,6 +18,7 @@ import { checkPattern, declareBindings } from "./check_pattern.ts";
 import { resolvePath } from "./check_expr.ts";
 import { checkMatchExhaustive } from "./exhaust.ts";
 import { PARSE } from "./builtins.ts";
+import { addErrs, flattenErrs } from "./errsets.ts";
 import type { TExpr, TCatchArm, TArm, TPat, LocalVar } from "./tast.ts";
 import type { Type, TypeParam } from "./types.ts";
 import { prune, typeEq, tryUnify, typeStr, NEVER, UNIT, BOOL, STR, ERROR, optionOf } from "./types.ts";
@@ -62,8 +63,10 @@ export function resolveErrorSet(cx: Checker, exprs: A.TypeExpr[]): Type[] {
   for (const x of exprs) {
     const t = prune(resolveType(cx, x));
     if (t.k === "error" || t.k === "never") continue;
-    if (t.k !== "struct" && t.k !== "enum") {
-      cx.error("E0301", `\`${typeStr(t)}\` cannot be an error type`, x.span, "an error set lists struct and enum types");
+    // a generic parameter without bounds is an error parameter: `fn(T) -> U ! E`
+    const param = t.k === "param" && t.bounds.size === 0 && (t.traits ?? []).length === 0;
+    if (t.k !== "struct" && t.k !== "enum" && !param) {
+      cx.error("E0301", `\`${typeStr(t)}\` cannot be an error type`, x.span, "an error set lists struct and enum types, or a generic parameter");
       continue;
     }
     if (!out.some((o) => typeEq(o, t))) out.push(t);
@@ -86,9 +89,19 @@ function requireInSet(cx: Checker, errs: Type[], span: Span, what: string): bool
   const set = body.errors ?? [];
   const missing = errs.filter((t) => prune(t).k !== "error" && !inSet(set, t));
   if (missing.length === 0) return true;
+  if (body.errSink !== undefined) {
+    addErrs(body.errSink, missing);
+    return true;
+  }
   if (body.closure) {
-    // INTEGRATION GAP: fn types carry no error set yet, so a closure cannot fail
-    cx.diags.unimplemented("`?` and `raise` of an error inside a closure (closures have no error set yet; handle it with `else` / `catch`)", span);
+    cx.error(
+      "E0501",
+      set.length === 0
+        ? `${what} of \`${setStr(missing)}\`, but the \`fn\` type this closure is written for cannot fail`
+        : `${what} of \`${setStr(missing)}\`, which is not in the error set \`${setStr(set)}\` of this closure's \`fn\` type`,
+      span,
+      "handle the error inside the closure",
+    );
     return false;
   }
   cx.error(
@@ -201,12 +214,15 @@ function catchExpr(cx: Checker, e: Extract<A.Expr, { kind: "Catch" }>, expected:
       if (p.kind === "PTyped") {
         const t = prune(resolveType(cx, p.type));
         if (t.k === "error") ok = false;
-        else if (!errs.some((x) => typeEq(x, t))) {
+        else if (t.k === "param") {
+          cx.error("E0301", `the errors of \`${t.name}\` are not known here: match them with \`_\``, p.type.span);
+          ok = false;
+        } else if (!errs.some((x) => typeEq(x, t))) {
           cx.error("E0301", `\`${typeStr(t)}\` is not in the error set \`${setStr(errs)}\` of this call`, p.type.span);
           ok = false;
         } else bindAs(p.name, t);
       } else if (p.kind === "PBind") {
-        if (errs.length === 1) bindAs(p.name, errs[0]!);
+        if (errs.length === 1 && errs[0]!.k !== "param") bindAs(p.name, errs[0]!);
         else {
           cx.error(
             "E0301",
@@ -336,7 +352,7 @@ export const exprHandlers: ExprHandlers = {
       }
       return cx.errorExpr(e.span);
     }
-    if (errs.length !== 1) {
+    if (errs.length !== 1 || errs[0]!.k === "param") {
       cx.error(
         "E0503",
         `\`try\` needs an error set with exactly one type, found \`${setStr(errs)}\``,

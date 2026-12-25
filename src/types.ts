@@ -9,6 +9,7 @@
 // built-in generic types (`k: "app"`); `Option`, `Result` and `Ordering` are ordinary enums
 // declared in std/prelude.ic.
 
+import { flattenErrs, sameErrs, unifyErrs, errsType } from "./errsets.ts";
 import type { Span, SourceFile } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { TExpr, LocalVar } from "./tast.ts";
@@ -67,7 +68,8 @@ export interface FnType {
   k: "fn";
   params: { mode: A.ParamMode; type: Type }[];
   ret: Type;
-  // HOOK(errors+capabilities): the error set (`! E`) and `uses` clause of a fn type go here.
+  /** the error set (`! E`), as written or inferred: read it with `flattenErrs` (errsets.ts) */
+  errs: Type[];
 }
 /**
  * An associated type of a trait, `Base.Item`. `prune` replaces it by the type the impl chose as
@@ -95,6 +97,7 @@ export type Type =
   | AppType
   | { k: "hasher" } // `Hasher`, the state passed to `hash`
   | FnType
+  | { k: "errset"; types: Type[] } // what a generic error parameter stands for (errsets.ts)
   | ProjType
   | TypeParam
   | TypeVar;
@@ -197,8 +200,12 @@ export function typeStr(t0: Type): string {
       return t.name;
     case "fn": {
       const ps = t.params.map((p) => (p.mode === "read" ? "" : p.mode + " ") + typeStr(p.type));
-      return `fn(${ps.join(", ")})` + (prune(t.ret).k === "unit" ? "" : ` -> ${typeStr(t.ret)}`);
+      const errs = flattenErrs(t.errs);
+      const fails = errs.length > 0 ? ` ! ${errs.map(typeStr).join(" | ")}` : "";
+      return `fn(${ps.join(", ")})` + (prune(t.ret).k === "unit" ? "" : ` -> ${typeStr(t.ret)}`) + fails;
     }
+    case "errset":
+      return t.types.map(typeStr).join(" | ");
     case "proj":
       return `${typeStr(t.base)}.${t.name}`;
     case "var":
@@ -234,13 +241,16 @@ export function typeEq(a0: Type, b0: Type): boolean {
       return (
         a.params.length === bf.params.length &&
         a.params.every((p, i) => p.mode === bf.params[i]!.mode && typeEq(p.type, bf.params[i]!.type)) &&
-        typeEq(a.ret, bf.ret)
+        typeEq(a.ret, bf.ret) &&
+        sameErrs(a.errs, bf.errs)
       );
     }
     case "proj": {
       const bp = b as ProjType;
       return a.trait === bp.trait && a.name === bp.name && typeEq(a.base, bp.base);
     }
+    case "errset":
+      return sameErrs(a.types, (b as typeof a).types);
     case "param":
     case "var":
       return false; // identity was compared above
@@ -292,7 +302,7 @@ export function unify(a0: Type, b0: Type): boolean {
         if (a.params[i]!.mode !== bf.params[i]!.mode) ok = false;
         ok = unify(a.params[i]!.type, bf.params[i]!.type) && ok;
       }
-      return unify(a.ret, bf.ret) && ok;
+      return unifyErrs(a.errs, bf.errs, unify) && unify(a.ret, bf.ret) && ok;
     }
     case "proj": {
       const bp = b as ProjType;
@@ -337,7 +347,9 @@ function occurs(v: TypeVar, t0: Type): boolean {
     case "app":
       return t.args.some((e) => occurs(v, e));
     case "fn":
-      return t.params.some((p) => occurs(v, p.type)) || occurs(v, t.ret);
+      return t.params.some((p) => occurs(v, p.type)) || occurs(v, t.ret) || t.errs.some((e) => occurs(v, e));
+    case "errset":
+      return t.types.some((e) => occurs(v, e));
     case "proj":
       return occurs(v, t.base);
     default:
@@ -374,7 +386,9 @@ export function containsVar(t0: Type): boolean {
     case "app":
       return t.args.some(containsVar);
     case "fn":
-      return t.params.some((p) => containsVar(p.type)) || containsVar(t.ret);
+      return t.params.some((p) => containsVar(p.type)) || containsVar(t.ret) || t.errs.some(containsVar);
+    case "errset":
+      return t.types.some(containsVar);
     case "proj":
       return containsVar(t.base);
     default:
@@ -395,7 +409,9 @@ export function containsParam(t0: Type): boolean {
     case "app":
       return t.args.some(containsParam);
     case "fn":
-      return t.params.some((p) => containsParam(p.type)) || containsParam(t.ret);
+      return t.params.some((p) => containsParam(p.type)) || containsParam(t.ret) || t.errs.some(containsParam);
+    case "errset":
+      return t.types.some(containsParam);
     case "proj":
       return containsParam(t.base);
     default:
@@ -451,8 +467,12 @@ export function substType(t0: Type, s: Subst | null): Type {
     case "fn": {
       const params = t.params.map((p) => ({ mode: p.mode, type: substType(p.type, s) }));
       const ret = substType(t.ret, s);
-      return ret === t.ret && params.every((p, i) => p.type === t.params[i]!.type) ? t : { k: "fn", params, ret };
+      const errs = t.errs.map((e) => substType(e, s));
+      const same = ret === t.ret && params.every((p, i) => p.type === t.params[i]!.type) && errs.every((e, i) => e === t.errs[i]);
+      return same ? t : { k: "fn", params, ret, errs };
     }
+    case "errset":
+      return errsType(t.types.map((e) => substType(e, s)));
     case "proj": {
       const base = substType(t.base, s);
       return base === t.base ? t : prune({ k: "proj", base, trait: t.trait, name: t.name });
@@ -556,6 +576,8 @@ export function hasTrait(t0: Type, trait: BuiltinTrait, assumeParams = false): b
       return assumeParams;
     case "param":
       return assumeParams || t.bounds.has(trait);
+    case "errset": // only ever in an error position
+      return false;
   }
 }
 
