@@ -37,7 +37,7 @@ import type { Type } from "./types.ts";
 import { prune, fieldTypeIn } from "./types.ts";
 import type { FnGen } from "./emit.ts";
 import { fieldName, variantMember, localCName } from "./emit.ts";
-import type { EScope } from "./emit_scope.ts";
+import type { EScope, OwnedTemp } from "./emit_scope.ts";
 import { unwindTo } from "./emit_scope.ts";
 import { emitExpr, emitOperands, emitPlace, isUnitLike } from "./emit_expr.ts";
 import { patTest } from "./emit_pattern.ts";
@@ -60,7 +60,8 @@ export function dropValue(f: FnGen, type: Type, lv: string): void {
 export function emitScopeDrops(f: FnGen, scope: EScope): void {
   for (let i = scope.temps.length - 1; i >= 0; i--) {
     const t = scope.temps[i]!;
-    dropValue(f, t.type, t.name);
+    if (t.drop !== undefined) t.drop();
+    else dropValue(f, t.type, t.name);
   }
   for (let i = scope.owned.length - 1; i >= 0; i--) {
     const l = scope.owned[i]!;
@@ -298,7 +299,9 @@ function hasIndex(e: TExpr): boolean {
  */
 export function emitScrut(f: FnGen, e: TExpr, mode: "borrow" | "consume" | "ref" | undefined): Scrut {
   const type = e.type;
-  if (isPlace(e)) {
+  // (`let (a, b) = *x` takes the contents out of the box: a value, not a place)
+  const unboxed = mode === "consume" && e.kind === "Deref" && needsDrop(f, type);
+  if (isPlace(e) && !unboxed) {
     if (mode === "ref") {
       // the bindings point into the place: find it once
       const p = f.fresh("p");
@@ -336,6 +339,21 @@ export function emitScrut(f: FnGen, e: TExpr, mode: "borrow" | "consume" | "ref"
   const t = f.isTemp(s) ? s : f.spill(type, s);
   f.line(`(void)${t};`); // a pattern may not look at the value at all
   return { v: t, type, owned: isOwnedTemp(f, t) ? "temp" : null, local: null };
+}
+
+/**
+ * Evaluates the guard of a match / catch arm. The arm's bindings only look at the matched
+ * value; it belongs to nobody while the arms are tried (each arm that is taken takes it, and
+ * control always reaches one), so a guard that leaves early (`?`, `return`) must destroy it:
+ * for the time of the guard it is a temporary of the scope around the arm.
+ */
+export function emitGuard(f: FnGen, guard: TExpr, armScope: EScope, held: OwnedTemp | null): string {
+  const outer = armScope.parent;
+  if (held === null || outer === null) return emitExpr(f, guard);
+  outer.temps.push(held);
+  const g = emitExpr(f, guard);
+  if (outer.temps.pop() !== held) ice("a guard changed the temporaries around its arm", guard.span);
+  return g;
 }
 
 /** The patterns take the scrutinee from here on: its previous owner no longer destroys it. */

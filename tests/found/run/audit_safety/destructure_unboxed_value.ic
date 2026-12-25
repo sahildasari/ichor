@@ -1,0 +1,28 @@
+// `let PATTERN = *b` takes the contents out of an owned box (it used to crash the compiler).
+struct P { name: str, tags: List<str> }
+fn split(own b: Box<P>) -> str {
+    let P { name, .. } = *b
+    name
+}
+fn nested(own b: Box<Box<(str, List<i64>)>>) -> str {
+    let (s, xs) = **b
+    "{s}{xs}"
+}
+fn refutable(own b: Box<Option<(str, str)>>, k: i64) -> str {
+    let Some((x, _)) = *b else { return "none {k}" }
+    x + "{k}"
+}
+fn main() {
+    println(split(Box.new(P { name: "a name {1}", tags: ["t{1}", "u"] })))
+    println(nested(Box.new(Box.new(("s{2}", [1, 2])))))
+    println(refutable(Box.new(Some(("x{3}", "y{3}"))), 1))
+    println(refutable(Box.new(None), 2))
+    let o = Some(Box.new(("p{4}", [4])))
+    match o {
+        Some(b) => {
+            let (s, xs) = *b
+            println(s + "{xs.len()}")
+        },
+        None => {}
+    }
+}

@@ -1,0 +1,26 @@
+struct P { xs: List<List<str>>, m: Map<str, List<i64>>, b: Box<List<str>>, i: u64 }
+fn idx(inout p: P) -> u64 { p.xs = [["n{1}"], ["o{2}", "p{3}"]]; p.i += 1; 1 }
+fn two(inout a: str, b: str) { a = b + a }
+fn mk() -> P { P { xs: [["a{1}"], ["b{1}"]], m: Map.new(), b: Box.new(["c{1}", "d{1}"]), i: 0 } }
+fn main() {
+    var p = mk()
+    p.xs[idx(&p)][0] = "set{1}"
+    println(p.xs)
+    p.xs[idx(&p)][{ p.xs.push([]); 1 }] += "add{1}"
+    println(p.xs)
+    println(p.xs[1][idx(&p)])
+    p.m["k{1}"] = [1, 2, 3]
+    p.m["k{1}"][{ p.m["z"] = [9]; 2 }] += { for i in 0..50 { p.m["q{i}"] = [i] }; 5 }
+    println(p.m["k1"])
+    p.b[idx(&p)] = { *p.b = ["x{1}", "y{1}", "z{1}"]; "w{2}" }
+    println(*p.b)
+    p.m["k{1}"][0] = { p.m.remove("q1"); 7 }
+    println(p.m["k1"])
+    let c = p.b[0].len() + { p.b.clear(); 3 }
+    println(c)
+    let w = [p.xs[0][0].clone(), { p.xs.clear(); "e" }]
+    println(w)
+    var q = [(1, "a{1}"), (2, "b{1}")]
+    let z = (q[0].0, { q.clear(); q.push((5, "z{1}")); 1 }, q[0].0)
+    println(z)
+}

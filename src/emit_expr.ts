@@ -23,7 +23,7 @@ import { patTest, patBind, bindingOrs } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
 import { emitClosure, emitFnRef, emitCallValue } from "./emit_closure.ts";
 import { operatorFn } from "./emit_traits.ts";
-import { Taken, takeNow, emitScrut, takeScrut, ownPattern, dropValue, needsDrop } from "./emit_own.ts";
+import { Taken, takeNow, emitGuard, emitScrut, takeScrut, ownPattern, dropValue, needsDrop } from "./emit_own.ts";
 import { callString, emitFallibleReturn, emitRaise, emitQuestion, emitCatch, emitTry } from "./emit_errors.ts";
 import { emitIfaceCall, emitWith } from "./emit_caps.ts";
 import { emitSpawn, emitGroup, emitGather, emitFirst } from "./emit_task.ts";
@@ -484,6 +484,7 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
   const owning = sc.owned !== null;
   if (owning) takeScrut(f, sc);
   const s = sc.v;
+  const held = owning ? { name: s, type: sc.type } : null;
   const end = f.fresh("ic_arm_end_");
   let jumps = 0;
   let total = false;
@@ -504,7 +505,7 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
       const armScope = enterScope(f, "block");
       patBind(f, arm.pat, s, byRef, sel);
       // the guard only looks at the bindings; they take their parts once it has passed
-      const g = emitExpr(f, arm.guard);
+      const g = emitGuard(f, arm.guard, armScope, held);
       f.open(`if (${g}) {`);
       enterScope(f, "block");
       if (owning) ownPattern(f, arm.pat, s, sel);
@@ -534,7 +535,7 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
     const diverges = prune(arm.body.type).k === "never";
     if (arm.guard !== null) {
       // the guard only looks at the bindings; they take their parts once it has passed
-      const g = emitExpr(f, arm.guard);
+      const g = emitGuard(f, arm.guard, armScope, held);
       f.open(`if (${g}) {`);
       enterScope(f, "block");
       if (owning) ownPattern(f, arm.pat, s);

@@ -1,0 +1,17 @@
+//! panic: a handler method was called while the handler was running a callback of a method that modifies it
+// `edit` lends a part of the handler mutably to the closure. If `view` could run meanwhile, `y`
+// would borrow an element that `x.clear()` destroys (this was a use after free).
+interface St {
+    fn edit(f: fn(inout List<str>))
+    fn view(f: fn(str))
+}
+struct S { s: List<str> }
+impl St for S {
+    fn edit(inout self, f: fn(inout List<str>)) { f(&self.s) }
+    fn view(self, f: fn(str)) { for x in self.s { f(x) } }
+}
+fn main() {
+    with St = S { s: ["a string on the heap {1}", "b"] } {
+        St.edit(x => { St.view(y => { x.clear(); x.push("other {1}"); println(y) }) })
+    }
+}

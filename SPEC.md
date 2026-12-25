@@ -371,6 +371,7 @@ Rules:
 7. **`defer expr`** runs `expr` when the enclosing block exits by any path (fallthrough,
    `return`, `break`, `continue`, `?`, `raise`), in reverse order of registration, before
    the block's own values are destroyed. Panics abort the process and do not run defers.
+   It calls the handlers (§9) that are in scope where the `defer` is written.
    A deferred expression only borrows: it may not move a variable declared outside it
    (`E0403`), and a variable it uses may not be moved before the block ends (`E0401`).
 
@@ -530,6 +531,9 @@ fn lenient(s: str) -> u64 { parse_small(s) else 0 }
 `m[k]`, division by zero, `panic("msg")`, failed `assert` outside tests, `unreachable()`.
 A panic prints `panic: <message>` and the source location (`file:line`) to stderr and exits
 with status **70**. Panics cannot be caught.
+Recursion that needs more stack than the thread has is a panic too (`stack overflow`, reported
+without a source line). This includes the built-in `clone`, `==`, `<`, `hash` and `show` of a value
+nested very deeply (hundreds of thousands of levels). Destroying such a value is not recursive and works at any depth.
 
 ---
 
@@ -592,7 +596,9 @@ test "bump counts up" {
   two `&place` handlers of one `with` must not overlap (`E0410`).
 - **Callbacks into a handler:** a method parameter of `fn` type may receive a closure that
   calls the same handler. While such a method runs, calling an `inout self` method of that
-  handler panics; `self` methods are fine.
+  handler panics. If the running method is itself `inout self`, calling any method of the
+  handler panics (the closure may hold a mutable borrow of a part of it); if it is a `self`
+  method, other `self` methods are fine.
 - **Scoping is lexical.** A closure uses the handlers that were in scope where the closure was
   written. An impl method may itself declare `uses`; it sees the handlers in scope at the
   `with` that installed it (so `with Store = Logged { ... }` can wrap an outer `Store`).
@@ -601,6 +607,8 @@ test "bump counts up" {
 - Owned (escaping) closures may not use capabilities (`E0512`), because a handler must not
   outlive its `with` block. Task bodies in `group`/`gather`/`first` may (they are scoped).
   Handler calls from several tasks are serialised per handler.
+  (So a callback given to a handler method must not wait for a task that calls the same handler:
+  the two wait for each other forever.)
 - Interfaces may not be generic in v1.
 
 ### Host capabilities
@@ -723,7 +731,8 @@ test "area of a rectangle" {
 - `assert cond` / `assert cond, "message"`. In a test, a failed assert fails that test and the
   runner continues with the next. When `cond` is a comparison `a OP b` whose operands implement
   `Show`, the failure message shows both values. Outside tests a failed assert panics.
-- A panic inside a test fails that test (the runner survives it).
+- A panic inside a test fails that test (the runner survives it). Each test runs in a process of
+  its own.
 - Runner output: one line per test, `ok   <name>` or `FAIL <name>` (followed by indented
   detail lines for a failure), then a final summary line exactly of the form
   `tests: N passed, M failed`. Exit status is 0 if nothing failed, else 1.
@@ -810,15 +819,18 @@ let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest
 - A task body cannot fail (`?` / `raise` in it is `E0501`); only an element of `gather` may be a
   fallible call. `spawn` may not appear in a `defer`, a closure or a task body (`E0520`).
 - Leaving a `group` block waits for its tasks; leaving it with an error (`?`, `raise`) cancels
-  them first. A panic in any task ends the program (in `ichor test`, the test: programs that
-  start tasks run each test in a process of its own). In a `prop`, such a panic is reported without
-  shrinking or a seed, as is any failure while tasks of the property are still running.
+  them first. A panic in any task ends the program (in `ichor test`, the test). In a `prop`, such
+  a panic is reported without shrinking or a seed, as is any failure while tasks of the property
+  are still running, and a stack overflow.
 - **Cancellation is cooperative.** `cancelled() -> bool` reports whether the current task was
   cancelled. `Clock.sleep` returns early when cancelled. Blocking `Channel` operations
   raise `Closed` when cancelled.
 - `Channel<T>`: `Channel.new(capacity: u64)` (0 = unbounded); `send(self, own v: T) ! Closed`;
   `recv(self) -> T ! Closed`; `try_recv(self) -> T?`; `close(self)`. `clone()` gives another
   handle to the same channel. `for x in ch` receives until closed.
+  Handles are counted: the channel and what is left in it are destroyed with the last handle. A
+  channel that holds a handle to itself (sent directly, or inside a value or a closure) is
+  therefore never destroyed: its memory leaks, which is safe. Receive the value to break the cycle.
 - `Mutex<T>`: `Mutex.new(own v: T)`; `m.lock(f: fn(inout T) -> R) -> R`. The closure
   passed to `lock` cannot fail (E0501): return a `Result` or an `Option` from it instead.
 - `for x in ch` holds a handle of its own, so `ch` is not frozen. `clone()` of a `Mutex<T>` or

@@ -1,0 +1,16 @@
+struct A { s: str } deriving Show
+enum B { X(str, Box<str>), Y(List<str>) } deriving Show
+fn f(k: i64) -> str ! A | B { if k % 4 == 0 { raise A { s: "a{k}" } }; if k % 4 == 1 { raise X("x{k}", Box.new("b{k}")) }; if k % 4 == 2 { raise Y(["y{k}"]) }; "ok{k}" }
+fn t(s: str, k: i64) -> bool ! A { if k > 7 { raise A { s: s + "g" } }; k > 3 }
+fn g(k: i64) -> str ! A {
+    f(k) catch {
+        A { s } if t(s, k)? => s,
+        X(a, b) if t(a, k)? => a + *b,
+        Y(l) if t(l[0], k)? => l.join("+"),
+        _ if t("z{k}", k - 1)? => "wild",
+        A { s } => "A" + s,
+        X(_, b) => *b,
+        Y(l) => "Y{l}",
+    }
+}
+fn main() { for k in 0..12 { println(g(k) else "E{k}") } }

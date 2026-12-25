@@ -1,0 +1,12 @@
+fn chain(own f: fn() -> i64, own s: str) -> fn() -> i64 { () => { if s.len() == 0 { f() } else { 1 } } }
+struct C { c: Channel<C>, s: str }
+fn main() {
+    var f: fn() -> i64 = () => 0
+    for i in 0..300000 { f = chain(f, "s{i}") }
+    println(f())
+    f = () => 2
+    println(f())
+    var c = C { c: Channel.new(0), s: "a{1}" }
+    for i in 0..200000 { let k: Channel<C> = Channel.new(0); k.send(c) else {}; c = C { c: k, s: "s{i}" } }
+    println("chan")
+}

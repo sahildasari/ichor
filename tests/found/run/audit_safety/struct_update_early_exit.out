@@ -1,0 +1,15 @@
+Some(C { a: t0, b: [n], c: Some(C { a: a1, b: [b1], c: Some(C { a: a0, b: [b0], c: None, d: (d0, 0) }), d: (d1, 1) }), d: (d2, 2) })
+Some(C { a: a1, b: [b1], c: Some(C { a: a0, b: [b0], c: None, d: (d0, 0) }), d: (d1, 1) })
+None
+Some(C { a: p, b: [b2], c: Some(C { a: a1, b: [b1], c: Some(C { a: a0, b: [b0], c: None, d: (d0, 0) }), d: (d1, 1) }), d: (d2, 2) })
+Some(C { a: p, b: [b3], c: Some(C { a: a2, b: [b2], c: Some(C { a: a1, b: [b1], c: Some(C { a: a0, b: [b0], c: None, d: (d0, 0) }), d: (d1, 1) }), d: (d2, 2) }), d: (d3, 3) })
+1
+d3
+C { a: a2, b: [b2], c: Some(C { a: a1, b: [b1], c: Some(C { a: a0, b: [b0], c: None, d: (d0, 0) }), d: (d1, 1) }), d: (d2, 2) }
+C { a: a2a2, b: [b2m], c: Some(C { a: a0, b: [b0], c: None, d: (d0, 0) }), d: (d2z, 1) }
+false
+C { a: , b: [], c: None, d: (, 0) }
+1
+true
+true
+Some(C { a: a0, b: [b0], c: None, d: (d0, 0) })

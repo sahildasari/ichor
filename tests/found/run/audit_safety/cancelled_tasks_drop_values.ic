@@ -1,0 +1,19 @@
+struct Bad { s: str } deriving Show
+fn slow(c: Channel<List<str>>, k: str) -> List<str> ! Bad { let x = c.recv() else raise Bad { s: k + "closed" }; x }
+fn fast(k: str) -> List<str> ! Bad { raise Bad { s: k.clone() } }
+fn main() {
+    for i in 0..60 {
+        let c: Channel<List<str>> = Channel.new(1)
+        let k = "k{i}"
+        let r = gather { slow(c, k), fast(k), slow(c, k) } catch { e: Bad => (["n"], ["m"], [e.s.clone()]) }
+        assert r.2[0] == k
+        let w = first { { let q = c.recv() else ["closed"]; q }, ["w{i}", "v"], { for z in 0..100000 { if cancelled() { break } }; ["z{i}"] } }
+        assert w.len() > 0
+        c.send(["left{i}", "over"]) else {}
+        group { spawn { for x in c { if x.len() == 9 { break } } }
+            for j in 0..5 { c.send(["m{j}"]) else {} }
+            if i % 3 == 0 { c.close(); continue }
+            c.close() }
+    }
+    println("ok")
+}

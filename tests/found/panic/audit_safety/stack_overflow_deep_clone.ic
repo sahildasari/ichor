@@ -1,0 +1,10 @@
+//! panic: stack overflow
+// destroying a deep value is iterative; cloning one recurses, and must end in a panic
+enum L { Nil, Cons(i64, Box<L>) } deriving Eq, Show
+fn main() {
+    var l = Nil
+    for i in 0..1000000 { l = Cons(i, Box.new(l)) }
+    let m = l.clone()
+    println(m == l)
+    println("cloned")
+}

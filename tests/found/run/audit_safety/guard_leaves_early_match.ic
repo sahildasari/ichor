@@ -1,0 +1,16 @@
+enum B { X(str, Box<str>), Y(List<str>), Z(Option<Box<B>>), W(str, Box<str>) } deriving Show
+fn mk(k: i64) -> B { if k % 5 == 0 { X("x{k}", Box.new("b{k}")) } else if k % 5 == 1 { Y(["y{k}", "z"]) } else if k % 5 == 2 { Z(Some(Box.new(mk(k / 5)))) } else if k % 5 == 3 { Z(None) } else { W("w{k}", Box.new("v{k}")) } }
+fn go(k: i64) -> str? {
+    let b = mk(k)
+    let c = "c{k}"
+    let r = match b {
+        X(s, t) if { if k == 10 { return None }; k > 12 } => s + *t,
+        Y(l) if { let q = l.clone(); if k == 11 { return Some(q.join("-")) }; k > 12 } => l.join(","),
+        Z(Some(i)) if { for z in 0..3 { if z == 1 { break } }; if k == 12 { return Some(c) }; true } => { let ii = *i; match ii { X(a, _) => a, o => "{o}" } },
+        X(s, t) | W(s, t) if { if k == 14 { return Some(s.clone()) }; k == 9 } => s + *t,
+        Z(_) => c,
+        _ => "other",
+    }
+    Some(r)
+}
+fn main() { for k in 0..20 { println(go(k)) } }

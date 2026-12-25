@@ -1,0 +1,4 @@
+//! tests: 1 passed, 1 failed
+fn f(n: i64) -> i64 { if n == 0 { 0 } else { 1 + f(n - 1) } }
+test "in a task" { group { spawn { f(100000000) } } }
+test "after it" { assert true }

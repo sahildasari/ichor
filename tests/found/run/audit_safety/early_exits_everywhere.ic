@@ -1,0 +1,17 @@
+struct E1 { s: str } deriving Show
+struct P { a: str, b: List<str>, c: (str, str) } deriving Show
+fn may(k: i64, n: i64) -> str ! E1 { if k == n { raise E1 { s: "e{n}" } }; "v{n}" }
+fn build(k: i64) -> P ! E1 {
+    let p = P { a: may(k, 0)?, b: [may(k, 1)?, may(k, 2)?], c: (may(k, 3)?, may(k, 4)?) }
+    let q = P { a: may(k, 5)?, ..p }
+    let P { a, b, c: (_, z) } = q
+    var m: Map<str, List<str>> = Map.new()
+    m[may(k, 7)?] = [z, may(k, 8)?]
+    m["zz"] = { defer m.clear(); [may(k, 9)?] }
+    let f = (x: str) => { if x == "v10" { a.clone() } else { x + a } }
+    let g = f(may(k, 10)?)
+    for w in m.values() { if w.len() == 77 { break }; may(k, 11)? }
+    let t = match Some(may(k, 12)?) { Some(x) if x == may(k, 13)? => x, Some(y) => y + may(k, 14)?, None => "" }
+    P { b: b, a: g + t, c: (may(k, 6)?, "x") }
+}
+fn main() { for k in 0..16 { println(build(k) catch { e: E1 => P { a: e.s.clone(), b: [], c: ("", "") } }) } }

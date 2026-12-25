@@ -26,6 +26,8 @@ const RUNTIME_UNITS = ["ic_rt", "ic_map", "ic_tape", "ic_proptest", "ic_task", "
 const RUNTIME_HEADERS = [
   "ic_rt.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h",
 ];
+/** Large frames touch every page they skip, so that a stack overflow always hits the guard page (ic_rt.c). */
+const STACK_FLAGS = ["-fstack-clash-protection"];
 const LINK_FLAGS = ["-lm", "-pthread"];
 /** ic_map.c takes its allocator from ic_rt.h (see the note at the top of that header). */
 const UNIT_FLAGS: Record<string, string[]> = {
@@ -174,7 +176,7 @@ function tmpName(base: string): string {
  * allocation, strings) are inlined into the program as if it were one translation unit.
  */
 function optFlags(release: boolean): string[] {
-  return release ? ["-O3", "-flto=auto"] : ["-O0"];
+  return release ? ["-O3", "-flto=auto", ...STACK_FLAGS] : ["-O0", ...STACK_FLAGS];
 }
 
 function runtimeObjects(release: boolean): { objects: string[]; key: string } {
@@ -184,7 +186,7 @@ function runtimeObjects(release: boolean): { objects: string[]; key: string } {
   const keys: string[] = [];
   for (const unit of RUNTIME_UNITS) {
     const src = join(RUNTIME_DIR, `${unit}.c`);
-    const flags = ["-std=c11", ...(release ? optFlags(true) : ["-O2"]), ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? [])];
+    const flags = ["-std=c11", ...(release ? optFlags(true) : ["-O2", ...STACK_FLAGS]), ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? [])];
     const key = hash(readFileSync(src, "utf8"), ...headers, flags.join(" "), cc());
     const obj = join(dir, `${unit}-${key}.o`);
     if (!existsSync(obj)) {

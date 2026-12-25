@@ -48,6 +48,46 @@ void *ic_alloc(uint64_t size);
 void *ic_realloc(void *p, uint64_t size);
 void ic_free(void *p);
 
+/* ------------------------------------------------------------------ deep structures */
+
+/*
+ * Destroying a value of a recursive type (a long chain of boxes, closures that capture
+ * closures) must not need stack in proportion to its depth. Each generated destructor that can
+ * recurse goes through ic_drop_enter / ic_drop_leave: past IC_DROP_DEPTH nested levels it puts
+ * the value on a list (ic_drop_later) that the outermost destructor empties.
+ */
+#define IC_DROP_DEPTH 200
+typedef void (*ic_drop_fn)(void *value);
+extern _Thread_local uint32_t ic_drop_depth;
+extern _Thread_local uint64_t ic_drop_waiting;
+/* Takes the value (at most 32 bytes) at `value`; `fn` will destroy it. */
+void ic_drop_later(ic_drop_fn fn, const void *value, size_t size);
+void ic_drop_drain(void);
+static inline bool ic_drop_enter(void) {
+  if (ic_drop_depth >= IC_DROP_DEPTH) return false;
+  ic_drop_depth++;
+  return true;
+}
+static inline void ic_drop_leave(void) {
+  if (ic_drop_depth == 1 && ic_drop_waiting != 0) ic_drop_drain();
+  ic_drop_depth--;
+}
+
+/*
+ * Any other recursion that is too deep (in the program, or in the generated clone / == / show
+ * of a deep value) ends with `panic: stack overflow` and status 70: the guard page below the
+ * stack is hit, and the signal handler, which runs on a stack of its own, reports it.
+ * Every thread calls ic_stack_guard_enter with memory for that stack, and _leave at its end.
+ */
+#define IC_SIGNAL_STACK 65536
+typedef struct ic_stack_guard {
+  void *old_sp;
+  size_t old_size;
+  int old_flags;
+} ic_stack_guard;
+void ic_stack_guard_enter(ic_stack_guard *g, void *memory, size_t size);
+void ic_stack_guard_leave(const ic_stack_guard *g);
+
 /* ------------------------------------------------------------------ function values */
 
 /*
@@ -72,9 +112,17 @@ typedef struct ic_closure {
   void *env;
 } ic_closure;
 
+void ic_closure_drop_void(void *closure);
 /* Destroys a function value: an escaping environment destroys its captures and frees itself. */
 static inline void ic_closure_drop(ic_closure *c) {
-  if (c->env != 0 && ((ic_env_hdr *)c->env)->drop != 0) ((ic_env_hdr *)c->env)->drop(c->env);
+  if (c->env != 0 && ((ic_env_hdr *)c->env)->drop != 0) {
+    if (ic_drop_enter()) {
+      ((ic_env_hdr *)c->env)->drop(c->env);
+      ic_drop_leave();
+    } else {
+      ic_drop_later(ic_closure_drop_void, c, sizeof *c);
+    }
+  }
   c->env = 0;
 }
 
@@ -497,7 +545,11 @@ bool ic_str_from_utf8(ic_list bytes, ic_str *out);
  * `env` at the evidence the impl's own methods use: the handlers in scope at the `with`.
  * `busy` (interfaces with a method that takes a function value, else null) counts the calls of
  * such methods that are running: a closure handed to one can call back into the handler, which
- * must not modify itself under the running method's feet. */
+ * must not modify itself under the running method's feet. While the running method itself may
+ * modify the handler (`inout self`), the count holds IC_BUSY_WRITER and nothing may call back:
+ * the closure may have been given a mutable borrow of a part of the handler. */
+#define IC_BUSY_WRITER 0x80000000u
+
 typedef struct ic_ev {
   void *self;
   const void *vt;
@@ -536,7 +588,7 @@ typedef struct {
 
 /* Runs the tests (honouring `-k TEXT`), prints `ok`/`FAIL` lines and the summary line
  * `tests: N passed, M failed`; returns the exit status. */
-/* Called by programs that start tasks, before ic_test_main: run each test in its own process.
+/* Called by programs that start tasks, before ic_test_main (each test runs in its own process).
  * `on_task_thread` says whether the caller is a task. */
 void ic_test_isolate(bool (*on_task_thread)(void), size_t (*live_tasks)(void));
 int ic_test_main(int argc, char **argv, const ic_test_case *cases, int count);

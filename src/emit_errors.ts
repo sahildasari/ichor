@@ -24,7 +24,7 @@ import { mangleType, typeKey, cStr } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo } from "./emit_scope.ts";
 import { emitExpr, emitInto, emitArgs, isUnitLike, showValue } from "./emit_expr.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
-import { takeNow, ownPattern, dropValue } from "./emit_own.ts";
+import { takeNow, emitGuard, ownPattern, dropValue } from "./emit_own.ts";
 import { emitFallibleGather } from "./emit_task.ts";
 import { evidenceArgs, ifaceCallString, hostEvidence } from "./emit_caps.ts";
 import { callValueString } from "./emit_closure.ts";
@@ -354,7 +354,7 @@ function catchInto(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>, dest: string 
     const diverges = prune(arm.body.type).k === "never";
     if (arm.guard !== null) {
       // the guard only looks at the bindings; they take their parts once it has passed
-      const g = emitExpr(f, arm.guard);
+      const g = emitGuard(f, arm.guard, armScope, { name: tmp, type: UNIT, drop: () => dropError(f, tmp, errs) });
       f.open(`if (${g}) {`);
       enterScope(f, "block");
       take();

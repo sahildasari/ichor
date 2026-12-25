@@ -6,6 +6,7 @@ import { isPlace } from "./tast.ts";
 import { hasTrait, prune } from "./types.ts";
 import type { FnGen } from "./emit.ts";
 import { cStrZ } from "./emit_types.ts";
+import { inEvidenceOf } from "./emit_caps.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import {
   emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, hasIndex, binaryExpr, isUnitLike, showValue, exprClass,
@@ -108,7 +109,7 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
 
   Defer(f, s) {
     // runs when the enclosing scope is left, by any path: see emit_scope.ts
-    f.scope.defers.push(s.expr);
+    f.scope.defers.push({ expr: s.expr, run: inEvidenceOf(f) });
   },
 
   Assert(f, s) {
