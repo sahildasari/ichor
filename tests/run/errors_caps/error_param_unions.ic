@@ -1,0 +1,36 @@
+// Error parameters are unions of what the arguments can fail with; fn values keep their sets.
+struct A { s: str } deriving Show
+struct B { s: str } deriving Show
+fn g<E>(f: fn(i64) -> str ! E) -> str ! E { f(1)? }
+fn outer<E, F>(a: fn(i64) -> str ! E, b: fn(i64) -> str ! F) -> List<str> ! E | F {
+    [g(a)?, g(b)?]
+}
+fn mixed<E>(f: fn(i64) -> i64 ! E) -> i64 ! E | A {
+    let v = f(1)?
+    if v > 3 { raise A { s: "big" } }
+    v
+}
+fn mk(n: i64) -> fn(i64) -> str ! A {
+    x => { if x > n { raise A { s: "x" } }; "ok {x}" }
+}
+fn pick(x: i64) -> str ! B { if x > 0 { raise B { s: "b{x}" } }; "p" }
+fn main() {
+    println(outer(x => "a{x}", pick) catch { e: B => "B {e.s}".split(" ") })
+    println(outer(mk(0), pick) catch { e: B => [e.s.clone()], e: A => [e.s.clone()] })
+    println(mixed(x => x) catch { e: A => 0 })
+    println(mixed(x => x + 9) catch { e: A => 100 })
+    println(mixed(x => { raise B { s: "q" } }) catch { e: A => 1, e: B => 2 })
+    let h = mk(5)
+    println(h(1) else "no")
+    println(h(9) else "no")
+    var fs: List<fn(i64) -> str ! A> = []
+    fs.push(mk(0))
+    fs.push(mk(3))
+    for f in fs { println(f(2) else "err") }
+    let nested = [[1, 2], [3]].map(xs => xs.map(x => { if x > 2 { raise A { s: "deep {x}" } }; x })?) else [[0]]
+    match try [1].map(x => { if x > 0 { raise A { s: "t" } }; x }) {
+        Ok(v) => println(v),
+        Err(e) => println(e.s),
+    }
+    println(nested)
+}

@@ -10,8 +10,7 @@
 
 import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, FieldInitT } from "./tast.ts";
 import type { Type, FnInfo, Subst } from "./types.ts";
-import { makeSubst, substType, prune } from "./types.ts";
-import { flattenErrs } from "./errsets.ts";
+import { makeSubst, substType } from "./types.ts";
 
 export interface FnBody {
   ret: Type;
@@ -33,17 +32,6 @@ export function instantiate(fn: FnInfo, typeArgs: Type[]): FnBody {
     paramLocals: fn.paramLocals.map((l) => m.local(l)),
     body: m.expr(fn.body),
   };
-}
-
-/** The error set of a fallible operand, once its types are concrete. */
-function operandErrs(e: TExpr): Type[] {
-  if (e.kind === "Call") return flattenErrs(e.fn.errors.map((t) => substType(t, makeSubst(e.fn.generics, e.typeArgs))));
-  if (e.kind === "IfaceCall") return e.method.errors;
-  if (e.kind === "CallValue") {
-    const t = prune(e.callee.type);
-    return t.k === "fn" ? flattenErrs(t.errs) : [];
-  }
-  return [];
 }
 
 class Mono {
@@ -157,25 +145,14 @@ class Mono {
         };
       case "Raise":
         return { ...e, type, value: this.expr(e.value) };
-      case "Question": {
-        const operand = this.expr(e.operand);
-        // `?` on a call that cannot fail in this instance (its error parameter is `Never`)
-        if (e.mode === "fallible" && operandErrs(operand).length === 0) return operand;
-        return { ...e, type, operand };
-      }
+      case "Question":
       case "Try":
         return { ...e, type, operand: this.expr(e.operand) };
-      case "Catch": {
-        const operand = this.expr(e.operand);
-        if (operandErrs(operand).length === 0) {
-          // nothing to catch in this instance: just the value (discarded if the `catch` is)
-          if (type.k !== "unit" || operand.type.k === "unit") return operand;
-          return { kind: "Block", stmts: [{ kind: "Expr", expr: operand, span: e.span }], tail: null, type, span: e.span };
-        }
+      case "Catch":
         return {
           ...e,
           type,
-          operand,
+          operand: this.expr(e.operand),
           arms: e.arms.map((a) => ({
             errType: a.errType === null ? null : this.type(a.errType),
             pat: this.pat(a.pat),
@@ -184,7 +161,6 @@ class Mono {
             span: a.span,
           })),
         };
-      }
       case "IfaceCall":
         return { ...e, type, args: this.args(e.args) };
       case "With":

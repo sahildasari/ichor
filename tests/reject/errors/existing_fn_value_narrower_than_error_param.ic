@@ -1,0 +1,8 @@
+//! error: E0301
+struct A { s: str } deriving Show
+struct B { s: str } deriving Show
+fn both<E>(a: fn() -> i64 ! E, b: fn() -> i64 ! E) -> i64 ! E { a()? + b()? }
+fn main() {
+    let x = () => { raise A { s: "" } }
+    both(x, () => { raise B { s: "" } }) else 0
+}
