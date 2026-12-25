@@ -6,14 +6,16 @@
 //   - falling off its end           -> leaveScope(f)
 //   - break / continue / return     -> unwindTo(f, target) for every scope up to the target
 // (`?` and `raise` will use unwindTo as well.)
-// `emitScopeExit` runs the scope's `defer`s in reverse order. Ownership (M2) adds drop calls
-// for `scope.locals` and `scope.temps` there, in reverse order of declaration, guarded by
-// drop flags where a value may have been moved.
+// `emitScopeExit` runs the scope's `defer`s in reverse order, then destroys what the scope
+// still owns: `scope.temps` and `scope.owned`, in reverse order of declaration, the locals
+// guarded by their drop flags (emit_own.ts).
+// `exitToFunction(f)` (emit_own.ts) is the hook for new kinds of early exit (`?`, `raise`).
 
 import type { TExpr, LocalVar } from "./tast.ts";
 import type { Type } from "./types.ts";
 import type { FnGen } from "./emit.ts";
 import { emitDiscard } from "./emit_expr.ts";
+import { emitScopeDrops } from "./emit_own.ts";
 
 export interface EScope {
   kind: "fn" | "block" | "loop";
@@ -22,6 +24,8 @@ export interface EScope {
   locals: LocalVar[];
   /** named temporaries of move types created here, in creation order */
   temps: { name: string; type: Type }[];
+  /** owned locals of types that need destroying, in declaration order (each has a drop flag: emit_own.ts) */
+  owned: LocalVar[];
   /** deferred expressions, in registration order */
   defers: TExpr[];
   /** loop scopes: the variable that receives the value of `break value` */
@@ -29,7 +33,7 @@ export interface EScope {
 }
 
 export function newScope(kind: EScope["kind"], parent: EScope | null): EScope {
-  return { kind, parent, locals: [], temps: [], defers: [], breakVar: null };
+  return { kind, parent, locals: [], temps: [], owned: [], defers: [], breakVar: null };
 }
 
 export function enterScope(f: FnGen, kind: EScope["kind"]): EScope {
@@ -38,13 +42,21 @@ export function enterScope(f: FnGen, kind: EScope["kind"]): EScope {
 }
 
 /**
- * The single place where code for leaving a scope is generated.
- * Today: deferred expressions, last registered first. M2: then drops.
+ * The single place where code for leaving a scope is generated: the deferred expressions, last
+ * registered first, then the drops of what the scope still owns (emit_own.ts).
  */
 export function emitScopeExit(f: FnGen, scope: EScope): void {
   for (let i = scope.defers.length - 1; i >= 0; i--) {
+    // a deferred expression gets a scope of its own: its temporaries die with it
+    const saved = f.scope;
+    f.open("{");
+    f.scope = newScope("block", saved);
     emitDiscard(f, scope.defers[i]!);
+    emitScopeDrops(f, f.scope);
+    f.scope = saved;
+    f.close();
   }
+  emitScopeDrops(f, scope);
 }
 
 /** Leaves the innermost scope by falling off its end (`reachable` false: after a jump). */

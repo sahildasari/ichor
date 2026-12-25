@@ -13,7 +13,7 @@ import type { BinOp } from "./ast.ts";
 import type { TExpr, TArg, TBlock, TPat } from "./tast.ts";
 import { isPlace } from "./tast.ts";
 import type { Type, IntType, FloatType } from "./types.ts";
-import { prune, isCopy, U64 } from "./types.ts";
+import { prune, isCopy, U64, fieldTypeIn } from "./types.ts";
 import type { FnGen } from "./emit.ts";
 import { fieldName, variantMember, localCName } from "./emit.ts";
 import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
@@ -21,6 +21,7 @@ import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts
 import { emitStmt } from "./emit_stmt.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
+import { Taken, takeNow, emitScrut, takeScrut, ownPattern, dropValue, needsDrop } from "./emit_own.ts";
 
 type Handler<K extends TExpr["kind"]> = (f: FnGen, e: Extract<TExpr, { kind: K }>) => string;
 type Handlers = { [K in TExpr["kind"]]: Handler<K> };
@@ -134,9 +135,23 @@ export function emitOperands(f: FnGen, exprs: TExpr[]): string[] {
   const classes = exprs.map(exprClass);
   return exprs.map((e, i) => {
     const s = emitExpr(f, e);
-    if (mustSpill(classes, i) && !f.isTemp(s) && !isUnitLike(e.type)) return f.spill(e.type, s);
+    // the operands are borrowed: a copy made here owns nothing (the ownership pass keeps later
+    // operands from changing a place an earlier one borrows)
+    if (mustSpill(classes, i) && !f.isTemp(s) && !isUnitLike(e.type)) return f.alias(e.type, s);
     return s;
   });
+}
+
+/**
+ * Operands whose values the consumer takes (elements of a tuple, fields of a literal),
+ * evaluated left to right like `emitOperands`.
+ */
+export function emitOwnedOperands(f: FnGen, exprs: TExpr[]): string[] {
+  const classes = exprs.map(exprClass);
+  const taken = new Taken(f);
+  const out = exprs.map((e, i) => taken.own(e, mustSpill(classes, i)));
+  taken.finish();
+  return out;
 }
 
 /** Does the place go through an element of a collection (whose address is only good until the collection changes)? */
@@ -161,18 +176,20 @@ export function emitArgs(f: FnGen, args: TArg[]): string[] {
   // the other arguments need. An argument with effects must therefore not be evaluated inside
   // that expression (C could run it after the address was taken): it goes into a temporary.
   const elementRef = args.some((a) => a.mode === "inout" && isPlace(a.expr) && hasIndex(a.expr));
-  return args.map((a, i) => {
-    if (a.mode === "inout") {
-      if (isPlace(a.expr)) return `&${emitPlace(f, a.expr)}`;
-      // a temporary receiver of an `inout self` method: give it a home
-      const v = emitExpr(f, a.expr);
-      return `&${f.isTemp(v) ? v : f.spill(a.expr.type, v)}`;
-    }
-    const s = emitExpr(f, a.expr);
+  // `own` arguments are taken when every argument has been evaluated: see Taken
+  const taken = new Taken(f);
+  const out = args.map((a, i) => {
+    // a temporary receiver of an `inout self` method gets a home (emitPlace), owned by the scope
+    if (a.mode === "inout") return `&${emitPlace(f, a.expr)}`;
     const spill = mustSpill(classes, i) || (elementRef && classes[i] === EFFECT);
-    if (spill && !f.isTemp(s) && !isUnitLike(a.expr.type)) return f.spill(a.expr.type, s);
+    if (a.mode === "own") return taken.own(a.expr, spill);
+    const s = emitExpr(f, a.expr);
+    // a read argument is borrowed: a copy made here owns nothing
+    if (spill && !f.isTemp(s) && !isUnitLike(a.expr.type)) return f.alias(a.expr.type, s);
     return s;
   });
+  taken.finish();
+  return out;
 }
 
 // ---------------------------------------------------------------- entry points
@@ -216,7 +233,8 @@ export function emitInto(f: FnGen, e: TExpr, dest: string | null): void {
       loopInto(f, e, dest);
       return;
   }
-  const v = emitExpr(f, e);
+  // a value that is stored is taken (moved); an unused one is only evaluated
+  const v = dest !== null ? takeNow(f, e) : emitExpr(f, e);
   if (dest !== null) f.line(`${dest} = ${v};`);
   else if (f.isTemp(v)) f.line(`(void)${v};`);
   else if (!isAtom(v) && exprClass(e) >= PANIC && !isUnitLike(e.type)) f.line(`(void)${v};`);
@@ -255,7 +273,7 @@ export function emitPlace(f: FnGen, e: TExpr): string {
         const i = exprClass(e.index) === CONST || f.isTemp(v) ? v : f.spill(U64, v);
         return `(*(${ct} *)ic_list_at(&${base}, ${i}, sizeof(${ct}), ${loc}))`;
       }
-      const k = f.isTemp(v) ? v : f.spill(e.index.type, v);
+      const k = f.isTemp(v) ? v : f.alias(e.index.type, v); // the key is only borrowed
       const key = f.g.derive.keyFns(e.index.type);
       return `(*(${ct} *)ic_map_at(${base}, ${key.hash}(&${k}), &${k}, ${key.eq}, ${loc}))`;
     }
@@ -264,19 +282,6 @@ export function emitPlace(f: FnGen, e: TExpr): string {
       return f.isTemp(v) ? v : f.spill(e.type, v);
     }
   }
-}
-
-/**
- * The value a pattern is matched against: the place itself when the scrutinee is a place
- * (nothing is copied), otherwise a named temporary. An element of a collection is copied
- * (shallowly) so that the tests and bindings do not look it up again and again.
- */
-export function emitScrutinee(f: FnGen, e: TExpr): string {
-  if (isPlace(e) && !hasIndex(e)) return emitPlace(f, e);
-  const s = emitExpr(f, e);
-  const t = f.isTemp(s) ? s : f.spill(e.type, s);
-  f.line(`(void)${t};`); // a pattern may not look at the value at all
-  return t;
 }
 
 /** A value of the right C type for code that is never reached. */
@@ -368,7 +373,10 @@ function builtinCx(f: FnGen, e: Extract<TExpr, { kind: "Builtin" }>): BuiltinEmi
     clone: (type, expr) => f.g.derive.cloneExpr(type, expr),
     hash: (type, h, expr) => `(${f.g.derive.hashStmt(h, type, expr).replace(/;$/, "")})`,
     ctype: (type) => f.g.ctype(type),
-    tmp: (type, expr) => (f.isTemp(expr) ? expr : f.spill(type, expr)),
+    // the copy owns nothing: the argument is borrowed, or was taken by the call already
+    tmp: (type, expr) => (f.isTemp(expr) ? expr : f.alias(type, expr)),
+    drop: (type) => f.g.derive.dropVoidFn(type),
+    mapDrop: (type) => f.g.derive.mapDropFn(type),
     key: (type) => f.g.derive.keyFns(type),
     cmpFn: (type) => f.g.derive.cmpVoidFn(type),
     some: (opt, expr) => option(opt, "Some", expr),
@@ -404,7 +412,9 @@ function branchInto(f: FnGen, e: TExpr, dest: string | null): void {
     return;
   }
   f.open("{");
+  enterScope(f, "block");
   emitInto(f, e, dest);
+  leaveScope(f, prune(e.type).k !== "never");
   f.close();
 }
 
@@ -420,23 +430,40 @@ function ifInto(f: FnGen, e: Extract<TExpr, { kind: "If" }>, dest: string | null
 
 function ifLetInto(f: FnGen, e: Extract<TExpr, { kind: "IfLet" }>, dest: string | null): void {
   f.open("{");
-  const s = emitScrutinee(f, e.scrut);
-  f.open(`if (${patTest(f, e.pat, s)}) {`);
   enterScope(f, "block");
-  patBind(f, e.pat, s);
+  const sc = emitScrut(f, e.scrut, e.mode);
+  const test = patTest(f, e.pat, sc.v);
+  // a temporary is taken on both paths; a variable (consuming `if let`) only where it matches
+  if (sc.owned === "temp") takeScrut(f, sc);
+  f.open(`if (${test}) {`);
+  enterScope(f, "block");
+  if (sc.owned === "local") takeScrut(f, sc);
+  patBind(f, e.pat, sc.v);
+  if (sc.owned !== null) ownPattern(f, e.pat, sc.v);
   emitInto(f, e.then, dest);
   leaveScope(f, prune(e.then.type).k !== "never");
   f.close();
-  if (e.else !== null) {
-    f.line("else");
-    branchInto(f, e.else, dest);
+  if (e.else !== null || (sc.owned === "temp" && test !== "1")) {
+    f.open("else {");
+    enterScope(f, "block");
+    if (sc.owned === "temp") dropValue(f, sc.type, sc.v);
+    if (e.else !== null) emitInto(f, e.else, dest);
+    leaveScope(f, e.else === null || prune(e.else.type).k !== "never");
+    f.close();
   }
+  leaveScope(f);
   f.close();
 }
 
 function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string | null): void {
   f.open("{");
-  const s = emitScrutinee(f, e.scrut);
+  enterScope(f, "block");
+  const sc = emitScrut(f, e.scrut, e.mode);
+  const byRef = e.mode === "ref";
+  // every arm takes the scrutinee (a temporary, or the variable of a consuming match)
+  const owning = sc.owned !== null;
+  if (owning) takeScrut(f, sc);
+  const s = sc.v;
   const end = f.fresh("ic_arm_end_");
   let jumps = 0;
   let total = false;
@@ -449,22 +476,27 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
     const test = patTest(f, arm.pat, s);
     const always = test === "1" && arm.guard === null;
     f.open(always ? "{" : `if (${test}) {`);
-    enterScope(f, "block");
-    patBind(f, arm.pat, s);
+    const armScope = enterScope(f, "block");
+    patBind(f, arm.pat, s, byRef);
     const diverges = prune(arm.body.type).k === "never";
     if (arm.guard !== null) {
+      // the guard only looks at the bindings; they take their parts once it has passed
       const g = emitExpr(f, arm.guard);
       f.open(`if (${g}) {`);
+      enterScope(f, "block");
+      if (owning) ownPattern(f, arm.pat, s);
       emitInto(f, arm.body, dest);
       if (!diverges) {
         // leaving the arm with the guard passed
-        unwindTo(f, f.scope);
+        unwindTo(f, armScope);
         f.line(`goto ${end};`);
         jumps++;
       }
+      leaveScope(f, false);
       f.close();
       leaveScope(f); // the guard failed: fall through to the next arm
     } else {
+      if (owning) ownPattern(f, arm.pat, s);
       emitInto(f, arm.body, dest);
       leaveScope(f, !diverges);
       if (!diverges && !always) {
@@ -483,6 +515,7 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
     f.line(`ic_panic("internal error: no match arm matched", ${f.loc(e.span)});`);
   }
   if (jumps > 0) f.line(`${end}:;`);
+  leaveScope(f, prune(e.type).k !== "never");
   f.close();
 }
 
@@ -535,6 +568,8 @@ function viaTemp(f: FnGen, e: TExpr): string {
   }
   const t = f.declTemp(e.type);
   emitInto(f, e, t);
+  // the scope owns the result from here on (not before: the expression may leave early)
+  f.noteTemp(t, e.type);
   return t;
 }
 
@@ -631,7 +666,7 @@ const EMIT: Handlers = {
   Builtin(f, e) {
     let args = emitArgs(f, e.args);
     if (e.def.atoms) {
-      args = args.map((a, i) => (isAtom(a) || e.args[i]!.mode === "inout" ? a : f.spill(e.args[i]!.expr.type, a)));
+      args = args.map((a, i) => (isAtom(a) || e.args[i]!.mode === "inout" ? a : f.alias(e.args[i]!.expr.type, a)));
     }
     const c = e.def.c(args, builtinCx(f, e));
     if (isUnitLike(e.type)) {
@@ -656,7 +691,7 @@ const EMIT: Handlers = {
   },
 
   Tuple(f, e) {
-    const elems = emitOperands(f, e.elems);
+    const elems = emitOwnedOperands(f, e.elems);
     return `((${f.g.ctype(e.type)}){${elems.join(", ")}})`;
   },
 
@@ -668,11 +703,14 @@ const EMIT: Handlers = {
     f.line(`ic_list ${list} = ic_list_with_capacity(${e.elems.length}, sizeof(${ct}));`);
     f.noteTemp(list, t);
     // each element is stored by its own statement, so the elements run in order
+    const counted = needsDrop(f, t.args[0]!);
     e.elems.forEach((el, i) => {
-      const v = emitExpr(f, el);
+      const v = takeNow(f, el);
       f.line(`((${ct} *)${list}.ptr)[${i}] = ${v};`);
+      // the list owns each element as soon as it is stored (a later element may leave early)
+      if (counted) f.line(`${list}.len = ${i + 1};`);
     });
-    f.line(`${list}.len = ${e.elems.length};`);
+    if (!counted) f.line(`${list}.len = ${e.elems.length};`);
     return list;
   },
 
@@ -692,11 +730,16 @@ const EMIT: Handlers = {
 
   StructLit(f, e) {
     const ct = f.g.ctype(e.type);
-    const values = emitOperands(f, [...e.inits.map((i) => i.value), ...(e.base ? [e.base] : [])]);
+    const values = emitOwnedOperands(f, [...e.inits.map((i) => i.value), ...(e.base ? [e.base] : [])]);
     if (e.base !== null) {
-      // `..base`: start from a copy of the base and overwrite the given fields
+      // `..base`: the base is taken whole; the fields given here replace (and destroy) its own
       const t = f.spill(e.type, values[values.length - 1]!);
-      e.inits.forEach((init, i) => f.line(`${t}.${fieldName(init.field.name)} = ${values[i]};`));
+      const st = prune(e.type);
+      e.inits.forEach((init, i) => {
+        const place = `${t}.${fieldName(init.field.name)}`;
+        if (st.k === "struct") dropValue(f, fieldTypeIn(st, init.field), place);
+        f.line(`${place} = ${values[i]};`);
+      });
       return t;
     }
     if (e.inits.length === 0) return `((${ct}){0})`;
@@ -708,7 +751,7 @@ const EMIT: Handlers = {
     const ct = f.g.ctype(e.type);
     const v = e.variant;
     if (e.inits.length === 0) return `((${ct}){.tag = ${v.index}})`;
-    const values = emitOperands(f, e.inits.map((i) => i.value));
+    const values = emitOwnedOperands(f, e.inits.map((i) => i.value));
     const inits = e.inits.map((init, i) => `.${fieldName(init.field.name)} = ${values[i]}`);
     return `((${ct}){.tag = ${v.index}, .u.${variantMember(v.name)} = {${inits.join(", ")}}})`;
   },
@@ -727,7 +770,14 @@ const EMIT: Handlers = {
     } else {
       f.open("for (;;) {");
       f.splice(cond.lines, 1);
-      f.line(`if (!${cond.value}) break;`);
+      if (f.scope.temps.length === 0) f.line(`if (!${cond.value}) break;`);
+      else {
+        // the condition made temporaries: they are destroyed on the way out too
+        f.open(`if (!${cond.value}) {`);
+        unwindTo(f, f.scope);
+        f.line("break;");
+        f.close();
+      }
     }
     emitInto(f, e.body, null);
     leaveScope(f);
@@ -737,11 +787,20 @@ const EMIT: Handlers = {
 
   WhileLet(f, e) {
     f.open("for (;;) {");
-    enterScope(f, "loop");
-    const s = emitScrutinee(f, e.scrut);
-    const test = patTest(f, e.pat, s);
-    if (test !== "1") f.line(`if (!${test}) break;`);
-    patBind(f, e.pat, s);
+    const loop = enterScope(f, "loop");
+    const sc = emitScrut(f, e.scrut, e.mode);
+    const test = patTest(f, e.pat, sc.v);
+    if (test !== "1") {
+      // no match: the loop ends. A temporary scrutinee is destroyed with the scope; a variable
+      // (consuming `while let`) keeps its value and is destroyed by its own scope.
+      f.open(`if (!${test}) {`);
+      unwindTo(f, loop);
+      f.line("break;");
+      f.close();
+    }
+    if (sc.owned !== null) takeScrut(f, sc);
+    patBind(f, e.pat, sc.v, e.mode === "ref");
+    if (sc.owned !== null) ownPattern(f, e.pat, sc.v);
     emitInto(f, e.body, null);
     leaveScope(f);
     f.close();
@@ -777,6 +836,8 @@ const EMIT: Handlers = {
     const itemType = e.pat.type;
     const item = f.g.ctype(itemType);
     f.open("{");
+    // a collection that is not a place is a temporary of this scope: it lives as long as the loop
+    enterScope(f, "block");
     // the collection: a pointer to the list (frozen for the loop, so the address is stable),
     // or the map handle
     const src = f.fresh("it");
@@ -821,6 +882,7 @@ const EMIT: Handlers = {
     emitInto(f, e.body, null);
     leaveScope(f);
     f.close();
+    leaveScope(f);
     f.close();
     return "0";
   },
@@ -830,7 +892,7 @@ const EMIT: Handlers = {
     if (loop === null) return ice("break outside a loop", e.span);
     if (e.value !== null) {
       if (loop.breakVar !== null && !isUnitLike(e.value.type)) {
-        const v = emitExpr(f, e.value);
+        const v = takeNow(f, e.value);
         f.line(`${loop.breakVar} = ${v};`);
       } else {
         emitDiscard(f, e.value);
@@ -852,8 +914,9 @@ const EMIT: Handlers = {
   Return(f, e) {
     if (e.value !== null && !isUnitLike(f.ret)) {
       // the value is computed before the scopes are left (defers run after it)
-      const v = emitExpr(f, e.value);
-      const t = f.isTemp(v) ? v : f.spill(f.ret, v);
+      // (the value is taken first, so leaving the scopes does not destroy it)
+      const v = takeNow(f, e.value);
+      const t = f.isTemp(v) ? v : f.alias(f.ret, v);
       unwindTo(f, f.fnScope);
       f.line(`return ${t};`);
     } else {

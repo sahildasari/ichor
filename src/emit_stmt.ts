@@ -7,8 +7,9 @@ import type { FnGen } from "./emit.ts";
 import { cStrZ } from "./emit_types.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import {
-  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, emitScrutinee, binaryExpr, isUnitLike, showValue, exprClass,
+  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, binaryExpr, isUnitLike, showValue, exprClass,
 } from "./emit_expr.ts";
+import { Taken, takeNow, ownLocal, assignPlace, emitScrut, takeScrut, ownPattern, needsDrop, dropValue } from "./emit_own.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 
 type Handler<K extends TStmt["kind"]> = (f: FnGen, s: Extract<TStmt, { kind: K }>) => void;
@@ -18,49 +19,74 @@ const CMP_OPS = new Set(["==", "!=", "<", "<=", ">", ">="]);
 const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
   Let(f, s) {
     if (s.pat.kind === "Bind" && s.else === null) {
-      // the common case: `let x = e`
-      const v = emitExpr(f, s.init);
+      // the common case: `let x = e`: the variable takes the value
+      const v = takeNow(f, s.init);
       f.declLocal(s.pat.local, isUnitLike(s.pat.local.type) ? "0" : v);
+      ownLocal(f, s.pat.local);
       return;
     }
-    const v = emitScrutinee(f, s.init);
+    // destructuring takes the value apart (a place only when the ownership pass said so)
+    const sc = emitScrut(f, s.init, s.consume ? "consume" : "borrow");
     if (s.else !== null) {
-      const test = patTest(f, s.pat, v);
+      const test = patTest(f, s.pat, sc.v);
       if (test !== "1") {
+        // the value is still owned by its temporary or variable while the `else` block leaves
         f.line(`if (!${test})`);
         emitInto(f, s.else, null); // a block that diverges
       }
     }
-    patBind(f, s.pat, v);
+    if (sc.owned !== null) takeScrut(f, sc);
+    patBind(f, s.pat, sc.v);
+    if (sc.owned !== null) ownPattern(f, s.pat, sc.v);
   },
 
   Assign(f, s) {
     const target = s.target;
     if (target.kind === "Index" && target.coll === "map" && s.op === null) {
       // `m[k] = v` inserts the key or overwrites its value
+      // the map takes the key and the value
       const map = emitPlace(f, target.obj);
-      const k0 = emitExpr(f, target.index);
-      const k = f.isTemp(k0) ? k0 : f.spill(target.index.type, k0);
-      const v0 = emitExpr(f, s.value);
-      const v = f.isTemp(v0) ? v0 : f.spill(s.value.type, v0);
+      const taken = new Taken(f);
+      const k0 = taken.own(target.index, true);
+      const v0 = taken.own(s.value, true);
+      taken.finish();
+      const k = f.isTemp(k0) ? k0 : f.alias(target.index.type, k0);
+      const v = f.isTemp(v0) ? v0 : f.alias(s.value.type, v0);
       const key = f.g.derive.keyFns(target.index.type);
-      f.line(`ic_map_set(${map}, ${key.hash}(&${k}), &${k}, &${v}, ${key.eq}, sizeof(${f.g.ctype(target.type)}));`);
+      const vt = f.g.ctype(target.type);
+      if (!needsDrop(f, target.index.type) && !needsDrop(f, target.type)) {
+        f.line(`ic_map_set(${map}, ${key.hash}(&${k}), &${k}, &${v}, ${key.eq}, sizeof(${vt}));`);
+        return;
+      }
+      // an existing entry keeps its key: its old value and the new key are destroyed
+      const h = f.fresh("h");
+      const slot = f.fresh("slot");
+      f.line(`uint64_t ${h} = ${key.hash}(&${k});`);
+      f.line(`${vt} *${slot} = (${vt} *)ic_map_find(${map}, ${h}, &${k}, ${key.eq}, 0);`);
+      f.open(`if (${slot}) {`);
+      dropValue(f, target.type, `(*${slot})`);
+      f.line(`*${slot} = ${v};`);
+      dropValue(f, target.index.type, k);
+      f.close();
+      f.line(`else ic_map_insert(${map}, ${h}, &${k}, &${v}, ${key.eq}, 0, 0);`);
       return;
     }
     const place = emitPlace(f, target);
     if (s.op === null) {
-      let v = emitExpr(f, s.value);
+      let v = takeNow(f, s.value);
       // the address of an element or of a box's contents is computed in the assignment itself:
       // a value that does more than read is finished first
       if (target.kind !== "Local" && exprClass(s.value) >= 2 && !f.isTemp(v) && !isUnitLike(target.type)) {
-        v = f.spill(s.value.type, v);
+        v = f.alias(s.value.type, v);
       }
-      if (!isUnitLike(target.type)) f.line(`${place} = ${v};`);
+      assignPlace(f, target, place, v);
       return;
     }
     // `x op= e` reads x, then evaluates e, then stores: left to right
     const [a, b] = emitOperands(f, [s.target, s.value]);
-    f.line(`${place} = ${binaryExpr(f, s.op, s.target.type, a!, b!, s.span)};`);
+    const r = binaryExpr(f, s.op, s.target.type, a!, b!, s.span);
+    if (needsDrop(f, target.type)) assignPlace(f, target, place, f.alias(target.type, r)); // `s += t` makes a new string
+    else f.line(`${place} = ${r};`);
   },
 
   Expr(f, s) {
@@ -80,7 +106,7 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
       let msg = "0";
       if (s.message !== null) {
         const m = emitExpr(f, s.message);
-        msg = `&${f.isTemp(m) ? m : f.spill({ k: "str" }, m)}`;
+        msg = `&${f.isTemp(m) ? m : f.alias({ k: "str" }, m)}`;
       }
       f.line(`ic_assert_fail(${text}, ${loc}, ${left}, ${right}, ${msg});`);
     };
@@ -88,8 +114,8 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
       // keep both operands so a failure can show them
       const t = prune(c.lhs.type);
       const ops = emitOperands(f, [c.lhs, c.rhs]);
-      const a = f.isTemp(ops[0]!) ? ops[0]! : f.spill(t, ops[0]!);
-      const b = f.isTemp(ops[1]!) ? ops[1]! : f.spill(t, ops[1]!);
+      const a = f.isTemp(ops[0]!) ? ops[0]! : f.alias(t, ops[0]!);
+      const b = f.isTemp(ops[1]!) ? ops[1]! : f.alias(t, ops[1]!);
       f.open(`if (!${binaryExpr(f, c.op, t, a, b, c.span)}) {`);
       enterScope(f, "block");
       const ls = showValue(f, t, a);

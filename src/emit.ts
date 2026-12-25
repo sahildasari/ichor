@@ -16,7 +16,7 @@ import { ice } from "./diag.ts";
 import type { Span } from "./diag.ts";
 import type { TExpr, LocalVar } from "./tast.ts";
 import type { Type, Program, FnInfo, TestInfo, NominalInfo, StructType, EnumType } from "./types.ts";
-import { prune, isCopy, typeStr, fieldTypeIn } from "./types.ts";
+import { prune, typeStr, fieldTypeIn } from "./types.ts";
 import { instantiate } from "./mono.ts";
 import type { FnBody } from "./mono.ts";
 import { mangleType, mangleFn, primCType, cStrZ } from "./emit_types.ts";
@@ -24,6 +24,7 @@ import type { EScope } from "./emit_scope.ts";
 import { newScope, leaveScope } from "./emit_scope.ts";
 import { emitBlockInto } from "./emit_expr.ts";
 import { DeriveGen } from "./emit_derive.ts";
+import { ownLocal } from "./emit_own.ts";
 
 export interface EmitOptions {
   /** "program": call `main`; "test": run the `test` blocks */
@@ -144,6 +145,10 @@ export class CGen {
     const f = new FnGen(this, body.ret, fn.module.file.path, fn.module.isPrelude);
     if (body.selfLocal) f.scope.locals.push(body.selfLocal);
     for (const p of body.paramLocals) f.scope.locals.push(p);
+    // an `own` parameter belongs to the callee, which destroys it unless it moves it on
+    for (const p of [...(body.selfLocal ? [body.selfLocal] : []), ...body.paramLocals]) {
+      if (p.mode === "own") ownLocal(f, p);
+    }
     if (fn.module.isPrelude) f.line("(void)ic_caller;");
     f.emitBody(body.body);
     const what = inst.typeArgs.length ? ` /* ${fn.name}<${inst.typeArgs.map(typeStr).join(", ")}> */` : "";
@@ -253,6 +258,8 @@ export class FnGen {
   fnScope: EScope;
   /** panics are reported at the caller's location, passed in as the C parameter `ic_caller` */
   callerLoc: boolean;
+  /** drop flags of the owned locals of types that need destroying (emit_own.ts) */
+  flags = new Map<LocalVar, string>();
 
   constructor(g: CGen, ret: Type, path: string, callerLoc = false) {
     this.g = g;
@@ -306,15 +313,17 @@ export class FnGen {
     return this.temps.has(s);
   }
 
-  /** Declares a temporary (uninitialised) and returns its name. */
+  /**
+   * Declares a temporary (uninitialised) and returns its name. It owns nothing yet: call
+   * `noteTemp` once it holds a value.
+   */
   declTemp(type: Type, prefix = "t"): string {
     const name = this.fresh(prefix);
     this.line(`${this.g.ctype(type)} ${name};`);
-    this.noteTemp(name, type);
     return name;
   }
 
-  /** Stores a value in a new named temporary. */
+  /** Stores a freshly made value in a new named temporary, which owns it. */
   spill(type: Type, value: string): string {
     const name = this.fresh();
     this.line(`${this.g.ctype(type)} ${name} = ${value};`);
@@ -322,9 +331,22 @@ export class FnGen {
     return name;
   }
 
-  /** Temporaries of move types are recorded in their scope: M2 drops them at scope exit. */
+  /**
+   * Stores a value in a new named temporary that does NOT own it: a shallow copy of a value
+   * that is borrowed, or whose ownership is handed on at once.
+   */
+  alias(type: Type, value: string): string {
+    const name = this.fresh();
+    this.line(`${this.g.ctype(type)} ${name} = ${value};`);
+    return name;
+  }
+
+  /**
+   * Makes the current scope the owner of an initialised temporary: it is destroyed when the
+   * scope is left, unless something takes it first (emit_own.ts).
+   */
   noteTemp(name: string, type: Type): void {
-    if (!isCopy(type)) this.scope.temps.push({ name, type });
+    if (this.g.derive.needsDrop(type)) this.scope.temps.push({ name, type });
   }
 
   /** The C lvalue of a local variable. */

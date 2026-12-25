@@ -70,53 +70,67 @@ function hasOr(p: TPat): boolean {
   return parts(p, "").some((x) => hasOr(x.pat));
 }
 
+/** Declares a binding of a mutable match: a pointer to the matched part (`init` null: set later). */
+function declRef(f: FnGen, p: Extract<TPat, { kind: "Bind" }>, init: string | null): void {
+  f.scope.locals.push(p.local);
+  const name = localCName(p.local);
+  f.line(`${f.g.ctype(p.local.type)} *${name}${init === null ? "" : ` = &${init}`};`);
+  f.line(`(void)${name};`);
+}
+
 /** Declares (without a value) every variable the pattern binds. */
-function declareAll(f: FnGen, p: TPat): void {
+function declareAll(f: FnGen, p: TPat, byRef: boolean): void {
   switch (p.kind) {
     case "Bind":
-      f.declLocal(p.local, null);
+      if (byRef) declRef(f, p, null);
+      else f.declLocal(p.local, null);
       return;
     case "Or":
       // every alternative binds the same variables
-      declareAll(f, p.alts[0]!);
+      declareAll(f, p.alts[0]!, byRef);
       return;
     default:
-      for (const part of parts(p, "")) declareAll(f, part.pat);
+      for (const part of parts(p, "")) declareAll(f, part.pat, byRef);
   }
 }
 
-function assignAll(f: FnGen, p: TPat, v: string): void {
+function assignAll(f: FnGen, p: TPat, v: string, byRef: boolean): void {
   switch (p.kind) {
     case "Bind":
-      f.line(`${localCName(p.local)} = ${v};`);
+      f.line(`${localCName(p.local)} = ${byRef ? "&" : ""}${v};`);
       return;
     case "Or":
       p.alts.forEach((alt, i) => {
         const last = i === p.alts.length - 1;
         const test = patTest(f, alt, v);
         f.open(i === 0 ? `if (${test}) {` : last ? "else {" : `else if (${test}) {`);
-        assignAll(f, alt, v);
+        assignAll(f, alt, v, byRef);
         f.close();
       });
       return;
     default:
-      for (const part of parts(p, v)) assignAll(f, part.pat, part.value);
+      for (const part of parts(p, v)) assignAll(f, part.pat, part.value, byRef);
   }
 }
 
-/** Binds the pattern's variables from `v`, which is known to match. */
-export function patBind(f: FnGen, p: TPat, v: string): void {
+/**
+ * Binds the pattern's variables from `v`, which is known to match. The bindings are shallow
+ * copies of their parts (who owns them is decided by the caller: emit_own.ts); with `byRef`
+ * (mutable match) they are pointers into `v`, which must be an lvalue.
+ */
+export function patBind(f: FnGen, p: TPat, v: string, byRef = false): void {
   if (hasOr(p)) {
     // which alternative matched is only known at run time: declare first, then assign
-    declareAll(f, p);
-    assignAll(f, p, v);
+    declareAll(f, p, byRef);
+    assignAll(f, p, v, byRef);
     return;
   }
   switch (p.kind) {
     case "Bind":
-      f.declLocal(p.local, v);
+      if (byRef) declRef(f, p, v);
+      else f.declLocal(p.local, v);
       return;
     default:
-      for (const part of parts(p, v)) patBind(f, part.pat, part.value);
+      for (const part of parts(p, v)) patBind(f, part.pat, part.value, byRef);
   }
 }
