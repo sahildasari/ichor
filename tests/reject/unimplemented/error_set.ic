@@ -1,4 +1,0 @@
-//! error: E0999 @3
-struct Bad { code: i64 }
-fn f() -> i64 ! Bad { 1 }
-fn main() {}

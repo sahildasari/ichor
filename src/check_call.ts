@@ -10,9 +10,11 @@ import { typeRefOf, resolveType, requireKey } from "./check_types.ts";
 import type { TypeRef } from "./check_types.ts";
 import { lookupBareVariant, findVariant, futureName, instNominal, resolvePath, variantOfModule, autoDeref } from "./check_expr.ts";
 import { conversion, primStatic } from "./check_conv.ts";
+import { markFallible, parseBuiltin } from "./check_errors.ts";
+import { interfaceOf, ifaceCall, consoleShorthand } from "./check_caps.ts";
 import type { BuiltinDef } from "./builtins.ts";
 import {
-  BUILTIN_FNS, BUILTIN_STATICS, HOST_CAPS, HOST_METHODS, HOST_FUTURE, FUTURE_METHODS, findOwnMethod, findAnyMethod,
+  BUILTIN_FNS, BUILTIN_STATICS, FUTURE_METHODS, findOwnMethod, findAnyMethod,
   typeKeyOf, builtinMethodNames,
 } from "./builtins.ts";
 import type { TExpr, TArg, FieldInitT } from "./tast.ts";
@@ -160,7 +162,8 @@ export function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr
   });
   const all = recv ? [{ mode: fn.self!, expr: recv }, ...checked] : checked;
   checkOverlap(cx, all);
-  return { kind: "Call", fn, typeArgs: targs, args: all, type: ret, span };
+  // a function with an error set: the call is a fallible operand (SPEC.md §8)
+  return markFallible({ kind: "Call", fn, typeArgs: targs, args: all, type: ret, span }, s === null ? fn.errors : fn.errors.map((t) => substType(t, s)));
 }
 
 function variantCall(cx: Checker, v: VariantInfo, args: A.Expr[], span: Span, targs: Type[] | null, expected: Type | null): TExpr {
@@ -361,6 +364,7 @@ function staticCall(
   }
   if (tr.k === "param") {
     if (name.name === "default") return defaultCall(cx, tr.param, args, span);
+    if (name.name === "__parse" && cx.mod.isPrelude) return parseBuiltin(cx, tr.param, args, span);
     checkLoose(cx, args);
     cx.error("E0201", `type parameter \`${tr.param.name}\` has no function \`${name.name}\``, name.span);
     return cx.errorExpr(span);
@@ -514,7 +518,11 @@ export const exprHandlers: ExprHandlers = {
           return variantCall(cx, v, e.args, e.span, targs, expected);
         }
         const def = BUILTIN_FNS.get(name);
-        if (def && callee.typeArgs === null) return callBuiltin(cx, def, null, e.args, e.span, e);
+        if (def && callee.typeArgs === null && (!def.hidden || cx.mod.isPrelude)) {
+          const call = callBuiltin(cx, def, null, e.args, e.span, e);
+          // print / println / eprintln go through the `Console` handler in scope
+          return def.uses === "Console" ? consoleShorthand(cx, name, call) : call;
+        }
       }
       const tr = typeRefOf(cx, callee);
       if (tr && tr.k === "prim") return conversion(cx, tr, e.args, e.span);
@@ -555,17 +563,9 @@ export const exprHandlers: ExprHandlers = {
         }
         return staticCall(cx, tr, callee.name, callee.typeArgs, e.args, e.span, e, expected);
       }
-      if (callee.obj.kind === "Name" && HOST_CAPS.has(callee.obj.name) && !cx.lookup(callee.obj.name)) {
-        // `Clock.now_ms()`: a method of a host interface (user items of that name were found above)
-        const id = `${callee.obj.name}.${callee.name.name}`;
-        const def = HOST_METHODS.get(id);
-        if (def) return callBuiltin(cx, def, null, e.args, e.span, e);
-        checkLoose(cx, e.args);
-        cx.requireCap(callee.obj.name, `\`${id}\``, e.span);
-        if (HOST_FUTURE[id]) return cx.unimpl(HOST_FUTURE[id]!, callee.span);
-        cx.error("E0201", `interface \`${callee.obj.name}\` has no method \`${callee.name.name}\``, callee.name.span);
-        return cx.errorExpr(e.span);
-      }
+      // `Interface.method(..)`: a call of the handler in scope (SPEC.md §9)
+      const iface = interfaceOf(cx, callee.obj);
+      if (iface !== null) return ifaceCall(cx, iface, callee.name, e.args, e.span);
       const recv = cx.checkExpr(callee.obj, null);
       return methodCall(cx, recv, callee.name, callee.typeArgs, e.args, e.span, e, expected);
     }

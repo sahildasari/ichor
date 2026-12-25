@@ -21,6 +21,8 @@ import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts
 import { emitStmt } from "./emit_stmt.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
+import { callString, emitFallibleReturn, emitRaise, emitQuestion, emitCatch, emitTry } from "./emit_errors.ts";
+import { emitIfaceCall, emitWith } from "./emit_caps.ts";
 
 type Handler<K extends TExpr["kind"]> = (f: FnGen, e: Extract<TExpr, { kind: K }>) => string;
 type Handlers = { [K in TExpr["kind"]]: Handler<K> };
@@ -616,11 +618,7 @@ const EMIT: Handlers = {
   },
 
   Call(f, e) {
-    const name = f.g.fnName(e.fn, e.typeArgs);
-    const args = emitArgs(f, e.args);
-    // prelude functions take the location to report panics at
-    if (e.fn.module.isPrelude) args.push(f.loc(e.span));
-    const call = `${name}(${args.join(", ")})`;
+    const call = callString(f, e);
     if (isUnitLike(e.type)) {
       f.line(`${call};`);
       return "0";
@@ -850,6 +848,7 @@ const EMIT: Handlers = {
   },
 
   Return(f, e) {
+    if (f.errs.length > 0) return emitFallibleReturn(f, e);
     if (e.value !== null && !isUnitLike(f.ret)) {
       // the value is computed before the scopes are left (defers run after it)
       const v = emitExpr(f, e.value);
@@ -872,4 +871,12 @@ const EMIT: Handlers = {
   Error(_f, e) {
     return ice("an erroneous expression reached code generation", e.span);
   },
+
+  // errors (emit_errors.ts) and capabilities (emit_caps.ts)
+  Raise: (f, e) => emitRaise(f, e),
+  Question: (f, e) => emitQuestion(f, e),
+  Catch: (f, e) => emitCatch(f, e),
+  Try: (f, e) => emitTry(f, e),
+  IfaceCall: (f, e) => emitIfaceCall(f, e),
+  With: (f, e) => emitWith(f, e),
 };

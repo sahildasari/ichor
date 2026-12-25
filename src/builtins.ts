@@ -94,17 +94,9 @@ export const BUILTIN_METHODS = new Map<TypeKey, Map<string, BuiltinDef>>();
 export const BUILTIN_STATICS = new Map<TypeKey, Map<string, BuiltinDef>>();
 /** The host interfaces of SPEC.md §9; `main` uses all of them implicitly. */
 export const HOST_CAPS: ReadonlySet<string> = new Set(["Console", "Fs", "Clock", "Env", "Random"]);
-/** Implemented methods of host interfaces, by "Interface.method". */
+/** The real implementations of host interface methods, by "Interface.method" (see `host` below). */
 export const HOST_METHODS = new Map<string, BuiltinDef>();
 /** Host interface methods that exist in the spec but are not implemented yet, with what they wait for. */
-export const HOST_FUTURE: Record<string, string> = {
-  "Fs.read": "`Fs.read` (needs error sets)",
-  "Fs.write": "`Fs.write` (needs error sets)",
-  "Fs.append": "`Fs.append` (needs error sets)",
-  "Fs.remove": "`Fs.remove` (needs error sets)",
-  "Fs.list": "`Fs.list` (needs error sets)",
-};
-
 type Emit = BuiltinDef["c"];
 export type Spec = ParamSpec | { inout: ParamSpec } | { own: ParamSpec };
 type Extra = Partial<Pick<BuiltinDef, "hidden" | "needs" | "check">>;
@@ -126,10 +118,16 @@ function fn(name: string, ps: Spec[], ret: RetSpec, effect: BuiltinDef["effect"]
   BUILTIN_FNS.set(name, { id: name, name, self: null, params: params(ps), ret, effect, atoms, uses, c });
 }
 
-/** A method of a host interface: `Clock.now_ms()`. The caller needs `uses <iface>`. */
+/**
+ * The real implementation of a host interface method, as a function only std/prelude.ic can
+ * call: `host("Clock", "now_ms", ..)` is `__clock_now_ms()`. The prelude's `HostClock` etc.
+ * implement the host interfaces with these; user code reaches them through the handler in scope.
+ */
 function host(iface: string, name: string, ps: Spec[], ret: RetSpec, c: Emit): void {
-  const id = `${iface}.${name}`;
-  HOST_METHODS.set(id, { id, name: id, self: null, params: params(ps), ret, effect: "effect", atoms: false, uses: iface, c });
+  const id = `__${iface.toLowerCase()}_${name}`;
+  const def: BuiltinDef = { id, name: id, self: null, params: params(ps), ret, effect: "effect", atoms: false, hidden: true, c };
+  HOST_METHODS.set(`${iface}.${name}`, def);
+  BUILTIN_FNS.set(id, def);
 }
 
 /** A method of a built-in type. With `atoms` the C template may mention an argument twice. */
@@ -272,6 +270,37 @@ host("Env", "get", [STR], optStr, (a, cx) => {
   return `(ic_env_get(${a[0]}, &${v}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
 });
 host("Fs", "exists", [STR], BOOL, (a) => `ic_fs_exists(${a[0]})`);
+// the fallible ones report failure through their result and put the reason in the last argument
+host("Fs", "read", [STR, { inout: STR }], optStr, (a, cx) => {
+  const v = cx.scratch(STR);
+  return `(ic_fs_read(${a[0]}, &${v}, ${a[1]}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
+});
+host("Fs", "write", [STR, STR, { inout: STR }], BOOL, (a) => `ic_fs_write(${a[0]}, ${a[1]}, false, ${a[2]})`);
+host("Fs", "append", [STR, STR, { inout: STR }], BOOL, (a) => `ic_fs_write(${a[0]}, ${a[1]}, true, ${a[2]})`);
+host("Fs", "remove", [STR, { inout: STR }], BOOL, (a) => `ic_fs_remove(${a[0]}, ${a[1]})`);
+host("Fs", "list", [STR, { inout: STR }], (_t, lang) => optionOf(lang, listOf(STR)), (a, cx) => {
+  const v = cx.scratch(listOf(STR));
+  return `(ic_fs_list(${a[0]}, &${v}, ${a[1]}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
+});
+
+/**
+ * Compiler-made built-in behind `T.parse(s)` (std/prelude.ic `__parse_num`): the text as a
+ * number of the type argument, or `None`. Not reachable by name.
+ */
+export const PARSE: BuiltinDef = {
+  id: "__parse",
+  name: "parse",
+  self: null,
+  params: [{ mode: "read", type: STR }],
+  ret: UNIT, // the checker gives the node its type: `Option<T>`
+  effect: "pure",
+  atoms: false,
+  c: (a, cx) => {
+    const t = cx.typeArgs[0]!;
+    const v = cx.scratch(t);
+    return `(ic_parse_${sfx(t)}(${a[0]}, &${v}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
+  },
+};
 
 // ---------------------------------------------------------------- integers
 
@@ -325,6 +354,11 @@ method("str", "find", "read", [STR], (_t, lang) => optionOf(lang, U64), "pure", 
   return `(ic_str_find(${a[0]}, ${a[1]}, &${i}) ? ${cx.some(cx.ret, i)} : ${cx.none(cx.ret)})`;
 });
 stat("str", "from_chars", [listOf(CHAR)], STR, "pure", (a) => `ic_str_from_chars(${a[0]})`);
+// the building block of `str.from_utf8` (std/prelude.ic): `None` if the bytes are not valid UTF-8
+stat("str", "__from_utf8", [listOf(U8)], optStr, "pure", (a, cx) => {
+  const v = cx.scratch(STR);
+  return `(ic_str_from_utf8(${a[0]}, &${v}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
+});
 
 /** Which method table applies to a (pruned) type. */
 export function typeKeyOf(t: Type): TypeKey | null {

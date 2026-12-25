@@ -46,11 +46,8 @@ tests/spec/reject/ownership/use_after_move_list_push.ic # not implemented yet: t
 tests/spec/reject/ownership/use_after_move_own_argument.ic # not implemented yet: move checking (E0401/E0403), planned with drops
 tests/spec/reject/ownership/use_after_move_own_self.ic # not implemented yet: move checking (E0401/E0403), planned with drops
 tests/spec/reject/ownership/use_after_struct_update.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/with_handler_place_inaccessible.ic # not implemented yet: interfaces
-tests/spec/run/ownership/defer_on_error_paths.ic # not implemented yet: error sets (`! E`)
 tests/spec/run/ownership/elements_leave_by_pop_and_remove.ic # not implemented yet: list literals and the `List` type
 tests/spec/run/ownership/escaping_closure_owns_captures.ic # not implemented yet: function types
 tests/spec/run/ownership/mutable_match_updates_in_place.ic # not implemented yet: the `Option` type
 tests/spec/run/ownership/nonescaping_closure_borrows_captures.ic # not implemented yet: list literals and the `List` type
 tests/spec/run/ownership/take_leaves_default.ic # not implemented yet: the `List` type
-tests/spec/run/ownership/with_borrowed_handler_usable_after.ic # not implemented yet: interfaces

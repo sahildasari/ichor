@@ -381,6 +381,43 @@ uint64_t ic_clock_now_ms(void);
 void ic_clock_sleep(uint64_t ms);
 uint64_t ic_random_u64(void);
 _Noreturn void ic_exit(int32_t code);
+/* Fallible file operations: false on failure, with the reason stored in *reason. */
+bool ic_fs_read(ic_str path, ic_str *out, ic_str *reason);
+bool ic_fs_write(ic_str path, ic_str data, bool append, ic_str *reason);
+bool ic_fs_remove(ic_str path, ic_str *reason);
+/* The names in a directory (without `.` and `..`), sorted. */
+bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason);
+
+/* T.parse(s): the whole text must be a number that fits the type. */
+bool ic_parse_i8(ic_str s, int8_t *out);
+bool ic_parse_i16(ic_str s, int16_t *out);
+bool ic_parse_i32(ic_str s, int32_t *out);
+bool ic_parse_i64(ic_str s, int64_t *out);
+bool ic_parse_u8(ic_str s, uint8_t *out);
+bool ic_parse_u16(ic_str s, uint16_t *out);
+bool ic_parse_u32(ic_str s, uint32_t *out);
+bool ic_parse_u64(ic_str s, uint64_t *out);
+bool ic_parse_f32(ic_str s, float *out);
+bool ic_parse_f64(ic_str s, double *out);
+/* str.from_utf8(bytes): false if the bytes (a List<u8>) are not valid UTF-8. */
+bool ic_str_from_utf8(ic_list bytes, ic_str *out);
+
+/* ------------------------------------------------------------------ capabilities and errors */
+
+/* Handler evidence (SPEC.md section 9): what `with I = h { .. }` installs and what a function
+ * that `uses I` receives as a hidden parameter. `self` points at the handler value, `vt` at
+ * the table of the impl's methods for the interface (a generated `ic_vt_<Interface>`), and
+ * `env` at the evidence the impl's own methods use: the handlers in scope at the `with`. */
+typedef struct ic_ev {
+  void *self;
+  const void *vt;
+  const struct ic_ev *const *env;
+} ic_ev;
+
+/* An error that escaped `main`: prints `error: <shown>` on stderr and exits with status 1. */
+_Noreturn void ic_main_error(ic_str shown);
+/* An error that escaped a test body (`?` / `raise` in a test): fails the test. */
+_Noreturn void ic_test_error(ic_str shown, const char *loc);
 
 /* ------------------------------------------------------------------ program and test entry */
 

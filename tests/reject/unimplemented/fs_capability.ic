@@ -1,4 +1,0 @@
-//! error: E0999 @3
-fn main() {
-    let text = Fs.read("somewhere")
-}
