@@ -1,0 +1,348 @@
+// C code generation: typed tree -> one C translation unit.
+//
+//   emit.ts          CGen (whole-program state: types, helpers, function queue), FnGen (one body)
+//   emit_types.ts    name mangling, C type names, literals
+//   emit_derive.ts   generated Show / Eq / Ord / clone helpers per type
+//   emit_scope.ts    lexical scopes and the single scope-exit path (defers now, drops in M2)
+//   emit_expr.ts     expressions (one handler per node kind) and evaluation order
+//   emit_stmt.ts     statements
+//   emit_pattern.ts  pattern tests and bindings
+//
+// Ichor evaluates left to right; C does not promise that. `emitOperands` (emit_expr.ts) puts
+// operands into temporaries wherever C's unspecified order could be observed.
+
+import { ice } from "./diag.ts";
+import type { Span } from "./diag.ts";
+import type { TExpr, LocalVar } from "./tast.ts";
+import type { Type, Program, FnInfo, TestInfo, NominalInfo, StructType, EnumType } from "./types.ts";
+import { prune, isCopy, typeStr } from "./types.ts";
+import { mangleType, mangleFn, primCType, cStrZ } from "./emit_types.ts";
+import type { EScope } from "./emit_scope.ts";
+import { newScope, leaveScope } from "./emit_scope.ts";
+import { emitBlockInto } from "./emit_expr.ts";
+import { DeriveGen } from "./emit_derive.ts";
+
+export interface EmitOptions {
+  /** "program": call `main`; "test": run the `test` blocks */
+  mode: "program" | "test";
+}
+
+/** One function instance to generate (type arguments are empty until generics land). */
+interface FnInstance {
+  fn: FnInfo;
+  typeArgs: Type[];
+  cname: string;
+}
+
+export class CGen {
+  program: Program;
+  /** struct / union definitions, in dependency order */
+  typeDefs: string[] = [];
+  private typeNames = new Map<string, string>();
+  protos: string[] = [];
+  bodies: string[] = [];
+  derive: DeriveGen;
+  private queue: FnInstance[] = [];
+  private requested = new Map<string, FnInstance>();
+
+  constructor(program: Program) {
+    this.program = program;
+    this.derive = new DeriveGen(this);
+  }
+
+  // ------------------------------------------------------------ types
+
+  /** The C type for an Ichor type; emits its definition on first use. */
+  ctype(t0: Type): string {
+    const t = prune(t0);
+    const prim = primCType(t);
+    if (prim !== null) return prim;
+    const key = mangleType(t);
+    const known = this.typeNames.get(key);
+    if (known) return known;
+    const name = `ic_t_${key}`;
+    this.typeNames.set(key, name);
+    switch (t.k) {
+      case "tuple": {
+        // field types first: C needs complete types for by-value members
+        const fields = t.elems.map((e, i) => `  ${this.ctype(e)} _${i};`);
+        this.typeDefs.push(`typedef struct ${name} {\n${fields.join("\n")}\n} ${name};`);
+        break;
+      }
+      case "struct": {
+        const fields = t.decl.fields.map((f) => `  ${this.ctype(f.type)} ${fieldName(f.name)};`);
+        if (fields.length === 0) fields.push("  uint8_t _empty;");
+        this.typeDefs.push(`typedef struct ${name} {\n${fields.join("\n")}\n} ${name}; /* ${typeStr(t)} */`);
+        break;
+      }
+      case "enum": {
+        const members: string[] = [];
+        for (const v of t.decl.variants) {
+          if (v.fields.length === 0) continue;
+          const fs = v.fields.map((f) => `${this.ctype(f.type)} ${fieldName(f.name)};`).join(" ");
+          members.push(`    struct { ${fs} } ${variantMember(v.name)};`);
+        }
+        const union = members.length ? `\n  union {\n${members.join("\n")}\n  } u;` : "";
+        this.typeDefs.push(`typedef struct ${name} {\n  uint32_t tag;${union}\n} ${name}; /* ${typeStr(t)} */`);
+        break;
+      }
+      default:
+        ice(`no C type for ${typeStr(t)}`);
+    }
+    return name;
+  }
+
+  // ------------------------------------------------------------ functions
+
+  /** The C name of a function instance; schedules its body for generation. */
+  fnName(fn: FnInfo, typeArgs: Type[] = []): string {
+    const cname = mangleFn(fn, typeArgs);
+    if (!this.requested.has(cname)) {
+      const inst = { fn, typeArgs, cname };
+      this.requested.set(cname, inst);
+      this.queue.push(inst);
+    }
+    return cname;
+  }
+
+  private signature(inst: FnInstance): string {
+    const { fn } = inst;
+    const ret = this.retType(fn.ret);
+    const params: string[] = [];
+    if (fn.selfLocal) params.push(this.paramDecl(fn.selfLocal));
+    for (const p of fn.paramLocals) params.push(this.paramDecl(p));
+    return `static ${ret} ${inst.cname}(${params.length ? params.join(", ") : "void"})`;
+  }
+
+  retType(t: Type): string {
+    const k = prune(t).k;
+    return k === "unit" || k === "never" || k === "error" ? "void" : this.ctype(t);
+  }
+
+  private paramDecl(local: LocalVar): string {
+    const ty = this.ctype(local.type);
+    return local.mode === "inout" ? `${ty} *${localCName(local)}` : `${ty} ${localCName(local)}`;
+  }
+
+  private emitFn(inst: FnInstance): void {
+    const { fn } = inst;
+    if (fn.body === null) ice(`function ${fn.name} has no checked body`, fn.span);
+    const sig = this.signature(inst);
+    this.protos.push(`${sig};`);
+    const f = new FnGen(this, fn.ret, fn.module.file.path);
+    if (fn.selfLocal) f.scope.locals.push(fn.selfLocal);
+    for (const p of fn.paramLocals) f.scope.locals.push(p);
+    f.emitBody(fn.body);
+    this.bodies.push(`${sig} {\n${f.out.join("\n")}\n}`);
+  }
+
+  private emitTest(t: TestInfo, index: number): string {
+    const cname = `ic_test_${index}`;
+    const sig = `static void ${cname}(void)`;
+    this.protos.push(`${sig};`);
+    const f = new FnGen(this, { k: "unit" }, t.module.file.path);
+    f.emitBody(t.body!);
+    this.bodies.push(`${sig} { /* test ${cStrZ(t.name)} */\n${f.out.join("\n")}\n}`);
+    return cname;
+  }
+
+  private drain(): void {
+    while (this.queue.length > 0) this.emitFn(this.queue.shift()!);
+  }
+
+  generate(opts: EmitOptions): string {
+    const program = this.program;
+    let entry: string;
+    // every non-generic function is generated, used or not, so that its C is always compiled
+    for (const m of program.modules) {
+      for (const fn of m.fns) {
+        if (fn.generics.length === 0 && fn.body !== null) this.fnName(fn);
+      }
+    }
+    this.drain();
+    if (opts.mode === "test") {
+      const cases: string[] = [];
+      for (const m of program.modules) {
+        m.tests.forEach((t) => {
+          if (t.body === null) return;
+          const cname = this.emitTest(t, cases.length);
+          cases.push(`  {${cStrZ(t.name)}, ${cname}},`);
+        });
+      }
+      this.drain();
+      entry =
+        `static const ic_test_case ic_tests[] = {\n${cases.join("\n")}\n  {0, 0}\n};\n\n` +
+        `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n` +
+        `  return ic_test_main(argc, argv, ic_tests, ${cases.length});\n}\n`;
+    } else {
+      if (!program.main) ice("no main function");
+      entry =
+        `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n` +
+        `  ${this.fnName(program.main)}();\n  return ic_rt_finish();\n}\n`;
+      this.drain();
+    }
+    const parts = [
+      "/* Generated by the Ichor compiler. Do not edit. */",
+      '#include "ic_rt.h"',
+      "",
+      "/* ---- types ---- */",
+      ...this.typeDefs,
+      "",
+      "/* ---- derived helpers ---- */",
+      ...this.derive.protos,
+      ...this.derive.bodies,
+      "",
+      "/* ---- functions ---- */",
+      ...this.protos,
+      "",
+      ...this.bodies.map((b) => b + "\n"),
+      entry,
+    ];
+    return parts.join("\n");
+  }
+}
+
+export function emitProgram(program: Program, opts: EmitOptions): string {
+  return new CGen(program).generate(opts);
+}
+
+/** C member name of a struct field (prefixed: Ichor field names may be C keywords). */
+export function fieldName(name: string): string {
+  return /^[0-9]/.test(name) ? `_${name}` : `f_${name}`;
+}
+
+/** C union member holding the fields of an enum variant (prefixed: `NULL`, `EOF` are macros). */
+export function variantMember(name: string): string {
+  return `v_${name}`;
+}
+
+/** C identifier of a local variable: unique in the program, so shadowing needs no care. */
+export function localCName(local: LocalVar): string {
+  return `${local.name === "_" ? "v" : local.name}_${local.id}`;
+}
+
+/** Emits the body of one function (or test). */
+export class FnGen {
+  g: CGen;
+  out: string[] = [];
+  private depth = 1;
+  private nextTmp = 0;
+  private temps = new Set<string>();
+  ret: Type;
+  /** source path, for panic locations */
+  path: string;
+  /** innermost scope */
+  scope: EScope;
+  /** the function's outermost scope: `return` exits through here */
+  fnScope: EScope;
+
+  constructor(g: CGen, ret: Type, path: string) {
+    this.g = g;
+    this.ret = ret;
+    this.path = path;
+    this.scope = this.fnScope = newScope("fn", null);
+  }
+
+  line(s: string): void {
+    this.out.push("  ".repeat(this.depth) + s);
+  }
+
+  open(s: string): void {
+    this.line(s);
+    this.depth++;
+  }
+
+  close(s = "}"): void {
+    this.depth--;
+    this.line(s);
+  }
+
+  /**
+   * Runs `f` collecting the lines it emits instead of writing them. Used where code must be
+   * placed conditionally (short-circuit operators, loop conditions).
+   */
+  capture<T>(f: () => T): { value: T; lines: string[] } {
+    const saved = this.out;
+    this.out = [];
+    try {
+      const value = f();
+      return { value, lines: this.out };
+    } finally {
+      this.out = saved;
+    }
+  }
+
+  splice(lines: string[], extraDepth = 0): void {
+    const pad = "  ".repeat(extraDepth);
+    for (const l of lines) this.out.push(pad + l);
+  }
+
+  fresh(prefix = "t"): string {
+    const name = `${prefix}${this.nextTmp++}`;
+    this.temps.add(name);
+    return name;
+  }
+
+  isTemp(s: string): boolean {
+    return this.temps.has(s);
+  }
+
+  /** Declares a temporary (uninitialised) and returns its name. */
+  declTemp(type: Type, prefix = "t"): string {
+    const name = this.fresh(prefix);
+    this.line(`${this.g.ctype(type)} ${name};`);
+    this.noteTemp(name, type);
+    return name;
+  }
+
+  /** Stores a value in a new named temporary. */
+  spill(type: Type, value: string): string {
+    const name = this.fresh();
+    this.line(`${this.g.ctype(type)} ${name} = ${value};`);
+    this.noteTemp(name, type);
+    return name;
+  }
+
+  /** Temporaries of move types are recorded in their scope: M2 drops them at scope exit. */
+  private noteTemp(name: string, type: Type): void {
+    if (!isCopy(type)) this.scope.temps.push({ name, type });
+  }
+
+  /** The C lvalue of a local variable. */
+  local(l: LocalVar): string {
+    return l.mode === "inout" ? `(*${localCName(l)})` : localCName(l);
+  }
+
+  /** Declares a local in the current scope. */
+  declLocal(l: LocalVar, init: string | null): void {
+    this.scope.locals.push(l);
+    const ty = this.g.ctype(l.type);
+    const name = localCName(l);
+    this.line(init === null ? `${ty} ${name};` : `${ty} ${name} = ${init};`);
+    // locals may be unused; keep the C free of warnings
+    this.line(`(void)${name};`);
+  }
+
+  /** "file:line" of a span as a C string literal, for panics. */
+  loc(span: Span): string {
+    const { line } = span.file.lineCol(span.start);
+    return cStrZ(`${span.file.path}:${line}`);
+  }
+
+  emitBody(body: TExpr): void {
+    const rk = prune(this.ret).k;
+    const hasValue = rk !== "unit" && rk !== "never" && rk !== "error";
+    const diverges = prune(body.type).k === "never";
+    let dest: string | null = null;
+    if (hasValue && !diverges) {
+      dest = "ic_ret";
+      this.line(`${this.g.ctype(this.ret)} ic_ret;`);
+    }
+    emitBlockInto(this, body, dest);
+    leaveScope(this, !diverges);
+    if (dest !== null) this.line("return ic_ret;");
+    else if (hasValue) this.line("__builtin_unreachable();");
+  }
+}
+
+export type { NominalInfo, StructType, EnumType };

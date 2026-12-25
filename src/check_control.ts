@@ -1,0 +1,298 @@
+// Checking of blocks, `if`, `match`, loops and the jumps `break` / `continue` / `return`.
+
+import type * as A from "./ast.ts";
+import type { Checker, ExprHandlers, LoopCx } from "./check.ts";
+import { checkPattern, declareBindings } from "./check_pattern.ts";
+import { checkMatchExhaustive, isIrrefutable } from "./exhaust.ts";
+import type { TExpr, TStmt, TArm, TBlock } from "./tast.ts";
+import type { Type } from "./types.ts";
+import { prune, unify, typeStr, isIntLike, BOOL, UNIT, NEVER, CHAR } from "./types.ts";
+
+/**
+ * Joins the types of the branches of an `if`/`match`. With `discard` the value is unused and
+ * the result is `()` (or `Never` when every branch diverges).
+ */
+class Join {
+  cx: Checker;
+  type: Type | null = null;
+  allNever = true;
+  discard: boolean;
+  expected: Type | null;
+
+  constructor(cx: Checker, expected: Type | null, discard: boolean) {
+    this.cx = cx;
+    this.expected = expected;
+    this.discard = discard;
+  }
+
+  /** The hint to check the next branch with. */
+  hint(): Type | null {
+    return this.discard ? null : this.type ?? this.expected;
+  }
+
+  add(te: TExpr): TExpr {
+    const t = prune(te.type);
+    if (t.k === "never") return te;
+    this.allNever = false;
+    if (this.discard) return te;
+    if (this.type === null) {
+      this.type = te.type;
+      return te;
+    }
+    if (t.k !== "error" && !unify(this.type, t)) {
+      this.cx.error(
+        "E0301",
+        `type mismatch between branches: expected \`${typeStr(this.type)}\`, found \`${typeStr(t)}\``,
+        blame(te),
+        "every branch must produce the same type",
+      );
+    }
+    return te;
+  }
+
+  result(): Type {
+    if (this.allNever) return NEVER;
+    if (this.discard) return UNIT;
+    return this.type ?? UNIT;
+  }
+}
+
+function blame(te: TExpr): A.Expr["span"] {
+  if (te.kind === "Block" && te.tail) return blame(te.tail);
+  return te.span;
+}
+
+export function checkBlock(cx: Checker, e: A.Block, expected: Type | null, discard: boolean): TBlock {
+  return cx.scoped(() => {
+    const stmts: TStmt[] = [];
+    let tail: TExpr | null = null;
+    let diverges = false;
+    const n = e.stmts.length;
+    e.stmts.forEach((s, i) => {
+      if (i === n - 1 && s.kind === "ExprStmt") {
+        tail = cx.checkExpr(s.expr, discard ? null : expected, discard);
+        cx.finishLiterals();
+        return;
+      }
+      const ts = cx.checkStmt(s);
+      if (ts === null) return;
+      stmts.push(ts);
+      if (ts.kind === "Expr" && prune(ts.expr.type).k === "never") diverges = true;
+      if (ts.kind === "Let" && prune(ts.init.type).k === "never") diverges = true;
+    });
+    let type: Type;
+    const t = tail as TExpr | null;
+    if (t !== null) {
+      const tt = prune(t.type);
+      if (discard && tt.k !== "never") {
+        // the value is unused: keep the expression as a statement
+        stmts.push({ kind: "Expr", span: t.span, expr: t });
+        tail = null;
+        type = diverges ? NEVER : UNIT;
+      } else {
+        type = t.type;
+      }
+    } else {
+      type = diverges ? NEVER : UNIT;
+    }
+    return { kind: "Block", stmts, tail, type, span: e.span };
+  });
+}
+
+function loopBody(cx: Checker, loop: LoopCx, body: A.Block): TExpr {
+  cx.body!.loops.push(loop);
+  try {
+    return checkBlock(cx, body, null, true);
+  } finally {
+    cx.body!.loops.pop();
+  }
+}
+
+export const exprHandlers: ExprHandlers = {
+  Block(cx, e, expected, discard) {
+    return checkBlock(cx, e, expected, discard);
+  },
+
+  If(cx, e, expected, discard) {
+    const noElse = e.else === null;
+    const join = new Join(cx, expected, discard || noElse);
+    if (e.letPat !== null) {
+      const scrut = cx.checkExpr(e.cond, null);
+      const st = cx.resolved(scrut.type);
+      const binds = new Map();
+      const pat = checkPattern(cx, e.letPat, st, binds, false);
+      const then = cx.scoped(() => {
+        declareBindings(cx, binds);
+        return join.add(checkBlock(cx, e.then, join.hint(), join.discard));
+      });
+      let els: TExpr | null = null;
+      if (e.else !== null) els = join.add(cx.checkExpr(e.else, join.hint(), join.discard));
+      else join.allNever = false;
+      return { kind: "IfLet", pat, scrut, then, else: els, type: join.result(), span: e.span };
+    }
+    const cond = cx.expect(e.cond, BOOL);
+    const then = join.add(checkBlock(cx, e.then, join.hint(), join.discard));
+    let els: TExpr | null = null;
+    if (e.else !== null) els = join.add(cx.checkExpr(e.else, join.hint(), join.discard));
+    else join.allNever = false;
+    return { kind: "If", cond, then, else: els, type: join.result(), span: e.span };
+  },
+
+  Match(cx, e, expected, discard) {
+    if (e.scrut.kind === "Ref") {
+      cx.checkExpr(e.scrut.operand, null);
+      return cx.unimpl("mutable match (`match &place`)", e.scrut.span);
+    }
+    const scrut = cx.checkExpr(e.scrut, null);
+    const st = cx.resolved(scrut.type);
+    const join = new Join(cx, expected, discard);
+    const arms: TArm[] = [];
+    for (const arm of e.arms) {
+      cx.scoped(() => {
+        const binds = new Map();
+        const pat = checkPattern(cx, arm.pat, st, binds, false);
+        declareBindings(cx, binds);
+        const guard = arm.guard ? cx.expect(arm.guard, BOOL) : null;
+        cx.finishLiterals();
+        const body = join.add(cx.checkExpr(arm.body, join.hint(), join.discard));
+        cx.finishLiterals();
+        arms.push({ pat, guard, body, span: arm.span });
+      });
+    }
+    if (st.k !== "error") checkMatchExhaustive(cx, st, arms, e);
+    if (st.k === "never") join.allNever = true;
+    return { kind: "Match", scrut, arms, type: arms.length === 0 && st.k !== "never" ? UNIT : join.result(), span: e.span };
+  },
+
+  While(cx, e) {
+    const loop: LoopCx = { kind: "while", result: null, breaks: 0 };
+    if (e.letPat !== null) {
+      const scrut = cx.checkExpr(e.cond, null);
+      const st = cx.resolved(scrut.type);
+      return cx.scoped(() => {
+        const binds = new Map();
+        const pat = checkPattern(cx, e.letPat!, st, binds, false);
+        declareBindings(cx, binds);
+        const body = loopBody(cx, loop, e.body);
+        return { kind: "WhileLet", pat, scrut, body, type: UNIT, span: e.span };
+      });
+    }
+    const cond = cx.expect(e.cond, BOOL);
+    const body = loopBody(cx, loop, e.body);
+    return { kind: "While", cond, body, type: UNIT, span: e.span };
+  },
+
+  Loop(cx, e) {
+    const loop: LoopCx = { kind: "loop", result: null, breaks: 0 };
+    const body = loopBody(cx, loop, e.body);
+    const type = loop.breaks === 0 ? NEVER : loop.result ?? UNIT;
+    return { kind: "Loop", body, type, span: e.span };
+  },
+
+  For(cx, e) {
+    const loop: LoopCx = { kind: "for", result: null, breaks: 0 };
+    if (e.iter.kind !== "Range") {
+      // iteration over collections and iterators comes with List/Map/Iterator
+      if (e.iter.kind === "Ref") cx.checkExpr(e.iter.operand, null);
+      else cx.checkExpr(e.iter, null);
+      return cx.unimpl("`for` over anything but a range `a..b` / `a..=b`", e.iter.span);
+    }
+    let lo = cx.checkExpr(e.iter.lo, null);
+    let hi = cx.checkExpr(e.iter.hi, lo.type);
+    const lt = prune(lo.type);
+    const ht = prune(hi.type);
+    if (lt.k === "never") lo = cx.coerce(lo, hi.type);
+    else if (ht.k === "never") hi = cx.coerce(hi, lo.type);
+    if (lt.k !== "error" && ht.k !== "error" && !unify(lo.type, hi.type)) {
+      cx.error(
+        "E0301",
+        `mismatched range bounds: \`${typeStr(lo.type)}\` and \`${typeStr(hi.type)}\``,
+        e.iter.span,
+        "both bounds must have the same type",
+      );
+    }
+    const t = cx.resolved(lo.type);
+    if (t.k !== "error" && !isIntLike(t) && t !== CHAR && t.k !== "char") {
+      cx.error("E0301", `cannot iterate over a range of \`${typeStr(t)}\``, e.iter.span, "expected integers");
+    }
+    if (t.k === "char") return cx.unimpl("`for` over a range of `char`", e.iter.span);
+    return cx.scoped(() => {
+      let name: string;
+      if (e.pat.kind === "PBind") name = e.pat.name.name;
+      else if (e.pat.kind === "PWild") name = "_";
+      else {
+        cx.error("E0301", `a range yields single values of type \`${typeStr(t)}\`; expected a plain name here`, e.pat.span);
+        name = "_";
+      }
+      const local = cx.newLocal(name, t, false, "for", e.pat.span);
+      if (name !== "_") cx.declare(local);
+      const body = loopBody(cx, loop, e.body);
+      return { kind: "ForRange", local, lo, hi, inclusive: (e.iter as Extract<A.Expr, { kind: "Range" }>).inclusive, body, type: UNIT, span: e.span };
+    });
+  },
+
+  Break(cx, e) {
+    const loops = cx.body?.loops ?? [];
+    const loop = loops[loops.length - 1];
+    if (!loop) {
+      if (e.value) cx.checkExpr(e.value, null);
+      cx.error("E0307", "`break` outside a loop", e.span);
+      return { kind: "Error", type: NEVER, span: e.span };
+    }
+    loop.breaks++;
+    let value: TExpr | null = null;
+    if (e.value !== null) {
+      if (loop.kind !== "loop") {
+        cx.checkExpr(e.value, null);
+        cx.error("E0307", `\`break\` with a value is only allowed inside \`loop\`, not \`${loop.kind}\``, e.value.span);
+      } else if (loop.result === null) {
+        value = cx.checkExpr(e.value, null);
+        if (prune(value.type).k !== "never") loop.result = value.type;
+      } else {
+        value = cx.expect(e.value, loop.result);
+      }
+    } else if (loop.kind === "loop") {
+      if (loop.result === null) loop.result = UNIT;
+      else if (!unify(loop.result, UNIT)) {
+        cx.error(
+          "E0301",
+          `type mismatch: this \`break\` has no value but the loop yields \`${typeStr(loop.result)}\``,
+          e.span,
+        );
+      }
+    }
+    return { kind: "Break", value, type: NEVER, span: e.span };
+  },
+
+  Continue(cx, e) {
+    const loops = cx.body?.loops ?? [];
+    if (loops.length === 0) {
+      cx.error("E0307", "`continue` outside a loop", e.span);
+      return { kind: "Error", type: NEVER, span: e.span };
+    }
+    return { kind: "Continue", type: NEVER, span: e.span };
+  },
+
+  Return(cx, e) {
+    const body = cx.body;
+    if (!body) {
+      if (e.value) cx.checkExpr(e.value, null);
+      cx.error("E0307", "`return` outside a function", e.span);
+      return { kind: "Error", type: NEVER, span: e.span };
+    }
+    let value: TExpr | null = null;
+    const ret = prune(body.ret);
+    if (e.value !== null) {
+      value = cx.coerce(cx.checkExpr(e.value, body.ret), body.ret, "E0307");
+    } else if (ret.k !== "unit" && ret.k !== "error") {
+      cx.error(
+        "E0307",
+        `\`return\` without a value in a function that returns \`${typeStr(ret)}\``,
+        e.span,
+      );
+    }
+    return { kind: "Return", value, type: NEVER, span: e.span };
+  },
+};
+
+export { isIrrefutable };

@@ -1,0 +1,684 @@
+// Expression code generation: one handler per typed-tree node kind (table `EMIT` below).
+//
+// Contract of `emitExpr(f, e)`: it appends any statements the expression needs to `f` and
+// returns a C expression for the value. The caller uses that string exactly once and before
+// emitting anything else that could change what it reads; `emitOperands` does this for
+// sibling operands and is the one place that implements left-to-right evaluation order.
+// Expressions of type `()` / `Never` are emitted as statements and yield "0".
+// A value of a move type produced by an operation always lands in a named temporary.
+
+import { ice } from "./diag.ts";
+import type { Span } from "./diag.ts";
+import type { BinOp } from "./ast.ts";
+import type { TExpr, TArg, TBlock } from "./tast.ts";
+import { isPlace } from "./tast.ts";
+import type { Type, IntType, FloatType } from "./types.ts";
+import { prune, isCopy } from "./types.ts";
+import type { FnGen } from "./emit.ts";
+import { fieldName, variantMember } from "./emit.ts";
+import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
+import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts";
+import { emitStmt } from "./emit_stmt.ts";
+import { patTest, patBind } from "./emit_pattern.ts";
+import type { BuiltinEmitCx } from "./builtins.ts";
+
+type Handler<K extends TExpr["kind"]> = (f: FnGen, e: Extract<TExpr, { kind: K }>) => string;
+type Handlers = { [K in TExpr["kind"]]: Handler<K> };
+
+export function isUnitLike(t: Type): boolean {
+  const k = prune(t).k;
+  return k === "unit" || k === "never" || k === "error";
+}
+
+/** A plain identifier or number: safe to mention several times. */
+function isAtom(s: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) || /^[0-9]+$/.test(s);
+}
+
+// ---------------------------------------------------------------- evaluation order
+
+/** What evaluating an expression can do, from the point of view of its siblings. */
+const CONST = 0; // nothing: a literal
+const READ = 1; // reads variables
+const PANIC = 2; // may panic; writes nothing
+const EFFECT = 3; // may write, call, jump
+
+const classCache = new WeakMap<TExpr, number>();
+
+export function exprClass(e: TExpr): number {
+  let c = classCache.get(e);
+  if (c === undefined) {
+    c = computeClass(e);
+    classCache.set(e, c);
+  }
+  return c;
+}
+
+function maxClass(es: TExpr[], floor = CONST): number {
+  let m = floor;
+  for (const e of es) m = Math.max(m, exprClass(e));
+  return m;
+}
+
+function computeClass(e: TExpr): number {
+  switch (e.kind) {
+    case "IntLit":
+    case "FloatLit":
+    case "BoolLit":
+    case "CharLit":
+    case "StrLit":
+    case "Unit":
+    case "Const":
+      return CONST;
+    case "Local":
+      return READ;
+    case "Field":
+    case "TupleField":
+      return Math.max(READ, exprClass(e.obj));
+    case "Unary": {
+      const t = prune(e.type);
+      return Math.max(exprClass(e.operand), e.op === "-" && t.k === "int" ? PANIC : CONST);
+    }
+    case "Binary": {
+      const t = prune(e.lhs.type);
+      const panics = t.k === "int" && ["+", "-", "*", "/", "%", "<<", ">>"].includes(e.op);
+      return Math.max(exprClass(e.lhs), exprClass(e.rhs), panics ? PANIC : CONST);
+    }
+    case "Logical":
+      return Math.max(exprClass(e.lhs), exprClass(e.rhs));
+    case "Conv":
+      return exprClass(e.operand);
+    case "Tuple":
+      return maxClass(e.elems);
+    case "StructLit":
+      return Math.max(maxClass(e.inits.map((i) => i.value)), e.base ? exprClass(e.base) : CONST);
+    case "Variant":
+      return maxClass(e.inits.map((i) => i.value));
+    case "Interp":
+      return maxClass(e.parts.filter((p): p is TExpr => typeof p !== "string"), READ);
+    case "Builtin": {
+      if (e.def.effect === "effect") return EFFECT;
+      if (e.args.some((a) => a.mode === "inout")) return EFFECT;
+      return maxClass(e.args.map((a) => a.expr), e.def.effect === "panic" ? PANIC : READ);
+    }
+    default:
+      return EFFECT;
+  }
+}
+
+/** Must operand `i` be stored before the later operands are evaluated? */
+function mustSpill(classes: number[], i: number): boolean {
+  const ci = classes[i]!;
+  if (ci === CONST) return false;
+  for (let j = i + 1; j < classes.length; j++) {
+    const cj = classes[j]!;
+    if (cj === CONST) continue;
+    if (cj === EFFECT || ci === EFFECT || (ci === PANIC && cj === PANIC)) return true;
+  }
+  return false;
+}
+
+/**
+ * Evaluates operands strictly left to right and returns their C expressions. An operand is
+ * moved into a temporary when a later operand could otherwise be observed to run first.
+ */
+export function emitOperands(f: FnGen, exprs: TExpr[]): string[] {
+  const classes = exprs.map(exprClass);
+  return exprs.map((e, i) => {
+    const s = emitExpr(f, e);
+    if (mustSpill(classes, i) && !f.isTemp(s) && !isUnitLike(e.type)) return f.spill(e.type, s);
+    return s;
+  });
+}
+
+/** Call arguments: like emitOperands, with `inout` arguments passed by address. */
+export function emitArgs(f: FnGen, args: TArg[]): string[] {
+  // the address of a place does not depend on evaluation order
+  const classes = args.map((a) => (a.mode === "inout" && isPlace(a.expr) ? CONST : exprClass(a.expr)));
+  return args.map((a, i) => {
+    if (a.mode === "inout") {
+      if (isPlace(a.expr)) return `&${emitPlace(f, a.expr)}`;
+      // a temporary receiver of an `inout self` method: give it a home
+      const v = emitExpr(f, a.expr);
+      return `&${f.isTemp(v) ? v : f.spill(a.expr.type, v)}`;
+    }
+    const s = emitExpr(f, a.expr);
+    if (mustSpill(classes, i) && !f.isTemp(s) && !isUnitLike(a.expr.type)) return f.spill(a.expr.type, s);
+    return s;
+  });
+}
+
+// ---------------------------------------------------------------- entry points
+
+/** Node kinds whose result is a freshly made value (as opposed to a read of a place). */
+const PRODUCERS = new Set<TExpr["kind"]>(["Call", "Builtin", "Binary", "Tuple", "StructLit", "Variant"]);
+
+export function emitExpr(f: FnGen, e: TExpr): string {
+  const h = EMIT[e.kind] as Handler<TExpr["kind"]>;
+  const s = h(f, e);
+  // every temporary of a move type gets a named C local (ownership tracks them by name)
+  if (PRODUCERS.has(e.kind) && !isCopy(e.type) && !f.isTemp(s)) return f.spill(e.type, s);
+  return s;
+}
+
+/** Evaluates an expression whose value is not used. */
+export function emitDiscard(f: FnGen, e: TExpr): void {
+  emitInto(f, e, null);
+}
+
+/**
+ * Evaluates `e` and stores the value in the C variable `dest` (null: value unused).
+ * Block-like expressions write into `dest` directly from each branch.
+ */
+export function emitInto(f: FnGen, e: TExpr, dest: string | null): void {
+  if (dest !== null && isUnitLike(e.type)) dest = null;
+  switch (e.kind) {
+    case "Block":
+      blockInto(f, e, dest);
+      return;
+    case "If":
+      ifInto(f, e, dest);
+      return;
+    case "IfLet":
+      ifLetInto(f, e, dest);
+      return;
+    case "Match":
+      matchInto(f, e, dest);
+      return;
+    case "Loop":
+      loopInto(f, e, dest);
+      return;
+  }
+  const v = emitExpr(f, e);
+  if (dest !== null) f.line(`${dest} = ${v};`);
+  else if (!isAtom(v) && exprClass(e) >= PANIC && !isUnitLike(e.type)) f.line(`(void)${v};`);
+}
+
+/** Used by FnGen for function bodies. */
+export function emitBlockInto(f: FnGen, e: TExpr, dest: string | null): void {
+  emitInto(f, e, dest);
+}
+
+/** The C lvalue of a place expression. */
+export function emitPlace(f: FnGen, e: TExpr): string {
+  switch (e.kind) {
+    case "Local":
+      return f.local(e.local);
+    case "Field":
+      return `${emitPlace(f, e.obj)}.${fieldName(e.field.name)}`;
+    case "TupleField":
+      return `${emitPlace(f, e.obj)}._${e.index}`;
+    default:
+      return ice(`not a place: ${e.kind}`, e.span);
+  }
+}
+
+/**
+ * The value a pattern is matched against: the place itself when the scrutinee is a place
+ * (nothing is copied), otherwise a named temporary.
+ */
+export function emitScrutinee(f: FnGen, e: TExpr): string {
+  if (isPlace(e)) return emitPlace(f, e);
+  const s = emitExpr(f, e);
+  return f.isTemp(s) ? s : f.spill(e.type, s);
+}
+
+/** A value of the right C type for code that is never reached. */
+function zeroValue(f: FnGen, t: Type): string {
+  const p = prune(t);
+  if (p.k === "bool") return "false";
+  if (primCType(p) !== null && p.k !== "str") return "0";
+  return `((${f.g.ctype(p)}){0})`;
+}
+
+// ---------------------------------------------------------------- operators
+
+const CMP_OPS = new Set(["==", "!=", "<", "<=", ">", ">="]);
+
+/** C expression for `a OP b` on operands of type `t0` (already evaluated, in order). */
+export function binaryExpr(f: FnGen, op: Exclude<BinOp, "&&" | "||">, t0: Type, a: string, b: string, span: Span): string {
+  const t = prune(t0);
+  if (CMP_OPS.has(op)) {
+    if (t.k === "int" || t.k === "float" || t.k === "bool" || t.k === "char") return `(${a} ${op} ${b})`;
+    if (isUnitLike(t)) return op === "==" || op === "<=" || op === ">=" ? "true" : "false";
+    if (op === "==") return f.g.derive.eqExpr(t, a, b);
+    if (op === "!=") return `(!${f.g.derive.eqExpr(t, a, b)})`;
+    return `(${f.g.derive.cmpExpr(t, a, b)} ${op} 0)`;
+  }
+  if (t.k === "str" && op === "+") return `ic_str_concat(${a}, ${b})`;
+  if (t.k === "float") {
+    if (op === "%") return `${t.bits === 32 ? "fmodf" : "fmod"}(${a}, ${b})`;
+    return `(${a} ${op} ${b})`;
+  }
+  if (t.k === "int") {
+    const n = t.name;
+    const loc = f.loc(span);
+    switch (op) {
+      case "+":
+        return `ic_add_${n}(${a}, ${b}, ${loc})`;
+      case "-":
+        return `ic_sub_${n}(${a}, ${b}, ${loc})`;
+      case "*":
+        return `ic_mul_${n}(${a}, ${b}, ${loc})`;
+      case "/":
+        return `ic_div_${n}(${a}, ${b}, ${loc})`;
+      case "%":
+        return `ic_rem_${n}(${a}, ${b}, ${loc})`;
+      case "+%":
+        return `ic_wadd_${n}(${a}, ${b})`;
+      case "-%":
+        return `ic_wsub_${n}(${a}, ${b})`;
+      case "*%":
+        return `ic_wmul_${n}(${a}, ${b})`;
+      case "<<":
+        return `ic_shl_${n}(${a}, ${b}, ${loc})`;
+      case ">>":
+        return `ic_shr_${n}(${a}, ${b}, ${loc})`;
+      case "&":
+      case "|":
+      case "^":
+        return `((${f.g.ctype(t)})(${a} ${op} ${b}))`;
+    }
+  }
+  return ice(`cannot emit operator ${op} on this type`, span);
+}
+
+function builtinCx(f: FnGen, e: Extract<TExpr, { kind: "Builtin" }>): BuiltinEmitCx {
+  const argTypes = e.args.map((a) => prune(a.expr.type));
+  return {
+    recv: argTypes[0] ?? { k: "unit" },
+    argTypes,
+    loc: f.loc(e.span),
+    text: cStrZ(e.text),
+    show: (type, expr) => showValue(f, type, expr),
+    cmp: (type, a, b) => f.g.derive.cmpExpr(type, a, b),
+    clone: (type, expr) => f.g.derive.cloneExpr(type, expr),
+  };
+}
+
+/** A C expression of type ic_str with the Show text of a value; a `str` is used as it is. */
+export function showValue(f: FnGen, type: Type, value: string): string {
+  if (prune(type).k === "str") return value;
+  const t = f.fresh();
+  f.line(`ic_str ${t} = {0, 0, 0};`);
+  f.scope.temps.push({ name: t, type: { k: "str" } });
+  f.line(f.g.derive.showStmt(`&${t}`, type, value));
+  return t;
+}
+
+// ---------------------------------------------------------------- block-like expressions
+
+function blockInto(f: FnGen, e: TBlock, dest: string | null): void {
+  f.open("{");
+  enterScope(f, "block");
+  for (const s of e.stmts) emitStmt(f, s);
+  if (e.tail !== null) emitInto(f, e.tail, dest);
+  leaveScope(f, prune(e.type).k !== "never");
+  f.close();
+}
+
+/** A branch of an `if`: always braced. */
+function branchInto(f: FnGen, e: TExpr, dest: string | null): void {
+  if (e.kind === "Block") {
+    blockInto(f, e, dest);
+    return;
+  }
+  f.open("{");
+  emitInto(f, e, dest);
+  f.close();
+}
+
+function ifInto(f: FnGen, e: Extract<TExpr, { kind: "If" }>, dest: string | null): void {
+  const c = emitExpr(f, e.cond);
+  f.line(`if (${c})`);
+  branchInto(f, e.then, dest);
+  if (e.else !== null) {
+    f.line("else");
+    branchInto(f, e.else, dest);
+  }
+}
+
+function ifLetInto(f: FnGen, e: Extract<TExpr, { kind: "IfLet" }>, dest: string | null): void {
+  f.open("{");
+  const s = emitScrutinee(f, e.scrut);
+  f.open(`if (${patTest(f, e.pat, s)}) {`);
+  enterScope(f, "block");
+  patBind(f, e.pat, s);
+  emitInto(f, e.then, dest);
+  leaveScope(f, prune(e.then.type).k !== "never");
+  f.close();
+  if (e.else !== null) {
+    f.line("else");
+    branchInto(f, e.else, dest);
+  }
+  f.close();
+}
+
+function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string | null): void {
+  f.open("{");
+  const s = emitScrutinee(f, e.scrut);
+  const end = f.fresh("ic_arm_end_");
+  let jumps = 0;
+  let total = false;
+  for (const arm of e.arms) {
+    const test = patTest(f, arm.pat, s);
+    const always = test === "1" && arm.guard === null;
+    f.open(always ? "{" : `if (${test}) {`);
+    enterScope(f, "block");
+    patBind(f, arm.pat, s);
+    const diverges = prune(arm.body.type).k === "never";
+    if (arm.guard !== null) {
+      const g = emitExpr(f, arm.guard);
+      f.open(`if (${g}) {`);
+      emitInto(f, arm.body, dest);
+      if (!diverges) {
+        // leaving the arm with the guard passed
+        unwindTo(f, f.scope);
+        f.line(`goto ${end};`);
+        jumps++;
+      }
+      f.close();
+      leaveScope(f); // the guard failed: fall through to the next arm
+    } else {
+      emitInto(f, arm.body, dest);
+      leaveScope(f, !diverges);
+      if (!diverges && !always) {
+        f.line(`goto ${end};`);
+        jumps++;
+      }
+    }
+    f.close();
+    if (always) {
+      total = true;
+      break;
+    }
+  }
+  if (!total) {
+    // exhaustiveness was checked; this guards against a compiler bug
+    f.line(`ic_panic("internal error: no match arm matched", ${f.loc(e.span)});`);
+  }
+  if (jumps > 0) f.line(`${end}:;`);
+  f.close();
+}
+
+function loopInto(f: FnGen, e: Extract<TExpr, { kind: "Loop" }>, dest: string | null): void {
+  f.open("for (;;) {");
+  const scope = enterScope(f, "loop");
+  scope.breakVar = dest;
+  emitInto(f, e.body, null);
+  leaveScope(f);
+  f.close();
+}
+
+/** Emits a block-like expression that has a value through a result temporary. */
+function viaTemp(f: FnGen, e: TExpr): string {
+  if (isUnitLike(e.type)) {
+    emitInto(f, e, null);
+    return "0";
+  }
+  const t = f.declTemp(e.type);
+  emitInto(f, e, t);
+  return t;
+}
+
+// ---------------------------------------------------------------- handlers
+
+const EMIT: Handlers = {
+  IntLit(_f, e) {
+    const t = prune(e.type);
+    if (t.k !== "int") return ice("integer literal without an integer type", e.span);
+    return cInt(t as IntType, e.value);
+  },
+  FloatLit(_f, e) {
+    const t = prune(e.type);
+    if (t.k !== "float") return ice("float literal without a float type", e.span);
+    return cFloat((t as FloatType).bits, t.bits === 32 ? Math.fround(e.value) : e.value);
+  },
+  BoolLit: (_f, e) => (e.value ? "true" : "false"),
+  CharLit: (_f, e) => `UINT32_C(${e.value})`,
+  StrLit: (_f, e) => cStr(e.value),
+  Unit: () => "0",
+
+  Interp(f, e) {
+    const t = f.fresh();
+    f.line(`ic_str ${t} = {0, 0, 0};`);
+    f.scope.temps.push({ name: t, type: { k: "str" } });
+    for (const part of e.parts) {
+      if (typeof part === "string") {
+        const { lit, len } = cBytes(part);
+        f.line(`ic_str_push_bytes(&${t}, ${lit}, ${len});`);
+      } else {
+        // each part is consumed by its own statement, so the parts run in order
+        const v = emitExpr(f, part);
+        f.line(f.g.derive.showStmt(`&${t}`, part.type, v));
+      }
+    }
+    return t;
+  },
+
+  Local: (f, e) => f.local(e.local),
+
+  Const(_f, e) {
+    if (e.decl.value === null) return ice(`constant ${e.decl.name} has no value`, e.span);
+    return cConst(e.decl.type, e.decl.value);
+  },
+
+  Unary(f, e) {
+    const a = emitExpr(f, e.operand);
+    const t = prune(e.type);
+    if (e.op === "!") return `(!${a})`;
+    if (e.op === "~") return `((${f.g.ctype(t)})(~${a}))`;
+    if (t.k === "int") return `ic_neg_${t.name}(${a}, ${f.loc(e.span)})`;
+    return `(-${a})`;
+  },
+
+  Binary(f, e) {
+    const [a, b] = emitOperands(f, [e.lhs, e.rhs]);
+    return binaryExpr(f, e.op, e.lhs.type, a!, b!, e.span);
+  },
+
+  Logical(f, e) {
+    const a = emitExpr(f, e.lhs);
+    // the right operand runs only if needed: if it needs statements they go inside an `if`
+    enterScope(f, "block");
+    const rhs = f.capture(() => emitExpr(f, e.rhs));
+    if (rhs.lines.length === 0) {
+      leaveScope(f, false);
+      return `(${a} ${e.op} ${rhs.value})`;
+    }
+    const scope = f.scope;
+    f.scope = scope.parent!;
+    const t = f.spill(e.type, a);
+    f.scope = scope;
+    f.open(e.op === "&&" ? `if (${t}) {` : `if (!${t}) {`);
+    f.splice(rhs.lines, 1);
+    f.line(`${t} = ${rhs.value};`);
+    leaveScope(f);
+    f.close();
+    return t;
+  },
+
+  Call(f, e) {
+    const name = f.g.fnName(e.fn, e.typeArgs);
+    const args = emitArgs(f, e.args);
+    const call = `${name}(${args.join(", ")})`;
+    if (isUnitLike(e.type)) {
+      f.line(`${call};`);
+      return "0";
+    }
+    return call;
+  },
+
+  Builtin(f, e) {
+    let args = emitArgs(f, e.args);
+    if (e.def.atoms) {
+      args = args.map((a, i) => (isAtom(a) || e.args[i]!.mode === "inout" ? a : f.spill(e.args[i]!.expr.type, a)));
+    }
+    const c = e.def.c(args, builtinCx(f, e));
+    if (isUnitLike(e.type)) {
+      f.line(`${c};`);
+      return "0";
+    }
+    return c;
+  },
+
+  Conv(f, e) {
+    const a = emitExpr(f, e.operand);
+    const to = prune(e.type);
+    const from = prune(e.operand.type);
+    if (e.mode === "sat" && to.k === "int") {
+      if (from.k === "float") return `ic_sat_${to.name}_f((double)${a})`;
+      if (from.k === "int") {
+        return from.signed ? `ic_sat_${to.name}_i((int64_t)${a})` : `ic_sat_${to.name}_u((uint64_t)${a})`;
+      }
+    }
+    // lossless, wrap (two's complement truncation) and from (nearest float) are C casts
+    return `((${f.g.ctype(to)})${a})`;
+  },
+
+  Tuple(f, e) {
+    const elems = emitOperands(f, e.elems);
+    return `((${f.g.ctype(e.type)}){${elems.join(", ")}})`;
+  },
+
+  TupleField(f, e) {
+    if (isPlace(e)) return emitPlace(f, e);
+    return `${emitExpr(f, e.obj)}._${e.index}`;
+  },
+
+  Field(f, e) {
+    if (isPlace(e)) return emitPlace(f, e);
+    return `${emitExpr(f, e.obj)}.${fieldName(e.field.name)}`;
+  },
+
+  StructLit(f, e) {
+    const ct = f.g.ctype(e.type);
+    const values = emitOperands(f, [...e.inits.map((i) => i.value), ...(e.base ? [e.base] : [])]);
+    if (e.base !== null) {
+      // `..base`: start from a copy of the base and overwrite the given fields
+      const t = f.spill(e.type, values[values.length - 1]!);
+      e.inits.forEach((init, i) => f.line(`${t}.${fieldName(init.field.name)} = ${values[i]};`));
+      return t;
+    }
+    if (e.inits.length === 0) return `((${ct}){0})`;
+    const inits = e.inits.map((init, i) => `.${fieldName(init.field.name)} = ${values[i]}`);
+    return `((${ct}){${inits.join(", ")}})`;
+  },
+
+  Variant(f, e) {
+    const ct = f.g.ctype(e.type);
+    const v = e.variant;
+    if (e.inits.length === 0) return `((${ct}){.tag = ${v.index}})`;
+    const values = emitOperands(f, e.inits.map((i) => i.value));
+    const inits = e.inits.map((init, i) => `.${fieldName(init.field.name)} = ${values[i]}`);
+    return `((${ct}){.tag = ${v.index}, .u.${variantMember(v.name)} = {${inits.join(", ")}}})`;
+  },
+
+  Block: viaTemp,
+  If: viaTemp,
+  IfLet: viaTemp,
+  Match: viaTemp,
+  Loop: viaTemp,
+
+  While(f, e) {
+    enterScope(f, "loop");
+    const cond = f.capture(() => emitExpr(f, e.cond));
+    if (cond.lines.length === 0) {
+      f.open(`while (${cond.value}) {`);
+    } else {
+      f.open("for (;;) {");
+      f.splice(cond.lines, 1);
+      f.line(`if (!${cond.value}) break;`);
+    }
+    emitInto(f, e.body, null);
+    leaveScope(f);
+    f.close();
+    return "0";
+  },
+
+  WhileLet(f, e) {
+    f.open("for (;;) {");
+    enterScope(f, "loop");
+    const s = emitScrutinee(f, e.scrut);
+    const test = patTest(f, e.pat, s);
+    if (test !== "1") f.line(`if (!${test}) break;`);
+    patBind(f, e.pat, s);
+    emitInto(f, e.body, null);
+    leaveScope(f);
+    f.close();
+    return "0";
+  },
+
+  ForRange(f, e) {
+    const ct = f.g.ctype(e.local.type);
+    const [lo, hi] = emitOperands(f, [e.lo, e.hi]);
+    f.open("{");
+    const i = f.fresh("i");
+    const end = f.fresh("end");
+    f.line(`${ct} ${i} = ${lo};`);
+    f.line(`${ct} ${end} = ${hi};`);
+    if (e.inclusive) {
+      // `i++` after the last value could overflow, so the step checks for the end first
+      const done = f.fresh("done");
+      f.line(`bool ${done} = !(${i} <= ${end});`);
+      f.open(`for (; !${done}; ${i} == ${end} ? (void)(${done} = true) : (void)${i}++) {`);
+    } else {
+      f.open(`for (; ${i} < ${end}; ${i}++) {`);
+    }
+    enterScope(f, "loop");
+    f.declLocal(e.local, i);
+    emitInto(f, e.body, null);
+    leaveScope(f);
+    f.close();
+    f.close();
+    return "0";
+  },
+
+  Break(f, e) {
+    const loop = innermostLoop(f);
+    if (loop === null) return ice("break outside a loop", e.span);
+    if (e.value !== null) {
+      if (loop.breakVar !== null && !isUnitLike(e.value.type)) {
+        const v = emitExpr(f, e.value);
+        f.line(`${loop.breakVar} = ${v};`);
+      } else {
+        emitDiscard(f, e.value);
+      }
+    }
+    unwindTo(f, loop);
+    f.line("break;");
+    return "0";
+  },
+
+  Continue(f, e) {
+    const loop = innermostLoop(f);
+    if (loop === null) return ice("continue outside a loop", e.span);
+    unwindTo(f, loop);
+    f.line("continue;");
+    return "0";
+  },
+
+  Return(f, e) {
+    if (e.value !== null && !isUnitLike(f.ret)) {
+      // the value is computed before the scopes are left (defers run after it)
+      const v = emitExpr(f, e.value);
+      const t = f.isTemp(v) ? v : f.spill(f.ret, v);
+      unwindTo(f, f.fnScope);
+      f.line(`return ${t};`);
+    } else {
+      if (e.value !== null) emitDiscard(f, e.value);
+      unwindTo(f, f.fnScope);
+      f.line("return;");
+    }
+    return "0";
+  },
+
+  NeverTo(f, e) {
+    emitDiscard(f, e.inner);
+    return zeroValue(f, e.type);
+  },
+
+  Error(_f, e) {
+    return ice("an erroneous expression reached code generation", e.span);
+  },
+};

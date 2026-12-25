@@ -1,0 +1,3 @@
+#!/bin/sh
+# Launcher for the Ichor compiler.
+exec node "$(dirname "$(readlink -f "$0")")/../src/main.ts" "$@"

@@ -1,0 +1,149 @@
+// C names, C types and C literals for Ichor types and values.
+//
+// Mangling (stable; monomorphised generics in M1b append their type arguments the same way):
+//   primitive        i64, str, bool, unit ...
+//   tuple            tup<N>_<elem>_<elem>
+//   struct / enum    <module>__<Name>[_of<N>_<arg>_<arg>]
+// C type            ic_t_<mangled type>
+// function          ic_f_<module>__<name>             method  ic_f_<module>__<Type>__<name>
+// derived helpers   ic_show_<mangled>, ic_eq_<mangled>, ic_cmp_<mangled>, ic_clone_<mangled>
+
+import { ice } from "./diag.ts";
+import type { Type, IntType, FnInfo, ConstValue, NominalInfo } from "./types.ts";
+import { prune, intMin } from "./types.ts";
+
+function sanitize(s: string): string {
+  return s.replace(/[^A-Za-z0-9_]/g, "_");
+}
+
+export function mangleType(t0: Type): string {
+  const t = prune(t0);
+  switch (t.k) {
+    case "int":
+    case "float":
+      return t.name;
+    case "bool":
+    case "char":
+    case "str":
+    case "unit":
+      return t.k;
+    case "never":
+    case "error":
+      return "unit";
+    case "tuple":
+      return `tup${t.elems.length}_${t.elems.map(mangleType).join("_")}`;
+    case "struct":
+    case "enum":
+      return mangleNominal(t.decl) + (t.args.length ? `_of${t.args.length}_${t.args.map(mangleType).join("_")}` : "");
+    case "param":
+      return ice(`generic parameter ${t.name} reached code generation`);
+    case "var":
+      return ice("unresolved type variable reached code generation");
+  }
+}
+
+export function mangleNominal(d: NominalInfo): string {
+  return `${sanitize(d.module.name)}__${d.name}`;
+}
+
+export function mangleFn(fn: FnInfo, typeArgs: Type[] = []): string {
+  const owner = fn.owner ? `${fn.owner.name}__` : "";
+  const args = typeArgs.length ? `_of${typeArgs.length}_${typeArgs.map(mangleType).join("_")}` : "";
+  return `ic_f_${sanitize(fn.module.name)}__${owner}${fn.name}${args}`;
+}
+
+const C_INT: Record<string, string> = {
+  i8: "int8_t", i16: "int16_t", i32: "int32_t", i64: "int64_t",
+  u8: "uint8_t", u16: "uint16_t", u32: "uint32_t", u64: "uint64_t",
+};
+
+/** The C type of a primitive, or null for types that need a generated definition. */
+export function primCType(t: Type): string | null {
+  switch (t.k) {
+    case "int":
+      return C_INT[t.name]!;
+    case "float":
+      return t.bits === 32 ? "float" : "double";
+    case "bool":
+      return "bool";
+    case "char":
+      return "uint32_t";
+    case "str":
+      return "ic_str";
+    case "unit":
+    case "never":
+    case "error":
+      return "ic_unit";
+    default:
+      return null;
+  }
+}
+
+// ---------------------------------------------------------------- literals
+
+export function cInt(t: IntType, v: bigint): string {
+  if (t.bits === 64) {
+    if (!t.signed) return `UINT64_C(${v})`;
+    if (v === intMin(t)) return "INT64_MIN";
+    return v < 0n ? `(-INT64_C(${-v}))` : `INT64_C(${v})`;
+  }
+  if (t.bits === 32) {
+    if (!t.signed) return `UINT32_C(${v})`;
+    if (v === intMin(t)) return "INT32_MIN";
+    return v < 0n ? `(-INT32_C(${-v}))` : `INT32_C(${v})`;
+  }
+  return `((${C_INT[t.name]})${v < 0n ? `(${v})` : v})`;
+}
+
+export function cFloat(bits: 32 | 64, v: number): string {
+  if (Number.isNaN(v)) return bits === 32 ? "((float)NAN)" : "((double)NAN)";
+  if (v === Infinity) return bits === 32 ? "((float)INFINITY)" : "((double)INFINITY)";
+  if (v === -Infinity) return bits === 32 ? "(-(float)INFINITY)" : "(-(double)INFINITY)";
+  let s = Object.is(v, -0) ? "-0.0" : String(v);
+  if (!/[.eE]/.test(s)) s += ".0";
+  if (bits === 32) s += "f";
+  return v < 0 || Object.is(v, -0) ? `(${s})` : s;
+}
+
+/** A C string literal holding the UTF-8 bytes of `s`, and the byte length. */
+export function cBytes(s: string): { lit: string; len: number } {
+  const bytes = Buffer.from(s, "utf8");
+  let out = '"';
+  for (const b of bytes) {
+    if (b === 0x22) out += '\\"';
+    else if (b === 0x5c) out += "\\\\";
+    else if (b === 0x3f) out += "\\?"; // no trigraphs
+    else if (b >= 0x20 && b < 0x7f) out += String.fromCharCode(b);
+    else out += "\\" + b.toString(8).padStart(3, "0");
+  }
+  return { lit: out + '"', len: bytes.length };
+}
+
+export function cStr(s: string): string {
+  const { lit, len } = cBytes(s);
+  return `IC_STR(${lit}, ${len})`;
+}
+
+/** A NUL-terminated C string literal (for runtime messages). */
+export function cStrZ(s: string): string {
+  return cBytes(s.replace(/\0/g, "\\0")).lit;
+}
+
+export function cConst(t0: Type, v: ConstValue): string {
+  const t = prune(t0);
+  switch (v.k) {
+    case "int":
+      if (t.k !== "int") return ice("integer constant of non-integer type");
+      return cInt(t, v.v);
+    case "float":
+      return cFloat(t.k === "float" ? t.bits : 64, v.v);
+    case "bool":
+      return v.v ? "true" : "false";
+    case "char":
+      return `UINT32_C(${v.v})`;
+    case "str":
+      return cStr(v.v);
+    case "unit":
+      return "0";
+  }
+}

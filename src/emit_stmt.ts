@@ -1,0 +1,98 @@
+// Statement code generation.
+
+import { ice } from "./diag.ts";
+import type { TStmt } from "./tast.ts";
+import { hasTrait, prune } from "./types.ts";
+import type { FnGen } from "./emit.ts";
+import { cStrZ } from "./emit_types.ts";
+import { enterScope, leaveScope } from "./emit_scope.ts";
+import {
+  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, emitScrutinee, binaryExpr, isUnitLike, showValue,
+} from "./emit_expr.ts";
+import { patTest, patBind } from "./emit_pattern.ts";
+
+type Handler<K extends TStmt["kind"]> = (f: FnGen, s: Extract<TStmt, { kind: K }>) => void;
+
+const CMP_OPS = new Set(["==", "!=", "<", "<=", ">", ">="]);
+
+const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
+  Let(f, s) {
+    if (s.pat.kind === "Bind" && s.else === null) {
+      // the common case: `let x = e`
+      const v = emitExpr(f, s.init);
+      f.declLocal(s.pat.local, isUnitLike(s.pat.local.type) ? "0" : v);
+      return;
+    }
+    const v = emitScrutinee(f, s.init);
+    if (s.else !== null) {
+      const test = patTest(f, s.pat, v);
+      if (test !== "1") {
+        f.line(`if (!${test})`);
+        emitInto(f, s.else, null); // a block that diverges
+      }
+    }
+    patBind(f, s.pat, v);
+  },
+
+  Assign(f, s) {
+    const place = emitPlace(f, s.target);
+    if (s.op === null) {
+      const v = emitExpr(f, s.value);
+      if (!isUnitLike(s.target.type)) f.line(`${place} = ${v};`);
+      return;
+    }
+    // `x op= e` reads x, then evaluates e, then stores: left to right
+    const [a, b] = emitOperands(f, [s.target, s.value]);
+    f.line(`${place} = ${binaryExpr(f, s.op, s.target.type, a!, b!, s.span)};`);
+  },
+
+  Expr(f, s) {
+    emitDiscard(f, s.expr);
+  },
+
+  Defer(f, s) {
+    // runs when the enclosing scope is left, by any path: see emit_scope.ts
+    f.scope.defers.push(s.expr);
+  },
+
+  Assert(f, s) {
+    const text = cStrZ(s.text);
+    const loc = f.loc(s.span);
+    const c = s.cond;
+    const fail = (left: string, right: string): void => {
+      let msg = "0";
+      if (s.message !== null) {
+        const m = emitExpr(f, s.message);
+        msg = `&${f.isTemp(m) ? m : f.spill({ k: "str" }, m)}`;
+      }
+      f.line(`ic_assert_fail(${text}, ${loc}, ${left}, ${right}, ${msg});`);
+    };
+    if (c.kind === "Binary" && CMP_OPS.has(c.op) && hasTrait(c.lhs.type, "Show") && !isUnitLike(c.lhs.type)) {
+      // keep both operands so a failure can show them
+      const t = prune(c.lhs.type);
+      const ops = emitOperands(f, [c.lhs, c.rhs]);
+      const a = f.isTemp(ops[0]!) ? ops[0]! : f.spill(t, ops[0]!);
+      const b = f.isTemp(ops[1]!) ? ops[1]! : f.spill(t, ops[1]!);
+      f.open(`if (!${binaryExpr(f, c.op, t, a, b, c.span)}) {`);
+      enterScope(f, "block");
+      const ls = showValue(f, t, a);
+      const rs = showValue(f, t, b);
+      fail(`&${ls}`, `&${rs}`);
+      leaveScope(f, false);
+      f.close();
+      return;
+    }
+    const v = emitExpr(f, c);
+    f.open(`if (!${v}) {`);
+    enterScope(f, "block");
+    fail("0", "0");
+    leaveScope(f, false);
+    f.close();
+  },
+};
+
+export function emitStmt(f: FnGen, s: TStmt): void {
+  const h = STMT[s.kind] as Handler<TStmt["kind"]> | undefined;
+  if (!h) ice(`no emitter for statement kind ${s.kind}`, s.span);
+  h(f, s);
+}
