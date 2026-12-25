@@ -1,4 +1,4 @@
-//! error: E0501
+//! error: E0999
 // INTEGRATION GAP (v0.0.3): a closure has no error set of its own yet; `?` inside one is
 // rejected instead of leaving through the enclosing function.
 struct E { m: str } deriving Show

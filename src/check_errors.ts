@@ -86,6 +86,11 @@ function requireInSet(cx: Checker, errs: Type[], span: Span, what: string): bool
   const set = body.errors ?? [];
   const missing = errs.filter((t) => prune(t).k !== "error" && !inSet(set, t));
   if (missing.length === 0) return true;
+  if (body.closure) {
+    // INTEGRATION GAP: fn types carry no error set yet, so a closure cannot fail
+    cx.diags.unimplemented("`?` and `raise` of an error inside a closure (closures have no error set yet; handle it with `else` / `catch`)", span);
+    return false;
+  }
   cx.error(
     "E0501",
     set.length === 0

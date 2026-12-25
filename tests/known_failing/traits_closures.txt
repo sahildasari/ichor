@@ -4,3 +4,4 @@ tests/spec/run/traits_closures/closure_error_propagates_through_map.ic  # pendin
 tests/spec/run/traits_closures/closure_raise_belongs_to_closure.ic  # pending: a closure's own error set
 tests/spec/run/traits_closures/fn_type_with_error_set.ic  # pending: error-carrying fn types
 tests/spec/run/traits_closures/generic_error_param_never_or_real.ic  # pending: generic error parameters on fn types
+tests/spec/reject/traits_closures/failing_closure_error_not_in_fn_set.ic # pending: closure error sets
