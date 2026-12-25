@@ -1,7 +1,7 @@
 //! error: E0320
 fn sign(x: Option<i64>) -> str {
     match x {
-        Some(n) if n >= 0 => "non-negative",
+        Some(n) if n > 0 => "positive",
         Some(n) if n < 0 => "negative",
         None => "none",
     }

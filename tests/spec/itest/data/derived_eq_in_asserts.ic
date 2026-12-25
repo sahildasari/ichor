@@ -1,4 +1,6 @@
 //! tests: 3 passed, 0 failed
+fn main() {}
+
 struct Money { units: i64, cents: i64 } deriving Eq, Show
 
 fn add(a: Money, b: Money) -> Money {

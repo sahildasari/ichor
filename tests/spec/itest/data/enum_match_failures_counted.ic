@@ -1,4 +1,6 @@
 //! tests: 2 passed, 2 failed
+fn main() {}
+
 enum Parcel {
     Small(i64),
     Large { kg: i64 },

@@ -2,7 +2,7 @@ struct Cell { row: i64, col: i64 } deriving Hash, Eq, Copy, Show
 enum Piece { Pawn, Rook, King } deriving Hash, Eq, Show
 
 fn main() {
-    var board = Map.new()
+    var board: Map<Cell, str> = Map.new()
     board[Cell { row: 0, col: 4 }] = "king"
     board[Cell { row: 1, col: 0 }] = "pawn"
     board[Cell { row: 1, col: 0 }] = "rook"
@@ -10,7 +10,7 @@ fn main() {
     let far = Cell { row: 9, col: 9 }
     println("{board.len()} {board[probe]} {board.has(far)}")
     println("{board}")
-    var seen = Set.new()
+    var seen: Set<Piece> = Set.new()
     seen.insert(Pawn)
     seen.insert(Rook)
     seen.insert(Pawn)

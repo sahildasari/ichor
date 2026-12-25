@@ -1,4 +1,6 @@
 //! tests: 3 passed, 0 failed
+fn main() {}
+
 enum Stack<T> {
     Bottom,
     Push(T, Box<Stack<T>>),

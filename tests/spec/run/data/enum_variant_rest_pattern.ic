@@ -1,13 +1,13 @@
 enum Vehicle {
     Car { seats: i64, electric: bool },
-    Bike { gears: i64 },
+    Bike { gears: i64, seats: i64 },
     Tram { cars: i64, seats: i64, line: str },
 }
 
 fn capacity(v: Vehicle) -> i64 {
     match v {
         Car { seats, .. } => seats,
-        Bike { .. } => 1,
+        Bike { seats, .. } => seats,
         Tram { cars, seats, .. } => cars * seats,
     }
 }
@@ -15,7 +15,7 @@ fn capacity(v: Vehicle) -> i64 {
 fn main() {
     let fleet = [
         Car { seats: 5, electric: true },
-        Bike { gears: 21 },
+        Bike { gears: 21, seats: 1 },
         Tram { cars: 3, seats: 40, line: "blue" }
     ]
     var total = 0
