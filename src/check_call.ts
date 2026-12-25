@@ -98,7 +98,7 @@ export function checkArg(cx: Checker, p: { mode: A.ParamMode; type: Type; name?:
  * receiver must not overlap another argument passed by reference (E0410). Two places overlap
  * when one is a prefix of the other. `Copy` arguments are values and never conflict.
  */
-function checkOverlap(cx: Checker, args: TArg[]): void {
+export function checkOverlap(cx: Checker, args: TArg[]): void {
   const refs: (PlacePath & { excl: boolean; expr: TExpr })[] = [];
   for (const a of args) {
     const p = placePath(a.expr);

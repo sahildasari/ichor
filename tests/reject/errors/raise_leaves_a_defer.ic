@@ -1,0 +1,8 @@
+//! error: E0307 @5
+struct A {}
+
+fn f() ! A {
+    defer raise A {}
+}
+
+fn main() {}

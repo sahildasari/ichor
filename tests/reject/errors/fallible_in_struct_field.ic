@@ -1,0 +1,9 @@
+//! error: E0502 @8
+struct A {}
+struct P { x: i64 }
+
+fn f() -> i64 ! A { 1 }
+
+fn main() {
+    let p = P { x: f() }
+}

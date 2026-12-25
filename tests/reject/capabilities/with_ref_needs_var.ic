@@ -1,0 +1,9 @@
+//! error: E0404 @8
+interface Store { fn get() -> i64 }
+struct Mem { n: i64 }
+impl Store for Mem { fn get(self) -> i64 { self.n } }
+
+fn main() {
+    let m = Mem { n: 1 }
+    with Store = &m { println(Store.get()) }
+}

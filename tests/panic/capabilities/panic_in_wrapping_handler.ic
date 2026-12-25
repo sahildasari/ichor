@@ -1,0 +1,23 @@
+//! panic: the vault is sealed
+interface Vault { fn open() -> i64 }
+
+struct Sealed {}
+impl Vault for Sealed {
+    fn open(self) -> i64 { panic("the vault is sealed") }
+}
+
+struct Polite {}
+impl Vault for Polite {
+    fn open(self) -> i64 uses Vault, Console {
+        println("knocking")
+        Vault.open()
+    }
+}
+
+fn main() {
+    with Vault = Sealed {} {
+        with Vault = Polite {} {
+            println(Vault.open())
+        }
+    }
+}

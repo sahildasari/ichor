@@ -290,9 +290,6 @@ class Decls {
               cx.error("E0202", `\`${fn.name}\` is declared more than once in \`${info.name}\``, m.name.span);
               continue;
             }
-            if (m.self !== null) {
-              cx.error("E0601", "an interface method has no receiver: each `impl` adds its own", m.selfSpan ?? m.name.span, "remove `self`");
-            }
             if (m.body !== null) cx.diags.unimplemented("default bodies of interface methods", m.name.span);
             if (m.generics.length > 0) cx.diags.unimplemented("generic interface methods", m.generics[0]!.name.span);
             if (m.uses.length > 0) cx.diags.unimplemented("`uses` on an interface method (put it on the impl's method)", m.uses[0]!.span);

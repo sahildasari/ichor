@@ -1,0 +1,23 @@
+    inner 0
+  step 0 done
+    inner 1
+  step 1 done
+walk done
+1
+    inner 0
+  step 0 done
+    inner 1
+  step 1 done
+    inner 2
+  step 2 done
+    inner 3
+  step 3 done
+walk done
+-3
+  arm zero
+pick done
+stopped
+pick done
+picked 1
+pick done
+stopped

@@ -1,0 +1,17 @@
+pub interface Log {
+    fn note(msg: str)
+    fn count() -> u64
+}
+pub struct Missing { what: str } deriving Show
+pub interface Store {
+    fn load(key: str) -> str ! Missing
+    fn save(key: str, own value: str)
+    fn bump(inout n: i64)
+}
+pub struct ListLog { lines: List<str> }
+impl Log for ListLog {
+    fn note(inout self, msg: str) { self.lines.push(msg.clone()) }
+    fn count(self) -> u64 { self.lines.len() }
+}
+pub fn new_log() -> ListLog { ListLog { lines: List.new() } }
+pub fn audit(msg: str) uses Log { Log.note("audit: {msg}") }

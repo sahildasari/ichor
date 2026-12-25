@@ -1,0 +1,51 @@
+// A smaller error set widens into a larger one through `?`, whatever the order the sets
+// are written in; the error keeps its identity on the way.
+struct Low { v: i64 } deriving Show
+struct Mid { v: i64 } deriving Show
+enum High { Top, Peak(str) } deriving Show
+
+fn one(n: i64) -> i64 ! Low {
+    if n == 1 { raise Low { v: n } }
+    n
+}
+
+fn two(n: i64) -> i64 ! Mid | Low {
+    if n == 2 { raise Mid { v: n } }
+    one(n)? + 10
+}
+
+fn three(n: i64) -> i64 ! High | Low | Mid {
+    if n == 3 { raise Peak("three") }
+    if n == 4 { raise Top }
+    two(n)? + 100
+}
+
+// the same set as `three`, written differently
+fn again(n: i64) -> i64 ! Mid | High | Low | Mid {
+    three(n)?
+}
+
+fn shown(n: i64) -> str ! Low | High | Mid {
+    "ok {again(n)?}"
+}
+
+fn main() {
+    for n in 0..6 {
+        let s = shown(n) catch {
+            e: Low => "low {e.v}",
+            Mid { v } => "mid {v}",
+            Top => "top",
+            Peak(s) => "peak {s}",
+        }
+        println("{n}: {s}")
+    }
+    // `_` covers whatever the earlier arms leave
+    let t = shown(3) catch {
+        e: Low => "low",
+        _ => "something else",
+    }
+    println(t)
+    // the value of a successful call passes through `catch` untouched
+    let n = again(5) catch { _ => -1 }
+    println(n)
+}

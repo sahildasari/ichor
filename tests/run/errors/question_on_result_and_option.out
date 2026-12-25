@@ -1,0 +1,9 @@
+3
+-3
+-7
+Ok(quarter 2)
+Err(Odd { n: 5 })
+Some(gh)
+None
+Ok(10)
+true

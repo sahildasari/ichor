@@ -1,0 +1,6 @@
+//! error: E0101 @3
+interface Store {
+    fn get(self) -> i64
+}
+
+fn main() {}

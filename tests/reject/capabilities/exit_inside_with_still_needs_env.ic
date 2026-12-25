@@ -1,0 +1,6 @@
+//! error: E0510 @3
+fn stop() uses Console {
+    exit(2)
+}
+
+fn main() {}

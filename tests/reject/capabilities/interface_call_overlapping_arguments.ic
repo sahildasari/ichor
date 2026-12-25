@@ -1,0 +1,9 @@
+//! error: E0410 @6
+interface Mixer { fn mix(inout into: List<i64>, from: List<i64>) }
+
+fn stir() uses Mixer {
+    var xs = [1, 2]
+    Mixer.mix(&xs, xs)
+}
+
+fn main() {}

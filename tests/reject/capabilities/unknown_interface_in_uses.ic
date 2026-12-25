@@ -1,0 +1,4 @@
+//! error: E0201 @2
+fn bump(key: str) -> i64 uses Store { 0 }
+
+fn main() {}

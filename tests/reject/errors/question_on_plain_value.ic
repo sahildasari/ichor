@@ -1,0 +1,6 @@
+//! error: E0301 @3
+fn f(x: i64) -> i64? {
+    Some(x?)
+}
+
+fn main() {}

@@ -1,0 +1,8 @@
+//! error: E0303 @5
+interface Store { fn put(v: i64) }
+
+fn write() uses Store {
+    Store.put(1, 2)
+}
+
+fn main() {}

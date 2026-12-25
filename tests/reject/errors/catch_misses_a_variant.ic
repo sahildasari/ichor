@@ -1,0 +1,12 @@
+//! error: E0320 @7
+enum E { One, Two(i64), Three }
+
+fn f() -> i64 ! E { 1 }
+
+fn main() {
+    let x = f() catch {
+        One => 0,
+        Two(0) => 1,
+        Three => 2,
+    }
+}

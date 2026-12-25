@@ -1,0 +1,11 @@
+//! error: E0301 @9
+struct A {}
+struct B {}
+
+fn f() -> i64 ! A | B { 1 }
+
+fn main() {
+    let x = f() catch {
+        e => 0,
+    }
+}

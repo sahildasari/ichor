@@ -1,0 +1,15 @@
+//! error: E0510 @14
+// An impl method that `uses` an interface gets the handler in scope at the `with`, so one
+// must be in scope there: a sibling binding of the same `with` does not count.
+interface Store { fn get() -> i64 }
+struct Mem { n: i64 }
+impl Store for Mem { fn get(self) -> i64 { self.n } }
+interface Scale { fn by() -> i64 }
+struct Twice {}
+impl Scale for Twice {
+    fn by(self) -> i64 uses Store { Store.get() * 2 }
+}
+
+fn main() {
+    with Store = Mem { n: 1 }, Scale = Twice {} { println(Scale.by()) }
+}

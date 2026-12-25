@@ -1,0 +1,10 @@
+//! error: E0301 @8
+struct A {}
+
+fn f() -> i64 ! A { 1 }
+
+fn main() {
+    let x = f() catch {
+        _ => "zero",
+    }
+}

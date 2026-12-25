@@ -1,0 +1,6 @@
+//! error: E0510 @4
+interface Store { fn get() -> i64 }
+
+fn read() -> i64 { Store.get() }
+
+fn main() {}

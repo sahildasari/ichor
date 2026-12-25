@@ -1,0 +1,9 @@
+//! error: E0501 @6
+struct A {}
+struct B {}
+
+fn f() -> i64 ! A {
+    raise B {}
+}
+
+fn main() {}

@@ -1,0 +1,6 @@
+//! error: E0201 @4
+struct Store { n: i64 }
+
+fn bump() -> i64 uses Store { 0 }
+
+fn main() {}

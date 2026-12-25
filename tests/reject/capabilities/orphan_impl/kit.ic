@@ -1,0 +1,2 @@
+pub interface Store { fn get() -> i64 }
+pub struct Mem { n: i64 }

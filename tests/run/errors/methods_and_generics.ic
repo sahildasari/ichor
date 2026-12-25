@@ -1,0 +1,45 @@
+// Fallible methods, static functions and generic functions; error types with type arguments.
+struct Full<T> { rejected: T } deriving Show
+struct Underflow deriving Show
+
+struct Stack<T> { items: List<T>, cap: u64 }
+
+impl<T> Stack<T> {
+    fn new(cap: u64) -> Stack<T> { Stack { items: List.new(), cap: cap } }
+
+    fn push(inout self, own v: T) ! Full<T> {
+        if self.items.len() >= self.cap { raise Full { rejected: v } }
+        self.items.push(v)
+    }
+
+    fn pop(inout self) -> T ! Underflow {
+        self.items.pop() else raise Underflow
+    }
+}
+
+fn fill<T>(inout s: Stack<T>, own vs: List<T>) -> u64 ! Full<T> {
+    var n: u64 = 0
+    for v in vs {
+        s.push(v.clone())?
+        n += 1
+    }
+    n
+}
+
+fn drain(inout s: Stack<i64>) -> i64 ! Underflow {
+    let a = s.pop()?
+    let b = s.pop()?
+    a * 10 + b
+}
+
+fn main() {
+    var s: Stack<i64> = Stack.new(3)
+    println(fill(&s, [1, 2]) else 0)
+    println(fill(&s, [3, 4, 5]) catch { Full { rejected } => u64(u8.wrap(rejected)) + 100 })
+    println(drain(&s) else -1)
+    println(drain(&s) catch { Underflow => -2 })
+    var words: Stack<str> = Stack.new(1)
+    words.push("only") else {}
+    let r = try words.push("extra")
+    println(r)
+}

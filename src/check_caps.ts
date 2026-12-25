@@ -11,7 +11,7 @@
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
-import { checkArgs } from "./check_call.ts";
+import { checkArgs, checkOverlap } from "./check_call.ts";
 import { checkBlock } from "./check_control.ts";
 import { checkFrozen } from "./freeze.ts";
 import { markFallible } from "./check_errors.ts";
@@ -129,6 +129,7 @@ export function ifaceCall(cx: Checker, iface: InterfaceInfo, name: A.Ident, args
   }
   const checked = checkArgs(cx, method.params, args, span, what);
   if (checked.length !== method.params.length) return { kind: "Error", type: method.ret, span };
+  checkOverlap(cx, checked);
   return markFallible({ kind: "IfaceCall", iface, method, args: checked, type: method.ret, span }, method.errors);
 }
 

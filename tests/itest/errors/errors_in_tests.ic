@@ -1,0 +1,48 @@
+//! tests: 3 passed, 5 failed
+// In a test body `?` and `raise` accept any error type; an error fails that test only.
+struct Bad { n: i64 }
+enum Worse { W1, W2(str) } deriving Show
+
+fn f(n: i64) -> i64 ! Bad | Worse {
+    if n == 1 { raise Bad { n: n } }
+    if n == 2 { raise W2("two") }
+    n
+}
+
+fn main() {}
+
+test "success passes through" { assert f(0)? == 0 }
+
+test "an error without Show fails the test" { f(1)? }
+
+test "an error with Show fails the test" {
+    let v = f(2)?
+    assert v == 2
+}
+
+test "raise fails the test" { raise W1 }
+
+test "question mark on None fails the test" {
+    let m: Map<str, i64> = Map.new()
+    let v = m.get("k")?
+    assert v == 1
+}
+
+test "question mark on Err fails the test" {
+    let r: Result<i64, Worse> = Err(W2("r"))
+    assert r? == 1
+}
+
+test "errors can be handled instead" {
+    assert (f(1) else -1) == -1
+    let shown = f(2) catch {
+        e: Bad => -1,
+        W1 => -2,
+        W2(s) => if s == "two" { -3 } else { -4 },
+    }
+    assert shown == -3
+    let r = try i64.parse("x")
+    assert r.is_err()
+}
+
+test "the runner goes on after failures" { assert f(5)? == 5 }

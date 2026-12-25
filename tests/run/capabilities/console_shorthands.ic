@@ -1,0 +1,40 @@
+// print / println / eprintln are shorthands for the Console handler in scope: a handler
+// installed with `with` sees them, with the `Show` text of the argument.
+struct Upper { seen: i64 }
+
+impl Console for Upper {
+    fn print(inout self, s: str) uses Console {
+        self.seen += 1
+        Console.print(s.to_upper())
+    }
+    fn println(inout self, s: str) uses Console {
+        self.seen += 1
+        Console.println(s.to_upper())
+    }
+    fn eprintln(inout self, s: str) { self.seen += 1 }
+    fn read_line(self) -> str? { Some("canned") }
+}
+
+struct Point { x: i64, y: i64 } deriving Show
+
+fn report(p: Point) uses Console {
+    print("point ")
+    println(p)
+    println(42)
+    println(1.5)
+    println('c')
+    println(true)
+    println(())
+    println([Some(1), None])
+    eprintln("dropped by the handler")
+}
+
+fn main() {
+    report(Point { x: 1, y: 2 })
+    var upper = Upper { seen: 0 }
+    with Console = &upper {
+        report(Point { x: 3, y: 4 })
+        println(Console.read_line() else "nothing")
+    }
+    println("handled {upper.seen} calls")
+}

@@ -1,0 +1,32 @@
+// The real `Fs` handler that `main` starts with. Works in the system temp directory.
+fn scratch(name: str) -> str uses Clock, Random {
+    "/tmp/ichor-test-{Clock.now_ms()}-{Random.next_u64()}-{name}"
+}
+
+fn round_trip(path: str) -> str ! IoError uses Fs {
+    Fs.write(path, "first\n")?
+    Fs.append(path, "second")?
+    let text = Fs.read(path)?
+    Fs.remove(path)?
+    text
+}
+
+fn main() ! IoError {
+    let path = scratch("a.txt")
+    println(Fs.exists(path))
+    println(round_trip(path)?)
+    println(Fs.exists(path))
+    // errors carry the path and the system's reason
+    let missing = Fs.read(path) catch { IoError { path: p, reason } => "{p == path}: {reason}" }
+    println(missing)
+    println(Fs.remove(path) catch { e => println("remove: {e.reason}") })
+    Fs.write("/nonexistent-dir-ichor/x", "data") else println("cannot write there")
+    let names = Fs.list("/nonexistent-dir-ichor") else ["none"]
+    println(names)
+    // an empty file and a file with multi-byte text
+    Fs.write(path, "")?
+    println(Fs.read(path)?.len())
+    Fs.write(path, "naïve ☃")?
+    println(Fs.read(path)?)
+    Fs.remove(path)?
+}

@@ -1,0 +1,16 @@
+point Point { x: 1, y: 2 }
+42
+1.5
+c
+true
+()
+[Some(1), None]
+POINT POINT { X: 3, Y: 4 }
+42
+1.5
+C
+TRUE
+()
+[SOME(1), NONE]
+CANNED
+handled 10 calls

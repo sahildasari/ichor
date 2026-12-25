@@ -1,0 +1,9 @@
+//! panic: no fallback either
+struct Soft {} deriving Show
+
+fn f() -> i64 ! Soft { raise Soft {} }
+
+fn main() {
+    let x = f() else panic("no fallback either")
+    println(x)
+}

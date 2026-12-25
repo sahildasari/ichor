@@ -1,0 +1,8 @@
+//! panic: assertion failed
+fn main() {
+    var con = BufferConsole.new()
+    with Console = &con {
+        println("captured, never shown")
+    }
+    assert con.output() == "something else"
+}

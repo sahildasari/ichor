@@ -1,0 +1,13 @@
+//! error: E0411 @11
+interface Store { fn get() -> i64 }
+interface Other { fn get() -> i64 }
+struct Mem { n: i64 }
+impl Store for Mem { fn get(self) -> i64 { self.n } }
+impl Other for Mem { fn get(self) -> i64 { self.n } }
+
+fn main() {
+    var m = Mem { n: 1 }
+    with Store = &m {
+        with Other = &m { println(Other.get()) }
+    }
+}

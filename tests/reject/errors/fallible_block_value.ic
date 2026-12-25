@@ -1,0 +1,9 @@
+//! error: E0502 @8
+struct A {}
+
+fn f() -> i64 ! A { 1 }
+
+fn main() {
+    // only the call itself may be handled: a block is not a fallible result
+    let x = { f() } else 0
+}

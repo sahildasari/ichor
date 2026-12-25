@@ -1,0 +1,12 @@
+//! error: E0502 @11
+struct A {}
+struct Door { open: bool }
+
+impl Door {
+    fn close(inout self) ! A { self.open = false }
+}
+
+fn main() {
+    var d = Door { open: true }
+    d.close()
+}

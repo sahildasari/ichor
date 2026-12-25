@@ -1,0 +1,7 @@
+//! error: E0501 @4
+fn f(x: i64?) -> i64 {
+    // `?` on an Option needs a function that returns an Option
+    x? + 1
+}
+
+fn main() {}
