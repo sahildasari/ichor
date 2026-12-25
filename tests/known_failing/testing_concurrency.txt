@@ -7,7 +7,7 @@ tests/spec/itest/testing_concurrency/prop_failures_count_as_failed.ic  # not imp
 tests/spec/itest/testing_concurrency/prop_in_ranges.ic  # not implemented yet: property tests
 tests/spec/itest/testing_concurrency/prop_integer_types.ic  # not implemented yet: property tests
 tests/spec/itest/testing_concurrency/prop_option_result_box_tuple.ic  # not implemented yet: property tests
-tests/spec/itest/testing_concurrency/prop_question_mark.ic  # not implemented yet: error sets (`! E`)
+tests/spec/itest/testing_concurrency/prop_question_mark.ic  # not implemented yet: property tests
 tests/spec/panic/testing_concurrency/division_by_zero_in_gather_branch.ic  # not implemented yet: `gather` blocks
 tests/spec/panic/testing_concurrency/panic_in_spawned_task.ic  # not implemented yet: `group` blocks
 tests/spec/reject/testing_concurrency/captured_variable_is_frozen_before_the_spawn.ic  # not implemented yet: the `Atomic` type
@@ -43,13 +43,13 @@ tests/spec/run/testing_concurrency/first_cancels_a_sleeping_task.ic  # not imple
 tests/spec/run/testing_concurrency/first_loser_observes_cancellation.ic  # not implemented yet: the `Atomic` type
 tests/spec/run/testing_concurrency/first_only_one_branch_can_finish.ic  # not implemented yet: the `Channel` type
 tests/spec/run/testing_concurrency/gather_branches_run_concurrently.ic  # not implemented yet: the `Channel` type
-tests/spec/run/testing_concurrency/gather_failure_cancels_blocked_sibling.ic  # not implemented yet: error sets (`! E`)
-tests/spec/run/testing_concurrency/gather_fallible_success_and_failure.ic  # not implemented yet: error sets (`! E`)
-tests/spec/run/testing_concurrency/gather_fallible_union_of_error_sets.ic  # not implemented yet: error sets (`! E`)
+tests/spec/run/testing_concurrency/gather_failure_cancels_blocked_sibling.ic  # not implemented yet: `gather` blocks
+tests/spec/run/testing_concurrency/gather_fallible_success_and_failure.ic  # not implemented yet: `gather` blocks
+tests/spec/run/testing_concurrency/gather_fallible_union_of_error_sets.ic  # not implemented yet: `gather` blocks
 tests/spec/run/testing_concurrency/gather_nested_tuples.ic  # not implemented yet: `gather` blocks
 tests/spec/run/testing_concurrency/gather_tuple_of_mixed_types.ic  # not implemented yet: `gather` blocks
 tests/spec/run/testing_concurrency/group_waits_for_every_task.ic  # not implemented yet: the `Atomic` type
-tests/spec/run/testing_concurrency/handler_calls_from_tasks_are_serialised.ic  # not implemented yet: interfaces
+tests/spec/run/testing_concurrency/handler_calls_from_tasks_are_serialised.ic  # not implemented yet: `group` blocks
 tests/spec/run/testing_concurrency/mutex_counter_across_tasks.ic  # not implemented yet: the `Mutex` type
 tests/spec/run/testing_concurrency/mutex_guards_a_list.ic  # not implemented yet: the `Mutex` type
 tests/spec/run/testing_concurrency/mutex_guards_a_struct.ic  # not implemented yet: the `Mutex` type
