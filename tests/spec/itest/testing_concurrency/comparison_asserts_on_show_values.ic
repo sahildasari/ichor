@@ -1,0 +1,27 @@
+//! tests: 1 passed, 3 failed
+fn main() {}
+
+struct Seat { row: u8, number: u8 } deriving Eq, Show
+
+fn initials(given: str, family: str) -> str {
+    given.slice(0, 1) + family.slice(0, 1)
+}
+
+test "initials are built from first letters" {
+    assert initials("grace", "hopper") == "gh"
+}
+
+test "strings that differ" {
+    assert initials("alan", "turing") == "AT"
+}
+
+test "lists that differ" {
+    let shifted = [2, 4, 6].map(x => x + 1)
+    assert shifted == [2, 4, 6]
+}
+
+test "structs that differ" {
+    let booked = Seat { row: 3, number: 14 }
+    let expected = Seat { row: 3, number: 15 }
+    assert booked == expected
+}

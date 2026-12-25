@@ -1,0 +1,9 @@
+//! error: E0520 @8
+fn ring_bell(times: i64) uses Console {
+    for _ in 0..times { println("ding") }
+}
+
+fn main() {
+    ring_bell(1)
+    spawn ring_bell(2)
+}

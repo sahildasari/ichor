@@ -1,0 +1,24 @@
+//! tests: 2 passed, 3 failed
+fn main() {}
+
+test "an ordinary passing test" {
+    assert "kiln".len() == 4
+}
+
+prop "doubling never shrinks a number, which is true" (n: u32) {
+    assert u64(n) * 2 >= u64(n)
+}
+
+prop "doubling makes a number smaller, which is false" (n: i64 in 0..1000) {
+    assert n * 2 < n
+}
+
+prop "pushing leaves the length alone, which is false" (xs: List<u8>) {
+    var ys = xs.clone()
+    ys.push(1)
+    assert ys.len() == xs.len()
+}
+
+prop "two bytes are each below the other, which is false" (a: u8, b: u8) {
+    assert a < b && b < a
+}

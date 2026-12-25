@@ -1,0 +1,52 @@
+//! tests: 4 passed, 0 failed
+fn main() {}
+
+struct Rgb { r: u8, g: u8, b: u8 } deriving Eq, Show, Copy, Arbitrary
+
+enum Hand { Rock, Paper, Scissors } deriving Eq, Show, Copy, Arbitrary
+
+enum Parcel {
+    Letter,
+    Crate(u16),
+    Pallet { boxes: u8, layers: u8 },
+} deriving Show, Arbitrary
+
+struct Order { id: u32, items: List<Parcel>, note: str? } deriving Show, Arbitrary
+
+fn beats(a: Hand, b: Hand) -> bool {
+    match (a, b) {
+        (Rock, Scissors) => true,
+        (Paper, Rock) => true,
+        (Scissors, Paper) => true,
+        _ => false,
+    }
+}
+
+fn weight(p: Parcel) -> u64 {
+    match p {
+        Letter => 1,
+        Crate(kg) => u64(kg),
+        Pallet { boxes, layers } => u64(boxes) * u64(layers),
+    }
+}
+
+prop "inverting a colour twice restores it" (c: Rgb) {
+    let inverted = Rgb { r: 255 - c.r, g: 255 - c.g, b: 255 - c.b }
+    let back = Rgb { r: 255 - inverted.r, g: 255 - inverted.g, b: 255 - inverted.b }
+    assert back == c
+}
+
+prop "two hands never beat each other" (a: Hand, b: Hand) {
+    assert !(beats(a, b) && beats(b, a))
+    if a == b { assert !beats(a, b) }
+}
+
+prop "a parcel weight has an upper bound" (p: Parcel) {
+    assert weight(p) <= 65535
+}
+
+prop "an order weighs no more than its parcels allow" (order: Order) {
+    var total: u64 = 0
+    for p in order.items { total += weight(p) }
+    assert total <= 65535 * order.items.len()
+}

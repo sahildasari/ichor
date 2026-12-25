@@ -1,0 +1,25 @@
+fn numbers(out: Channel<i64>) {
+    for n in 1..=5 {
+        out.send(n) else {}
+    }
+    out.close()
+}
+
+fn squares(input: Channel<i64>, out: Channel<i64>) {
+    for n in input {
+        out.send(n * n) else {}
+    }
+    out.close()
+}
+
+fn main() {
+    let raw: Channel<i64> = Channel.new(1)
+    let squared: Channel<i64> = Channel.new(1)
+    group {
+        spawn numbers(raw)
+        spawn squares(raw, squared)
+        for sq in squared {
+            println("{sq}")
+        }
+    }
+}

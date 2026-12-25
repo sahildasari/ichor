@@ -1,0 +1,25 @@
+// Nothing is ever sent on `meter`, so the first branch can only end by being
+// cancelled; the fuse error is therefore always the first failure.
+struct BlownFuse { amps: i64 } deriving Show
+
+fn check_fuse(amps: i64) -> i64 ! BlownFuse {
+    if amps > 13 { raise BlownFuse { amps } }
+    amps
+}
+
+fn wait_for_reading(meter: Channel<i64>) -> i64 ! Closed {
+    meter.recv()?
+}
+
+fn inspect(meter: Channel<i64>) -> str {
+    let (reading, amps) = gather { wait_for_reading(meter), check_fuse(16) } catch {
+        BlownFuse { amps } => return "fuse blew at {amps} amps",
+        e: Closed => return "meter closed",
+    }
+    "reading {reading} at {amps} amps"
+}
+
+fn main() {
+    let meter: Channel<i64> = Channel.new(0)
+    println(inspect(meter))
+}

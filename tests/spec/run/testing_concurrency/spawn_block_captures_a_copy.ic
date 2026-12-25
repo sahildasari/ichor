@@ -1,0 +1,10 @@
+fn main() {
+    let results: Channel<i64> = Channel.new(0)
+    var rate = 3
+    group {
+        spawn { results.send(rate * 100) else {} }
+    }
+    rate = 9
+    let sent = results.recv() else -1
+    println("task sent {sent}, rate is now {rate}")
+}

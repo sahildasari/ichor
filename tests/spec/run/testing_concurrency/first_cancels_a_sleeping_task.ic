@@ -1,0 +1,13 @@
+// The sleeper would need an hour to finish on its own; cancellation wakes it.
+fn night_shift(woken_early: Atomic) -> i64 uses Clock {
+    Clock.sleep(3_600_000)
+    if cancelled() { woken_early.store(1) }
+    0
+}
+
+fn main() {
+    let woken_early = Atomic.new(0)
+    let hours = first { night_shift(woken_early), 8 }
+    println("shift of {hours} hours")
+    println("woken early: {woken_early.load() == 1}")
+}

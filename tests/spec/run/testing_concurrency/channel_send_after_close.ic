@@ -1,0 +1,13 @@
+fn post(outbox: Channel<str>, letter: str) -> bool {
+    outbox.send(letter.clone()) else { return false }
+    true
+}
+
+fn main() {
+    let outbox: Channel<str> = Channel.new(0)
+    let before_close = post(outbox, "monday")
+    println("{before_close}")
+    outbox.close()
+    let after_close = post(outbox, "tuesday")
+    println("{after_close}")
+}

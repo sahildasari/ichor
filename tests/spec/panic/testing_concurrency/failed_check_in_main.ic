@@ -1,0 +1,7 @@
+//! panic: ledger does not balance
+fn main() {
+    let debits = [40, 25]
+    let credits = [60]
+    assert debits.sum() == credits.sum(), "ledger does not balance"
+    println("balanced")
+}

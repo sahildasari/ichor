@@ -1,0 +1,6 @@
+//! error: E0701
+fn main() {}
+
+prop "a fresh channel is empty" (ch: Channel<i64>) {
+    assert ch.try_recv().is_none()
+}

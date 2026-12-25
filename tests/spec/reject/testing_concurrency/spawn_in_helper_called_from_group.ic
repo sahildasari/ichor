@@ -1,0 +1,16 @@
+//! error: E0520 @7
+fn log_visit(visits: Atomic) {
+    let _ = visits.add(1)
+}
+
+fn start_logging(visits: Atomic) {
+    spawn log_visit(visits)    // the group in main is not lexically around this
+}
+
+fn main() {
+    let visits = Atomic.new(0)
+    group {
+        start_logging(visits)
+    }
+    println("{visits.load()}")
+}

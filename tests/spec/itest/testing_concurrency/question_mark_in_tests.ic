@@ -1,0 +1,33 @@
+//! tests: 3 passed, 2 failed
+fn main() {}
+
+enum DoseError { Negative, TooStrong(i64) } deriving Show
+
+fn dose(mg: i64) -> i64 ! DoseError {
+    if mg < 0 { raise Negative }
+    if mg > 500 { raise TooStrong(mg) }
+    mg * 2
+}
+
+test "a valid dose yields its value through ?" {
+    assert dose(40)? == 80
+}
+
+test "parse then dose" {
+    let mg = i64.parse("125")?
+    assert dose(mg)? == 250
+}
+
+test "an error from ? fails the test" {
+    let doubled = dose(900)?
+    assert doubled == 1800
+}
+
+test "a parse error fails the test" {
+    let n = i64.parse("12 mg")?
+    assert n == 12
+}
+
+test "handled errors do not fail the test" {
+    assert (dose(-1) else 0) == 0
+}

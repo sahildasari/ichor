@@ -1,0 +1,10 @@
+fn main() {
+    println("{cancelled()}")
+    let seen = Atomic.new(0)
+    group {
+        spawn { if cancelled() { seen.store(1) } }
+    }
+    println("{seen.load()}")
+    let (a, b) = gather { cancelled(), cancelled() }
+    println("{a} {b}")
+}

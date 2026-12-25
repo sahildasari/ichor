@@ -1,0 +1,20 @@
+struct Jam { lane: u8 } deriving Show
+
+fn travel_minutes(lane: u8, cars: i64) -> i64 ! Jam {
+    if cars > 100 { raise Jam { lane } }
+    10 + cars / 5
+}
+
+fn trip(a: i64, b: i64) -> i64 ! Jam {
+    let (leg_a, leg_b) = gather { travel_minutes(1, a), travel_minutes(2, b) }?
+    leg_a + leg_b
+}
+
+fn main() {
+    let clear = trip(20, 45) else -1
+    println("{clear}")
+    let blocked = trip(20, 450) catch {
+        Jam { lane } => 0 - i64(lane),
+    }
+    println("{blocked}")
+}

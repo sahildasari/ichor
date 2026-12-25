@@ -1,0 +1,16 @@
+fn tally(votes: Mutex<i64>, ballots: i64) {
+    for _ in 0..ballots {
+        votes.lock(n => { n += 1 })
+    }
+}
+
+fn main() {
+    let votes = Mutex.new(0)
+    group {
+        spawn tally(votes, 400)
+        spawn tally(votes, 350)
+        spawn tally(votes, 250)
+    }
+    let counted = votes.lock(n => n)
+    println("{counted} votes")
+}

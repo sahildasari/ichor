@@ -1,0 +1,16 @@
+//! error: E0411 @12
+fn count_into(crates: List<i64>, out: Atomic) {
+    var n = 0
+    for c in crates { n += 1 }
+    out.store(n)
+}
+
+fn main() {
+    var crates = [7, 7, 9]
+    let out = Atomic.new(0)
+    group {
+        crates.push(4)    // read-only for the whole block, not only after the spawn
+        spawn count_into(crates, out)
+    }
+    println("{out.load()}")
+}

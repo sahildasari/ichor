@@ -1,0 +1,19 @@
+fn record(log: Mutex<List<i64>>, base: i64) {
+    for i in 0..3 {
+        log.lock(xs => xs.push(base + i))
+    }
+}
+
+fn main() {
+    let log: Mutex<List<i64>> = Mutex.new(List.new())
+    group {
+        spawn record(log, 10)
+        spawn record(log, 20)
+        spawn record(log, 30)
+    }
+    var entries = log.lock(xs => xs.clone())
+    entries.sort()
+    println("{entries}")
+    let stored = log.lock(xs => xs.len())
+    println("{stored} entries stay in the mutex")
+}

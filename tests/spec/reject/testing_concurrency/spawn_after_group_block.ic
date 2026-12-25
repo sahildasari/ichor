@@ -1,0 +1,9 @@
+//! error: E0520 @7
+fn main() {
+    let done = Atomic.new(0)
+    group {
+        spawn { done.store(1) }
+    }
+    spawn { done.store(2) }
+    println("{done.load()}")
+}

@@ -1,0 +1,10 @@
+fn main() {
+    let gauge = Atomic.new(5)
+    println("{gauge.load()}")
+    println("{gauge.add(3)}")
+    println("{gauge.add(-10)}")
+    gauge.store(40)
+    println("{gauge.load()}")
+    let next = gauge.add(2)
+    println("{next + gauge.load()}")
+}

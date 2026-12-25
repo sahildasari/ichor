@@ -1,0 +1,55 @@
+//! tests: 6 passed, 0 failed
+fn main() {}
+
+prop "push grows a list by one" (xs: List<i32>, extra: i32) {
+    var ys = xs.clone()
+    ys.push(extra)
+    assert ys.len() == xs.len() + 1
+    assert ys.last() == Some(extra)
+}
+
+prop "sorting orders neighbours" (xs: List<u8>) {
+    var ys = xs.clone()
+    ys.sort()
+    assert ys.len() == xs.len()
+    var i: u64 = 1
+    while i < ys.len() {
+        assert ys[i - 1] <= ys[i]
+        i += 1
+    }
+}
+
+prop "nested lists flatten to the sum of lengths" (rows: List<List<bool>>) {
+    var cells: u64 = 0
+    var flat: List<bool> = List.new()
+    for row in rows {
+        cells += row.len()
+        for cell in row { flat.push(cell) }
+    }
+    assert flat.len() == cells
+}
+
+prop "map keys and values line up" (m: Map<u8, i64>) {
+    assert m.keys().len() == m.len()
+    assert m.values().len() == m.len()
+    for (k, v) in m {
+        assert m.get(k) == Some(v)
+    }
+}
+
+prop "set insert reports new members" (s: Set<i16>, x: i16) {
+    var t = s.clone()
+    let fresh = t.insert(x)
+    assert fresh == !s.has(x)
+    assert t.has(x)
+}
+
+prop "a set of words counts each fresh insert" (words: List<str>) {
+    var seen: Set<str> = Set.new()
+    var fresh: u64 = 0
+    for w in words {
+        if seen.insert(w.clone()) { fresh += 1 }
+    }
+    assert seen.len() == fresh
+    assert fresh <= words.len()
+}

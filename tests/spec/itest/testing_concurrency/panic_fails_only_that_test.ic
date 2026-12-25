@@ -1,0 +1,30 @@
+//! tests: 3 passed, 3 failed
+fn main() {}
+
+fn share(total: i64, people: i64) -> i64 { total / people }
+
+test "sharing between four" {
+    assert share(20, 4) == 5
+}
+
+test "sharing between nobody panics" {
+    assert share(20, 0) == 0
+}
+
+test "index past the end panics" {
+    let lanes = [10, 20, 30]
+    assert lanes[lanes.len()] == 40
+}
+
+test "explicit panic" {
+    panic("gave up")
+}
+
+test "the runner is still alive" {
+    assert share(9, 3) == 3
+}
+
+test "the last test also runs" {
+    let lanes = [10, 20, 30]
+    assert lanes[2] == 30
+}

@@ -1,0 +1,9 @@
+//! error: E0701
+struct Dial { position: u8 } deriving Eq, Show
+
+fn main() {}
+
+prop "turning a dial back restores it" (d: Dial) {
+    let turned = Dial { position: d.position +% 1 }
+    assert turned.position -% 1 == d.position
+}

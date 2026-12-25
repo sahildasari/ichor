@@ -1,0 +1,8 @@
+//! error: E0421 @5
+fn main() {
+    var findings: List<str> = List.new()
+    group {
+        spawn { findings.push("rust on the hinge") }
+    }
+    println("{findings.len()}")
+}

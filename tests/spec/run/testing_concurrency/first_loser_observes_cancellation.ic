@@ -1,0 +1,14 @@
+// `patrol` returns only once it has been cancelled, and `first` awaits it,
+// so the flag is always set by the time `first` yields.
+fn patrol(saw_cancel: Atomic) -> i64 {
+    while !cancelled() {}
+    saw_cancel.store(1)
+    0
+}
+
+fn main() {
+    let saw_cancel = Atomic.new(0)
+    let answer = first { patrol(saw_cancel), 6 * 7 }
+    println("{answer}")
+    println("{saw_cancel.load()}")
+}

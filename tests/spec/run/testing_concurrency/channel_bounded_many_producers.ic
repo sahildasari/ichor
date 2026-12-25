@@ -1,0 +1,30 @@
+// Three presses feed a channel of capacity 2 while main drains it; the channel
+// is closed only after every press has finished.
+fn stamp(out: Channel<i64>, value: i64, copies: i64) {
+    for _ in 0..copies {
+        out.send(value) else {}
+    }
+}
+
+fn run_presses(out: Channel<i64>) {
+    group {
+        spawn stamp(out, 1, 40)
+        spawn stamp(out, 10, 40)
+        spawn stamp(out, 100, 40)
+    }
+    out.close()
+}
+
+fn main() {
+    let out: Channel<i64> = Channel.new(2)
+    var total = 0
+    var count = 0
+    group {
+        spawn run_presses(out)
+        for v in out {
+            total += v
+            count += 1
+        }
+    }
+    println("{count} sheets, total {total}")
+}

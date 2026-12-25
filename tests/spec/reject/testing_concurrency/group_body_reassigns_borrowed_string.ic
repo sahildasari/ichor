@@ -1,0 +1,15 @@
+//! error: E0411 @11
+fn announce(title: str, out: Channel<u64>) {
+    out.send(title.len()) else {}
+}
+
+fn main() {
+    var title = "harvest fair"
+    let out: Channel<u64> = Channel.new(0)
+    group {
+        spawn announce(title, out)
+        title = "winter market"
+    }
+    let length = out.recv() else 0
+    println("{length}")
+}

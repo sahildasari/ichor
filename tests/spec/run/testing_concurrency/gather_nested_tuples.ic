@@ -1,0 +1,6 @@
+fn main() {
+    let ((a, b), c) = gather { gather { 1 + 1, 2 * 5 }, 100 }
+    println("{a + b + c}")
+    let nested = gather { gather { 'x', true }, 0.5 }
+    println("{nested}")
+}

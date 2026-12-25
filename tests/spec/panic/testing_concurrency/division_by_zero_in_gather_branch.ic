@@ -1,0 +1,9 @@
+//! panic: division
+fn per_person(total: i64, people: i64) -> i64 {
+    total / people
+}
+
+fn main() {
+    let (fair, broken) = gather { per_person(90, 3), per_person(90, 0) }
+    println("{fair + broken}")
+}

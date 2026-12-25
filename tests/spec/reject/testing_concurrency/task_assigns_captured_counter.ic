@@ -1,0 +1,8 @@
+//! error: E0421 @5
+fn main() {
+    var finished = 0
+    group {
+        spawn { finished += 1 }
+    }
+    println("{finished}")
+}

@@ -1,0 +1,9 @@
+fn main() {
+    let tank = Mutex.new(40)
+    let before = tank.lock(litres => { let old = litres; litres += 15; old })
+    println("{before}")
+    let after = tank.lock(litres => litres)
+    println("{after}")
+    let enough = tank.lock(litres => litres >= 50)
+    println("{enough}")
+}

@@ -1,0 +1,5 @@
+//! error: E0502 @3
+fn main() {
+    let (width, height) = gather { i64.parse("30"), i64.parse("12") }
+    println("{width * height}")
+}

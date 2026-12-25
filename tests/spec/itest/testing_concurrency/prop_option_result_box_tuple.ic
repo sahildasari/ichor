@@ -1,0 +1,26 @@
+//! tests: 5 passed, 0 failed
+fn main() {}
+
+prop "an option is some or none, never both" (slot: Option<i64>) {
+    assert slot.is_some() != slot.is_none()
+}
+
+prop "unwrap_or only uses the default for none" (slot: u8?) {
+    let empty = slot.is_none()
+    let v = slot.unwrap_or(7)
+    if empty { assert v == 7 }
+}
+
+prop "a result is ok or err, never both" (outcome: Result<u16, bool>) {
+    assert outcome.is_ok() != outcome.is_err()
+}
+
+prop "a box clones its contents" (boxed: Box<i32>) {
+    let twin = boxed.clone()
+    assert *twin == *boxed
+}
+
+prop "tuple fields rebuild the tuple" (pair: (i16, bool), triple: (u8, char, i64)) {
+    assert (pair.0, pair.1) == pair
+    assert (triple.0, triple.1, triple.2) == triple
+}

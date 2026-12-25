@@ -1,0 +1,18 @@
+struct Account { balance: i64, moves: i64 }
+
+fn pay_in(account: Mutex<Account>, amount: i64, times: i64) {
+    for _ in 0..times {
+        account.lock(a => { a.balance += amount; a.moves += 1 })
+    }
+}
+
+fn main() {
+    let account = Mutex.new(Account { balance: 100, moves: 0 })
+    group {
+        spawn pay_in(account, 5, 20)
+        spawn pay_in(account, -2, 50)
+    }
+    let balance = account.lock(a => a.balance)
+    let moves = account.lock(a => a.moves)
+    println("balance {balance} after {moves} moves")
+}

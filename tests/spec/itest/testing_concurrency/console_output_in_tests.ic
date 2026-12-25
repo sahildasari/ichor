@@ -1,0 +1,21 @@
+//! tests: 2 passed, 1 failed
+fn main() {}
+
+fn announce(stage: str) uses Console {
+    println("entering {stage}")
+}
+
+test "tests may print" {
+    println("warming up")
+    assert 1 + 1 == 2
+}
+
+test "tests may call functions that use Console" {
+    announce("orbit")
+    announce("descent")
+}
+
+test "printing does not rescue a failing test" {
+    println("about to fail")
+    assert "orbit".len() == 4
+}

@@ -1,0 +1,14 @@
+// Nothing is ever sent on `gate`: the slow mirrors can only return after they
+// have been cancelled, so the fast mirror always wins.
+fn slow_mirror(gate: Channel<i64>) -> str {
+    let token = gate.recv() else -1
+    "slow mirror, token {token}"
+}
+
+fn fast_mirror() -> str { "fast mirror" }
+
+fn main() {
+    let gate: Channel<i64> = Channel.new(0)
+    let winner = first { slow_mirror(gate), fast_mirror(), slow_mirror(gate) }
+    println(winner)
+}

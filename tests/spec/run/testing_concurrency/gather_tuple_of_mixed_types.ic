@@ -1,0 +1,14 @@
+fn triangle(n: i64) -> i64 {
+    var total = 0
+    for i in 1..=n { total += i }
+    total
+}
+
+fn shout(word: str) -> str { word.to_upper() + "!" }
+
+fn main() {
+    let (sum, cry, even) = gather { triangle(100), shout("kelp"), triangle(7) % 2 == 0 }
+    println("{sum}")
+    println(cry)
+    println("{even}")
+}

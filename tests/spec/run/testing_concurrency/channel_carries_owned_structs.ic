@@ -1,0 +1,17 @@
+struct Ticket { id: u32, title: str } deriving Show
+
+fn file_tickets(desk: Channel<Ticket>) {
+    desk.send(Ticket { id: 1, title: "leaky tap" }) else {}
+    desk.send(Ticket { id: 2, title: "squeaky door" }) else {}
+}
+
+fn main() {
+    let desk: Channel<Ticket> = Channel.new(0)
+    group {
+        spawn file_tickets(desk)
+    }
+    while let Some(ticket) = desk.try_recv() {
+        println("{ticket}")
+        println("#{ticket.id}: {ticket.title}")
+    }
+}

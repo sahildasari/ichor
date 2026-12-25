@@ -1,0 +1,5 @@
+//! error: E0301
+fn main() {
+    let winner = first { 6 * 7, "forty-two" }
+    println("{winner}")
+}

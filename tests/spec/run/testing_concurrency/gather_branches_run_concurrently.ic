@@ -1,0 +1,16 @@
+// The first branch can only finish after the second one has sent, so the
+// branches must be running at the same time, and results keep source order.
+fn wait_for_parcel(dock: Channel<i64>) -> i64 {
+    dock.recv() else -1
+}
+
+fn deliver(dock: Channel<i64>, parcel: i64) -> str {
+    dock.send(parcel) else {}
+    "delivered"
+}
+
+fn main() {
+    let dock: Channel<i64> = Channel.new(1)
+    let (got, status) = gather { wait_for_parcel(dock), deliver(dock, 77) }
+    println("{status}: {got}")
+}

@@ -1,0 +1,13 @@
+fn main() {
+    let tray: Channel<i64> = Channel.new(3)
+    println("{tray.try_recv()}")
+    tray.send(11) else {}
+    tray.send(22) else {}
+    tray.send(33) else {}
+    println("{tray.try_recv()}")
+    println("{tray.try_recv()}")
+    tray.send(44) else {}
+    println("{tray.try_recv()}")
+    println("{tray.try_recv()}")
+    println("{tray.try_recv()}")
+}

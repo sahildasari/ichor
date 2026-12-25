@@ -1,0 +1,20 @@
+fn doubler(requests: Channel<i64>, replies: Channel<i64>) {
+    for n in requests {
+        replies.send(n * 2) else {}
+    }
+}
+
+fn main() {
+    let requests: Channel<i64> = Channel.new(1)
+    let replies: Channel<i64> = Channel.new(1)
+    group {
+        spawn doubler(requests, replies)
+        for n in 5..8 {
+            requests.send(n) else {}
+            let twice = replies.recv() else -1
+            println("{n} doubled is {twice}")
+        }
+        requests.close()
+    }
+    println("worker stopped")
+}

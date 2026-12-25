@@ -1,0 +1,22 @@
+fn emit_range(out: Channel<i64>, from: i64, to: i64) {
+    for n in from..to {
+        out.send(n) else {}
+    }
+}
+
+fn main() {
+    let out: Channel<i64> = Channel.new(0)
+    group {
+        spawn emit_range(out, 0, 250)
+        spawn emit_range(out, 250, 500)
+        spawn emit_range(out, 500, 750)
+        spawn emit_range(out, 750, 1000)
+    }
+    var count = 0
+    var total = 0
+    while let Some(n) = out.try_recv() {
+        count += 1
+        total += n
+    }
+    println("{count} numbers, total {total}")
+}

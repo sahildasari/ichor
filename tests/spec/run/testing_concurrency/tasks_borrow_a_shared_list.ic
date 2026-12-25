@@ -1,0 +1,13 @@
+fn sum_between(xs: List<i64>, from: u64, to: u64) -> i64 {
+    var total = 0
+    for i in from..to { total += xs[i] }
+    total
+}
+
+fn main() {
+    var weights = [4, 8, 15, 16, 23, 42]
+    let (low, high) = gather { sum_between(weights, 0, 3), sum_between(weights, 3, 6) }
+    println("{low} + {high} = {low + high}")
+    weights.push(100)
+    println("{weights.len()} weights after the tasks are gone")
+}

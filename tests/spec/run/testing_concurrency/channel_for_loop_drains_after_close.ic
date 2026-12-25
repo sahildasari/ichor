@@ -1,0 +1,14 @@
+// Values sent before `close` are still delivered; the loop ends after them.
+fn main() {
+    let orders: Channel<i64> = Channel.new(0)
+    for table in 1..=3 {
+        orders.send(table * 10) else {}
+    }
+    orders.close()
+    var served = 0
+    for order in orders {
+        println("serving {order}")
+        served += 1
+    }
+    println("{served} served")
+}

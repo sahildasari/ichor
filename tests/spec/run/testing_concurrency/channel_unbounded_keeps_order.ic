@@ -1,0 +1,10 @@
+fn main() {
+    let queue: Channel<str> = Channel.new(0)
+    queue.send("mill") else {}
+    queue.send("sift") else {}
+    queue.send("bake") else {}
+    for _ in 0..3 {
+        let step = queue.recv() else "nothing"
+        println(step)
+    }
+}

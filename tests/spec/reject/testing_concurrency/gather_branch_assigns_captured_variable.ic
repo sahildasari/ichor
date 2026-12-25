@@ -1,0 +1,6 @@
+//! error: E0421 @4
+fn main() {
+    var attempts = 0
+    let (a, b) = gather { { attempts += 1; 10 }, 20 }
+    println("{a + b + attempts}")
+}

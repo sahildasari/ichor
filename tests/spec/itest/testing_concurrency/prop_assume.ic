@@ -1,0 +1,17 @@
+//! tests: 3 passed, 0 failed
+fn main() {}
+
+prop "abs is non-negative away from the minimum" (n: i32) {
+    assume(n != i32.MIN)
+    assert n.abs() >= 0
+}
+
+prop "exact division undoes multiplication" (q: i64 in -1000..=1000, d: i64 in -50..=50) {
+    assume(d != 0)
+    assert q * d / d == q
+}
+
+prop "a discarded case never reaches the assertion" (flag: bool) {
+    assume(flag)
+    assert flag
+}

@@ -1,0 +1,6 @@
+//! error: E0502 @4
+fn main() {
+    let outbox: Channel<i64> = Channel.new(0)
+    outbox.send(4)
+    println("{outbox.try_recv()}")
+}

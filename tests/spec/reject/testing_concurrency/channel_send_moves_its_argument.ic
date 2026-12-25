@@ -1,0 +1,7 @@
+//! error: E0401 @6
+fn main() {
+    let outbox: Channel<str> = Channel.new(0)
+    let note = "meet at noon"
+    outbox.send(note) else {}
+    println(note)
+}

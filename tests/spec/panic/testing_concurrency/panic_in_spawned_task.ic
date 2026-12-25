@@ -1,0 +1,12 @@
+//! panic: boiler pressure too high
+fn check_pressure(bar: i64) {
+    if bar > 12 { panic("boiler pressure too high") }
+}
+
+fn main() {
+    group {
+        spawn check_pressure(8)
+        spawn check_pressure(15)
+    }
+    println("all valves fine")
+}

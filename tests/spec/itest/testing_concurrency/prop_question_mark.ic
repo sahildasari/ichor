@@ -1,0 +1,23 @@
+//! tests: 2 passed, 1 failed
+fn main() {}
+
+struct Overdrawn { short_by: i64 } deriving Show
+
+fn withdraw(balance: i64, amount: i64) -> i64 ! Overdrawn {
+    if amount > balance { raise Overdrawn { short_by: amount - balance } }
+    balance - amount
+}
+
+prop "numbers survive show and parse" (n: i64) {
+    assert i64.parse(n.show())? == n
+}
+
+prop "withdrawing within the balance succeeds" (balance: i64 in 0..=5000, amount: i64 in 0..=5000) {
+    assume(amount <= balance)
+    assert withdraw(balance, amount)? >= 0
+}
+
+prop "an error from ? fails the property" (balance: i64 in 0..100) {
+    let left = withdraw(balance, balance + 1)?
+    assert left >= 0
+}

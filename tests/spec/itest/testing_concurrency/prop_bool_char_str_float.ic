@@ -1,0 +1,36 @@
+//! tests: 7 passed, 0 failed
+fn main() {}
+
+prop "de morgan" (a: bool, b: bool) {
+    assert !(a && b) == (!a || !b)
+}
+
+prop "char is a unicode scalar value" (c: char) {
+    let code = u32(c)
+    assert code <= 0x10ffff
+    assert code < 0xd800 || code > 0xdfff
+}
+
+prop "string length counts bytes" (s: str) {
+    assert s.len() == s.bytes().len()
+    assert s.is_empty() == (s.len() == 0)
+}
+
+prop "chars rebuild the string" (s: str) {
+    assert str.from_chars(s.chars()) == s
+}
+
+prop "concatenation adds lengths" (a: str, b: str) {
+    let expected = a.len() + b.len()
+    let joined = a + b
+    assert joined.len() == expected
+}
+
+prop "f64 is never below itself" (x: f64) {
+    assert !(x < x)
+}
+
+prop "f32 widens to f64 keeping nan-ness" (x: f32) {
+    let wide = f64(x)
+    assert wide.is_nan() == x.is_nan()
+}

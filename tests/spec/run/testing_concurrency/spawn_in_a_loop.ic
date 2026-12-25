@@ -1,0 +1,13 @@
+fn add_square(total: Atomic, n: i64) {
+    let _ = total.add(n * n)
+}
+
+fn main() {
+    let total = Atomic.new(0)
+    group {
+        for n in 1..=10 {
+            spawn add_square(total, n)
+        }
+    }
+    println("sum of squares: {total.load()}")
+}

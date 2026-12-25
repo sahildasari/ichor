@@ -1,0 +1,11 @@
+fn main() {
+    let line: Channel<i64> = Channel.new(4)
+    line.close()
+    let with_default = line.recv() else -1
+    println("{with_default}")
+    let with_catch = line.recv() catch {
+        e: Closed => -2,
+    }
+    println("{with_catch}")
+    println("{line.try_recv()}")
+}

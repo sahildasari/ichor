@@ -1,0 +1,12 @@
+fn main() {
+    let inbox: Channel<i64> = Channel.new(0)
+    let other_handle = inbox.clone()
+    other_handle.send(5) else {}
+    inbox.send(6) else {}
+    let a = inbox.recv() else -1
+    let b = other_handle.recv() else -1
+    println("{a} {b}")
+    other_handle.close()
+    let c = inbox.recv() else -1
+    println("{c}")
+}

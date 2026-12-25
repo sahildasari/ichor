@@ -1,0 +1,21 @@
+//! tests: 2 passed, 2 failed
+fn main() {}
+
+fn celsius_to_kelvin(c: i64) -> i64 { c + 273 }
+
+test "freezing point" {
+    assert celsius_to_kelvin(0) == 273, "zero celsius"
+}
+
+test "wrong boiling point" {
+    assert celsius_to_kelvin(100) == 372, "boiling point is off by one"
+}
+
+test "plain condition fails with a message" {
+    let warm = celsius_to_kelvin(20) > 300
+    assert warm, "293 is not above 300"
+}
+
+test "later tests still run" {
+    assert celsius_to_kelvin(-273) == 0
+}

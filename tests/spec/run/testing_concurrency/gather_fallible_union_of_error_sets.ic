@@ -1,0 +1,20 @@
+struct OutOfStock { item: str } deriving Show
+
+fn reserve(item: str, on_hand: i64) -> i64 ! OutOfStock {
+    if on_hand == 0 { raise OutOfStock { item: item.clone() } }
+    on_hand - 1
+}
+
+fn plan(on_hand: i64, count_text: str) -> str {
+    let (left, wanted) = gather { reserve("cog", on_hand), i64.parse(count_text) } catch {
+        OutOfStock { item } => return "no {item} left",
+        e: ParseError => return "bad count",
+    }
+    "{left} left, {wanted} wanted"
+}
+
+fn main() {
+    println(plan(3, "4"))
+    println(plan(3, "four"))
+    println(plan(0, "4"))
+}

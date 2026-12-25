@@ -1,0 +1,4 @@
+Ticket { id: 1, title: leaky tap }
+#1: leaky tap
+Ticket { id: 2, title: squeaky door }
+#2: squeaky door

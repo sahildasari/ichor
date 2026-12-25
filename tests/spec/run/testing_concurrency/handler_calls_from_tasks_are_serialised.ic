@@ -1,0 +1,30 @@
+interface Ledger {
+    fn credit(amount: i64)
+}
+
+struct Book { total: i64, entries: i64 }
+
+impl Ledger for Book {
+    fn credit(inout self, amount: i64) {
+        self.total += amount
+        self.entries += 1
+    }
+}
+
+fn pay(times: i64, amount: i64) uses Ledger {
+    for _ in 0..times {
+        Ledger.credit(amount)
+    }
+}
+
+fn main() {
+    var book = Book { total: 0, entries: 0 }
+    with Ledger = &book {
+        group {
+            spawn pay(100, 1)
+            spawn pay(100, 2)
+            spawn pay(100, 3)
+        }
+    }
+    println("{book.total} in {book.entries} entries")
+}

@@ -1,0 +1,16 @@
+//! error: E0411 @13
+fn sum_into(readings: List<i64>, out: Atomic) {
+    var total = 0
+    for r in readings { total += r }
+    out.store(total)
+}
+
+fn main() {
+    var readings = [12, 15, 11]
+    let out = Atomic.new(0)
+    group {
+        spawn sum_into(readings, out)
+        readings.push(19)
+    }
+    println("{out.load()}")
+}

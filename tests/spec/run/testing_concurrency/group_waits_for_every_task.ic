@@ -1,0 +1,15 @@
+fn deposit(vault: Atomic, coins: i64) {
+    for _ in 0..coins {
+        let _ = vault.add(1)
+    }
+}
+
+fn main() {
+    let vault = Atomic.new(0)
+    group {
+        spawn deposit(vault, 300)
+        spawn deposit(vault, 500)
+        spawn deposit(vault, 200)
+    }
+    println("{vault.load()}")
+}

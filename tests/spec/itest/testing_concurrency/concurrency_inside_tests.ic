@@ -1,0 +1,52 @@
+//! tests: 3 passed, 1 failed
+fn main() {}
+
+fn cube(n: i64) -> i64 { n * n * n }
+
+fn fill(out: Channel<i64>, from: i64, to: i64) {
+    for i in from..to { out.send(i) else {} }
+}
+
+fn bump(hits: Atomic, times: i64) {
+    for _ in 0..times {
+        let _ = hits.add(1)
+    }
+}
+
+fn raise_to(best: Mutex<i64>, score: i64) {
+    best.lock(b => { b = max(b, score) })
+}
+
+test "gather inside a test" {
+    let (a, b) = gather { cube(3), cube(4) }
+    assert a + b == 91
+}
+
+test "group and channel inside a test" {
+    let out: Channel<i64> = Channel.new(0)
+    group {
+        spawn fill(out, 0, 50)
+        spawn fill(out, 50, 100)
+    }
+    var total = 0
+    while let Some(v) = out.try_recv() { total += v }
+    assert total == 4950
+}
+
+test "atomic counter with a wrong expectation" {
+    let hits = Atomic.new(0)
+    group {
+        spawn bump(hits, 10)
+        spawn bump(hits, 10)
+    }
+    assert hits.load() == 21
+}
+
+test "mutex inside a test" {
+    let best = Mutex.new(0)
+    group {
+        spawn raise_to(best, 17)
+        spawn raise_to(best, 30)
+    }
+    assert best.lock(b => b) == 30
+}
