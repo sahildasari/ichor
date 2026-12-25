@@ -32,11 +32,13 @@ The design rests on six ideas:
   programs that end normally;
 - traits, closures, function values and iterators (§7, §10);
 - error sets with `raise`, `?`, `else`, `catch`, `try` (§8), and capabilities with
-  `interface`, `uses` and `with` handlers, including the std test doubles (§9).
+  `interface`, `uses` and `with` handlers, including the std test doubles (§9);
+- structured concurrency (`group`, `spawn`, `gather`, `first`, `Channel`, `Mutex`, `Atomic`,
+  §11), whose run, panic and `ichor test` tests also pass under ThreadSanitizer
+  (`node tests/run.mjs --tsan concurrency`).
 
 Specified but not implemented yet (the compiler answers `E0999`, or rejects the program
 with another error; it never accepts and miscompiles them): property tests (`prop`),
-structured concurrency (`group`, `spawn`, `gather`, `first`, `Channel`, `Mutex`, `Atomic`),
 function types that carry an error set (`fn(T) -> U ! E`) or a `uses` clause, `?`/`raise`
 inside a closure, fallible functions and methods as function values, generic traits and
 supertraits, generic interface impls.
