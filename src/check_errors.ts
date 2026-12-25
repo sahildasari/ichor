@@ -86,6 +86,15 @@ function requireInSet(cx: Checker, errs: Type[], span: Span, what: string): bool
   const set = body.errors ?? [];
   const missing = errs.filter((t) => prune(t).k !== "error" && !inSet(set, t));
   if (missing.length === 0) return true;
+  if (body.task) {
+    cx.error(
+      "E0501",
+      `${what} of \`${setStr(missing)}\`, but a task cannot fail`,
+      span,
+      "handle the error inside the task, or make the call itself an element of `gather`",
+    );
+    return false;
+  }
   if (body.closure) {
     // INTEGRATION GAP: fn types carry no error set yet, so a closure cannot fail
     cx.diags.unimplemented("`?` and `raise` of an error inside a closure (closures have no error set yet; handle it with `else` / `catch`)", span);

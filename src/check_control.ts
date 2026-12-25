@@ -1,5 +1,6 @@
 // Checking of blocks, `if`, `match`, loops and the jumps `break` / `continue` / `return`.
 
+import { isChannel, forChannel } from "./check_task.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers, LoopCx } from "./check.ts";
 import { checkPattern, declareBindings } from "./check_pattern.ts";
@@ -130,6 +131,7 @@ function forEach(cx: Checker, e: Extract<A.Expr, { kind: "For" }>, loop: LoopCx)
     t = cx.known(iter.type, e.iter.span);
     enumerate = false;
   }
+  if (!byRef && !enumerate && isChannel(t)) return forChannel(cx, e, iter, () => loopBody(cx, loop, e.body));
   if (!byRef && !enumerate && isIterator(cx, t)) return forIterator(cx, e, iter, () => loopBody(cx, loop, e.body));
   let item: Type | null = null;
   let source: "list" | "map" | "set" = "list";

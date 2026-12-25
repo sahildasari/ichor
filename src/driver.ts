@@ -22,11 +22,14 @@ const RUNTIME_DIR = join(ROOT, "runtime");
  * Runtime translation units linked into every program, and the headers they share.
  * Add new units here (e.g. "ic_map", "ic_task") as the runtime grows.
  */
-const RUNTIME_UNITS = ["ic_rt", "ic_map"];
-const RUNTIME_HEADERS = ["ic_rt.h", "ic_map.h"];
+const RUNTIME_UNITS = ["ic_rt", "ic_map", "ic_task", "ic_conc"];
+const RUNTIME_HEADERS = ["ic_rt.h", "ic_map.h", "ic_task.h", "ic_task_config.h", "ic_conc.h"];
 const LINK_FLAGS = ["-lm", "-pthread"];
 /** ic_map.c takes its allocator from ic_rt.h (see the note at the top of that header). */
-const UNIT_FLAGS: Record<string, string[]> = { ic_map: ['-DIC_MAP_CONFIG_H="ic_rt.h"'] };
+const UNIT_FLAGS: Record<string, string[]> = {
+  ic_map: ['-DIC_MAP_CONFIG_H="ic_rt.h"'],
+  ic_task: ['-DIC_TASK_CONFIG="ic_task_config.h"'],
+};
 /** The standard library: `std/prelude.ic` (part of every program) and the `std.*` modules. */
 const STD_DIR = join(ROOT, "std");
 
@@ -149,6 +152,8 @@ function warnFlags(): string[] {
  * with AddressSanitizer (which includes leak detection) and UndefinedBehaviorSanitizer.
  */
 function sanitizeFlags(): string[] {
+  // `node tests/run.mjs --tsan`: ThreadSanitizer (it cannot be combined with AddressSanitizer)
+  if (process.env.ICHOR_SANITIZE === "thread") return ["-fsanitize=thread", "-g"];
   return process.env.ICHOR_SANITIZE === "1" ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer", "-g"] : [];
 }
 

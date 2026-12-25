@@ -231,6 +231,8 @@ void ic_group_spawn(ic_group *g, ic_task_fn fn, void *arg);
 void ic_group_wait(ic_group *g);
 void ic_group_cancel(ic_group *g);
 bool ic_task_cancelled(void);
+/* Is the calling thread a task (started by ic_group_spawn / ic_gather / ic_first)? */
+bool ic_task_is_task(void);
 
 /* ---- 2. gather / first -------------------------------------------------------------------- */
 

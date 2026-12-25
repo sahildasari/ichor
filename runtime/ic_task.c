@@ -186,6 +186,8 @@ static ic__parker *ic__self_parker(void) {
     return p;
 }
 
+bool ic_task_is_task(void) { return ic__cur_task != NULL; }
+
 bool ic_task_cancelled(void) {
     ic_task *t = ic__cur_task;
     return t != NULL && atomic_load(&t->cancelled);

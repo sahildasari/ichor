@@ -137,7 +137,20 @@ export function primCType(t: Type): string | null {
       return "ic_unit";
     case "app":
       // element types are erased in C: see runtime/ic_rt.h
-      return t.name === "List" ? "ic_list" : t.name === "Box" ? "ic_box" : "ic_map *";
+      switch (t.name) {
+        case "List":
+          return "ic_list";
+        case "Box":
+          return "ic_box";
+        case "Channel":
+          return "ic_chan *";
+        case "Mutex":
+          return "ic_mutex *";
+        case "Atomic":
+          return "ic_atomic *";
+        default:
+          return "ic_map *";
+      }
     case "hasher":
       return "ic_hasher";
     case "fn":
