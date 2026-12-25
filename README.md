@@ -197,8 +197,8 @@ fn main() {
 ## Status
 
 <!-- STATUS:BEGIN -->
-The current version is 0.0.4. It is an early release. The language can still change, and there
-is no package manager or language server.
+The current version is 0.0.4, an early release. The language can still change, and there is no
+package manager or language server.
 
 What works, and is covered by the test suite (1502 tests, all passing):
 
