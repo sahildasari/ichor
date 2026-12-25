@@ -491,6 +491,13 @@ fn main() {
 
 - Generic arguments are inferred at call sites; the explicit forms are `f<i64>(x)` and
   `List<str>.new()`. Generics are monomorphised, and trait dispatch is static.
+- Methods of a generic type are written `impl<T> Stack<T> { ... }`. Bounds can go on the
+  `impl` parameters (`impl<K: Hash + Eq, V> Table<K, V>`), and a single method can add its own
+  with `where`: `fn sorted(self) -> List<T> where T: Ord`.
+- A bound is checked where the generic item is used (`E0602`). Inside a generic body, a type
+  parameter has exactly the traits its bounds name.
+- A derive on a generic type is conditional: `Pair<i64, str>` is `Eq` when both arguments
+  are, and it is not `Copy` because `str` is not.
 - A trait may have methods with any receiver mode, static functions, default bodies, generic
   methods and associated types (`type Item`, used as `Self.Item`).
 - An `impl Trait for Type` must live in the module that declares the trait or the type
