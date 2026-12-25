@@ -546,6 +546,11 @@ export class Own {
   private operands(args: TArg[]): void {
     const mark = this.frozen.length;
     const refs: TExpr[] = [];
+    /** a place passed by reference, unless it was dead already (reported where it is used) */
+    const borrow = (e: TExpr): void => {
+      const root = placePath(e)?.root;
+      if (root && !this.st.moved.has(root)) refs.push(e);
+    };
     for (const a of args) {
       const e = a.expr;
       if (a.mode === "own") {
@@ -555,14 +560,14 @@ export class Own {
       if (a.mode === "inout") {
         if (isPlace(e)) {
           this.use(e, "write");
-          refs.push(e);
+          borrow(e);
         } else this.expr(e, "read");
         continue;
       }
       this.expr(e, "read");
       const path = placePath(e);
       if (path !== null && !copies(e.type)) {
-        refs.push(e);
+        borrow(e);
         this.frozen.push({
           path,
           mode: "read",
