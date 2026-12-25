@@ -1,0 +1,49 @@
+// word_count.ic -- hash-map heavy word count over generated data.
+//
+// Generates WORDS pseudo-random lowercase words from a 64-bit linear congruential
+// generator (skewed so that some words are far more common than others), counts them in a
+// Map<str, u64>, and prints three order-independent figures: the number of distinct
+// words, the largest count, and the sum of the squares of the counts.
+//
+// word_count.c produces the same word stream and the same three numbers
+// (bench/expected/word_count.out) with a hand-written open-addressing table and FNV-1a;
+// the built-in Map here uses SipHash and keeps insertion order. The comparison is between
+// "the map each language gives you", not between identical hash functions.
+
+const WORDS: u64 = 3_000_000
+const VOCAB: u64 = 200_000
+
+fn main() {
+    var counts: Map<str, u64> = Map.new()
+    var state: u64 = 2463534242
+    var word = ""                       // reused buffer, like the char array in C
+
+    for _ in 0..WORDS {
+        state = state *% 6364136223846793005 +% 1442695040888963407
+        let x = (state >> 33) % VOCAB
+        var k = x * x / VOCAB           // skew towards small numbers
+        word.clear()
+        loop {
+            word.push_char(char(u8.wrap(97 + k % 26)))
+            k /= 26
+            if k == 0 { break }
+        }
+        if counts.has(word) {
+            counts[word] += 1
+        } else {
+            counts.insert(word.clone(), 1)   // the key is copied only on first sight
+        }
+    }
+
+    var distinct: u64 = 0
+    var largest: u64 = 0
+    var squares: u64 = 0
+    for (_, n) in counts {
+        distinct += 1
+        if n > largest { largest = n }
+        squares += n * n
+    }
+    println(distinct)
+    println(largest)
+    println(squares)
+}

@@ -1,0 +1,53 @@
+// binary_trees.ic -- allocation heavy: build, walk and drop many Box-linked trees.
+//
+// Builds one "stretch" tree, keeps one long-lived tree alive, and builds and discards
+// many short-lived trees of each even depth, counting nodes as it goes. Trees are freed
+// by ownership: each one is dropped at the end of the block that owns it.
+// binary_trees.c builds and frees the same trees with malloc/free
+// (bench/expected/binary_trees.out).
+
+const MIN_DEPTH: u64 = 4
+const MAX_DEPTH: u64 = 16
+
+enum Tree {
+    Leaf,
+    Node(Box<Tree>, Box<Tree>),
+}
+
+fn build(depth: u64) -> Tree {
+    if depth == 0 {
+        Leaf
+    } else {
+        Node(Box.new(build(depth - 1)), Box.new(build(depth - 1)))
+    }
+}
+
+fn count_nodes(t: Tree) -> u64 {
+    match t {
+        Leaf => 1,
+        Node(left, right) => 1 + count_nodes(*left) + count_nodes(*right),
+    }
+}
+
+fn main() {
+    {
+        let stretch = build(MAX_DEPTH + 1)
+        println("{MAX_DEPTH + 1} {count_nodes(stretch)}")
+    }                                   // `stretch` is freed here
+
+    let long_lived = build(MAX_DEPTH)
+
+    var depth = MIN_DEPTH
+    while depth <= MAX_DEPTH {
+        let iterations: u64 = 1 << (MAX_DEPTH - depth + MIN_DEPTH)
+        var total: u64 = 0
+        for _ in 0..iterations {
+            let t = build(depth)
+            total += count_nodes(t)
+        }                               // each `t` is freed at the end of its iteration
+        println("{iterations} {depth} {total}")
+        depth += 2
+    }
+
+    println("{MAX_DEPTH} {count_nodes(long_lived)}")
+}

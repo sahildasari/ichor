@@ -1,0 +1,69 @@
+// fannkuch.ic -- permutations and prefix reversals; integer and indexing heavy.
+//
+// For every permutation of 0..N-1, repeatedly reverse the first k+1 elements (k being the
+// first element) until the first element is 0, counting the reversals ("flips").
+// Prints the alternating sum of the flip counts and the largest flip count.
+// fannkuch.c runs the same loops over the same permutations (bench/expected/fannkuch.out).
+
+const N: u64 = 10
+
+// Returns (checksum, largest flip count).
+fn fannkuch(n: u64) -> (i64, i64) {
+    var perm: List<u64> = List.filled(n, 0)
+    var perm1: List<u64> = List.filled(n, 0)
+    var count: List<u64> = List.filled(n, 0)
+    for i in 0..n { perm1[i] = i }
+
+    var checksum = 0
+    var max_flips = 0
+    var perm_count: u64 = 0
+    var r = n
+
+    loop {
+        while r != 1 {
+            count[r - 1] = r
+            r -= 1
+        }
+        for i in 0..n { perm[i] = perm1[i] }
+
+        var flips = 0
+        var k = perm[0]
+        while k != 0 {
+            var i: u64 = 0
+            var j = k
+            while i < j {
+                perm.swap(i, j)
+                i += 1
+                j -= 1
+            }
+            flips += 1
+            k = perm[0]
+        }
+        if flips > max_flips { max_flips = flips }
+        if perm_count % 2 == 0 { checksum += flips } else { checksum -= flips }
+
+        // Step to the next permutation in the benchmark's rotation order.
+        var done = false
+        loop {
+            if r == n {
+                done = true
+                break
+            }
+            let head = perm1[0]
+            for i in 0..r { perm1[i] = perm1[i + 1] }
+            perm1[r] = head
+            count[r] -= 1
+            if count[r] > 0 { break }
+            r += 1
+        }
+        if done { break }
+        perm_count += 1
+    }
+    (checksum, max_flips)
+}
+
+fn main() {
+    let (checksum, max_flips) = fannkuch(N)
+    println(checksum)
+    println(max_flips)
+}

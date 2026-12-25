@@ -1,0 +1,42 @@
+// sieve.ic -- sieve of Eratosthenes over 2..=10^7.
+//
+// One `bool` per number, repeated ROUNDS times so the run is long enough to time.
+// Prints the number of primes, their sum, and the round count. sieve.c runs the same
+// sieve the same number of times (bench/expected/sieve.out).
+
+const LIMIT: u64 = 10_000_000
+const ROUNDS: u64 = 10
+
+// Returns (how many primes are <= limit, their sum).
+fn sieve(limit: u64) -> (u64, u64) {
+    var composite = List.filled(limit + 1, false)
+    var count: u64 = 0
+    var sum: u64 = 0
+    for i in 2..=limit {
+        if !composite[i] {
+            count += 1
+            sum += i
+            var j = i * i
+            while j <= limit {
+                composite[j] = true
+                j += i
+            }
+        }
+    }
+    (count, sum)
+}
+
+fn main() {
+    var count: u64 = 0
+    var sum: u64 = 0
+    var rounds: u64 = 0
+    for _ in 0..ROUNDS {
+        let (c, s) = sieve(LIMIT)
+        count = c
+        sum = s
+        rounds += 1
+    }
+    println(count)
+    println(sum)
+    println(rounds)
+}

@@ -1,0 +1,51 @@
+// spectral_norm.ic -- power method on a dense matrix that is never stored.
+//
+// Approximates the largest singular value of the infinite matrix A, where
+// A[i][j] = 1 / ((i + j)(i + j + 1) / 2 + i + 1), by ten rounds of the power method on its
+// leading N x N block. Prints the result scaled by 1e9 and floored. spectral_norm.c does
+// the same arithmetic in the same order (bench/expected/spectral_norm.out).
+
+const N: u64 = 2000
+
+fn eval_a(i: u64, j: u64) -> f64 {
+    1.0 / f64((i + j) * (i + j + 1) / 2 + i + 1)
+}
+
+// out = A * u
+fn mul_av(u: List<f64>, inout out: List<f64>) {
+    let n = u.len()
+    for i in 0..n {
+        var sum = 0.0
+        for j in 0..n { sum += eval_a(i, j) * u[j] }
+        out[i] = sum
+    }
+}
+
+// out = transpose(A) * u
+fn mul_atv(u: List<f64>, inout out: List<f64>) {
+    let n = u.len()
+    for i in 0..n {
+        var sum = 0.0
+        for j in 0..n { sum += eval_a(j, i) * u[j] }
+        out[i] = sum
+    }
+}
+
+fn main() {
+    var u = List.filled(N, 1.0)
+    var v = List.filled(N, 0.0)
+    var tmp = List.filled(N, 0.0)
+    for _ in 0..10 {
+        mul_av(u, &tmp)
+        mul_atv(tmp, &v)
+        mul_av(v, &tmp)
+        mul_atv(tmp, &u)
+    }
+    var vbv = 0.0
+    var vv = 0.0
+    for i in 0..N {
+        vbv += u[i] * v[i]
+        vv += v[i] * v[i]
+    }
+    println(i64.sat(((vbv / vv).sqrt() * 1.0e9).floor()))
+}
