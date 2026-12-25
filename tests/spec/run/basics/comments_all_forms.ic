@@ -1,0 +1,21 @@
+// A line comment before any code.
+
+/// Doc comment: the toll for a vehicle with this many axles.
+fn toll(axles: i64) -> i64 {
+    axles * 3 // trailing comment after code
+}
+
+/* A block comment
+   that spans lines. */
+
+/* outer /* nested */ still inside the outer comment */
+
+fn main() {
+    let axles = 4 /* inline */ + 1
+    // println("this line is commented out")
+    /* println("so is this one") */
+    println("{toll(axles)}")
+    println("not // a comment")
+    println("nor /* this */")
+    println("done") /* trailing block comment */
+}

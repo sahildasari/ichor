@@ -1,0 +1,24 @@
+// Newlines are ignored inside ( ... ) and [ ... ].
+fn add3(a: i64, b: i64, c: i64) -> i64 {
+    a + b + c
+}
+
+fn main() {
+    let sum = add3(
+        100,
+        20,
+        3
+    )
+    println("{sum}")
+
+    let grouped = (10
+        - 4)
+    println("{grouped}")
+
+    let primes = [
+        2,
+        3,
+        5
+    ]
+    println("{primes}")
+}

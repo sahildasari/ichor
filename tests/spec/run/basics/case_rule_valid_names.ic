@@ -1,0 +1,24 @@
+// Constants and types start with an uppercase letter; functions, variables,
+// parameters and fields start with a lowercase letter or `_`.
+const Pi2: f64 = 6.25
+const MAX_SPEED: i64 = 88
+const X: i64 = 1
+
+struct Gear2 { teeth_count: i64 }
+
+fn _hidden(n: i64) -> i64 {
+    n + X
+}
+
+fn camelCase(n: i64) -> i64 {
+    n * 2
+}
+
+fn main() {
+    let _unused = 0
+    let snake_case_name = 3
+    let x9 = _hidden(snake_case_name)
+    let mixedCase = camelCase(x9)
+    let gear = Gear2 { teeth_count: MAX_SPEED }
+    println("{x9} {mixedCase} {gear.teeth_count} {Pi2}")
+}

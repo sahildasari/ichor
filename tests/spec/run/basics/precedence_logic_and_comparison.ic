@@ -1,0 +1,16 @@
+fn main() {
+    let a = true || false && false
+    let b = (true || false) && false
+    let c = !false && false
+    let d = !(false && false)
+    let e = 1 + 1 == 2 && 3 * 3 > 2 + 6
+    let f = 2 > 3 || 4 <= 4
+    let g = false && false || true
+    println("{a}")
+    println("{b}")
+    println("{c}")
+    println("{d}")
+    println("{e}")
+    println("{f}")
+    println("{g}")
+}

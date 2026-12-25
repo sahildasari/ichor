@@ -1,0 +1,32 @@
+// T(x) is allowed when every value of the source type fits in T.
+fn main() {
+    let small: u8 = 200
+    let wider: u32 = u32(small)
+    let widest: i64 = i64(wider)
+    println("{wider} {widest}")
+
+    let cold: i8 = -5
+    let colder: i32 = i32(cold)
+    println("{colder * 1000}")
+
+    let byte: u8 = 255
+    let signed: i16 = i16(byte)
+    println("{signed + 1}")
+
+    let count: i64 = 7
+    let half = f64(count) / 2.0
+    println("{half}")
+
+    let short: i16 = 3
+    let single: f32 = f32(short)
+    let precise: f64 = f64(single)
+    println("{precise + 0.5}")
+
+    let letter = 'A'
+    let code = u32(letter)
+    println("{code}")
+
+    let ascii: u8 = 104
+    let ch = char(ascii)
+    println("{ch}")
+}

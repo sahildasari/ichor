@@ -1,0 +1,14 @@
+fn main() {
+    let price = 2.5
+    let qty = 4.0
+    println("{price + qty}")
+    println("{price - qty}")
+    println("{price * qty}")
+    println("{price / qty}")
+    println("{-price}")
+    println("{price * 2.0 == 5.0}")
+    println("{price < qty}")
+    let small: f32 = 0.5
+    println("{small + small}")
+    println("{1.0 / 4.0}")
+}

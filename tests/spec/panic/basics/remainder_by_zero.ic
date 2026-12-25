@@ -1,0 +1,9 @@
+//! panic: zero
+fn slot(key: u64, buckets: u64) -> u64 {
+    key % buckets
+}
+
+fn main() {
+    println("{slot(17, 5)}")
+    println("{slot(17, 0)}")
+}

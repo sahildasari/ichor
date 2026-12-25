@@ -1,0 +1,6 @@
+//! error: E0310 @4
+fn main() {
+    let wide: i64 = 70_000
+    let narrow = i32(wide)
+    println("{narrow}")
+}

@@ -1,0 +1,5 @@
+//! error: E0201 @3
+fn main() {
+    let result = compute(3)
+    println("{result}")
+}

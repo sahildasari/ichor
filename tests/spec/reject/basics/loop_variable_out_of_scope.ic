@@ -1,0 +1,9 @@
+//! error: E0201 @7
+fn main() {
+    var sum = 0
+    for step in 0..3 {
+        sum += step
+    }
+    let last = step
+    println("{sum} {last}")
+}

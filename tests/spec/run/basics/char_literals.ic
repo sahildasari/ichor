@@ -1,0 +1,19 @@
+fn main() {
+    let letter = 'k'
+    let quote = '\''
+    let slash = '\\'
+    let newline = '\n'
+    let capital = '\u{41}'
+    let grin = '\u{1F600}'
+    println("{letter}")
+    println("{quote}")
+    println("{slash}")
+    println("{capital}")
+    println("{grin}")
+    println("{u32(letter)}")
+    println("{u32(newline)}")
+    println("{u32(grin)}")
+    let ordered = capital < letter
+    let same = letter == 'k'
+    println("{ordered} {same}")
+}

@@ -1,0 +1,6 @@
+//! error: E0201 @4
+fn main() {
+    let total = 12
+    println("sum is {totl}")
+    println("{total}")
+}

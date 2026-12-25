@@ -1,0 +1,8 @@
+//! error: E0101 @6
+fn main() {
+    let low = 1
+    let mid = 5
+    let high = 9
+    let ordered = low <= mid <= high
+    println("{ordered}")
+}

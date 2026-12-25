@@ -1,0 +1,25 @@
+fn main() {
+    let reading = 5
+    println("{reading}")
+    let reading = reading * 2
+    println("{reading}")
+    let reading = "ten"
+    println(reading)
+
+    let depth = 1
+    {
+        let depth = depth + 10
+        println("{depth}")
+        let depth = depth + 100
+        println("{depth}")
+    }
+    println("{depth}")
+
+    var level = 1
+    if level == 1 {
+        let level = 99
+        println("{level}")
+    }
+    level += 1
+    println("{level}")
+}

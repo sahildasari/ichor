@@ -1,0 +1,10 @@
+//! error: E0105 @4
+enum Signal {
+    Red,
+    amber,
+    Green,
+}
+
+fn main() {
+    println("go")
+}

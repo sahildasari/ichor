@@ -1,0 +1,31 @@
+//! tests: 3 passed, 1 failed
+fn main() {}
+
+fn triangle(n: i64) -> i64 {
+    var total = 0
+    for i in 1..=n { total += i }
+    total
+}
+
+test "for loop sums a range" {
+    assert triangle(4) == 10
+    assert triangle(1) == 1
+}
+
+test "loop yields its break value" {
+    var n = 1
+    let doubled = loop {
+        n *= 2
+        if n > 20 { break n }
+    }
+    assert doubled == 32, "first power of two above twenty"
+}
+
+test "two failing asserts count as one failed test" {
+    assert triangle(3) == 7
+    assert triangle(3) == 8
+}
+
+test "a test without asserts passes" {
+    let unused = triangle(2)
+}

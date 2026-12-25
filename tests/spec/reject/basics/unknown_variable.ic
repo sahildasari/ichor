@@ -1,0 +1,6 @@
+//! error: E0201 @4
+fn main() {
+    let total = 5
+    let doubled = totl * 2
+    println("{total} {doubled}")
+}

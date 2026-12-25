@@ -1,0 +1,10 @@
+// An inclusive range may end at the largest value of its type.
+fn main() {
+    let top: u8 = 255
+    var count = 0
+    for b in 253..=top {
+        println("{b}")
+        count += 1
+    }
+    println("{count}")
+}

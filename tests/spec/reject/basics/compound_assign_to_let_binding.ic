@@ -1,0 +1,6 @@
+//! error: E0302 @4
+fn main() {
+    let total = 10
+    total += 5
+    println("{total}")
+}

@@ -1,0 +1,6 @@
+//! error: E0301 @4
+fn main() {
+    var label = "one"
+    label = 2
+    println(label)
+}

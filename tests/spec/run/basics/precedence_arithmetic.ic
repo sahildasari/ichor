@@ -1,0 +1,12 @@
+fn main() {
+    println("{2 + 3 * 4}")
+    println("{(2 + 3) * 4}")
+    println("{20 - 6 - 4}")
+    println("{100 / 5 / 2}")
+    println("{17 % 5 * 2}")
+    println("{2 * 7 % 4}")
+    println("{-2 * 3}")
+    println("{10 - -3}")
+    println("{1 + 2 * 3 - 8 / 4}")
+    println("{2 +% 3 *% 4}")
+}

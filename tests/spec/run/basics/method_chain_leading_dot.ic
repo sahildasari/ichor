@@ -1,0 +1,12 @@
+// A newline before a line that starts with `.` continues a method chain.
+fn main() {
+    let notice = "quiet please"
+        .replace("quiet", "louder")
+        .replace("please", "now")
+    println(notice)
+
+    let parts = "a,b,c"
+        .split(",")
+        .len()
+    println("{parts}")
+}

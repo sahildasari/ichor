@@ -1,0 +1,17 @@
+//! tests: 3 passed, 0 failed
+fn main() {}
+
+test "multiplication binds tighter than addition" {
+    assert 2 + 3 * 4 == 14
+    assert 4 * (2 + 3) == 20
+}
+
+test "wrapping add stays in range" {
+    let top: u8 = 255
+    assert top +% 1 == 0, "u8 wraps to zero"
+}
+
+test "lossless conversion keeps the value" {
+    let small: u8 = 7
+    assert i64(small) == 7
+}

@@ -1,0 +1,12 @@
+// `+` on str concatenates and produces a new str.
+fn main() {
+    let first = "sun"
+    let second = "flower"
+    let joined = first + second
+    println(joined)
+    println("rain" + "bow")
+    println("a" + "b" + "c")
+    let count = 3
+    println("count: " + count.show())
+    println("{joined.len()}")
+}

@@ -1,0 +1,14 @@
+//! tests: 2 passed, 1 failed
+fn main() {}
+
+test "remainder of seventeen by five" {
+    assert 17 % 5 == 2
+}
+
+test "deliberately wrong sum" {
+    assert 2 + 2 == 5
+}
+
+test "the runner continues after a failure" {
+    assert 9 / 3 == 3
+}

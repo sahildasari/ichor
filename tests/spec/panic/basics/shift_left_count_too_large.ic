@@ -1,0 +1,10 @@
+//! panic: shift
+// A shift count equal to the bit width panics.
+fn bit(position: u8) -> u8 {
+    1 << position
+}
+
+fn main() {
+    println("{bit(7)}")
+    println("{bit(8)}")
+}

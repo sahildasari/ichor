@@ -1,0 +1,15 @@
+// Identifiers that merely begin with a keyword are ordinary names.
+fn main() {
+    let iffy = 1
+    let letter = 2
+    let variable = 3
+    let format = 4
+    let in_range = 5
+    let loop_count = 6
+    let truthy = 7
+    let breaker = 8
+    let selfish = 9
+    let fnord = 10
+    println("{iffy + letter + variable + format + in_range}")
+    println("{loop_count + truthy + breaker + selfish + fnord}")
+}

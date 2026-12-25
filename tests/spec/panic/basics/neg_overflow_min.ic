@@ -1,0 +1,10 @@
+//! panic: overflow
+// i8.MIN has no positive counterpart.
+fn flip(n: i8) -> i8 {
+    -n
+}
+
+fn main() {
+    println("{flip(i8.MAX)}")
+    println("{flip(i8.MIN)}")
+}

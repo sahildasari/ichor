@@ -1,0 +1,17 @@
+const MAX_ROWS: u64 = 25
+const COLUMNS: u64 = 4
+const CELLS: u64 = MAX_ROWS * COLUMNS
+const LIMIT: i64 = (3 + 4) * 10 - 1
+
+fn cells_left(used: u64) -> u64 {
+    CELLS - used
+}
+
+fn main() {
+    println("{MAX_ROWS}")
+    println("{CELLS}")
+    println("{LIMIT}")
+    println("{cells_left(40)}")
+    let extra = LIMIT + 1
+    println("{extra}")
+}

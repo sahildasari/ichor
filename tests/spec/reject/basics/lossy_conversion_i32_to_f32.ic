@@ -1,0 +1,6 @@
+//! error: E0310 @4
+fn main() {
+    let count: i32 = 5
+    let approx = f32(count)
+    println("{approx}")
+}

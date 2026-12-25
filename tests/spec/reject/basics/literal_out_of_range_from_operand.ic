@@ -1,0 +1,6 @@
+//! error: E0311 @4
+fn main() {
+    let level: u8 = 10
+    let raised = level + 300
+    println("{raised}")
+}

@@ -1,0 +1,4 @@
+//! error: E0102
+fn main() {
+    println("no closing quote)
+}

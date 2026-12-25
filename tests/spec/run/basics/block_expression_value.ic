@@ -1,0 +1,19 @@
+// A block evaluates to its last expression.
+fn main() {
+    let area = {
+        let w = 6
+        let h = 7
+        w * h
+    }
+    println("{area}")
+
+    let label = { let half = area / 2; if half > 20 { "large" } else { "small" } }
+    println(label)
+
+    let fee = {
+        var base = 5
+        base *= 3
+        base + 1
+    }
+    println("{fee}")
+}

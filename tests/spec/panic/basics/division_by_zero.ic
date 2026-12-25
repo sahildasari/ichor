@@ -1,0 +1,9 @@
+//! panic: zero
+fn share(total: i64, people: i64) -> i64 {
+    total / people
+}
+
+fn main() {
+    println("{share(12, 4)}")
+    println("{share(12, 0)}")
+}

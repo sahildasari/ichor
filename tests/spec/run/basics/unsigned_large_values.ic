@@ -1,0 +1,13 @@
+// Unsigned values above the signed range of the same width.
+fn main() {
+    let big: u64 = 18_000_000_000_000_000_000
+    println("{big}")
+    println("{big / 1_000_000}")
+    println("{big % 7}")
+    println("{big > 9_223_372_036_854_775_807}")
+    let half: u64 = 9_223_372_036_854_775_808
+    println("{half - 1 + half}")
+    let word: u32 = 4_000_000_000
+    println("{word / 3}")
+    println("{word - 3_999_999_999}")
+}

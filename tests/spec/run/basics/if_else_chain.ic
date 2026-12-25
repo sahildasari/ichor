@@ -1,0 +1,28 @@
+fn grade(score: i64) -> str {
+    if score >= 90 {
+        "A"
+    } else if score >= 75 {
+        "B"
+    } else if score >= 60 {
+        "C"
+    } else {
+        "F"
+    }
+}
+
+fn main() {
+    println(grade(95))
+    println(grade(90))
+    println(grade(80))
+    println(grade(60))
+    println(grade(12))
+
+    let temp = 31
+    if temp > 30 {
+        println("hot")
+    }
+    if temp < 0 {
+        println("freezing")
+    }
+    if temp % 2 == 0 { println("even") } else { println("odd") }
+}

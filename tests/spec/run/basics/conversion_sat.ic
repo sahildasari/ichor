@@ -1,0 +1,23 @@
+// T.sat(x) clamps to the range of T.
+fn main() {
+    let big: i64 = 300
+    let neg: i64 = -5
+    println("{u8.sat(big)}")
+    println("{u8.sat(neg)}")
+    let far: i64 = -1000
+    println("{i8.sat(far)}")
+    println("{i8.sat(big)}")
+    let fits: i64 = 99
+    println("{i8.sat(fits)}")
+    let top: u64 = u64.MAX
+    println("{i64.sat(top) == i64.MAX}")
+
+    // from floats
+    let huge = 1e30
+    println("{i32.sat(huge)}")
+    println("{i32.sat(-huge)}")
+    let exact = 77.0
+    println("{u8.sat(exact)}")
+    let below = -3.0
+    println("{u8.sat(below)}")
+}

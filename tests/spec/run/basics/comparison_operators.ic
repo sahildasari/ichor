@@ -1,0 +1,20 @@
+fn main() {
+    let low = 3
+    let high = 8
+    println("{low == high} {low != high}")
+    println("{low < high} {low <= high}")
+    println("{low > high} {low >= high}")
+    println("{low <= 3} {low >= 3}")
+    let warm = 21.5
+    println("{warm > 20.0} {warm == 21.5}")
+    let first = 'a'
+    let last = 'z'
+    println("{first < last}")
+    let apple = "apple"
+    let banana = "banana"
+    println("{apple < banana} {apple == banana}")
+    println("{true == true} {true != false}")
+    // 200 as a u8 is not a negative number
+    let loud: u8 = 200
+    println("{loud > 100}")
+}

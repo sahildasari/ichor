@@ -1,0 +1,9 @@
+//! error: E0311 @7
+fn set_volume(level: u8) -> u8 {
+    level
+}
+
+fn main() {
+    let v = set_volume(1000)
+    println("{v}")
+}

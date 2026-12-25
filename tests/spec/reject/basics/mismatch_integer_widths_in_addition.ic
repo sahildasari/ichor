@@ -1,0 +1,7 @@
+//! error: E0301 @5
+fn main() {
+    let narrow: i32 = 1
+    let wide: i64 = 2
+    let sum = narrow + wide
+    println("{sum}")
+}

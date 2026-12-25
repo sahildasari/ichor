@@ -1,0 +1,27 @@
+fn main() {
+    var x = 10
+    x += 5
+    println("{x}")
+    x -= 3
+    println("{x}")
+    x *= 4
+    println("{x}")
+    x /= 5
+    println("{x}")
+    x %= 7
+    println("{x}")
+    x <<= 4
+    println("{x}")
+    x >>= 2
+    println("{x}")
+    x |= 5
+    println("{x}")
+    x &= 7
+    println("{x}")
+    x ^= 12
+    println("{x}")
+    var t = 1.5
+    t *= 2.0
+    t += 0.25
+    println("{t}")
+}

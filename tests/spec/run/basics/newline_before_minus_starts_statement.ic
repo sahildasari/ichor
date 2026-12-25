@@ -1,0 +1,10 @@
+// A binary operator continues an expression only from the END of a line,
+// so the `-` below starts a new statement: the value of the block is `-base`.
+fn mirrored() -> i64 {
+    let base = 10
+    -base
+}
+
+fn main() {
+    println("{mirrored()}")
+}

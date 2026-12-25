@@ -1,0 +1,28 @@
+fn halve(level: u8) -> u8 {
+    level / 2
+}
+
+fn main() {
+    // from an annotation: the 1 below is a u8 as well
+    let full: u8 = 255
+    println("{full +% 1}")
+
+    // from the other operand: 66000 does not fit in u16, so the sum wraps
+    let step: u16 = 65_000
+    let wrapped = step +% 1_000
+    println("{wrapped}")
+    println("{step > 1_000}")
+
+    // from a parameter type
+    println("{halve(250)}")
+
+    // a float literal is f32 when the context says so
+    let ratio: f32 = 0.5
+    let scaled = ratio * 4.0
+    println("{scaled}")
+
+    // a literal on the left takes the type of the right operand
+    let offset: i8 = 100
+    println("{27 +% offset}")
+    println("{28 +% offset}")
+}

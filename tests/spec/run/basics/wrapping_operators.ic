@@ -1,0 +1,21 @@
+// +% -% *% wrap in two's complement instead of panicking.
+fn main() {
+    let top: u8 = u8.MAX
+    println("{top +% 1}")
+    let zero: u8 = 0
+    println("{zero -% 1}")
+    let side: u16 = u16.MAX
+    println("{side *% side}")
+    let wide: u32 = u32.MAX
+    println("{wide *% wide}")
+    let warm: i8 = 100
+    println("{warm +% warm}")
+    let cold: i8 = i8.MIN
+    println("{cold -% 1}")
+    let far: i64 = i64.MAX
+    println("{far +% 1 == i64.MIN}")
+    println("{far *% 2}")
+    let seed: u64 = u64.MAX
+    println("{seed +% 2}")
+    println("{3 +% 4} {9 -% 4} {6 *% 7}")
+}

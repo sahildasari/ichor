@@ -1,0 +1,14 @@
+fn main() {
+    let yes = true
+    let no = false
+    println("{yes && yes} {yes && no} {no && yes} {no && no}")
+    println("{yes || yes} {yes || no} {no || yes} {no || no}")
+    println("{!yes} {!no}")
+    println("{yes == no} {yes != no}")
+    let both = yes && !no
+    println("{both}")
+    let age = 30
+    let adult = age >= 18
+    let senior = age >= 65
+    println("{adult && !senior}")
+}

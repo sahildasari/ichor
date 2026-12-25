@@ -1,0 +1,26 @@
+fn main() {
+    var sum = 0
+    for i in 0..5 { sum += i }
+    println("{sum}")
+
+    var total = 0
+    for i in 1..=5 { total += i }
+    println("{total}")
+
+    for i in 3..6 {
+        println("row {i}")
+    }
+
+    var runs = 0
+    for i in 4..4 { runs += i + 1 }
+    println("{runs}")
+
+    for i in 2..=2 {
+        println("once {i}")
+    }
+
+    let n: u8 = 3
+    for step in 0..n {
+        println("step {step}")
+    }
+}

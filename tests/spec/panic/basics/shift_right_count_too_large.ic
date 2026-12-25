@@ -1,0 +1,9 @@
+//! panic: shift
+fn drop_bits(value: i64, count: i64) -> i64 {
+    value >> count
+}
+
+fn main() {
+    println("{drop_bits(1024, 63)}")
+    println("{drop_bits(1024, 64)}")
+}

@@ -1,0 +1,6 @@
+//! error: E0101 @4
+fn main() {
+    let total = 40
+        / 8
+    println("{total}")
+}

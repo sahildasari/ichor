@@ -1,0 +1,10 @@
+//! panic: overflow
+fn next_id(current: i64) -> i64 {
+    current + 1
+}
+
+fn main() {
+    let last = i64.MAX
+    println("{next_id(last - 1) == last}")
+    println("{next_id(last)}")
+}

@@ -1,0 +1,7 @@
+//! error: E0301 @5
+fn main() {
+    let whole: i64 = 3
+    let real: f64 = 3.0
+    let same = whole == real
+    println("{same}")
+}

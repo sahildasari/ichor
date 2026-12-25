@@ -1,0 +1,14 @@
+const GREETING: str = "hello"
+const HALF: f64 = 0.5
+const VERBOSE: bool = false
+const INITIAL: char = 'q'
+const MASK: u8 = 0x0f
+
+fn main() {
+    println("{GREETING}, world")
+    println("{HALF * 4.0}")
+    println("{!VERBOSE}")
+    println("{INITIAL}")
+    println("{MASK & 0xff}")
+    println("{GREETING.len()}")
+}

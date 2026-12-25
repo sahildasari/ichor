@@ -1,0 +1,8 @@
+//! panic: overflow
+fn main() {
+    var counter: u8 = 250
+    for i in 0..10 {
+        counter += 1
+    }
+    println("{counter}")
+}

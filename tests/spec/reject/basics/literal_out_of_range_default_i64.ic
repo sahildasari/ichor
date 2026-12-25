@@ -1,0 +1,5 @@
+//! error: E0311 @3
+fn main() {
+    let huge = 9223372036854775808
+    println("{huge}")
+}

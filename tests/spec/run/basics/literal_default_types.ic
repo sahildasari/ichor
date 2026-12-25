@@ -1,0 +1,14 @@
+fn main() {
+    // With no constraint an integer literal is i64.
+    let big = 3_000_000_000
+    println("{big * 3}")
+    let top = 9_223_372_036_854_775_807
+    println("{top == i64.MAX}")
+    println("{top +% 1 == i64.MIN}")
+    // With no constraint a float literal is f64; an f32 could not tell these apart.
+    let above = 16777217.0
+    let below = 16777216.0
+    println("{above - below}")
+    let tenth = 0.1
+    println("{tenth}")
+}

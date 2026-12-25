@@ -1,0 +1,18 @@
+fn square(n: i64) -> i64 {
+    n * n
+}
+
+fn main() {
+    let name = "Mira"
+    let age = 29
+    let height = 1.75
+    let member = true
+    let initial = 'M'
+    println("hi {name}, you are {age + 1}")
+    println("{name} is {height} m tall")
+    println("member: {member}, initial: {initial}")
+    println("{age}{age}")
+    println("square of 7 is {square(7)}")
+    println("{(age - 9) * 2} and {name.len()}")
+    println("set: \{{age}\}")
+}

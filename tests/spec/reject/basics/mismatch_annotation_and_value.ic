@@ -1,0 +1,5 @@
+//! error: E0301 @3
+fn main() {
+    let count: i64 = "seven"
+    println("{count}")
+}

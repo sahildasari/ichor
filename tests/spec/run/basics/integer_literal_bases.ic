@@ -1,0 +1,12 @@
+fn main() {
+    let hex = 0xff
+    let binary = 0b1010
+    let octal = 0o17
+    let grouped = 1_000
+    println("{hex} {binary} {octal} {grouped}")
+    println("{0x10 + 0b11 + 0o10}")
+    println("{0xdead}")
+    println("{0o777}")
+    println("{12_345_678 + 1}")
+    println("{0x0} {0b0} {0o0} {0}")
+}

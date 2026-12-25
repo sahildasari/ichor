@@ -1,0 +1,5 @@
+fn main() {
+    let width = 6; let height = 7
+    var area = width * height; area += 1; println("{area}")
+    println("left"); println("right")
+}

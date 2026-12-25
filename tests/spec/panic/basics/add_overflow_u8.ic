@@ -1,0 +1,10 @@
+//! panic: overflow
+// 200 + 56 does not fit in a u8, even though it fits in a wider integer.
+fn brighten(level: u8, amount: u8) -> u8 {
+    level + amount
+}
+
+fn main() {
+    println("{brighten(200, 55)}")
+    println("{brighten(200, 56)}")
+}

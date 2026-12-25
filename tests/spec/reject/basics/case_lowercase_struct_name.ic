@@ -1,0 +1,6 @@
+//! error: E0105 @2
+struct point { x: i64, y: i64 }
+
+fn main() {
+    println("no points yet")
+}

@@ -1,0 +1,10 @@
+// T.sat maps NaN to 0 and clamps infinities.
+fn main() {
+    let huge = 1e308
+    let inf = huge * 10.0
+    let nan = inf - inf
+    println("{nan.is_nan()}")
+    println("{i32.sat(nan)}")
+    println("{i64.sat(inf) == i64.MAX}")
+    println("{u8.sat(-inf)}")
+}

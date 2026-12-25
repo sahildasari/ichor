@@ -1,0 +1,18 @@
+fn main() {
+    let stock = 3
+    let status = if stock > 0 { "in stock" } else { "sold out" }
+    println(status)
+
+    let fee = 10 + if stock > 5 { 0 } else { 4 }
+    println("{fee}")
+
+    let size = if stock == 0 { 0 } else if stock < 5 { 1 } else { 2 }
+    println("{size}")
+
+    var total = 0
+    total += if stock % 2 == 1 { stock * 100 } else { stock }
+    println("{total}")
+
+    let amount = if stock > 1 { if stock > 2 { "many" } else { "two" } } else { "few" }
+    println(amount)
+}

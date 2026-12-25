@@ -1,0 +1,7 @@
+//! error: E0301 @4
+fn main() {
+    let remaining = 3
+    if remaining {
+        println("some left")
+    }
+}

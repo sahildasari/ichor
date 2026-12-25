@@ -1,0 +1,5 @@
+//! error: E0101 @3
+fn main() {
+    let width = 3 let height = 4
+    println("{width * height}")
+}

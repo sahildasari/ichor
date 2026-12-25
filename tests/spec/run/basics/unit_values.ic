@@ -1,0 +1,18 @@
+// A block that ends with a non-expression statement, an `if` without `else`,
+// and a function with no `->` all have the value ().
+fn log_nothing() {
+}
+
+fn main() {
+    let a = log_nothing()
+    println("{a}")
+
+    let b = {
+        var scratch = 1
+        scratch += 1
+    }
+    println("{b}")
+
+    let c = if false { println("skipped") }
+    println("{c}")
+}

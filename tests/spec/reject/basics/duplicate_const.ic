@@ -1,0 +1,7 @@
+//! error: E0202
+const LIMIT: i64 = 10
+const LIMIT: i64 = 20
+
+fn main() {
+    println("{LIMIT}")
+}

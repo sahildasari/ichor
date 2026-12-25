@@ -1,0 +1,10 @@
+//! panic: overflow
+// 255 * 257 is exactly u16.MAX; 300 * 300 = 90000 is not a u16.
+fn pixels(width: u16, height: u16) -> u16 {
+    width * height
+}
+
+fn main() {
+    println("{pixels(255, 257)}")
+    println("{pixels(300, 300)}")
+}

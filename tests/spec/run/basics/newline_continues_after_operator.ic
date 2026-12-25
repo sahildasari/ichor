@@ -1,0 +1,15 @@
+// A newline is ignored after a token that cannot end an expression.
+fn main() {
+    let total = 1 +
+        2 +
+        3
+    println("{total}")
+
+    let product =
+        6 * 7
+    println("{product}")
+
+    let ready = total == 6 &&
+        product == 42
+    println("{ready}")
+}

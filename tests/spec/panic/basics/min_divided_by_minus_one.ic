@@ -1,0 +1,10 @@
+//! panic: panic
+// i64.MIN / -1 does not fit in an i64.
+fn ratio(a: i64, b: i64) -> i64 {
+    a / b
+}
+
+fn main() {
+    println("{ratio(i64.MAX, -1)}")
+    println("{ratio(i64.MIN, -1)}")
+}

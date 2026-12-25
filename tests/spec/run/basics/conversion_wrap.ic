@@ -1,0 +1,19 @@
+// T.wrap(x) truncates in two's complement.
+fn main() {
+    let big: i64 = 300
+    println("{u8.wrap(big)}")
+    let neg: i64 = -1
+    println("{u8.wrap(neg)}")
+    println("{u32.wrap(neg)}")
+    println("{u64.wrap(neg)}")
+    let loud: u8 = 200
+    println("{i8.wrap(loud)}")
+    let mid: i32 = 70_000
+    println("{i16.wrap(mid)}")
+    println("{u16.wrap(mid)}")
+    let all: u64 = u64.MAX
+    println("{i64.wrap(all)}")
+    let hex: i64 = 0x1234
+    println("{u8.wrap(hex)}")
+    println("{i64.wrap(loud)}")
+}

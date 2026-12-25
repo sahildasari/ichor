@@ -1,0 +1,22 @@
+// T.try(x) is Some only when x is exactly representable in T.
+fn main() {
+    let fits: i64 = 200
+    let big: i64 = 300
+    let neg: i64 = -1
+    println("{u8.try(fits)}")
+    println("{u8.try(big)}")
+    println("{u8.try(neg)}")
+    println("{i8.try(neg)}")
+
+    let whole = 2.0
+    let frac = 2.5
+    let huge = 1e30
+    println("{i32.try(whole)}")
+    println("{i32.try(frac)}")
+    println("{i64.try(huge)}")
+
+    let level = u8.try(big) else 255
+    println("{level}")
+    let kept = u8.try(fits) else 0
+    println("{kept}")
+}

@@ -1,0 +1,5 @@
+//! error: E0103 @3
+fn main() {
+    let mask = 0b102
+    println("{mask}")
+}

@@ -1,0 +1,16 @@
+// The right operand of && and || is evaluated only when it is needed.
+fn probe(name: str, answer: bool) -> bool uses Console {
+    println("probe {name}")
+    answer
+}
+
+fn main() {
+    let a = probe("a", false) && probe("b", true)
+    println("{a}")
+    let b = probe("c", true) || probe("d", false)
+    println("{b}")
+    let c = probe("e", true) && probe("f", false)
+    println("{c}")
+    let d = probe("g", false) || probe("h", true)
+    println("{d}")
+}

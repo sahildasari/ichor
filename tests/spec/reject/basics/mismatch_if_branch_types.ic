@@ -1,0 +1,6 @@
+//! error: E0301 @4
+fn main() {
+    let cold = true
+    let reading = if cold { 0 } else { "warm" }
+    println("{reading}")
+}

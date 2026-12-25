@@ -1,0 +1,12 @@
+// The division is never evaluated when the left operand already decides.
+fn ratio_above(total: i64, divisor: i64, limit: i64) -> bool {
+    divisor != 0 && total / divisor > limit
+}
+
+fn main() {
+    println("{ratio_above(10, 0, 2)}")
+    println("{ratio_above(10, 2, 2)}")
+    println("{ratio_above(10, 5, 2)}")
+    let empty = 0
+    println("{empty == 0 || 100 / empty > 1}")
+}

@@ -1,0 +1,6 @@
+//! error: E0201 @3
+fn main() {
+    let first = second + 1
+    let second = 2
+    println("{first} {second}")
+}

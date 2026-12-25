@@ -1,0 +1,13 @@
+fn main() {
+    let half = 0.5
+    let two = 2.0
+    let quarter = 2.5e-1
+    let thousand = 1e3
+    println("{half}")
+    println("{two}")
+    println("{quarter}")
+    println("{quarter == 0.25}")
+    println("{thousand == 1000.0}")
+    println("{1.5e2 == 150.0}")
+    println("{half + quarter}")
+}

@@ -1,0 +1,12 @@
+fn main() {
+    let apples = 17
+    let baskets = 5
+    println("{apples + baskets}")
+    println("{apples - baskets}")
+    println("{baskets - apples}")
+    println("{apples * baskets}")
+    println("{apples / baskets}")
+    println("{apples % baskets}")
+    println("{-apples}")
+    println("{apples / baskets * baskets + apples % baskets}")
+}

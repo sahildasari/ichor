@@ -1,0 +1,5 @@
+//! error: E0311 @3
+fn main() {
+    let temp: i8 = 128
+    println("{temp}")
+}

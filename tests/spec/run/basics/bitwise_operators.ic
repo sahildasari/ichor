@@ -1,0 +1,16 @@
+fn main() {
+    let flags: u8 = 0b1100
+    let mask: u8 = 0b1010
+    println("{flags & mask}")
+    println("{flags | mask}")
+    println("{flags ^ mask}")
+    println("{~flags}")
+    println("{flags << 2}")
+    println("{flags >> 2}")
+    let n = 5
+    println("{~n}")
+    let word: u32 = 1
+    println("{word << 31}")
+    let wide: u64 = 1
+    println("{wide << 63}")
+}

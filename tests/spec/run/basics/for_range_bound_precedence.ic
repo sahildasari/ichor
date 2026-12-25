@@ -1,0 +1,10 @@
+// `..` and `..=` bind looser than arithmetic, so the bounds need no parentheses.
+fn main() {
+    let n = 3
+    for i in 0..n + 1 {
+        println("{i}")
+    }
+    for i in n - 1..=n * 2 {
+        println("{i}")
+    }
+}

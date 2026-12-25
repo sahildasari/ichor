@@ -1,0 +1,15 @@
+fn main() {
+    println("line one\nline two")
+    println("col\tumn")
+    println("back\\slash")
+    println("say \"hi\"")
+    println("\{braces\}")
+    println("caf\u{E9}")
+    // \0 and \r are one byte each: a, NUL, b, CR, c
+    let hidden = "a\0b\rc"
+    println("{hidden.len()}")
+    // U+00E9 is one char and two bytes of UTF-8
+    let accented = "\u{E9}"
+    println("{accented.len()}")
+    println("{accented.chars().len()}")
+}

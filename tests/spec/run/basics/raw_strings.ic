@@ -1,0 +1,10 @@
+// Raw strings have no escapes and no interpolation.
+fn main() {
+    let width = 3
+    println(r"no \n escape")
+    println(r"no {width} interpolation")
+    println(r"C:\temp\new")
+    println("{width}" + r"\{width\}")
+    let raw = r"\t"
+    println("{raw.len()}")
+}

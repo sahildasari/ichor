@@ -1,0 +1,26 @@
+// `break value` makes `loop` an expression.
+fn first_power_above(limit: i64) -> i64 {
+    var p = 1
+    loop {
+        if p > limit { break p }
+        p *= 2
+    }
+}
+
+fn main() {
+    println("{first_power_above(100)}")
+
+    var tries = 0
+    let found = loop {
+        tries += 1
+        if tries * tries > 50 { break tries * 10 }
+    }
+    println("{found}")
+
+    var ticks = 0
+    loop {
+        ticks += 1
+        if ticks == 4 { break }
+    }
+    println("{ticks}")
+}

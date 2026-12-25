@@ -1,0 +1,5 @@
+//! error: E0201 @3
+fn main() {
+    let count: Integer = 3
+    println("{count}")
+}

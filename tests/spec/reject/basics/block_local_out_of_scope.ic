@@ -1,0 +1,10 @@
+//! error: E0201 @8
+fn main() {
+    let ready = true
+    if ready {
+        let inner = 3
+        println("{inner}")
+    }
+    let copy = inner + 1
+    println("{copy}")
+}

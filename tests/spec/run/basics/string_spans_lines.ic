@@ -1,0 +1,7 @@
+// A string literal may span lines; the newline is part of the text.
+fn main() {
+    let note = "first line
+second line"
+    println(note)
+    println("{note.len()}")
+}

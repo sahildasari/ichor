@@ -1,0 +1,19 @@
+//! tests: 2 passed, 1 failed
+fn main() {}
+
+fn grow(level: u8) -> u8 {
+    level + 1
+}
+
+test "below the limit" {
+    assert grow(254) == 255
+}
+
+test "overflow panics inside a test" {
+    let top = grow(255)
+    assert top == 0
+}
+
+test "the runner survived the panic" {
+    assert grow(1) == 2
+}

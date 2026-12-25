@@ -1,0 +1,6 @@
+//! error: E0105 @2
+const max_rows: i64 = 25
+
+fn main() {
+    println("rows")
+}

@@ -1,0 +1,15 @@
+fn main() {
+    let depth: i64 = -7
+    // Postfix binds tighter than unary minus: this is -(depth.abs()).
+    println("{-depth.abs()}")
+    println("{(-depth).abs()}")
+    // Unary binds tighter than every binary operator.
+    let two = 2
+    let five = 5
+    println("{-two + five}")
+    println("{-(two + five)}")
+    let mask: u8 = 15
+    println("{~mask & 60}")
+    let off = false
+    println("{!off && off}")
+}
