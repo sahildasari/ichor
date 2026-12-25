@@ -1,0 +1,4 @@
+//! error: E0410
+fn look(s: List<i64>) {}
+fn f(a: List<i64>, g: fn()) { group { spawn look(a); g() } }
+fn main() { var xs = [1]; f(xs, () => { xs.push(1) }) }

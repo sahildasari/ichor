@@ -1,0 +1,25 @@
+//! tests: 2 passed, 3 failed
+fn main() {}
+fn boom(n: i64) -> i64 {
+    if n > 0 { panic("task boom") }
+    0
+}
+
+test "panic in a spawned task" {
+    group { spawn { let _ = boom(1) } }
+}
+test "panic in a gather branch" {
+    let (a, b) = gather { boom(0), boom(1) }
+}
+test "assert in a task" {
+    group { spawn { assert 1 == 2 } }
+}
+test "tasks still work afterwards" {
+    let (a, b) = gather { 1, 2 }
+    assert a + b == 3
+}
+test "and a channel" {
+    let c: Channel<i64> = Channel.new(0)
+    c.send(1)?
+    assert c.recv()? == 1
+}

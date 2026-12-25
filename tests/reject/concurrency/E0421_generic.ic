@@ -1,0 +1,8 @@
+//! error: E0421 @7
+fn show<T>(x: T) {}
+fn inner<T>(x: T) { group { spawn show(x) } }
+fn outer<U>(y: List<U>) { inner(y) }
+fn main() {
+    var fs: List<fn()> = List.new()
+    outer(fs)
+}

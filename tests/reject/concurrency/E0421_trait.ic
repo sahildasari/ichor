@@ -1,0 +1,6 @@
+//! error: E0421
+trait Run { fn go(self) }
+struct C { f: fn() }
+impl Run for C { fn go(self) { (self.f)() } }
+fn par<T: Run>(t: T) { group { spawn t.go(); spawn t.go() } }
+fn main() { var n = 0; par(C { f: () => { n += 1 } }) }

@@ -1,0 +1,4 @@
+//! error: E0501
+struct X {}
+fn f() ! X {}
+fn main() ! X { group { spawn { f()? } } }
