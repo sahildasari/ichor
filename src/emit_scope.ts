@@ -17,6 +17,16 @@ import type { FnGen } from "./emit.ts";
 import { emitDiscard } from "./emit_expr.ts";
 import { emitScopeDrops } from "./emit_own.ts";
 
+/**
+ * `run` generates the expression in the context of the `defer` statement: the exit that runs it
+ * may be inside a nested `with`, whose handlers are not the ones the expression means (and are
+ * destroyed by then).
+ */
+export interface Deferred {
+  expr: TExpr;
+  run: (body: () => void) => void;
+}
+
 /** A value without a variable that a scope owns. `drop` replaces the ordinary destruction of `type`. */
 export interface OwnedTemp {
   name: string;
@@ -34,7 +44,7 @@ export interface EScope {
   /** owned locals of types that need destroying, in declaration order (each has a drop flag: emit_own.ts) */
   owned: LocalVar[];
   /** deferred expressions, in registration order */
-  defers: TExpr[];
+  defers: Deferred[];
   /** loop scopes: the variable that receives the value of `break value` */
   breakVar: string | null;
   /** the block of a `group`: its `ic_group` variable, waited for before anything is destroyed */
@@ -65,7 +75,8 @@ export function emitScopeExit(f: FnGen, scope: EScope, failing = false): void {
     const saved = f.scope;
     f.open("{");
     f.scope = newScope("block", saved);
-    emitDiscard(f, scope.defers[i]!);
+    const d = scope.defers[i]!;
+    d.run(() => emitDiscard(f, d.expr));
     emitScopeDrops(f, f.scope);
     f.scope = saved;
     f.close();

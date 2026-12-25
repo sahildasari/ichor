@@ -1,0 +1,34 @@
+interface L {
+    fn put(own s: str) -> u64
+    fn each(f: fn(str) -> bool) -> bool
+}
+struct Er { s: str } deriving Show
+struct A { xs: List<str> }
+struct B { pre: str }
+impl L for A {
+    fn put(inout self, own s: str) -> u64 { self.xs.push(s); self.xs.len() }
+    fn each(self, f: fn(str) -> bool) -> bool { for x in self.xs { if f(x) { return true } }; false }
+}
+impl L for B {
+    fn put(self, own s: str) -> u64 uses L { let t = s; if t == "drop" { return 0 }; L.put(self.pre + t) }
+    fn each(self, f: fn(str) -> bool) -> bool uses L { L.each(x => f(self.pre + x) && L.each(y => y.len() > 3)) }
+}
+fn go(k: i64) -> List<str> ! Er uses L {
+    var out: List<str> = []
+    for i in 0..5 {
+        let tag = "t{i}"
+        let r = with L = B { pre: "<{tag}>" } {
+            defer { L.put("deferred") }
+            if i == k { continue }
+            if i + 10 == k { break }
+            if i + 20 == k { return [tag] }
+            if i + 30 == k { raise Er { s: tag } }
+            L.put(tag.clone())
+            let c = "c{i}"
+            if L.each(s => s + c == "zz") { "yes" } else { with L = A { xs: [c] } { L.put("in"); if i + 40 == k { return out }; var n = ""; L.each(s => { n += s; false }); n } }
+        }
+        out.push(r)
+    }
+    out
+}
+fn main() { for k in [0, 3, 12, 21, 33, 42, 99] { var a = A { xs: [] }; with L = &a { println(go(k) catch { Er { s } => ["E", s] }) }; println(a.xs) } }

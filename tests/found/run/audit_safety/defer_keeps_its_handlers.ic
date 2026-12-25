@@ -1,0 +1,36 @@
+// A deferred expression calls the handlers in scope where the `defer` is written, also when the
+// block is left from inside a nested `with` for the same interface (it used to call the inner
+// handler, which was already destroyed).
+interface Log { fn log(own s: str) }
+struct Mem { name: str, lines: List<str> }
+impl Log for Mem {
+    fn log(inout self, own s: str) { self.lines.push(self.name + ":" + s) }
+}
+struct Bad { s: str } deriving Show
+
+fn leave(k: i64) -> str ! Bad uses Log {
+    for i in 0..3 {
+        defer Log.log("outer defer {i}")
+        with Log = Mem { name: "inner{i}", lines: ["a line on the heap {i}"] } {
+            defer { [1].each(x => Log.log("inner defer {x}")) }
+            if k == 0 { return "return" }
+            if k == 1 { continue }
+            if k == 2 { break }
+            if k == 3 { raise Bad { s: "raise" } }
+            with Log = Mem { name: "third", lines: [] } {
+                defer Log.log("third defer")
+                if k == 4 { return "deep return" }
+                Log.log("x")
+            }
+        }
+    }
+    "end"
+}
+
+fn main() {
+    for k in 0..6 {
+        var m = Mem { name: "m", lines: [] }
+        with Log = &m { println(leave(k) catch { Bad { s } => s }) }
+        println(m.lines)
+    }
+}

@@ -1,0 +1,12 @@
+return
+[m:outer defer 0]
+end
+[m:outer defer 0, m:outer defer 1, m:outer defer 2]
+end
+[m:outer defer 0]
+raise
+[m:outer defer 0]
+deep return
+[m:outer defer 0]
+end
+[m:outer defer 0, m:outer defer 1, m:outer defer 2]

@@ -44,6 +44,20 @@ export function evidence(f: FnGen, iface: InterfaceInfo): string {
   return ev;
 }
 
+/**
+ * Remembers the handlers in scope here: the result runs a generator with these handlers in
+ * scope again, wherever in the function it is called (deferred expressions: emit_scope.ts).
+ */
+export function inEvidenceOf(f: FnGen): (body: () => void) => void {
+  const here = env(f);
+  return (body) => {
+    const current = env(f);
+    EVIDENCE.set(f, here);
+    body();
+    EVIDENCE.set(f, current);
+  };
+}
+
 function ifaceCName(iface: InterfaceInfo): string {
   return `${iface.module.cname}__${iface.name}`;
 }
