@@ -947,14 +947,17 @@ export class Own {
         if (place) s.consume = consume;
         if (!place) this.expr(s.init, "own");
         else if (!consume) this.use(s.init, "read");
+        // `*b` as a value takes the contents out of the box before the pattern is tried
+        const unboxed = place && consume && s.init.kind === "Deref";
+        if (unboxed) this.consumePlace(s.init, "destructure");
         if (s.else !== null) {
           // the value is still whole while the `else` block (which leaves) runs
-          if (place && consume) this.use(s.init, "read");
+          if (place && consume && !unboxed) this.use(s.init, "read");
           const before = this.clone(this.st);
           this.expr(s.else, "discard");
           this.st = before;
         }
-        if (place && consume) this.consumePlace(s.init, "destructure");
+        if (place && consume && !unboxed) this.consumePlace(s.init, "destructure");
         for (const l of locals) this.introduce(l, consume ? "owned" : "borrowed");
         return;
       }

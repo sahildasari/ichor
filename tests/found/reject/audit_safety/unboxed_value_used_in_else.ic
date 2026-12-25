@@ -1,0 +1,9 @@
+//! error: E0401 @5
+// the `else` block runs after the contents have left the box
+fn f(own b: Box<Option<str>>) -> str {
+    let Some(x) = *b else {
+        return "{b}"
+    }
+    x
+}
+fn main() { println(f(Box.new(None))) }

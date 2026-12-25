@@ -1,0 +1,24 @@
+interface L {
+    fn put(s: str)
+    fn vis(f: fn(str))
+}
+struct Er { s: str, l: List<str> } deriving Show
+struct A { xs: List<str> }
+impl L for A { fn put(inout self, s: str) { self.xs.push(s.clone()) }
+    fn vis(self, f: fn(str)) { for x in self.xs { f(x) } } }
+fn may(k: i64, n: i64) -> List<str> ! Er { if k == n { raise Er { s: "e{n}", l: ["l{n}"] } }; ["v{n}", "w{n}"] }
+fn go(k: i64) -> str ! Er uses L {
+    var acc = ["acc{k}"]
+    defer L.put(acc.join("|"))
+    let r = may(k, 1) catch { Er { s, l } => { defer { acc.push(s + l[0]) }; if k == 1 { may(1, 1)? }; l.clone() } }
+    let o = Some(["o{k}", "p"])
+    match o {
+        Some(xs) if { defer { acc.push("g{xs.len()}") }; k == 2 } => { defer { acc.push(xs[0].clone()) }; return xs.join("") },
+        Some(xs) => { defer acc.push(xs[1] + "z"); for x in xs { defer { acc.push(x + ".") }; if k == 3 && { defer acc.push("and"); true } { return x.clone() }; let q = [1, 2].map(i => { defer { acc.push("{x}{i}") }; if i == k - 3 { raise Er { s: x.clone(), l: [] } }; x + "{i}" })?; acc.push(q.join("")) } },
+        None => {}
+    }
+    while let Some(p) = acc.pop() { defer { L.put(p); L.vis(z => { p.len() == z.len() }) }; let u = p.clone(); if u.len() == u64.sat(k) { return "len" } }
+    group { let t = "t{k}"; defer L.put(t); spawn { t.len() }; if k == 7 { return t + "ret" }; let v = may(k, 8)?; spawn { v.len() } }
+    "end"
+}
+fn main() { for k in 0..11 { var a = A { xs: [] }; with L = &a { println(go(k) catch { e: Er => "{e}" }) }; println(a.xs) } }

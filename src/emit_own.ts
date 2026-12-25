@@ -299,7 +299,9 @@ function hasIndex(e: TExpr): boolean {
  */
 export function emitScrut(f: FnGen, e: TExpr, mode: "borrow" | "consume" | "ref" | undefined): Scrut {
   const type = e.type;
-  if (isPlace(e)) {
+  // (`let (a, b) = *x` takes the contents out of the box: a value, not a place)
+  const unboxed = mode === "consume" && e.kind === "Deref" && needsDrop(f, type);
+  if (isPlace(e) && !unboxed) {
     if (mode === "ref") {
       // the bindings point into the place: find it once
       const p = f.fresh("p");
