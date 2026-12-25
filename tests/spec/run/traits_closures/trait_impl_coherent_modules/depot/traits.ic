@@ -1,0 +1,8 @@
+pub trait Labelled {
+    fn label(self) -> str
+}
+
+// The trait's own module may implement it for a type declared elsewhere.
+impl Labelled for i64 {
+    fn label(self) -> str { "#{self}" }
+}

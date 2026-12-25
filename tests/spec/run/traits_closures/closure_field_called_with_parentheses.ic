@@ -1,0 +1,17 @@
+// A closure held in a field is called by parenthesising the field access.
+struct Meter { unit: str, convert: fn(f64) -> f64 }
+
+impl Meter {
+    fn read(self, raw: f64) -> str {
+        let v = (self.convert)(raw)
+        "{v} {self.unit}"
+    }
+}
+
+fn main() {
+    let offset = 0.5
+    let scale = Meter { unit: "bar", convert: v => v * 2.0 + offset }
+    println(scale.read(1.25))
+    let zero_point = (scale.convert)(0.0)
+    println("{zero_point}")
+}

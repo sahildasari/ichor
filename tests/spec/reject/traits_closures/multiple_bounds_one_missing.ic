@@ -1,0 +1,21 @@
+//! error: E0602 @20
+trait Named {
+    fn name(self) -> str
+}
+
+trait Priced {
+    fn pence(self) -> i64
+}
+
+struct Sample { label: str }
+
+impl Named for Sample {
+    fn name(self) -> str { self.label.clone() }
+}
+
+fn price_tag<T: Named + Priced>(item: T) -> str { "{item.name()}: {item.pence()}p" }
+
+fn main() {
+    let s = Sample { label: "free taster" }
+    println(price_tag(s))
+}

@@ -1,0 +1,19 @@
+// Every closure form: bare parameter, parenthesised list, empty list, typed parameters, block body.
+fn call0(f: fn() -> i64) -> i64 { f() }
+fn call1(f: fn(i64) -> i64, x: i64) -> i64 { f(x) }
+fn call2(f: fn(i64, i64) -> i64, a: i64, b: i64) -> i64 { f(a, b) }
+
+fn main() {
+    let a = call0(() => 7)
+    let b = call1(x => x + 1, 7)
+    let c = call1((x) => x * 3, 7)
+    let d = call1((x: i64) => x - 2, 7)
+    let e = call2((m, n) => m * n, 6, 7)
+    let f = call2((m: i64, n: i64) => m - n, 6, 7)
+    println("{a} {b} {c} {d} {e} {f}")
+    let g = call1(x => { let half = x / 2; half + 100 }, 9)
+    println("{g}")
+    let typed = (m: i64, n: i64) => m + n
+    let constant = () => 42
+    println("{typed(20, 22)} {constant()}")
+}

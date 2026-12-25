@@ -1,0 +1,4 @@
+Parcel { id: 2, grams: 150 }
+Parcel { id: 1, grams: 900 }
+true false true
+heavier

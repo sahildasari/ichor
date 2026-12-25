@@ -1,0 +1,5 @@
+Plain { x: 1, y: 2 }
+<1|2>
+Plain { x: 1, y: 2 } and <1|2>
+Dim(3) Off
+[v, ^, ^]

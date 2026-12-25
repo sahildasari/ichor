@@ -1,0 +1,28 @@
+// A closure passed to each may call a user interface that the enclosing function uses,
+// or one installed by a with block around the closure.
+interface Odometer {
+    fn travel(km: i64)
+}
+
+struct Dial { total: i64, legs: i64 }
+
+impl Odometer for Dial {
+    fn travel(inout self, km: i64) {
+        self.total += km
+        self.legs += 1
+    }
+}
+
+fn drive(route: List<i64>) uses Odometer {
+    route.each(km => Odometer.travel(km))
+}
+
+fn main() {
+    var dial = Dial { total: 0, legs: 0 }
+    let extra = [8]
+    with Odometer = &dial {
+        drive([12, 30])
+        extra.each(km => Odometer.travel(km))
+    }
+    println("{dial.total} {dial.legs}")
+}

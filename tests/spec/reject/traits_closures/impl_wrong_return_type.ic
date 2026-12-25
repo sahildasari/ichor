@@ -1,0 +1,15 @@
+//! error: E0601
+trait Sensor {
+    fn read(self) -> i64
+}
+
+struct Hygro { percent: f64 }
+
+impl Sensor for Hygro {
+    fn read(self) -> f64 { self.percent }
+}
+
+fn main() {
+    let h = Hygro { percent: 0.5 }
+    println("{h.percent}")
+}

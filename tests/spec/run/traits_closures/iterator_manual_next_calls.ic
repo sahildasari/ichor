@@ -1,0 +1,28 @@
+// next can be called by hand: Some(item) while there is more, None from then on.
+struct Blink { on: bool, left: i64 }
+
+impl Iterator for Blink {
+    type Item = bool
+
+    fn next(inout self) -> bool? {
+        if self.left == 0 { return None }
+        self.left -= 1
+        self.on = !self.on
+        Some(self.on)
+    }
+}
+
+fn main() {
+    var lamp = Blink { on: false, left: 3 }
+    let a = lamp.next()
+    let b = lamp.next()
+    let c = lamp.next()
+    let d = lamp.next()
+    let e = lamp.next()
+    println("{a} {b} {c} {d} {e}")
+    println("{lamp.on} {lamp.left}")
+    var other = Blink { on: true, left: 2 }
+    while let Some(state) = other.next() {
+        println("{state}")
+    }
+}

@@ -1,0 +1,15 @@
+//! error: E0601
+trait Refillable {
+    fn refill(inout self)
+}
+
+struct Kettle { litres: i64 }
+
+impl Refillable for Kettle {
+    fn refill(self) {}
+}
+
+fn main() {
+    let k = Kettle { litres: 2 }
+    println("{k.litres}")
+}

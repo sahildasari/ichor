@@ -1,0 +1,33 @@
+// A bound <T: Trait> lets generic code call the trait's methods; each call is monomorphised.
+trait Billable {
+    fn cost(self) -> f64
+}
+
+struct Hours { count: f64, rate: f64 }
+struct Flat { fee: f64 }
+
+impl Billable for Hours {
+    fn cost(self) -> f64 { self.count * self.rate }
+}
+
+impl Billable for Flat {
+    fn cost(self) -> f64 { self.fee }
+}
+
+fn invoice<T: Billable>(items: List<T>) -> f64 {
+    items.fold(0.0, (acc, item) => acc + item.cost())
+}
+
+fn dearest<T: Billable>(a: T, b: T) -> f64 {
+    if a.cost() > b.cost() { a.cost() } else { b.cost() }
+}
+
+fn main() {
+    let work = [Hours { count: 2.0, rate: 40.0 }, Hours { count: 0.5, rate: 30.0 }]
+    let fees = [Flat { fee: 12.5 }, Flat { fee: 7.5 }, Flat { fee: 1.0 }]
+    println("{invoice(work)}")
+    println("{invoice(fees)}")
+    let small = Flat { fee: 3.0 }
+    let large = Flat { fee: 4.5 }
+    println("{dearest(small, large)}")
+}

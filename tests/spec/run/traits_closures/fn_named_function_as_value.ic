@@ -1,0 +1,16 @@
+// A named function is a value: pass it, bind it, copy it (non-capturing fn values are Copy).
+fn halve(x: i64) -> i64 { x / 2 }
+fn is_even(x: i64) -> bool { x % 2 == 0 }
+fn apply(f: fn(i64) -> i64, x: i64) -> i64 { f(x) }
+
+fn main() {
+    let xs = [10, 7, 4]
+    println("{xs.map(halve)}")
+    println("{xs.filter(is_even)}")
+    println("{apply(halve, 9)}")
+    let f = halve
+    let g = f
+    println("{f(100)} {g(50)}")
+    let h: fn(i64) -> bool = is_even
+    println("{h(3)} {h(8)}")
+}

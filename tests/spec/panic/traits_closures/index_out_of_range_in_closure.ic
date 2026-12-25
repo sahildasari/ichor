@@ -1,0 +1,7 @@
+//! panic: index
+fn main() {
+    let names = ["ash", "elm"]
+    let picks: List<u64> = [1, 0, 2]
+    let chosen = picks.map(i => names[i].clone())
+    println("{chosen}")
+}

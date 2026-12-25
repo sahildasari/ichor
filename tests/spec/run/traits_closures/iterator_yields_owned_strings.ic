@@ -1,0 +1,25 @@
+// Iterators own what they yield: each item is a fresh str that the loop body may keep.
+struct Syllables { parts: List<str>, at: u64 }
+
+impl Iterator for Syllables {
+    type Item = str
+
+    fn next(inout self) -> str? {
+        if self.at >= self.parts.len() { return None }
+        let part = self.parts[self.at].clone()
+        self.at += 1
+        Some(part)
+    }
+}
+
+fn syllables(word: str) -> Syllables { Syllables { parts: word.split("-"), at: 0 } }
+
+fn main() {
+    var kept: List<str> = List.new()
+    for s in syllables("ca-ta-ma-ran") {
+        if s != "ta" { kept.push(s) }
+    }
+    println("{kept}")
+    let joined = kept.join("+")
+    println(joined)
+}

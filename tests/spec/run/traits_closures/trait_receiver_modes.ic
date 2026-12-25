@@ -1,0 +1,28 @@
+// Trait methods may take self by read, inout or own; generic code calls them the same way.
+trait Ledger {
+    fn balance(self) -> i64
+    fn deposit(inout self, amount: i64)
+    fn close(own self) -> str
+}
+
+struct Account { holder: str, cents: i64 }
+
+impl Ledger for Account {
+    fn balance(self) -> i64 { self.cents }
+    fn deposit(inout self, amount: i64) { self.cents += amount }
+    fn close(own self) -> str { "{self.holder} closed with {self.cents}" }
+}
+
+fn top_up<T: Ledger>(inout acct: T) { acct.deposit(100) }
+
+fn settle<T: Ledger>(own acct: T) -> str { acct.close() }
+
+fn main() {
+    var a = Account { holder: "Noor", cents: 250 }
+    a.deposit(125)
+    top_up(&a)
+    println("{a.balance()}")
+    println(a.close())
+    let b = Account { holder: "Idris", cents: 9 }
+    println(settle(b))
+}

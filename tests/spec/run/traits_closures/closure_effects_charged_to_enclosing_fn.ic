@@ -1,0 +1,16 @@
+// Inside a non-escaping closure, capabilities are checked against the function that wrote the closure.
+// each_upper itself declares no uses, yet the closures it is given may print.
+fn each_upper(words: List<str>, visit: fn(str) -> ()) {
+    for w in words { visit(w.to_upper()) }
+}
+
+fn announce(stops: List<str>) uses Console {
+    var n = 0
+    stops.each(s => { n += 1; println("{n}. {s}") })
+    each_upper(stops, s => println("next: {s}"))
+}
+
+fn main() {
+    announce(["mill", "quay"])
+    each_upper(["end"], s => println(s))
+}

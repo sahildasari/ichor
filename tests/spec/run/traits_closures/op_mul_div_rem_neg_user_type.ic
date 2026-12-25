@@ -1,0 +1,29 @@
+// Mul, Div, Rem and Neg drive *, /, % and unary minus; this type multiplies and negates modulo 12.
+struct Hour { h: i64 } deriving Copy, Show
+
+impl Mul for Hour {
+    fn mul(self, rhs: Hour) -> Hour { Hour { h: self.h * rhs.h % 12 } }
+}
+
+impl Div for Hour {
+    fn div(self, rhs: Hour) -> Hour { Hour { h: self.h / rhs.h } }
+}
+
+impl Rem for Hour {
+    fn rem(self, rhs: Hour) -> Hour { Hour { h: self.h % rhs.h } }
+}
+
+impl Neg for Hour {
+    fn neg(self) -> Hour { Hour { h: (12 - self.h) % 12 } }
+}
+
+fn main() {
+    let a = Hour { h: 11 }
+    let b = Hour { h: 3 }
+    println("{a * b}")
+    println("{a / b}")
+    println("{a % b}")
+    println("{-a}")
+    let mixed = -b * a
+    println("{mixed.h}")
+}

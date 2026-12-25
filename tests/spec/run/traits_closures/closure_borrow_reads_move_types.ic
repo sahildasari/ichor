@@ -1,0 +1,11 @@
+// Non-escaping closures only borrow move-type captures, which stay usable afterwards.
+fn main() {
+    let banned = ["spam", "junk"]
+    let prefix = "re: "
+    let inbox = ["hello", "spam", "invoice", "junk", "spam"]
+    let clean = inbox.filter(m => !banned.contains(m))
+    let titled = clean.map(m => "{prefix}{m}")
+    println("{clean}")
+    println("{titled}")
+    println("{banned.len()} {prefix}{inbox.len()}")
+}

@@ -1,0 +1,17 @@
+//! error: E0601
+struct Pulse { left: i64 }
+
+impl Iterator for Pulse {
+    type Item = i64
+
+    fn next(inout self) -> bool? {
+        if self.left == 0 { return None }
+        self.left -= 1
+        Some(true)
+    }
+}
+
+fn main() {
+    let p = Pulse { left: 2 }
+    println("{p.left}")
+}

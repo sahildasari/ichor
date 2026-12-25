@@ -1,0 +1,21 @@
+// A hand-written eq decides what == and != mean; derived Eq compares every field.
+struct Plate { text: str, issued: i64 }
+
+impl Eq for Plate {
+    fn eq(self, other: Plate) -> bool { self.text.to_upper() == other.text.to_upper() }
+}
+
+struct Exact { text: str, issued: i64 } deriving Eq
+
+fn main() {
+    let a = Plate { text: "kx-204", issued: 2019 }
+    let b = Plate { text: "KX-204", issued: 2023 }
+    let c = Plate { text: "KX-205", issued: 2019 }
+    println("{a == b} {a != b}")
+    println("{a == c} {a != c}")
+    println("{a.eq(b)} {c.eq(c)}")
+    let d = Exact { text: "kx-204", issued: 2019 }
+    let e = Exact { text: "KX-204", issued: 2019 }
+    let f = Exact { text: "kx-204", issued: 2019 }
+    println("{d == e} {d == f} {d != f}")
+}

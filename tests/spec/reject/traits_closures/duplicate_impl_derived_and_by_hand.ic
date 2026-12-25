@@ -1,0 +1,11 @@
+//! error: E0604
+struct Coin { pence: i64 } deriving Show
+
+impl Show for Coin {
+    fn show(self) -> str { "{self.pence}p" }
+}
+
+fn main() {
+    let c = Coin { pence: 20 }
+    println("{c.pence}")
+}

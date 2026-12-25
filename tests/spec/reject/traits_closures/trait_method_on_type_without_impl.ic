@@ -1,0 +1,18 @@
+//! error: E0602 @17
+trait Audible {
+    fn sound(self) -> str
+}
+
+struct Bell { tone: str }
+struct Rock { kilos: i64 }
+
+impl Audible for Bell {
+    fn sound(self) -> str { "ding {self.tone}" }
+}
+
+fn main() {
+    let b = Bell { tone: "low" }
+    let r = Rock { kilos: 4 }
+    println(b.sound())
+    println(r.sound())
+}

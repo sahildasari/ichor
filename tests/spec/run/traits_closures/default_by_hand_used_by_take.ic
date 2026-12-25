@@ -1,0 +1,19 @@
+// A hand-written Default supplies Type.default() and the value that take leaves behind.
+struct Page { width: i64, title: str } deriving Show
+
+impl Default for Page {
+    fn default() -> Page { Page { width: 80, title: "untitled" } }
+}
+
+fn reset<T: Default>(inout slot: T) -> T { take(&slot) }
+
+fn main() {
+    println("{Page.default()}")
+    var page = Page { width: 120, title: "report" }
+    let old = take(&page)
+    println("{old}")
+    println("{page}")
+    page.width = 99
+    let older = reset(&page)
+    println("{older.width} {page.width}")
+}

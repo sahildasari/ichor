@@ -1,0 +1,19 @@
+//! error: E0604
+trait Greeting {
+    fn hello(self) -> str
+}
+
+struct Robot { model: str }
+
+impl Greeting for Robot {
+    fn hello(self) -> str { "beep, {self.model}" }
+}
+
+impl Greeting for Robot {
+    fn hello(self) -> str { "boop, {self.model}" }
+}
+
+fn main() {
+    let r = Robot { model: "K9" }
+    println(r.model)
+}

@@ -1,0 +1,7 @@
+//! error: E0302 @5
+fn main() {
+    let weights = [3, 4]
+    let total = 0
+    weights.each(w => { total += w })
+    println("{total}")
+}

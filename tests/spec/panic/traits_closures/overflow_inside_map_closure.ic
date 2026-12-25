@@ -1,0 +1,6 @@
+//! panic: overflow
+fn main() {
+    let sizes = [1, 2, 9_000_000_000_000_000_000]
+    let doubled = sizes.map(s => s * 2)
+    println("{doubled}")
+}

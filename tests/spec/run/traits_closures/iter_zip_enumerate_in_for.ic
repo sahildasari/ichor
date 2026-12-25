@@ -1,0 +1,16 @@
+// zip pairs two iterators and ends with the shorter; enumerate numbers items from 0; both work in for.
+fn main() {
+    let towns = ["Avel", "Brin", "Cove"]
+    let miles = [12, 30]
+    let legs = towns.into_iter().zip(miles.into_iter()).collect()
+    println("{legs}")
+    let medals = ["gold", "silver"]
+    let ranked = medals.into_iter().enumerate().collect()
+    println("{ranked}")
+    for (i, sq) in (1..=3).map(n => n * n).enumerate() {
+        println("{i}: {sq}")
+    }
+    for (a, b) in (0..3).zip(7..=9) {
+        println("{a + b}")
+    }
+}

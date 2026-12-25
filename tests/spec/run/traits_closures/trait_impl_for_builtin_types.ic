@@ -1,0 +1,38 @@
+// A trait declared in this module can be implemented for built-in types.
+trait Tally {
+    fn weight(self) -> i64
+}
+
+impl Tally for i64 {
+    fn weight(self) -> i64 { self }
+}
+
+impl Tally for bool {
+    fn weight(self) -> i64 { if self { 1 } else { 0 } }
+}
+
+impl Tally for char {
+    fn weight(self) -> i64 { if self == 'x' { 10 } else { 1 } }
+}
+
+impl Tally for str {
+    fn weight(self) -> i64 {
+        var n = 0
+        for c in self.chars() {
+            if c == 'a' { n += 1 }
+        }
+        n
+    }
+}
+
+fn heavier<T: Tally>(a: T, b: T) -> bool { a.weight() > b.weight() }
+
+fn main() {
+    let n: i64 = 7
+    let on = true
+    let mark = 'x'
+    let word = "banana"
+    let other = "data"
+    println("{n.weight()} {on.weight()} {mark.weight()} {word.weight()}")
+    println("{heavier(n, 3)} {heavier(word, other)} {heavier(other, word)}")
+}

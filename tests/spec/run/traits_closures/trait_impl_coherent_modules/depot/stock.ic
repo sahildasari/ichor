@@ -1,0 +1,10 @@
+import depot.traits.{Labelled}
+
+pub struct Pallet { goods: str, kilos: i64 }
+
+// The type's own module may implement a trait declared elsewhere.
+impl Labelled for Pallet {
+    fn label(self) -> str { "{self.goods} ({self.kilos} kg)" }
+}
+
+pub fn heaviest() -> Pallet { Pallet { goods: "anvils", kilos: 900 } }

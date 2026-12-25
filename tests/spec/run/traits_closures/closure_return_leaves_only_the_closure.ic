@@ -1,0 +1,13 @@
+// return inside a closure ends that call of the closure, not the function around it.
+fn clamp_all(xs: List<i64>) -> str {
+    let out = xs.map(x => { if x > 100 { return 100 }; if x < 0 { return 0 }; x })
+    "clamped {out}"
+}
+
+fn main() {
+    println(clamp_all([50, 250, -3, 100]))
+    let ns = [1, 2, 3, 4]
+    var odd_sum = 0
+    ns.each(n => { if n % 2 == 0 { return }; odd_sum += n })
+    println("{odd_sum}")
+}

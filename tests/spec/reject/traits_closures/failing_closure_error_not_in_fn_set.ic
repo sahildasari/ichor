@@ -1,0 +1,9 @@
+//! error: E0501 @3
+fn parse_all(fields: List<str>) -> List<i64> {
+    fields.map(f => i64.parse(f)?)?
+}
+
+fn main() {
+    let nums = parse_all(["1", "2"])
+    println("{nums}")
+}

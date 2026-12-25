@@ -1,0 +1,12 @@
+// A returned closure carries its own copy of what it captured; each call to the maker gives a new one.
+fn make_scaler(factor: i64) -> fn(i64) -> i64 { x => x * factor }
+
+fn make_window(lo: i64, hi: i64) -> fn(i64) -> bool { x => lo <= x && x <= hi }
+
+fn main() {
+    let triple = make_scaler(3)
+    let negate = make_scaler(-1)
+    println("{triple(14)} {negate(14)} {triple(negate(2))}")
+    let teen = make_window(13, 19)
+    println("{teen(12)} {teen(13)} {teen(19)} {teen(20)}")
+}

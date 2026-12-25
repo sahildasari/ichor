@@ -1,0 +1,5 @@
+//! error: E0512 @3
+fn main() {
+    let log = (x: i64) => println("reading {x}")
+    log(4)
+}

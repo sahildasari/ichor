@@ -1,0 +1,16 @@
+// A returned closure may update its captured copy; two closures from the same maker do not share state.
+fn make_ticket_machine(start: i64) -> fn() -> i64 {
+    var upcoming = start
+    () => { upcoming += 1; upcoming - 1 }
+}
+
+fn main() {
+    var red = make_ticket_machine(100)
+    var blue = make_ticket_machine(500)
+    let a = red()
+    let b = red()
+    let c = blue()
+    let d = red()
+    let e = blue()
+    println("{a} {b} {c} {d} {e}")
+}

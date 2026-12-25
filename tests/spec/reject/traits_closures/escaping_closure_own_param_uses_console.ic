@@ -1,0 +1,6 @@
+//! error: E0512 @5
+fn run_later(own job: fn() -> ()) { job() }
+
+fn main() {
+    run_later(() => println("late"))
+}

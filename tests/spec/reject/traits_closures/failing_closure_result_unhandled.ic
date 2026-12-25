@@ -1,0 +1,6 @@
+//! error: E0502 @4
+fn main() {
+    let fields = ["3", "x"]
+    let nums = fields.map(f => i64.parse(f)?)
+    println("{nums}")
+}

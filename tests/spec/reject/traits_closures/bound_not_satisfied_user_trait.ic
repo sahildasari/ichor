@@ -1,0 +1,20 @@
+//! error: E0602 @18
+trait Weighable {
+    fn grams(self) -> i64
+}
+
+struct Apple { mass: i64 }
+struct Cloud { name: str }
+
+impl Weighable for Apple {
+    fn grams(self) -> i64 { self.mass }
+}
+
+fn heavier<T: Weighable>(a: T, b: T) -> bool { a.grams() > b.grams() }
+
+fn main() {
+    let ok = heavier(Apple { mass: 90 }, Apple { mass: 120 })
+    println("{ok}")
+    let bad = heavier(Cloud { name: "cirrus" }, Cloud { name: "nimbus" })
+    println("{bad}")
+}

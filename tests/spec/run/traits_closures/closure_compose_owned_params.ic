@@ -1,0 +1,15 @@
+// own fn parameters may be captured by a returned closure, building new functions from old ones.
+fn compose(own f: fn(i64) -> i64, own g: fn(i64) -> i64) -> fn(i64) -> i64 {
+    x => g(f(x))
+}
+
+fn double(x: i64) -> i64 { x * 2 }
+
+fn main() {
+    let offset = 7
+    let shift_then_double = compose(x => x + offset, double)
+    let double_then_shift = compose(double, x => x + offset)
+    println("{shift_then_double(1)} {double_then_shift(1)}")
+    let chain = compose(shift_then_double, x => x * 100)
+    println("{chain(0)}")
+}

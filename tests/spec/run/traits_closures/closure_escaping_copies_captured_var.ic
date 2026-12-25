@@ -1,0 +1,14 @@
+// A closure bound to a variable copies its Copy captures; it changes its own copy, never the original.
+fn main() {
+    var level = 10
+    var bump = () => { level += 1; level }
+    let first_call = bump()
+    let second_call = bump()
+    println("{first_call} {second_call} {level}")
+    level = 50
+    let third_call = bump()
+    println("{third_call} {level}")
+    let snapshot = (x: i64) => x + level
+    level = 0
+    println("{snapshot(1)} {level}")
+}

@@ -1,0 +1,41 @@
+// T: A + B requires both traits; separate parameters can carry separate bounds.
+trait Named {
+    fn name(self) -> str
+}
+
+trait Priced {
+    fn pence(self) -> i64
+}
+
+struct Tea { leaf: str, cost: i64 }
+struct Scone { cost: i64 }
+
+impl Named for Tea {
+    fn name(self) -> str { self.leaf.clone() }
+}
+
+impl Priced for Tea {
+    fn pence(self) -> i64 { self.cost }
+}
+
+impl Named for Scone {
+    fn name(self) -> str { "scone" }
+}
+
+impl Priced for Scone {
+    fn pence(self) -> i64 { self.cost }
+}
+
+fn receipt_line<T: Named + Priced>(item: T, qty: i64) -> str {
+    "{qty} x {item.name()} = {item.pence() * qty}p"
+}
+
+fn cheaper<A: Priced, B: Priced>(a: A, b: B) -> bool { a.pence() < b.pence() }
+
+fn main() {
+    let tea = Tea { leaf: "assam", cost: 180 }
+    let scone = Scone { cost: 95 }
+    println(receipt_line(tea, 2))
+    println(receipt_line(scone, 3))
+    println("{cheaper(scone, tea)} {cheaper(tea, scone)}")
+}

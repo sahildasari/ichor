@@ -1,0 +1,39 @@
+// A bound on Add lets generic code use +; a static trait function supplies the starting value.
+trait Zero {
+    fn zero() -> Self
+}
+
+struct Money { cents: i64 } deriving Copy, Show
+struct Span { days: i64, hours: i64 } deriving Copy, Show
+
+impl Zero for Money {
+    fn zero() -> Money { Money { cents: 0 } }
+}
+
+impl Add for Money {
+    fn add(self, rhs: Money) -> Money { Money { cents: self.cents + rhs.cents } }
+}
+
+impl Zero for Span {
+    fn zero() -> Span { Span { days: 0, hours: 0 } }
+}
+
+impl Add for Span {
+    fn add(self, rhs: Span) -> Span {
+        let h = self.hours + rhs.hours
+        Span { days: self.days + rhs.days + h / 24, hours: h % 24 }
+    }
+}
+
+fn sum_all<T: Zero + Add>(xs: List<T>) -> T {
+    var acc = T.zero()
+    for x in xs { acc = acc + x }
+    acc
+}
+
+fn main() {
+    let till = [Money { cents: 250 }, Money { cents: 199 }, Money { cents: 1 }]
+    let trip = [Span { days: 1, hours: 20 }, Span { days: 0, hours: 9 }, Span { days: 2, hours: 23 }]
+    println("{sum_all(till)}")
+    println("{sum_all(trip)}")
+}

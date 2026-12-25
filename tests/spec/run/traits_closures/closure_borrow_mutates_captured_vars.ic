@@ -1,0 +1,18 @@
+// A closure literal passed to a non-escaping parameter borrows its captures and may assign to them.
+fn repeat_times(n: i64, f: fn(i64) -> ()) {
+    for i in 0..n { f(i) }
+}
+
+fn main() {
+    let prices = [250, 120, 630]
+    var total = 0
+    var dearest = 0
+    prices.each(p => { total += p; if p > dearest { dearest = p } })
+    println("{total} {dearest}")
+    var log: List<str> = List.new()
+    var calls = 0
+    repeat_times(3, i => { log.push("tick {i}"); calls += 1 })
+    println("{log} {calls}")
+    log.push("done")
+    println("{log.len()}")
+}

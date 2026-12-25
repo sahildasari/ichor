@@ -1,0 +1,20 @@
+// add takes self and rhs by read, so + does not consume operands of a move type.
+struct Playlist { tracks: List<str> }
+
+impl Add for Playlist {
+    fn add(self, rhs: Playlist) -> Playlist {
+        var all = self.tracks.clone()
+        all.extend(rhs.tracks.clone())
+        Playlist { tracks: all }
+    }
+}
+
+fn main() {
+    let morning = Playlist { tracks: ["dawn", "coffee"] }
+    let night = Playlist { tracks: ["moon"] }
+    let day = morning + night
+    println("{day.tracks}")
+    println("{morning.tracks.len()} {night.tracks.len()}")
+    let doubled = night + night
+    println("{doubled.tracks}")
+}

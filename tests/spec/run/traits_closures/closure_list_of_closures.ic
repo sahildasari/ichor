@@ -1,0 +1,13 @@
+// Closures of one fn type can sit in a List and be called through a loop variable.
+fn main() {
+    let bonus = 5
+    let steps: List<fn(i64) -> i64> = [x => x + bonus, x => x * x, x => x - 1]
+    var value = 2
+    for step in steps {
+        value = step(value)
+    }
+    println("{value}")
+    println("{steps.len()}")
+    let outputs = steps.map(s => s(10))
+    println("{outputs}")
+}

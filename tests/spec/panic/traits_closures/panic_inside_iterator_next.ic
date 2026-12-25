@@ -1,0 +1,20 @@
+//! panic: tank ran dry
+struct Tank { litres: i64 }
+
+impl Iterator for Tank {
+    type Item = i64
+
+    fn next(inout self) -> i64? {
+        if self.litres < 0 { panic("tank ran dry") }
+        self.litres -= 40
+        Some(self.litres)
+    }
+}
+
+fn tank() -> Tank { Tank { litres: 100 } }
+
+fn main() {
+    for level in tank() {
+        println("{level}")
+    }
+}

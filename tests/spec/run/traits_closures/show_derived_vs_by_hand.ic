@@ -1,0 +1,30 @@
+// Derived Show prints the declared shape; a hand-written show prints whatever it returns.
+struct Plain { x: i64, y: i64 } deriving Show
+struct Fancy { x: i64, y: i64 }
+
+impl Show for Fancy {
+    fn show(self) -> str { "<{self.x}|{self.y}>" }
+}
+
+enum Light { Off, Dim(i64) } deriving Show
+enum Switch { Down, Up }
+
+impl Show for Switch {
+    fn show(self) -> str {
+        match self {
+            Down => "v",
+            Up => "^",
+        }
+    }
+}
+
+fn main() {
+    let p = Plain { x: 1, y: 2 }
+    let f = Fancy { x: 1, y: 2 }
+    println("{p}")
+    println("{f}")
+    println("{p.show()} and {f.show()}")
+    println("{Dim(3)} {Off}")
+    let row = [Down, Up, Up]
+    println("{row}")
+}

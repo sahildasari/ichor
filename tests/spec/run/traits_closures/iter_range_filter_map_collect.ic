@@ -1,0 +1,12 @@
+// Ranges are iterators: filter keeps, map transforms, collect builds a List.
+fn main() {
+    let odd_cubes = (1..=7).filter(n => n % 2 == 1).map(n => n * n * n).collect()
+    println("{odd_cubes}")
+    let labels = (0..3).map(i => "row{i}").collect()
+    println("{labels}")
+    let empty = (5..5).map(n => n + 1).collect()
+    println("{empty.len()}")
+    let base = 100
+    let shifted = (1..4).map(n => base + n).filter(n => n != 102).collect()
+    println("{shifted}")
+}

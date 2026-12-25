@@ -1,0 +1,24 @@
+// With fn(..) -> T ! E, a closure that cannot fail makes E Never (a plain result);
+// a closure that can fail makes the whole call fallible with that error.
+struct Jammed { at: i64 } deriving Show
+
+fn run_thrice<E>(step: fn(i64) -> i64 ! E, start: i64) -> i64 ! E {
+    let a = step(start)?
+    let b = step(a)?
+    step(b)?
+}
+
+fn main() {
+    let plain = run_thrice(x => x * 2, 1)
+    println("{plain}")
+    let smooth = run_thrice(x => { if x >= 20 { raise Jammed { at: x } }; x + 9 }, 0) catch {
+        Jammed { at } => 0 - at
+    }
+    println("{smooth}")
+    let stuck = run_thrice(x => { if x >= 20 { raise Jammed { at: x } }; x + 9 }, 5) catch {
+        Jammed { at } => 0 - at
+    }
+    println("{stuck}")
+    let defaulted = run_thrice(x => { if x >= 20 { raise Jammed { at: x } }; x + 9 }, 30) else 7
+    println("{defaulted}")
+}

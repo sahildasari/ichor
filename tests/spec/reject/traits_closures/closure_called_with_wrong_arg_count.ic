@@ -1,0 +1,6 @@
+//! error: E0303 @4
+fn main() {
+    let area = (w: i64, h: i64) => w * h
+    let a = area(6)
+    println("{a}")
+}

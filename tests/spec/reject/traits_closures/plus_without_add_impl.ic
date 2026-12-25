@@ -1,0 +1,9 @@
+//! error: E0602 @7
+struct Dose { mg: i64 } deriving Copy, Show
+
+fn main() {
+    let a = Dose { mg: 200 }
+    let b = Dose { mg: 50 }
+    let c = a + b
+    println("{c}")
+}

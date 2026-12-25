@@ -1,0 +1,41 @@
+// Generic code bounded by Iterator calls next and names the element type as I.Item.
+struct Evens { at: i64, limit: i64 }
+
+impl Iterator for Evens {
+    type Item = i64
+
+    fn next(inout self) -> i64? {
+        if self.at >= self.limit { return None }
+        self.at += 2
+        Some(self.at)
+    }
+}
+
+struct Echo { word: str, times: i64 }
+
+impl Iterator for Echo {
+    type Item = str
+
+    fn next(inout self) -> str? {
+        if self.times == 0 { return None }
+        self.times -= 1
+        Some(self.word.clone())
+    }
+}
+
+fn drain_all<I: Iterator>(inout it: I) -> List<I.Item> {
+    var out: List<I.Item> = List.new()
+    while let Some(x) = it.next() { out.push(x) }
+    out
+}
+
+fn main() {
+    var evens = Evens { at: 0, limit: 8 }
+    var echo = Echo { word: "hey", times: 2 }
+    let a = drain_all(&evens)
+    let b = drain_all(&echo)
+    println("{a}")
+    println("{b}")
+    let again = drain_all(&evens)
+    println("{again.len()} {evens.at}")
+}

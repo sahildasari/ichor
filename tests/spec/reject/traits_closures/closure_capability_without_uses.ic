@@ -1,0 +1,8 @@
+//! error: E0510 @3
+fn list_all(items: List<str>) {
+    items.each(item => println(item))
+}
+
+fn main() {
+    list_all(["nut", "bolt"])
+}

@@ -1,0 +1,21 @@
+// A fn type can list errors; a named function or a closure that raises the same error fits it.
+struct Locked { door: str } deriving Show
+
+fn open(door: str) -> str ! Locked {
+    if door == "vault" { raise Locked { door: door.clone() } }
+    "opened {door}"
+}
+
+fn attempt(action: fn(str) -> str ! Locked, door: str) -> str {
+    action(door) catch {
+        e: Locked => "locked: {e.door}"
+    }
+}
+
+fn main() {
+    println(attempt(open, "shed"))
+    println(attempt(open, "vault"))
+    let picky = (d: str) => { if d.len() > 4 { raise Locked { door: d.clone() } }; d.to_upper() }
+    println(attempt(picky, "gate"))
+    println(attempt(picky, "portcullis"))
+}

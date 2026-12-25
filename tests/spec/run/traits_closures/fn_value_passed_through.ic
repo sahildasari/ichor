@@ -1,0 +1,22 @@
+// A fn parameter may be called or handed on to another fn parameter; functions can also be returned.
+fn inc(x: i64) -> i64 { x + 1 }
+fn dec(x: i64) -> i64 { x - 1 }
+
+fn apply_twice(f: fn(i64) -> i64, x: i64) -> i64 { f(f(x)) }
+
+fn apply_four(f: fn(i64) -> i64, x: i64) -> i64 { apply_twice(f, apply_twice(f, x)) }
+
+fn pick(up: bool) -> fn(i64) -> i64 {
+    if up { inc } else { dec }
+}
+
+fn main() {
+    let stride = 3
+    let a = apply_four(x => x + stride, 0)
+    let b = apply_four(inc, 10)
+    println("{a} {b}")
+    let up = pick(true)
+    let down = pick(false)
+    println("{up(5)} {down(5)}")
+    println("{apply_twice(pick(false), 0)}")
+}

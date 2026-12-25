@@ -1,0 +1,8 @@
+//! error: E0401 @6
+fn main() {
+    let rate = 20
+    let vat = (net: i64) => net + net * rate / 100
+    let moved = vat
+    println("{vat(50)}")
+    println("{moved(50)}")
+}

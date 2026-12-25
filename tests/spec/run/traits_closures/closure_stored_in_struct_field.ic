@@ -1,0 +1,16 @@
+// Closures can be stored in struct fields; a field can be passed on wherever a fn value is expected.
+struct Rule { name: str, check: fn(i64) -> bool }
+
+fn passes(f: fn(i64) -> bool, x: i64) -> bool { f(x) }
+
+fn main() {
+    let floor = 18
+    let rules = [
+        Rule { name: "adult", check: age => age >= floor },
+        Rule { name: "even", check: age => age % 2 == 0 },
+        Rule { name: "under-40", check: age => age < 40 }
+    ]
+    for r in rules {
+        println("{r.name}: {passes(r.check, 21)} {passes(r.check, 44)}")
+    }
+}

@@ -1,0 +1,9 @@
+//! error: E0602 @7
+struct Shelf { level: i64 } deriving Eq
+
+fn main() {
+    let a = Shelf { level: 1 }
+    let b = Shelf { level: 2 }
+    let lower = a < b
+    println("{lower} {a == b}")
+}

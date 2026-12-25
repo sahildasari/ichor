@@ -1,0 +1,19 @@
+// A closure that can fail makes map fallible with the same error; ? after the call passes it on.
+fn parse_all(fields: List<str>) -> List<i64> ! ParseError {
+    fields.map(f => i64.parse(f)?)?
+}
+
+fn total(line: str) -> i64 {
+    let nums = parse_all(line.split(",")) else { return -1 }
+    nums.sum()
+}
+
+fn main() {
+    let good = "4,10,28"
+    let bad = "4,ten,28"
+    println("{total(good)} {total(bad)}")
+    let kept = parse_all(["1", "2", "3"]) else [0]
+    println("{kept}")
+    let replaced = parse_all(["1", "2", "oops"]) else [0]
+    println("{replaced}")
+}

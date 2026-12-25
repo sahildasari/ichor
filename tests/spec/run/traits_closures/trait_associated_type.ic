@@ -1,0 +1,38 @@
+// An associated type is chosen by each impl and named Self.Item in the trait, F.Item in generic code.
+trait Feed {
+    type Item
+    fn pull(inout self) -> Self.Item?
+}
+
+struct Ticker { at: i64, stop: i64 }
+struct Letters { pending: List<char> }
+
+impl Feed for Ticker {
+    type Item = i64
+    fn pull(inout self) -> i64? {
+        if self.at >= self.stop { return None }
+        self.at += 1
+        Some(self.at)
+    }
+}
+
+impl Feed for Letters {
+    type Item = char
+    fn pull(inout self) -> char? { self.pending.pop() }
+}
+
+fn drain<F: Feed>(inout feed: F) -> List<F.Item> {
+    var out: List<F.Item> = List.new()
+    while let Some(x) = feed.pull() { out.push(x) }
+    out
+}
+
+fn main() {
+    var ticks = Ticker { at: 0, stop: 3 }
+    var letters = Letters { pending: ['a', 'b', 'c'] }
+    let numbers = drain(&ticks)
+    let chars = drain(&letters)
+    println("{numbers}")
+    println("{chars}")
+    println("{ticks.at} {letters.pending.len()}")
+}

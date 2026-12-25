@@ -1,0 +1,32 @@
+// A trait implemented for an enum; the method matches on self.
+trait Scored {
+    fn points(self) -> i64
+}
+
+enum Tile {
+    Blank,
+    Letter(char, i64),
+    Bonus { factor: i64 },
+}
+
+impl Scored for Tile {
+    fn points(self) -> i64 {
+        match self {
+            Blank => 0,
+            Letter(_, value) => value,
+            Bonus { factor } => 10 * factor,
+        }
+    }
+}
+
+fn rack_total<T: Scored>(rack: List<T>) -> i64 {
+    var sum = 0
+    for t in rack { sum += t.points() }
+    sum
+}
+
+fn main() {
+    let rack = [Letter('q', 10), Blank, Bonus { factor: 3 }, Letter('e', 1)]
+    println("{rack[0].points()} {rack[1].points()} {rack[2].points()}")
+    println("{rack_total(rack)}")
+}

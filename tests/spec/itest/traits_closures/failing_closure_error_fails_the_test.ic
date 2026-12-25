@@ -1,0 +1,21 @@
+//! tests: 2 passed, 1 failed
+fn parse_all(words: List<str>) -> List<i64> ! ParseError {
+    words.map(w => i64.parse(w)?)?
+}
+
+fn main() {}
+
+test "every word parses" {
+    let xs = parse_all(["4", "5"])?
+    assert xs.sum() == 9
+}
+
+test "an error from the closure escapes through ? and fails the test" {
+    let xs = parse_all(["4", "five"])?
+    assert xs.len() == 2
+}
+
+test "the same error handled with else" {
+    let xs = parse_all(["x"]) else [0]
+    assert xs == [0]
+}

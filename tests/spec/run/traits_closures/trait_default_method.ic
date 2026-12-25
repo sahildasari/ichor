@@ -1,0 +1,35 @@
+// A default body is used unless the impl provides its own; defaults may call required methods.
+trait Instrument {
+    fn name(self) -> str
+    fn strings(self) -> i64 { 0 }
+    fn summary(self) -> str { "{self.name()} with {self.strings()} strings" }
+}
+
+struct Violin { maker: str }
+struct Drum { inches: i64 }
+struct Harp { count: i64 }
+
+impl Instrument for Violin {
+    fn name(self) -> str { "violin by {self.maker}" }
+    fn strings(self) -> i64 { 4 }
+}
+
+impl Instrument for Drum {
+    fn name(self) -> str { "{self.inches}-inch drum" }
+}
+
+impl Instrument for Harp {
+    fn name(self) -> str { "harp" }
+    fn strings(self) -> i64 { self.count }
+    fn summary(self) -> str { "a harp, {self.count} strings, no default" }
+}
+
+fn main() {
+    let v = Violin { maker: "Amati" }
+    let d = Drum { inches: 14 }
+    let h = Harp { count: 47 }
+    println(v.summary())
+    println(d.summary())
+    println(h.summary())
+    println("{d.strings()}")
+}

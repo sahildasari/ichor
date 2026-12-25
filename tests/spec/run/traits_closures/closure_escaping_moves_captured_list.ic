@@ -1,0 +1,14 @@
+// An escaping closure takes move-type captures by move; assigning to the var afterwards revives it.
+fn make_lookup(own table: List<str>) -> fn(u64) -> str {
+    i => if i < table.len() { table[i].clone() } else { "?" }
+}
+
+fn main() {
+    let lookup = make_lookup(["soup", "rice", "plum"])
+    println("{lookup(2)} {lookup(0)} {lookup(9)}")
+    var tags = ["new"]
+    tags.push("hot")
+    let count_tags = () => tags.len()
+    tags = ["reset"]
+    println("{tags} {count_tags()}")
+}

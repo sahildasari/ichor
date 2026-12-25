@@ -1,0 +1,34 @@
+// Hand-written Hash and Eq key a value on its id only; the derived pair uses every field.
+struct Badge { id: i64, nick: str }
+
+impl Eq for Badge {
+    fn eq(self, other: Badge) -> bool { self.id == other.id }
+}
+
+impl Hash for Badge {
+    fn hash(self, inout h: Hasher) { self.id.hash(&h) }
+}
+
+struct Stamp { id: i64, nick: str } deriving Hash, Eq
+
+fn main() {
+    var seen: Set<Badge> = Set.new()
+    seen.insert(Badge { id: 7, nick: "kit" })
+    seen.insert(Badge { id: 7, nick: "kitty" })
+    seen.insert(Badge { id: 8, nick: "kit" })
+    println("{seen.len()}")
+    let same_id = Badge { id: 8, nick: "other" }
+    let same_nick = Badge { id: 9, nick: "kit" }
+    println("{seen.has(same_id)} {seen.has(same_nick)}")
+    var desk: Map<Badge, str> = Map.new()
+    desk[Badge { id: 1, nick: "a" }] = "north"
+    desk[Badge { id: 1, nick: "b" }] = "south"
+    desk[Badge { id: 2, nick: "a" }] = "east"
+    let probe = Badge { id: 1, nick: "zzz" }
+    println("{desk.len()} {desk.get(probe)}")
+    var all: Set<Stamp> = Set.new()
+    all.insert(Stamp { id: 7, nick: "kit" })
+    all.insert(Stamp { id: 7, nick: "kitty" })
+    all.insert(Stamp { id: 7, nick: "kit" })
+    println("{all.len()}")
+}

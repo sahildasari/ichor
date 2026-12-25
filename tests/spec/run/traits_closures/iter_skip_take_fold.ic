@@ -1,0 +1,14 @@
+// skip drops leading items, take limits how many are yielded, fold reduces to one value.
+fn main() {
+    let window = (10..20).skip(3).take(4).collect()
+    println("{window}")
+    let product = (1..=5).fold(1, (acc, n) => acc * n)
+    println("{product}")
+    let beyond = (0..4).skip(10).collect()
+    println("{beyond.len()}")
+    let capped = (0..3).take(99).collect()
+    println("{capped}")
+    let words = ["a", "bb", "ccc", "dddd"]
+    let tail = words.into_iter().skip(1).fold("", (acc, w) => "{acc}{w}")
+    println(tail)
+}

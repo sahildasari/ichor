@@ -1,0 +1,12 @@
+// A closure parameter can be a pattern; here a tuple is taken apart in the parameter list.
+fn main() {
+    let moves = [(1, 2), (-3, 5), (4, -4)]
+    let sums = moves.map(((dx, dy)) => dx + dy)
+    println("{sums}")
+    var x = 0
+    var y = 0
+    moves.each(((dx, dy)) => { x += dx; y += dy })
+    println("{x} {y}")
+    let sides = moves.map(((dx, _)) => if dx < 0 { "left" } else { "right" })
+    println("{sides}")
+}

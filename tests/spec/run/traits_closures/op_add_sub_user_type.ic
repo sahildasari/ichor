@@ -1,0 +1,20 @@
+// Implementing Add and Sub makes + and - work on a user type.
+struct Vec2 { x: i64, y: i64 } deriving Copy, Eq, Show
+
+impl Add for Vec2 {
+    fn add(self, rhs: Vec2) -> Vec2 { Vec2 { x: self.x + rhs.x, y: self.y + rhs.y } }
+}
+
+impl Sub for Vec2 {
+    fn sub(self, rhs: Vec2) -> Vec2 { Vec2 { x: self.x - rhs.x, y: self.y - rhs.y } }
+}
+
+fn main() {
+    let a = Vec2 { x: 3, y: -1 }
+    let b = Vec2 { x: 10, y: 4 }
+    println("{a + b}")
+    println("{b - a}")
+    println("{a + b - a == b}")
+    let c = a + a + a
+    println("{c.x} {c.y}")
+}

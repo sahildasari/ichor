@@ -1,0 +1,30 @@
+// Self in a trait signature stands for the implementing type, in parameters and results.
+trait Blend {
+    fn blend(self, other: Self) -> Self
+    fn neutral() -> Self
+}
+
+struct Rgb { r: i64, g: i64, b: i64 } deriving Show
+
+impl Blend for Rgb {
+    fn blend(self, other: Rgb) -> Rgb {
+        Rgb { r: (self.r + other.r) / 2, g: (self.g + other.g) / 2, b: (self.b + other.b) / 2 }
+    }
+    fn neutral() -> Rgb { Rgb { r: 128, g: 128, b: 128 } }
+}
+
+impl Blend for i64 {
+    fn blend(self, other: Self) -> Self { (self + other) / 2 }
+    fn neutral() -> Self { 0 }
+}
+
+fn wash<T: Blend>(x: T) -> T { x.blend(T.neutral()) }
+
+fn main() {
+    let red = Rgb { r: 200, g: 0, b: 40 }
+    let sky = Rgb { r: 100, g: 180, b: 240 }
+    println("{red.blend(sky)}")
+    println("{wash(red)}")
+    let level: i64 = 90
+    println("{wash(level)}")
+}

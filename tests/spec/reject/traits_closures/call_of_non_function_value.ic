@@ -1,0 +1,6 @@
+//! error: E0305 @4
+fn main() {
+    let rate = 12
+    let r = rate(3)
+    println("{r}")
+}

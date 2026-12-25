@@ -1,0 +1,26 @@
+// A trait lists required methods; each impl supplies them for its own type.
+trait Vessel {
+    fn capacity(self) -> i64
+    fn label(self) -> str
+}
+
+struct Barrel { litres: i64 }
+struct Hamper { rows: i64, cols: i64 }
+
+impl Vessel for Barrel {
+    fn capacity(self) -> i64 { self.litres }
+    fn label(self) -> str { "barrel" }
+}
+
+impl Vessel for Hamper {
+    fn capacity(self) -> i64 { self.rows * self.cols }
+    fn label(self) -> str { "hamper" }
+}
+
+fn main() {
+    let b = Barrel { litres: 120 }
+    let h = Hamper { rows: 4, cols: 6 }
+    println("{b.label()} holds {b.capacity()}")
+    println("{h.label()} holds {h.capacity()}")
+    println("{b.capacity() + h.capacity()}")
+}

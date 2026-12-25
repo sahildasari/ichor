@@ -1,0 +1,25 @@
+//! tests: 2 passed, 1 failed
+fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
+
+fn main() {}
+
+test "returned closure keeps its capture" {
+    let add5 = make_adder(5)
+    assert add5(1) == 6
+    assert add5(10) == 15
+}
+
+test "an escaping closure does not write back to the variable" {
+    var hits = 0
+    var tick = () => { hits += 1; hits }
+    assert tick() == 1
+    assert tick() == 2
+    assert hits == 2
+}
+
+test "a non-escaping closure writes through" {
+    let xs = [4, 5, 6]
+    var hits = 0
+    xs.each(x => { hits += x })
+    assert hits == 15
+}

@@ -1,0 +1,9 @@
+// With a fn type annotation on the binding, the closure's parameter types need not be written.
+fn main() {
+    let square: fn(i64) -> i64 = x => x * x
+    let path: fn(str, str) -> str = (a, b) => "{a}/{b}"
+    let ready: fn() -> bool = () => true
+    println("{square(12)}")
+    println(path("usr", "bin"))
+    println("{ready()}")
+}

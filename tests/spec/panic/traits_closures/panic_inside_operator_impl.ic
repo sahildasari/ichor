@@ -1,0 +1,18 @@
+//! panic: negative stock
+struct Stock { units: i64 } deriving Copy, Show
+
+impl Sub for Stock {
+    fn sub(self, rhs: Stock) -> Stock {
+        if rhs.units > self.units { panic("negative stock") }
+        Stock { units: self.units - rhs.units }
+    }
+}
+
+fn main() {
+    let shelf = Stock { units: 5 }
+    let sold = Stock { units: 3 }
+    let left = shelf - sold
+    println("{left}")
+    let gone = left - sold
+    println("{gone}")
+}

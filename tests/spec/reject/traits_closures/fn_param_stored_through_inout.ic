@@ -1,0 +1,12 @@
+//! error: E0420 @5
+struct Slot { action: fn(i64) -> i64 }
+
+fn install(inout slot: Slot, f: fn(i64) -> i64) {
+    slot.action = f
+}
+
+fn main() {
+    var slot = Slot { action: x => x }
+    install(&slot, x => x + 1)
+    println("installed")
+}

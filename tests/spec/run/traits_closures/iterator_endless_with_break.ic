@@ -1,0 +1,25 @@
+// An iterator that never returns None is fine as long as the loop breaks; continue asks for the next item.
+struct Squares { k: i64 }
+
+impl Iterator for Squares {
+    type Item = i64
+
+    fn next(inout self) -> Self.Item? {
+        self.k += 1
+        Some(self.k * self.k)
+    }
+}
+
+fn squares() -> Squares { Squares { k: 0 } }
+
+fn main() {
+    var total = 0
+    var last = 0
+    for sq in squares() {
+        if sq > 50 { break }
+        last = sq
+        if sq % 2 == 0 { continue }
+        total += sq
+    }
+    println("{total} {last}")
+}

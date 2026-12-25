@@ -1,0 +1,33 @@
+// Derived Ord compares fields in declaration order; a hand-written cmp picks its own key.
+struct ByName { name: str, age: i64 } deriving Eq, Ord
+struct ByAge { name: str, age: i64 } deriving Eq
+
+impl Ord for ByAge {
+    fn cmp(self, other: ByAge) -> Ordering { self.age.cmp(other.age) }
+}
+
+fn main() {
+    let n1 = ByName { name: "olga", age: 30 }
+    let n2 = ByName { name: "pete", age: 20 }
+    let a1 = ByAge { name: "olga", age: 30 }
+    let a2 = ByAge { name: "pete", age: 20 }
+    println("{n1 < n2} {a1 < a2}")
+    var derived = [
+        ByName { name: "pete", age: 20 },
+        ByName { name: "olga", age: 30 },
+        ByName { name: "olga", age: 25 }
+    ]
+    derived.sort()
+    for p in derived {
+        println("{p.name} {p.age}")
+    }
+    var manual = [
+        ByAge { name: "olga", age: 30 },
+        ByAge { name: "pete", age: 20 },
+        ByAge { name: "olga", age: 25 }
+    ]
+    manual.sort()
+    for p in manual {
+        println("{p.name} {p.age}")
+    }
+}

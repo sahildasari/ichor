@@ -1,0 +1,28 @@
+// raise inside a closure literal adds to the closure's own error set, not the enclosing function's.
+struct TooHeavy { kilos: i64 } deriving Show
+
+fn load_plan(crates: List<i64>, limit: i64) -> List<i64> ! TooHeavy {
+    crates.map(k => { if k > limit { raise TooHeavy { kilos: k } }; limit - k })?
+}
+
+// report has no error set: the closure's failure is handled right here with catch.
+fn report(crates: List<i64>) -> str {
+    let doubled = crates.map(k => { if k > 60 { raise TooHeavy { kilos: k } }; k * 2 }) catch {
+        TooHeavy { kilos } => return "cannot double {kilos}"
+    }
+    "doubled {doubled}"
+}
+
+fn plan(crates: List<i64>) -> str {
+    let spare = load_plan(crates, 50) catch {
+        e: TooHeavy => return "rejected at {e.kilos}"
+    }
+    "spare {spare}"
+}
+
+fn main() {
+    println(plan([10, 50, 35]))
+    println(plan([10, 80, 35, 99]))
+    println(report([10, 60]))
+    println(report([61, 10]))
+}

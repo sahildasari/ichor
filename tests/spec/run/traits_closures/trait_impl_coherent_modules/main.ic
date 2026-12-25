@@ -1,0 +1,14 @@
+// An impl may live in the module that declares the trait or in the one that declares the type.
+import depot.traits.{Labelled}
+import depot.stock.{Pallet, heaviest}
+
+fn tag<T: Labelled>(x: T) -> str { "[{x.label()}]" }
+
+fn main() {
+    let p = Pallet { goods: "tiles", kilos: 640 }
+    println(p.label())
+    println(tag(p))
+    println(tag(heaviest()))
+    let n: i64 = 7
+    println(n.label())
+}

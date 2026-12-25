@@ -1,0 +1,12 @@
+// A closure body can be a block spread over several lines, even as a call argument.
+fn main() {
+    let temps = [12, 31, 25, 40]
+    var alerts = 0
+    let notes = temps.map(t => {
+        let band = if t >= 30 { "hot" } else { "mild" }
+        if t >= 40 { alerts += 1 }
+        "{t}:{band}"
+    })
+    println("{notes}")
+    println("{alerts}")
+}

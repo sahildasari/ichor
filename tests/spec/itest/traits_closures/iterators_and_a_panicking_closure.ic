@@ -1,0 +1,35 @@
+//! tests: 2 passed, 1 failed
+struct Steps { at: i64, end: i64 }
+
+impl Iterator for Steps {
+    type Item = i64
+
+    fn next(inout self) -> i64? {
+        if self.at >= self.end { return None }
+        self.at += 1
+        Some(self.at)
+    }
+}
+
+fn steps(n: i64) -> Steps { Steps { at: 0, end: n } }
+
+fn main() {}
+
+test "a for loop drives a user iterator" {
+    var sum = 0
+    for s in steps(4) {
+        sum += s
+    }
+    assert sum == 10
+}
+
+test "adapters on a range" {
+    let xs = (1..=4).map(n => n * 10).collect()
+    assert xs == [10, 20, 30, 40]
+}
+
+test "a panic inside a closure fails only this test" {
+    let divisors = [1, 0]
+    let ys = divisors.map(d => 10 / d)
+    assert ys.len() == 2
+}

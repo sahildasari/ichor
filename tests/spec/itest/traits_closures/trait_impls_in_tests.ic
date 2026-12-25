@@ -1,0 +1,39 @@
+//! tests: 3 passed, 0 failed
+trait Area {
+    fn area(self) -> i64
+    fn doubled(self) -> i64 { self.area() * 2 }
+}
+
+struct Plot { w: i64, h: i64 } deriving Eq, Show
+
+impl Area for Plot {
+    fn area(self) -> i64 { self.w * self.h }
+}
+
+impl Add for Plot {
+    fn add(self, rhs: Plot) -> Plot { Plot { w: self.w + rhs.w, h: self.h + rhs.h } }
+}
+
+fn larger_area<T: Area>(a: T, b: T) -> i64 {
+    if a.area() > b.area() { a.area() } else { b.area() }
+}
+
+fn main() {}
+
+test "required and default methods" {
+    let p = Plot { w: 3, h: 4 }
+    assert p.area() == 12
+    assert p.doubled() == 24
+}
+
+test "operator trait on a user type" {
+    let sum = Plot { w: 1, h: 2 } + Plot { w: 10, h: 20 }
+    let want = Plot { w: 11, h: 22 }
+    assert sum == want
+}
+
+test "bounded generic function" {
+    let a = Plot { w: 2, h: 2 }
+    let b = Plot { w: 1, h: 9 }
+    assert larger_area(a, b) == 9
+}

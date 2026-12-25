@@ -1,0 +1,34 @@
+// Static trait functions have no self; call them as Type.f() or, in generic code, T.f().
+trait Measure {
+    fn symbol() -> str
+    fn per_base() -> i64
+    fn amount(self) -> i64
+}
+
+struct Metres { n: i64 }
+struct Kilometres { n: i64 }
+
+impl Measure for Metres {
+    fn symbol() -> str { "m" }
+    fn per_base() -> i64 { 1 }
+    fn amount(self) -> i64 { self.n }
+}
+
+impl Measure for Kilometres {
+    fn symbol() -> str { "km" }
+    fn per_base() -> i64 { 1000 }
+    fn amount(self) -> i64 { self.n }
+}
+
+fn in_base<T: Measure>(x: T) -> i64 { x.amount() * T.per_base() }
+
+fn describe<T: Measure>(x: T) -> str { "{x.amount()}{T.symbol()}" }
+
+fn main() {
+    println(Metres.symbol())
+    println("{Kilometres.per_base()}")
+    let trail = Kilometres { n: 12 }
+    let pool = Metres { n: 50 }
+    println("{describe(trail)} = {in_base(trail)}m")
+    println("{describe(pool)} = {in_base(pool)}m")
+}

@@ -1,0 +1,10 @@
+// A non-escaping closure inside another one still reaches, and may assign to, the outer variables.
+fn main() {
+    let rows = [1, 2, 3]
+    let cols = [10, 20]
+    let grid = rows.map(r => cols.map(c => r * c))
+    println("{grid}")
+    var big = 0
+    rows.each(r => { cols.each(c => { if r * c > 20 { big += 1 } }) })
+    println("{big}")
+}

@@ -1,0 +1,9 @@
+//! error: E0603 @2
+impl Neg for bool {
+    fn neg(self) -> bool { !self }
+}
+
+fn main() {
+    let on = true
+    println("{on}")
+}

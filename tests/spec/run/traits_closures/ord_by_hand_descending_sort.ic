@@ -1,0 +1,31 @@
+// sort and the comparison operators follow a hand-written cmp (here: more points sorts first).
+struct Score { player: str, points: i64 }
+
+impl Eq for Score {
+    fn eq(self, other: Score) -> bool { self.points == other.points }
+}
+
+impl Ord for Score {
+    fn cmp(self, other: Score) -> Ordering {
+        if self.points > other.points {
+            Less
+        } else if self.points < other.points {
+            Greater
+        } else {
+            Equal
+        }
+    }
+}
+
+fn main() {
+    var board = [
+        Score { player: "ivo", points: 40 },
+        Score { player: "ana", points: 95 },
+        Score { player: "zed", points: 70 }
+    ]
+    board.sort()
+    for s in board {
+        println("{s.player} {s.points}")
+    }
+    println("{board[0] < board[1]} {board[2] > board[0]} {board[1] <= board[1]} {board[0] > board[2]}")
+}

@@ -1,0 +1,12 @@
+//! error: E0603 @5
+import kennel.traits.{Vocal}
+import kennel.pets.{Hound}
+
+impl Vocal for Hound {
+    fn call(self) -> str { "{self.name} howls" }
+}
+
+fn main() {
+    let h = Hound { name: "Bram" }
+    println(h.name)
+}

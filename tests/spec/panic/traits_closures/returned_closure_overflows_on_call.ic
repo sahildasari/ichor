@@ -1,0 +1,8 @@
+//! panic: overflow
+fn make_scaler(factor: i8) -> fn(i8) -> i8 { x => x * factor }
+
+fn main() {
+    let by_ten = make_scaler(10)
+    println("{by_ten(12)}")
+    println("{by_ten(13)}")
+}

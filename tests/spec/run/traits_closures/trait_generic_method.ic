@@ -1,0 +1,20 @@
+// A trait method may have its own generic parameter, inferred at each call.
+trait Probe {
+    fn sample<U>(self, f: fn(i64) -> U) -> U
+}
+
+struct Gauge { raw: i64 }
+
+impl Probe for Gauge {
+    fn sample<U>(self, f: fn(i64) -> U) -> U { f(self.raw) }
+}
+
+fn main() {
+    let g = Gauge { raw: 21 }
+    let doubled = g.sample(x => x * 2)
+    let high = g.sample(x => x > 20)
+    let text = g.sample(x => "raw={x}")
+    println("{doubled}")
+    println("{high}")
+    println(text)
+}

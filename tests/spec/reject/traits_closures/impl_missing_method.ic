@@ -1,0 +1,16 @@
+//! error: E0601
+trait Sensor {
+    fn read(self) -> i64
+    fn unit(self) -> str
+}
+
+struct Thermo { raw: i64 }
+
+impl Sensor for Thermo {
+    fn read(self) -> i64 { self.raw }
+}
+
+fn main() {
+    let t = Thermo { raw: 21 }
+    println("{t.read()}")
+}

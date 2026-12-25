@@ -1,0 +1,23 @@
+// The adapters are available on a user type that implements Iterator.
+struct Countup { at: i64, limit: i64 }
+
+impl Iterator for Countup {
+    type Item = i64
+
+    fn next(inout self) -> i64? {
+        if self.at >= self.limit { return None }
+        self.at += 1
+        Some(self.at)
+    }
+}
+
+fn up_to(limit: i64) -> Countup { Countup { at: 0, limit: limit } }
+
+fn main() {
+    let picked = up_to(12).filter(n => n % 3 == 0).map(n => n * 10).collect()
+    println("{picked}")
+    let total = up_to(5).fold(0, (acc, n) => acc + n)
+    println("{total}")
+    let middle = up_to(9).skip(3).take(2).collect()
+    println("{middle}")
+}

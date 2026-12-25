@@ -1,0 +1,22 @@
+// A hand-written show is what interpolation prints, also inside lists, options, tuples and derived Show.
+struct Celsius { tenths: i64 }
+
+impl Show for Celsius {
+    fn show(self) -> str { "{self.tenths / 10}.{self.tenths % 10}C" }
+}
+
+struct Reading { hour: i64, temp: Celsius } deriving Show
+
+fn main() {
+    let mild = Celsius { tenths: 215 }
+    println("{mild}")
+    println(mild.show())
+    let week = [Celsius { tenths: 180 }, Celsius { tenths: 204 }]
+    println("{week}")
+    let maybe = Some(Celsius { tenths: 5 })
+    println("{maybe}")
+    let r = Reading { hour: 6, temp: Celsius { tenths: 91 } }
+    println("{r}")
+    let pair = (Celsius { tenths: 300 }, "noon")
+    println("{pair}")
+}
