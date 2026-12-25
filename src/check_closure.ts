@@ -203,6 +203,10 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
       selfType: outer?.selfType ?? null,
       caps: escaping ? new Set() : outer?.caps ?? new Set(),
       closure: { escaping },
+      // an escaping closure may not use capabilities (E0512, check_caps.ts `requireCapability`)
+      capsEscaping: escaping ? true : outer?.capsEscaping,
+      // INTEGRATION GAP: a closure has no error set of its own yet, so `?` / `raise` inside
+      // it are rejected (no `errors` here) instead of leaving through the enclosing function
     };
     cx.body = inner;
     let body: TExpr;
@@ -234,11 +238,13 @@ export function fnValue(cx: Checker, fn: FnInfo, span: Span, expected: Type | nu
   if (fn.uses.length > 0 && !borrowedSpans.has(span)) {
     cx.error(
       "E0512",
-      `the function value \`${fn.name}\` uses the \`${fn.uses[0]}\` capability and may escape here`,
+      `the function value \`${fn.name}\` uses the \`${fn.uses[0]!.name}\` capability and may escape here`,
       span,
       "pass it directly to a non-`own` `fn` parameter, or call it inside a closure given to one",
     );
   } else for (const cap of fn.uses) cx.requireCap(cap, `\`${fn.name}\``, span);
+  // INTEGRATION GAP: `fn` types carry no error set yet, so a function that can fail has no type as a value
+  if (fn.errors.length > 0) return cx.unimpl("functions with an error set (`! E`) as function values (call it inside a closure)", span);
   let s: Subst | null = null;
   let targs: Type[] = [];
   if (fn.generics.length > 0) {

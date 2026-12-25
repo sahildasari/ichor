@@ -386,7 +386,15 @@ function conforms(cx: Checker, trait: TraitInfo, tm: FnInfo, im: FnInfo): void {
   if (!hasError(want) && !hasError(im.ret) && !typeEq(want, im.ret)) {
     return bad(`it returns \`${typeStr(im.ret)}\`, the trait declares \`${typeStr(want)}\``, im.ast.ret?.span ?? im.span);
   }
-  if (tm.uses.join() !== im.uses.join()) return bad("the `uses` clauses differ");
+  // the hidden evidence parameters and the result type are part of the C signature, which a
+  // call through the trait and the impl's method must agree on
+  if (tm.uses.length !== im.uses.length || tm.uses.some((u, i) => u !== im.uses[i])) {
+    return bad("the `uses` clauses differ (the same interfaces, in the same order, are required)");
+  }
+  const wantErrs = tm.errors.map((e) => substType(e, s));
+  const sameErrs =
+    wantErrs.length === im.errors.length && wantErrs.every((w) => hasError(w) || im.errors.some((e) => hasError(e) || typeEq(w, e)));
+  if (!sameErrs) return bad("the error sets (`! E`) differ");
 }
 
 // ---------------------------------------------------------------- lookups for the body checker

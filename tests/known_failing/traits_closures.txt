@@ -1,8 +1,6 @@
 tests/spec/itest/traits_closures/failing_closure_error_fails_the_test.ic  # not implemented yet: error sets (`! E`)
-tests/spec/reject/traits_closures/failing_closure_error_not_in_fn_set.ic  # not implemented yet: error propagation (`?`)
 tests/spec/reject/traits_closures/failing_closure_result_unhandled.ic  # not implemented yet: closures
 tests/spec/run/traits_closures/closure_error_propagates_through_map.ic  # not implemented yet: error sets (`! E`)
 tests/spec/run/traits_closures/closure_raise_belongs_to_closure.ic  # not implemented yet: error sets (`! E`)
-tests/spec/run/traits_closures/closure_uses_interface_of_enclosing_fn.ic  # not implemented yet: interfaces
 tests/spec/run/traits_closures/fn_type_with_error_set.ic  # not implemented yet: error sets (`! E`)
 tests/spec/run/traits_closures/generic_error_param_never_or_real.ic  # not implemented yet: function types

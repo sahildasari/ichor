@@ -20,7 +20,8 @@ import type { TExpr } from "./tast.ts";
 import type { Type, FnInfo, InterfaceInfo, IfaceImpl, ParamInfo } from "./types.ts";
 import { prune, isCopy, nominalType } from "./types.ts";
 import type { CGen, FnGen } from "./emit.ts";
-import { localCName } from "./emit.ts";
+import { localCName, passedByValue } from "./emit.ts";
+import { takeNow, ownLocal } from "./emit_own.ts";
 import { mangleNominal, cStrZ } from "./emit_types.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import { emitExpr, emitInto, emitArgs, emitPlace, isUnitLike } from "./emit_expr.ts";
@@ -84,8 +85,23 @@ function methodRet(g: CGen, m: FnInfo): string {
   return m.errors.length > 0 ? resultCType(g, m.ret, m.errors) : g.retType(m.ret);
 }
 
+/** The parameter ABI of emit.ts (isRefParam): `inout`, and read parameters of types that are not Copy, are pointers. */
+function byPointer(p: ParamInfo): boolean {
+  return p.mode === "inout" || (p.mode === "read" && !passedByValue(p.type));
+}
+
 function paramCType(g: CGen, p: ParamInfo): string {
-  return p.mode === "inout" ? `${g.ctype(p.type)} *` : g.ctype(p.type);
+  return byPointer(p) ? `${g.ctype(p.type)} *` : g.ctype(p.type);
+}
+
+/** Every interface with a handler in scope at the point being generated, with its evidence. */
+export function evidenceInScope(f: FnGen): [InterfaceInfo, string][] {
+  return [...env(f)];
+}
+
+/** Makes `expr` the evidence for `iface` in `f` (closure bodies: emit_closure.ts). */
+export function setEvidence(f: FnGen, iface: InterfaceInfo, expr: string): void {
+  env(f).set(iface, expr);
 }
 
 /** The C type of an interface's method table: one function pointer per method. */
@@ -127,8 +143,10 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
     if (!m) return ice(`impl ${iface.name} for ${impl.decl.name} lacks ${want.name}`);
     const thunk = `ic_thunk_${base}__${want.name}`;
     thunks.push(thunk);
-    const ps = ["const ic_ev *ev", ...want.params.map((p, i) => `${paramCType(g, p)}${p.mode === "inout" ? "" : " "}a${i}`)];
-    const args = [m.self === "inout" ? `(${self} *)ev->self` : `*(${self} *)ev->self`, ...want.params.map((_p, i) => `a${i}`)];
+    const ps = ["const ic_ev *ev", ...want.params.map((p, i) => `${paramCType(g, p)}${byPointer(p) ? "" : " "}a${i}`)];
+    // the receiver follows the same ABI: a pointer unless the handler type is Copy
+    const selfByValue = m.self !== "inout" && passedByValue(nominalType(impl.decl, []));
+    const args = [selfByValue ? `*(${self} *)ev->self` : `(${self} *)ev->self`, ...want.params.map((_p, i) => `a${i}`)];
     // a panic inside a prelude handler is reported here: the call site is not known to the thunk
     if (m.module.isPrelude) args.push(cStrZ(`<${iface.name} handler>`));
     for (const u of m.uses) args.push(`ev->env[${impl.uses.indexOf(u)}]`);
@@ -188,7 +206,7 @@ export function hostEvidence(f: FnGen, ifaces: InterfaceInfo[]): string[] {
 /** `Interface.method(args)` as a C call expression through the handler in scope. */
 export function ifaceCallString(f: FnGen, e: Extract<TExpr, { kind: "IfaceCall" }>): string {
   const ev = evidence(f, e.iface);
-  const args = emitArgs(f, e.args);
+  const args = emitArgs(f, e.args, true);
   return `((const ${vtableType(f.g, e.iface)} *)${ev}->vt)->m_${e.method.name}(${[ev, ...args].join(", ")})`;
 }
 
@@ -214,7 +232,9 @@ function withInto(f: FnGen, e: Extract<TExpr, { kind: "With" }>, dest: string | 
     } else {
       if (b.local === null) return ice("a by-value handler without its variable", e.span);
       // the handler lives in a local of the block: it is kept alive (and dropped) with it
-      f.declLocal(b.local, emitExpr(f, b.handler));
+      // (OWNERSHIP: the handler is moved into it, and the block's scope destroys it)
+      f.declLocal(b.local, takeNow(f, b.handler));
+      ownLocal(f, b.local);
       self = `&${localCName(b.local)}`;
     }
     // the handlers the impl's own methods use are the ones in scope here, outside the block
@@ -242,6 +262,7 @@ export function emitWith(f: FnGen, e: Extract<TExpr, { kind: "With" }>): string 
   }
   const t = f.declTemp(e.type);
   withInto(f, e, t);
+  f.noteTemp(t, e.type);
   return t;
 }
 

@@ -24,6 +24,7 @@ import { mangleType, cStr } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo } from "./emit_scope.ts";
 import { emitExpr, emitInto, emitArgs, isUnitLike, showValue } from "./emit_expr.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
+import { takeNow, ownPattern, dropValue } from "./emit_own.ts";
 import { evidenceArgs, ifaceCallString, hostEvidence } from "./emit_caps.ts";
 
 interface ErrState {
@@ -209,7 +210,9 @@ export function emitFallibleReturn(f: FnGen, e: Extract<TExpr, { kind: "Return" 
   const r = f.fresh("r");
   if (e.value !== null && !isUnitLike(f.ret)) {
     // the value is computed before the scopes are left (defers run after it)
-    const v = emitExpr(f, e.value);
+    // (and taken: leaving the scopes does not destroy it)
+    const v0 = takeNow(f, e.value);
+    const v = f.isTemp(v0) ? v0 : f.alias(f.ret, v0);
     f.line(`${fnResult(f)} ${r} = {0};`);
     f.line(`${r}.u.ok = ${v};`);
   } else {
@@ -230,8 +233,9 @@ function variantIndex(t: EnumType, name: string): number {
 }
 
 export function emitRaise(f: FnGen, e: Extract<TExpr, { kind: "Raise" }>): string {
-  const v0 = emitExpr(f, e.value);
-  const v = f.isTemp(v0) ? v0 : f.spill(e.value.type, v0);
+  // the error value is moved into the result (OWNERSHIP: own.ts walks it in "own" context)
+  const v0 = takeNow(f, e.value);
+  const v = f.isTemp(v0) ? v0 : f.alias(e.value.type, v0);
   raiseValue(f, e.value.type, v, e.span);
   return "0";
 }
@@ -244,8 +248,10 @@ export function emitQuestion(f: FnGen, e: Extract<TExpr, { kind: "Question" }>):
     f.close();
     return okValue(f, e.type, `${tmp}.u.ok`);
   }
-  const v0 = emitExpr(f, e.operand);
-  const v = f.isTemp(v0) ? v0 : f.spill(e.operand.type, v0);
+  // the operand is consumed: its payload goes to the caller (failure) or becomes the value
+  // of the expression (success). `v` is a shallow copy that owns nothing.
+  const v0 = takeNow(f, e.operand);
+  const v = f.alias(e.operand.type, v0);
   const t = prune(e.operand.type);
   if (t.k !== "enum") return ice("`?` on a value that is neither a Result nor an Option", e.span);
   if (e.mode === "result") {
@@ -283,11 +289,16 @@ export function emitQuestion(f: FnGen, e: Extract<TExpr, { kind: "Question" }>):
 
 function catchInto(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>, dest: string | null): void {
   f.open("{");
-  const { tmp } = emitFallibleOperand(f, e.operand);
+  enterScope(f, "block");
+  const { tmp, errs } = emitFallibleOperand(f, e.operand);
   const end = f.fresh("ic_catch_end_");
   let jumps = 0;
+  // OWNERSHIP: the result `tmp` is not registered anywhere; each path below hands its one
+  // live member on: the success value to `dest` (or destroys it), the error to the arm that
+  // matches (its bindings own their parts, the rest is destroyed).
   f.open(`if (${tmp}.tag == 0) {`);
   if (dest !== null) f.line(`${dest} = ${tmp}.u.ok;`);
+  else if (!isUnitLike(e.operand.type)) dropValue(f, e.operand.type, `${tmp}.u.ok`);
   f.close();
   f.open("else {");
   let total = false;
@@ -301,21 +312,31 @@ function catchInto(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>, dest: string 
     }
     const always = test === "1" && arm.guard === null;
     f.open(always ? "{" : `if (${test}) {`);
-    enterScope(f, "block");
+    const armScope = enterScope(f, "block");
     if (arm.errType !== null) patBind(f, arm.pat, v);
+    const errType = arm.errType;
+    const take = (): void => {
+      if (errType !== null) ownPattern(f, arm.pat, v);
+      else dropError(f, tmp, errs);
+    };
     const diverges = prune(arm.body.type).k === "never";
     if (arm.guard !== null) {
+      // the guard only looks at the bindings; they take their parts once it has passed
       const g = emitExpr(f, arm.guard);
       f.open(`if (${g}) {`);
+      enterScope(f, "block");
+      take();
       emitInto(f, arm.body, dest);
       if (!diverges) {
-        unwindTo(f, f.scope);
+        unwindTo(f, armScope);
         f.line(`goto ${end};`);
         jumps++;
       }
+      leaveScope(f, false);
       f.close();
       leaveScope(f); // the guard failed: on to the next arm
     } else {
+      take();
       emitInto(f, arm.body, dest);
       leaveScope(f, !diverges);
       if (!diverges && !always) {
@@ -333,7 +354,16 @@ function catchInto(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>, dest: string 
   if (!total) f.line(`ic_panic("internal error: no catch arm matched", ${f.loc(e.span)});`);
   f.close();
   if (jumps > 0) f.line(`${end}:;`);
+  leaveScope(f, prune(e.type).k !== "never");
   f.close();
+}
+
+/** Destroys whichever error the failed result `tmp` (of set `errs`) holds. */
+function dropError(f: FnGen, tmp: string, errs: Type[]): void {
+  for (const e of canon(errs)) {
+    const stmt = f.g.derive.dropStmt(e, `${tmp}.u.${errMember(e)}`);
+    if (stmt !== "") f.line(`if (${tmp}.tag == ${errId(f.g, e)}) ${stmt}`);
+  }
 }
 
 export function emitCatch(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>): string {
@@ -343,6 +373,8 @@ export function emitCatch(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>): strin
   }
   const t = f.declTemp(e.type);
   catchInto(f, e, t);
+  // the scope owns the result from here on (not before: an arm may leave early)
+  f.noteTemp(t, e.type);
   return t;
 }
 
@@ -355,6 +387,8 @@ export function emitTry(f: FnGen, e: Extract<TExpr, { kind: "Try" }>): string {
   const ok = isUnitLike(e.operand.type) ? "0" : `${tmp}.u.ok`;
   f.line(`if (${tmp}.tag == 0) ${t} = (${R}){.tag = ${variantIndex(rt, "Ok")}, .u.${variantMember("Ok")} = {._0 = ${ok}}};`);
   f.line(`else ${t} = (${R}){.tag = ${variantIndex(rt, "Err")}, .u.${variantMember("Err")} = {._0 = ${tmp}.u.${errMember(errs[0]!)}}};`);
+  // the Result owns what the tagged result held
+  f.noteTemp(t, rt);
   return t;
 }
 

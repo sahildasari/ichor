@@ -554,6 +554,68 @@ export class Own {
       case "Closure":
         this.closure(e);
         return;
+      // ---- errors (SPEC.md §8); the emitter side is emit_errors.ts
+      case "Raise":
+        // the error value is moved into the function's result
+        this.expr(e.value, "own");
+        this.st.reachable = false;
+        return;
+      case "Question":
+      case "Try":
+        // a fallible operand is a call (its result is a fresh value); `?` on a Result / Option
+        // value consumes it
+        this.expr(e.operand, e.kind === "Question" && e.mode !== "fallible" ? "own" : "read");
+        return;
+      case "Catch": {
+        this.expr(e.operand, "read");
+        const before = this.clone(this.st);
+        const ends: State[] = [before];
+        let entry = this.clone(before);
+        for (const a of e.arms) {
+          this.st = this.clone(entry);
+          this.pushScope();
+          const locals = patLocals(a.pat);
+          if (a.guard !== null) {
+            for (const l of locals) this.introduce(l, "borrowed");
+            this.expr(a.guard, "read");
+            entry = this.join([entry, this.st]);
+          }
+          // the bindings own their parts of the error
+          for (const l of locals) this.introduce(l, "owned");
+          this.expr(a.body, inner);
+          this.popScope();
+          ends.push(this.st);
+        }
+        this.st = this.join(ends);
+        return;
+      }
+      // ---- capabilities (SPEC.md §9); the emitter side is emit_caps.ts
+      case "IfaceCall":
+        this.operands(e.args);
+        return;
+      case "With": {
+        const mark = this.frozen.length;
+        this.pushScope();
+        for (const b of e.bindings) {
+          if (b.byRef) {
+            // the place is the handler for the whole body: it may not be moved meanwhile
+            // (reads and writes of it inside the body are reported while typing: check_caps.ts)
+            this.use(b.handler, "write");
+            const path = placePath(b.handler);
+            if (path !== null) {
+              this.frozen.push({ path, mode: "exclusive", code: "E0411", why: "it is borrowed as a handler by the enclosing `with`", movesOnly: true });
+            }
+          } else {
+            // a handler given by value is moved into the block, which destroys it at its end
+            this.expr(b.handler, "own");
+            if (b.local !== null) this.introduce(b.local, "owned");
+          }
+        }
+        this.expr(e.body, inner);
+        this.popScope();
+        this.frozen.length = mark;
+        return;
+      }
       default:
         // a node kind this pass does not know yet (added by another part of the compiler):
         // its operands are read

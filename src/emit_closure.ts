@@ -20,6 +20,7 @@ import type { CGen } from "./emit.ts";
 import { FnGen, localCName, passedByValue } from "./emit.ts";
 import { emitExpr, emitArgs, isUnitLike } from "./emit_expr.ts";
 import { ownLocal } from "./emit_own.ts";
+import { evidence, evidenceInScope, setEvidence } from "./emit_caps.ts";
 
 interface State {
   closures: number;
@@ -51,6 +52,10 @@ export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): strin
   // a prelude function reports panics at its caller: here, where its value is taken
   const loc = prelude ? f.loc(e.span) : "";
   const st = state(g);
+  // A function that `uses` interfaces takes their evidence as hidden arguments (emit_caps.ts):
+  // its value carries the evidence current here in a stack environment. The checker allows
+  // this only where the value cannot escape (E0512 otherwise), so the environment outlives it.
+  const uses = fn.uses;
   const key = `${cname}@${loc}`;
   let thunk = st.thunks.get(key);
   if (thunk === undefined) {
@@ -67,10 +72,16 @@ export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): strin
       args.push(`a${i}`);
     });
     if (prelude) args.push(loc);
+    uses.forEach((_u, i) => args.push(`((const ic_ev *const *)((const ic_env_hdr *)ic_env + 1))[${i}]`));
     const sig = `static ${g.retType(ret)} ${thunk}(${decls.join(", ")})`;
     g.protos.push(`${sig};`);
     const call = `${cname}(${args.join(", ")});`;
     g.bodies.push(`${sig} {\n  (void)ic_env;\n  ${isUnitLike(ret) ? call : `return ${call}`}\n}`);
+  }
+  if (uses.length > 0) {
+    const ev = f.fresh("env");
+    f.line(`struct { ic_env_hdr hdr; const ic_ev *ev[${uses.length}]; } ${ev} = {{0, 0}, {${uses.map((u) => evidence(f, u)).join(", ")}}};`);
+    return `((ic_closure){(ic_fnptr)${thunk}, &${ev}})`;
   }
   return `((ic_closure){(ic_fnptr)${thunk}, 0})`;
 }
@@ -104,6 +115,10 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
 
   // the environment
   const fields = caps.map((c) => `  ${g.ctype(c.local.type)} ${e.escaping ? "" : "*"}${slot(c.local)};`);
+  // A non-escaping closure uses the handlers in scope where it is written (SPEC.md §10): its
+  // environment carries their evidence. An escaping one uses none (E0512).
+  const evs = e.escaping ? [] : evidenceInScope(f);
+  evs.forEach((_ev, i) => fields.push(`  const ic_ev *ev${i};`));
   g.typeDefs.push(`typedef struct ${env} {\n  ic_env_hdr hdr;\n${fields.join("\n")}${fields.length ? "\n" : ""}} ${env};`);
 
   // the code
@@ -115,6 +130,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   // an `own` parameter belongs to the closure's code, as in emitFn
   for (const p of e.params) if (p.mode === "own") ownLocal(cf, p);
   for (const c of caps) cf.captured.set(c.local, e.escaping ? `ic_e->${slot(c.local)}` : `(*ic_e->${slot(c.local)})`);
+  evs.forEach(([iface], i) => setEvidence(cf, iface, `ic_e->ev${i}`));
   cf.emitBody(e.body);
   const sig = `static ${g.retType(e.ret)} ${code}(${decls.join(", ")})`;
   g.protos.push(`${sig};`);
@@ -123,7 +139,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   const v = f.fresh("cl");
   if (!e.escaping) {
     const ev = f.fresh("env");
-    f.line(`${env} ${ev} = {{0, 0}${caps.map((c) => `, &${f.local(c.local)}`).join("")}};`);
+    f.line(`${env} ${ev} = {{0, 0}${caps.map((c) => `, &${f.local(c.local)}`).join("")}${evs.map(([, x]) => `, ${x}`).join("")}};`);
     f.line(`ic_closure ${v} = {(ic_fnptr)${code}, &${ev}};`);
     return v;
   }
