@@ -1,0 +1,308 @@
+#!/usr/bin/env node
+// Ichor test driver.
+//
+//   node tests/run.mjs [options] [path-substring-filter ...]
+//
+// Test kinds (see CLAUDE.md). A test is `NAME.ic`, or a directory `NAME/` holding `main.ic`.
+// The directive is the first line of the entry file.
+//
+//   tests/run/**     must compile and run with status 0; stdout must equal NAME.out (main.out)
+//   tests/reject/**  `//! error: E0401` or `//! error: E0401 @LINE` : `ichor check` must fail
+//                    with status 1 and report that code (at that line, if given)
+//   tests/panic/**   `//! panic: <substring>` : must compile, exit with status 70 and print
+//                    the substring on stderr
+//   tests/itest/**   `//! tests: N passed, M failed` : the last line `ichor test` prints
+//   tests/parse/**   `ichor parse` must succeed; if NAME.ast exists its JSON must match
+//
+// The same five kinds are looked for under tests/spec/<kind>/ and tests/found/<kind>/.
+//
+// tests/known_failing/*.txt lists tests that are expected to fail for now: one repo-relative
+// path per line, then ` # reason`. They are reported separately; a listed test that passes is
+// reported as "unexpectedly passing" so its entry can be removed.
+//
+// Options:  -v  list every test     -j N  number of parallel jobs     --bless  write missing
+// .out / .ast files from the actual output (review them before committing!)
+//
+// Summary line:  suite: P passed, F failed, K known-failing, U unexpectedly-passing
+// Exit status 1 if F > 0.
+
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const MAIN = join(ROOT, "src", "main.ts");
+const KINDS = ["run", "reject", "panic", "itest", "parse"];
+const TIMEOUT_MS = 60_000;
+
+// ------------------------------------------------------------------ options
+
+let verbose = false;
+let bless = false;
+let jobs = availableParallelism();
+const filters = [];
+{
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "-v") verbose = true;
+    else if (a === "--bless") bless = true;
+    else if (a === "-j") jobs = Math.max(1, Number(argv[++i]) || 1);
+    else if (a.startsWith("-")) {
+      console.error(`unknown option ${a}`);
+      process.exit(2);
+    } else filters.push(a);
+  }
+}
+
+// ------------------------------------------------------------------ discovery
+
+/** @typedef {{ kind: string, path: string, entry: string, expectBase: string }} Test */
+
+/** @param {string} dir @param {string} kind @param {Test[]} out */
+function collect(dir, kind, out) {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir).sort()) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) {
+      const main = join(p, "main.ic");
+      if (existsSync(main)) {
+        out.push({ kind, path: relative(ROOT, p), entry: relative(ROOT, main), expectBase: join(p, "main") });
+      } else {
+        collect(p, kind, out);
+      }
+    } else if (name.endsWith(".ic")) {
+      out.push({ kind, path: relative(ROOT, p), entry: relative(ROOT, p), expectBase: p.slice(0, -3) });
+    }
+  }
+}
+
+/** @type {Test[]} */
+const all = [];
+for (const base of ["tests", "tests/spec", "tests/found"]) {
+  for (const kind of KINDS) collect(join(ROOT, base, kind), kind, all);
+}
+const tests = all.filter((t) => filters.length === 0 || filters.some((f) => t.path.includes(f)));
+
+/** @type {Map<string, string>} path -> reason */
+const known = new Map();
+{
+  const dir = join(ROOT, "tests", "known_failing");
+  if (existsSync(dir)) {
+    for (const name of readdirSync(dir).sort()) {
+      if (!name.endsWith(".txt")) continue;
+      for (const raw of readFileSync(join(dir, name), "utf8").split("\n")) {
+        const line = raw.trim();
+        if (line === "" || line.startsWith("#")) continue;
+        const hash = line.indexOf("#");
+        let path = (hash >= 0 ? line.slice(0, hash) : line).trim().replace(/\/+$/, "");
+        const reason = hash >= 0 ? line.slice(hash + 1).trim() : "";
+        if (path.endsWith("/main.ic") && !all.some((t) => t.path === path)) path = path.slice(0, -"/main.ic".length);
+        known.set(path, reason);
+      }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ running
+
+/**
+ * @param {string[]} args
+ * @returns {Promise<{ status: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean }>}
+ */
+function ichor(args) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [MAIN, ...args], {
+      cwd: ROOT,
+      env: { ...process.env, ICHOR_STRICT_C: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, TIMEOUT_MS);
+    child.on("close", (status, signal) => {
+      clearTimeout(timer);
+      done({ status, signal, stdout, stderr, timedOut });
+    });
+  });
+}
+
+function clip(text, max = 2500) {
+  const t = text.trimEnd();
+  return t.length > max ? t.slice(0, max) + "\n... (truncated)" : t;
+}
+
+function indent(text) {
+  return text
+    .split("\n")
+    .map((l) => "      " + l)
+    .join("\n");
+}
+
+function firstDiff(actual, expected) {
+  const a = actual.split("\n");
+  const e = expected.split("\n");
+  for (let i = 0; i < Math.max(a.length, e.length); i++) {
+    if (a[i] !== e[i]) {
+      return `first difference at line ${i + 1}:\n  expected: ${JSON.stringify(e[i] ?? "<end of output>")}\n  actual:   ${JSON.stringify(a[i] ?? "<end of output>")}`;
+    }
+  }
+  return "outputs differ";
+}
+
+/** @param {Test} t @returns {Promise<string | null>} null = pass, otherwise why it failed */
+async function runTest(t) {
+  const src = readFileSync(join(ROOT, t.entry), "utf8");
+  const first = src.split("\n", 1)[0].trim();
+  const crashed = (r) => {
+    if (r.timedOut) return `timed out after ${TIMEOUT_MS / 1000}s`;
+    if (r.status === 101) return `internal compiler error:\n${indent(clip(r.stderr))}`;
+    if (r.signal) return `killed by ${r.signal}\n${indent(clip(r.stderr))}`;
+    return null;
+  };
+  switch (t.kind) {
+    case "run": {
+      const outFile = t.expectBase + ".out";
+      const r = await ichor(["run", t.entry]);
+      const c = crashed(r);
+      if (c) return c;
+      if (r.status !== 0) return `exit status ${r.status}, expected 0\n${indent(clip(r.stderr || r.stdout))}`;
+      if (!existsSync(outFile)) {
+        if (bless) {
+          writeFileSync(outFile, r.stdout);
+          return null;
+        }
+        return `missing expected-output file ${relative(ROOT, outFile)}`;
+      }
+      const expected = readFileSync(outFile, "utf8");
+      if (r.stdout !== expected) return `stdout differs from ${relative(ROOT, outFile)}\n${indent(firstDiff(r.stdout, expected))}`;
+      return null;
+    }
+    case "reject": {
+      const m = /^\/\/!\s*error:\s*(E\d{4})(?:\s+@\s*(\d+))?\s*$/.exec(first);
+      if (!m) return "first line must be `//! error: E0000` or `//! error: E0000 @LINE`";
+      const r = await ichor(["check", t.entry]);
+      const c = crashed(r);
+      if (c) return c;
+      if (r.status === 0) return `compiled without errors, expected ${m[1]}`;
+      if (r.status !== 1) return `exit status ${r.status}, expected 1\n${indent(clip(r.stderr))}`;
+      const found = [];
+      const re = /^error\[(E\d{4})\][^\n]*(?:\n\s*--> [^\n]*?:(\d+):\d+)?/gm;
+      for (let d; (d = re.exec(r.stderr)); ) found.push({ code: d[1], line: d[2] ? Number(d[2]) : null });
+      const ok = found.some((d) => d.code === m[1] && (m[2] === undefined || d.line === Number(m[2])));
+      if (!ok) {
+        const got = found.map((d) => d.code + (d.line !== null ? ` @${d.line}` : "")).join(", ") || "no error code";
+        return `expected ${m[1]}${m[2] ? ` @${m[2]}` : ""}, got ${got}\n${indent(clip(r.stderr))}`;
+      }
+      return null;
+    }
+    case "panic": {
+      const m = /^\/\/!\s*panic:\s*(.*)$/.exec(first);
+      if (!m) return "first line must be `//! panic: <substring of stderr>`";
+      const want = m[1].trim();
+      const r = await ichor(["run", t.entry]);
+      const c = crashed(r);
+      if (c) return c;
+      if (r.status !== 70) return `exit status ${r.status}, expected 70 (a panic)\n${indent(clip(r.stderr || r.stdout))}`;
+      if (!/^panic: /m.test(r.stderr)) return `stderr has no \`panic: \` line\n${indent(clip(r.stderr))}`;
+      if (!r.stderr.includes(want)) return `stderr does not contain ${JSON.stringify(want)}\n${indent(clip(r.stderr))}`;
+      return null;
+    }
+    case "itest": {
+      const m = /^\/\/!\s*(tests: \d+ passed, (\d+) failed)\s*$/.exec(first);
+      if (!m) return "first line must be `//! tests: N passed, M failed`";
+      const r = await ichor(["test", t.entry]);
+      const c = crashed(r);
+      if (c) return c;
+      const lines = r.stdout.trimEnd().split("\n");
+      const last = lines[lines.length - 1];
+      if (last !== m[1]) return `last line is ${JSON.stringify(last)}, expected ${JSON.stringify(m[1])}\n${indent(clip(r.stdout + r.stderr))}`;
+      const wantStatus = Number(m[2]) > 0 ? 1 : 0;
+      if (r.status !== wantStatus) return `exit status ${r.status}, expected ${wantStatus}\n${indent(clip(r.stderr))}`;
+      return null;
+    }
+    case "parse": {
+      const r = await ichor(["parse", t.entry]);
+      const c = crashed(r);
+      if (c) return c;
+      if (r.status !== 0) return `does not parse (exit status ${r.status})\n${indent(clip(r.stderr))}`;
+      const astFile = t.expectBase + ".ast";
+      if (existsSync(astFile)) {
+        const expected = readFileSync(astFile, "utf8");
+        if (r.stdout !== expected) return `syntax tree differs from ${relative(ROOT, astFile)}\n${indent(firstDiff(r.stdout, expected))}`;
+      } else if (bless) {
+        writeFileSync(astFile, r.stdout);
+      }
+      return null;
+    }
+  }
+  return `unknown test kind ${t.kind}`;
+}
+
+// ------------------------------------------------------------------ main
+
+const started = Date.now();
+let passed = 0;
+const failed = [];
+const knownFailing = [];
+const unexpected = [];
+
+/** @param {Test} t */
+async function one(t) {
+  let why;
+  try {
+    why = await runTest(t);
+  } catch (e) {
+    why = `test driver error: ${e && e.stack ? e.stack : e}`;
+  }
+  const isKnown = known.has(t.path);
+  if (why === null) {
+    if (isKnown) unexpected.push(t);
+    else passed++;
+    if (verbose) console.log(`ok    ${t.path}`);
+  } else if (isKnown) {
+    knownFailing.push(t);
+    if (verbose) console.log(`known ${t.path}  # ${known.get(t.path)}`);
+  } else {
+    failed.push(t);
+    console.log(`FAIL  ${t.path}\n      ${why}`);
+  }
+}
+
+if (tests.length > 0) {
+  // The first test runs alone: it builds the cached runtime object the others reuse.
+  await one(tests[0]);
+  let next = 1;
+  const worker = async () => {
+    while (next < tests.length) await one(tests[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(jobs, tests.length) }, worker));
+}
+
+if (filters.length === 0) {
+  for (const path of known.keys()) {
+    if (!all.some((t) => t.path === path)) console.log(`warning: tests/known_failing lists ${path}, which is not a test`);
+  }
+}
+if (unexpected.length > 0) {
+  console.log("\nunexpectedly passing (remove them from tests/known_failing/):");
+  for (const t of unexpected.sort((a, b) => a.path.localeCompare(b.path))) console.log(`  ${t.path}`);
+}
+if (failed.length > 0) {
+  console.log("\nfailed:");
+  for (const t of failed.sort((a, b) => a.path.localeCompare(b.path))) console.log(`  ${t.path}`);
+}
+const secs = ((Date.now() - started) / 1000).toFixed(1);
+console.log(`\n${tests.length} tests in ${secs}s`);
+console.log(
+  `suite: ${passed} passed, ${failed.length} failed, ${knownFailing.length} known-failing, ${unexpected.length} unexpectedly-passing`,
+);
+process.exit(failed.length > 0 ? 1 : 0);

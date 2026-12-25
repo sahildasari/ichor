@@ -175,11 +175,13 @@ export function isLossless(src: Type, dst: Type): boolean {
 }
 
 /** The operand of a conversion; an unconstrained literal takes a type that suits the target. */
-function convOperand(cx: Checker, arg: A.Expr, target: Type): TExpr {
+function convOperand(cx: Checker, arg: A.Expr, target: Type, lossless: boolean): TExpr {
   const te = cx.checkExpr(arg, null);
   const t = prune(te.type);
   if (t.k === "var" && t.lit === "int") {
-    if (target.k === "int") unify(t, target);
+    // wrap / sat / from take any integer: a bare literal there is an i64
+    if (!lossless) unify(t, I64);
+    else if (target.k === "int") unify(t, target);
     else if (target.k === "float") unify(t, target.bits === 64 ? I64 : I16);
     else if (target.k === "char") unify(t, U8);
     else unify(t, I64);
@@ -196,7 +198,7 @@ function conversion(cx: Checker, tr: Extract<TypeRef, { k: "prim" }>, args: A.Ex
     cx.error("E0303", `the conversion \`${tr.name}(..)\` takes 1 argument, found ${args.length}`, span);
     return { kind: "Error", type: target, span };
   }
-  const operand = convOperand(cx, args[0]!, target);
+  const operand = convOperand(cx, args[0]!, target, true);
   const src = prune(operand.type);
   if (src.k === "error") return { kind: "Error", type: target, span };
   if (src.k === "never") return operand;
@@ -238,7 +240,7 @@ function primStatic(cx: Checker, tr: Extract<TypeRef, { k: "prim" }>, name: A.Id
     cx.error("E0303", `\`${tr.name}.${method}\` takes 1 argument, found ${args.length}`, span);
     return { kind: "Error", type: target, span };
   }
-  const operand = convOperand(cx, args[0]!, method === "wrap" ? I64 : target);
+  const operand = convOperand(cx, args[0]!, target, false);
   const src = cx.resolved(operand.type);
   if (src.k === "error") return { kind: "Error", type: target, span };
   if (src.k === "never") return operand;
