@@ -1,0 +1,39 @@
+// The paths that `--release` speed depends on: `m[k] op= e` (one lookup), `push`, `swap`,
+// indexing and `push_char`.
+struct Stat { n: u64, sum: u64 } deriving Copy
+
+fn main() {
+    var counts: Map<str, u64> = Map.new()
+    counts["a"] = 1
+    var xs: List<u64> = []
+    for i in 0..u64(100) { xs.push(i) }
+    xs.swap(0, 99)
+    xs.swap(5, 5)
+    println("{xs[0]} {xs[99]} {xs[5]} {xs.len()}")
+
+    counts["a"] += 2
+    counts["a"] += xs[0]
+    counts["a"] += xs.len()
+    println(counts["a"])
+
+    var stats: Map<u64, Stat> = Map.new()
+    stats[7] = Stat { n: 0, sum: 0 }
+    for i in 0..u64(10) {
+        stats[7].n += 1
+        stats[7].sum += xs[i]
+    }
+    println("{stats[7].n} {stats[7].sum}")
+
+    var text: Map<u64, str> = Map.new()
+    text[1] = "x"
+    text[1] += "yz"
+    println(text[1])
+
+    var word = "lit"
+    for _ in 0..40 { word.push_char('a') }
+    word.push_char('é')
+    println("{word.len()} {word}")
+    word.clear()
+    word.push_char('z')
+    println(word)
+}
