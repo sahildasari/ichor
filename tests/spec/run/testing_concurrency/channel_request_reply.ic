@@ -1,5 +1,8 @@
+// The worker loops over its own handle, so the test holds whether `for x in ch`
+// borrows the channel or consumes the handle.
 fn doubler(requests: Channel<i64>, replies: Channel<i64>) {
-    for n in requests {
+    let inbox = requests.clone()
+    for n in inbox {
         replies.send(n * 2) else {}
     }
 }

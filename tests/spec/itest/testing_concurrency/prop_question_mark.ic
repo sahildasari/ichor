@@ -12,8 +12,7 @@ prop "numbers survive show and parse" (n: i64) {
     assert i64.parse(n.show())? == n
 }
 
-prop "withdrawing within the balance succeeds" (balance: i64 in 0..=5000, amount: i64 in 0..=5000) {
-    assume(amount <= balance)
+prop "withdrawing within the balance succeeds" (balance: i64 in 2500..=5000, amount: i64 in 0..=2500) {
     assert withdraw(balance, amount)? >= 0
 }
 

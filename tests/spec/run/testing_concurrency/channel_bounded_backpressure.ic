@@ -8,9 +8,12 @@ fn count_up(out: Channel<i64>, n: i64) {
 
 fn main() {
     let pipe: Channel<i64> = Channel.new(1)
+    // The consumer loops over a second handle that no task captures, so the test
+    // holds whether `for x in ch` borrows the channel or consumes the handle.
+    let outlet = pipe.clone()
     group {
         spawn count_up(pipe, 6)
-        for v in pipe {
+        for v in outlet {
             println("{v}")
         }
     }

@@ -1,6 +1,12 @@
+// `lock` is given named functions with an `inout` parameter, so this test does
+// not depend on how a closure literal gets its parameter mode.
+fn add_one(inout n: i64) { n += 1 }
+
+fn current(inout n: i64) -> i64 { n }
+
 fn tally(votes: Mutex<i64>, ballots: i64) {
     for _ in 0..ballots {
-        votes.lock(n => { n += 1 })
+        votes.lock(add_one)
     }
 }
 
@@ -11,6 +17,6 @@ fn main() {
         spawn tally(votes, 350)
         spawn tally(votes, 250)
     }
-    let counted = votes.lock(n => n)
+    let counted = votes.lock(current)
     println("{counted} votes")
 }

@@ -17,11 +17,14 @@ fn run_presses(out: Channel<i64>) {
 
 fn main() {
     let out: Channel<i64> = Channel.new(2)
+    // The consumer loops over a second handle that no task captures, so the test
+    // holds whether `for x in ch` borrows the channel or consumes the handle.
+    let sheets = out.clone()
     var total = 0
     var count = 0
     group {
         spawn run_presses(out)
-        for v in out {
+        for v in sheets {
             total += v
             count += 1
         }

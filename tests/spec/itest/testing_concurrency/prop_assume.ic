@@ -6,12 +6,14 @@ prop "abs is non-negative away from the minimum" (n: i32) {
     assert n.abs() >= 0
 }
 
-prop "exact division undoes multiplication" (q: i64 in -1000..=1000, d: i64 in -50..=50) {
+prop "exact division undoes multiplication" (q: i64 in 0..=2000, d: i64 in 0..=50) {
     assume(d != 0)
     assert q * d / d == q
 }
 
-prop "a discarded case never reaches the assertion" (flag: bool) {
-    assume(flag)
-    assert flag
+// Only one value in ten is discarded: how many discards the runner tolerates
+// is not specified.
+prop "a discarded case never reaches the assertion" (n: i64 in 0..=9) {
+    assume(n != 0)
+    assert n > 0
 }

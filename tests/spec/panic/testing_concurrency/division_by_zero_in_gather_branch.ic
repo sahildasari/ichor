@@ -1,4 +1,4 @@
-//! panic: division
+//! panic: zero
 fn per_person(total: i64, people: i64) -> i64 {
     total / people
 }

@@ -14,8 +14,10 @@ prop "negative bounds" (t: i64 in -40..=40) {
 }
 
 prop "ranged and free parameters mix" (width: u32 in 1..=64, label: str, tall: bool) {
-    let bar = "#".repeat(u64(width))
+    var bar = ""
+    for _ in 0..width { bar.push_char('#') }
     assert bar.len() == u64(width)
+    assert width >= 1 && width <= 64
 }
 
 prop "division round trip on a ranged divisor" (n: i64 in 0..1_000_000, d: i64 in 1..=12) {

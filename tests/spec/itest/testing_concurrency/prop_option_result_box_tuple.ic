@@ -7,7 +7,7 @@ prop "an option is some or none, never both" (slot: Option<i64>) {
 
 prop "unwrap_or only uses the default for none" (slot: u8?) {
     let empty = slot.is_none()
-    let v = slot.unwrap_or(7)
+    let v = slot.clone().unwrap_or(7)
     if empty { assert v == 7 }
 }
 

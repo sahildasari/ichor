@@ -1,3 +1,6 @@
+// The one test here that loops directly over a channel it only borrows (a read
+// parameter in `squares`, a channel captured by tasks in `main`): `for x in ch`
+// is taken to borrow the channel, as `for x in xs` borrows a list.
 fn numbers(out: Channel<i64>) {
     for n in 1..=5 {
         out.send(n) else {}
