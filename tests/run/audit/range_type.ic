@@ -1,0 +1,9 @@
+// the type of a range value has a name
+struct Span { r: Range<i64>, name: str }
+fn below(n: u8) -> Range<u8> { 0..n }
+fn main() {
+    let s = Span { r: 1..=3, name: "s" }
+    for i in s.r.clone() { print("{s.name}{i} ") }
+    println("")
+    println(below(3).map(x => x * 2).collect())
+}

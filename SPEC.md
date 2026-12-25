@@ -203,6 +203,8 @@ impl Point {
     add bounds for itself with `where` (`fn sorted(self) -> List<T> where T: Ord`) or take
     generic parameters of its own. A method name may be defined once per type, over all its
     `impl` blocks (`E0202`).
+  - An `impl` without a trait is for the structs and enums of the same module; methods for a
+    built-in type come from a trait (`E0999` otherwise).
   - A bound is checked where the generic item is used (`E0602`): at each call of a generic
     function, and wherever a generic struct or enum with bounded parameters is named or
     constructed. Inside a generic body a parameter has exactly the traits of its bounds.
@@ -884,7 +886,8 @@ random seed. Iteration order is insertion order (removal preserves the order of 
 `take`, `skip`, `zip`, `enumerate`, `collect() -> List<Item>`, `fold`, `count` are provided
 for owning iterators. (Borrowing traversal of collections is done with `for` and the eager
 `List` methods above; iterators own what they yield.) A range expression used as a value is a
-`Range<T>` over an integer type `T` (char ranges are for `for` and patterns only). The lazy
+`Range<T>` over an integer type `T` (char ranges are for `for` and patterns only). The other
+iterator types have no names: pass them to a generic function (`<I: Iterator>`) or `collect`. The lazy
 adapters (`map`, `filter`) take their closure with `own`, so it is escaping (§10); `fold` and
 the eager `List` methods borrow theirs.
 

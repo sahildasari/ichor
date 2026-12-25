@@ -102,7 +102,7 @@ pub trait Iterator {
 
 // `a..b` and `a..=b` used as values (SPEC.md §12). The compiler builds this struct for a range
 // expression, with the fields in this order.
-struct Range<T> { next: T, last: T, inclusive: bool, done: bool }
+pub struct Range<T> { next: T, last: T, inclusive: bool, done: bool }
 
 impl<T: Num + Ord + Eq + Copy> Iterator for Range<T> {
     type Item = T

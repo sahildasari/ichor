@@ -11,7 +11,7 @@ import { typeRefOf, resolveType, requireKey } from "./check_types.ts";
 import type { TypeRef } from "./check_types.ts";
 import { lookupBareVariant, findVariant, futureName, instNominal, resolvePath, variantOfModule, autoDeref } from "./check_expr.ts";
 import { conversion, primStatic } from "./check_conv.ts";
-import { noteBorrowedClosure, callValue } from "./check_closure.ts";
+import { checkLooseArg, noteBorrowedClosure, callValue } from "./check_closure.ts";
 import { traitMethodCall, traitStaticCall, missingTraitMethod } from "./check_traits.ts";
 import { markFallible, parseBuiltin, setStr } from "./check_errors.ts";
 import { flattenErrs, openErrSet, closeErrSet } from "./errsets.ts";
@@ -60,7 +60,7 @@ export function checkArgs(
   args.forEach((arg, i) => {
     const p = params[i];
     if (!p) {
-      cx.checkExpr(arg.kind === "Ref" ? arg.operand : arg, null);
+      checkLooseArg(cx, arg);
       return;
     }
     out.push(checkArg(cx, p, arg));
@@ -257,7 +257,7 @@ function errorParams(fn: FnInfo): Set<TypeParam> {
 
 function variantCall(cx: Checker, v: VariantInfo, args: A.Expr[], span: Span, targs: Type[] | null, expected: Type | null): TExpr {
   if (v.shape !== "tuple") {
-    for (const a of args) cx.checkExpr(a, null);
+    for (const a of args) checkLooseArg(cx, a);
     cx.error(
       "E0303",
       v.shape === "unit"
@@ -311,13 +311,13 @@ export function callBuiltin(
   };
   if (def.params.length !== args.length) {
     cx.error("E0303", `\`${def.name}\` takes ${plural(def.params.length, "argument")}, found ${args.length}`, span);
-    for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+    for (const a of args) checkLooseArg(cx, a);
     return { kind: "Error", type: def.ret === "Self" || typeof def.ret === "function" ? ERROR : def.ret, span };
   }
   if (selfType !== null && def.check) {
     const complaint = def.check(selfType);
     if (complaint !== null) {
-      for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+      for (const a of args) checkLooseArg(cx, a);
       cx.error("E0305", `${complaint}, not on \`${typeStr(selfType)}\``, span);
       return { kind: "Error", type: retOf(), span };
     }
@@ -409,7 +409,7 @@ function explicitArgs(cx: Checker, decl: NominalInfo, args: A.TypeExpr[] | null,
 // ---------------------------------------------------------------- handlers
 
 function checkLoose(cx: Checker, args: A.Expr[]): void {
-  for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+  for (const a of args) checkLooseArg(cx, a);
 }
 
 /** `Type.default()` (trait `Default`). */

@@ -49,6 +49,16 @@ export function noteBorrowedClosure(arg: A.Expr, mode: A.ParamMode, paramType: T
   borrowedSpans.add(arg.span);
 }
 
+/** An argument of a call that already failed: nothing is known about how it would be used. */
+export function checkLooseArg(cx: Checker, arg: A.Expr): void {
+  const e = arg.kind === "Ref" ? arg.operand : arg;
+  if (e.kind === "Closure") {
+    // no complaints about a parameter type that cannot be inferred, or about escaping
+    borrowed.add(e);
+    cx.checkExpr(e, ERROR);
+  } else cx.checkExpr(e, null);
+}
+
 // ---------------------------------------------------------------- captures
 
 function patLocals(p: TPat, out: Set<LocalVar>): void {

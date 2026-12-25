@@ -4,7 +4,7 @@ import type { Span } from "./diag.ts";
 import type { Token } from "./lexer.ts";
 import { CONTEXTUAL } from "./lexer.ts";
 import type * as A from "./ast.ts";
-import { Parser, ParseError } from "./parser.ts";
+import { Parser, ParseError, UnclosedBlock } from "./parser.ts";
 import { parseType, parseTypeArgs } from "./parse_type.ts";
 import { parsePattern, parseCatchPattern, parsePatternNoOr, isUpper, syntacticallyIrrefutable } from "./parse_pattern.ts";
 
@@ -521,14 +521,14 @@ function parseArm(p: Parser, isCatch: boolean): A.MatchArm {
 
 // ---------------------------------------------------------------- blocks and statements
 
-export function parseBlock(p: Parser): A.Block {
-  const open = p.expect("{", "to start a block");
+export function parseBlock(p: Parser, context = "to start a block"): A.Block {
+  const open = p.openBrace(context);
   return p.fresh(() => {
     const stmts: A.Stmt[] = [];
     for (;;) {
       p.acceptSemi();
       if (p.at("}")) break;
-      if (p.peek().kind === "eof") p.error("expected `}` to close the block, found end of file", open.span);
+      p.checkUnclosed(open.span);
       const before = p.pos;
       p.stmtStart = before;
       try {
@@ -539,6 +539,7 @@ export function parseBlock(p: Parser): A.Block {
             t.text === "as" ? "conversions are written `i64(x)`, `i64.wrap(x)`, `i64.sat(x)`, `i64.try(x)` or `f64.from(x)`" : "");
         }
       } catch (e) {
+        if (e instanceof UnclosedBlock) throw e;
         p.report(e);
         p.recover(true, before);
         if (p.pos === before && !p.at("}")) {
@@ -547,7 +548,7 @@ export function parseBlock(p: Parser): A.Block {
         }
       }
     }
-    p.expect("}");
+    p.closing(open.span, p.expect("}"));
     return { kind: "Block", span: p.spanFrom(open.span), stmts };
   });
 }

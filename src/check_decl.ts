@@ -572,7 +572,7 @@ class Decls {
       this.resolveIn(this.generics(impl.generics), null, () => {
         const ty = resolveType(cx, t);
         if (prune(ty).k !== "error") {
-          cx.diags.unimplemented(`\`impl\` blocks on \`${typeStr(ty)}\` (only structs and enums of this module)`, t.span);
+          cx.diags.unimplemented(`\`impl\` blocks on \`${typeStr(ty)}\` (only structs and enums of this module; a trait can add methods to any type)`, t.span);
         }
       });
       return null;

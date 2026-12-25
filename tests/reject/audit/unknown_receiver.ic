@@ -1,0 +1,5 @@
+//! error: E0201 @4 only
+// what an unknown value's method would do with the closure is not complained about
+fn main() {
+    nobody.each(x => println(x))
+}

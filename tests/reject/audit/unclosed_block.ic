@@ -1,0 +1,16 @@
+//! error: E0101 @4 only
+// one missing `}` is one error, at the `{` it belongs to: not one for every item that follows
+fn a(x: i64) -> i64 {
+    if x > 1 {
+        println("x")
+
+    x
+}
+
+fn b() -> i64 { 1 }
+struct S { a: i64 }
+impl S {
+    fn m(self) -> i64 { self.a }
+}
+test "t" { assert b() == 1 }
+fn main() {}

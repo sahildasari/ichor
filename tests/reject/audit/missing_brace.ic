@@ -1,0 +1,10 @@
+//! error: E0101 @4 only
+struct S { a: i64 }
+impl S {
+    fn m(self) -> i64
+        let x = self.a
+        x
+    }
+    fn n(self) -> i64 { 2 }
+}
+fn main() {}

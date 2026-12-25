@@ -8,7 +8,8 @@
 //
 //   tests/run/**     must compile and run with status 0; stdout must equal NAME.out (main.out)
 //   tests/reject/**  `//! error: E0401` or `//! error: E0401 @LINE` : `ichor check` must fail
-//                    with status 1 and report that code (at that line, if given)
+//                    with status 1 and report that code (at that line, if given; with a final
+//                    `only`, as the only error)
 //   tests/panic/**   `//! panic: <substring>` : must compile, exit with status 70 and print
 //                    the substring on stderr
 //                    `//! exit: 1 <substring>` in the same directory: an error escaping `main`
@@ -16,6 +17,8 @@
 //   tests/itest/**   `//! tests: N passed, M failed` : the last line `ichor test` prints. With a
 //                    NAME.out (main.out) the whole of stdout must equal it.
 //   tests/parse/**   `ichor parse` must succeed; if NAME.ast exists its JSON must match
+//
+//   tests/cli/cases.mjs  the command line itself: options, exit statuses, unreadable files
 //
 // The same five kinds are looked for under tests/spec/<kind>/ and tests/found/<kind>/.
 //
@@ -222,8 +225,8 @@ async function runTest(t) {
       return null;
     }
     case "reject": {
-      const m = /^\/\/!\s*error:\s*(E\d{4})(?:\s+@\s*(\d+))?\s*$/.exec(first);
-      if (!m) return "first line must be `//! error: E0000` or `//! error: E0000 @LINE`";
+      const m = /^\/\/!\s*error:\s*(E\d{4})(?:\s+@\s*(\d+))?(\s+only)?\s*$/.exec(first);
+      if (!m) return "first line must be `//! error: E0000` or `//! error: E0000 @LINE`, and may end in `only`";
       const r = await ichor(["check", t.entry]);
       const c = crashed(r);
       if (c) return c;
@@ -237,6 +240,7 @@ async function runTest(t) {
         const got = found.map((d) => d.code + (d.line !== null ? ` @${d.line}` : "")).join(", ") || "no error code";
         return `expected ${m[1]}${m[2] ? ` @${m[2]}` : ""}, got ${got}\n${indent(clip(r.stderr))}`;
       }
+      if (m[3] && found.length !== 1) return `expected this error only, got ${found.length} errors\n${indent(clip(r.stderr))}`;
       return null;
     }
     case "panic": {
