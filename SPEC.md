@@ -735,6 +735,17 @@ let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest
   error is the result.
 - `first { e1, e2, ... }` — all expressions have the same type. Yields the first result;
   cancels and awaits the others.
+- A task borrows storage that must last as long as its `group`: a move-type variable it
+  captures is declared outside the group or directly in the group block, or is a loop or match
+  binding that borrows from such a variable (which is then frozen too). Anything declared deeper
+  is `E0411`. A `group` has the value of its block.
+- A task may not capture a value that holds a function value (`E0421`): calling one can change
+  what it captured. Generic functions are checked with their type arguments.
+- A task body cannot fail (`?` / `raise` in it is `E0501`); only an element of `gather` may be a
+  fallible call. `spawn` may not appear in a `defer`, a closure or a task body (`E0520`).
+- Leaving a `group` block waits for its tasks; leaving it with an error (`?`, `raise`) cancels
+  them first. A panic in any task ends the program (in `ichor test`, the test: programs that
+  start tasks run each test in a process of its own).
 - **Cancellation is cooperative.** `cancelled() -> bool` reports whether the current task was
   cancelled. `Clock.sleep` returns early when cancelled. Blocking `Channel` operations
   raise `Closed` when cancelled.
@@ -742,6 +753,9 @@ let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest
   `recv(self) -> T ! Closed`; `try_recv(self) -> T?`; `close(self)`. `clone()` gives another
   handle to the same channel. `for x in ch` receives until closed.
 - `Mutex<T>`: `Mutex.new(own v: T)`; `m.lock(f: fn(inout T) -> R) -> R`.
+- `for x in ch` holds a handle of its own, so `ch` is not frozen. `clone()` of a `Mutex<T>` or
+  `Atomic` (or of a value holding one) makes a new, independent cell. None of the three has
+  `Eq`, `Show`, `Ord`, `Hash` or `Default`.
 - `Atomic`: `Atomic.new(v: i64)`, `load()`, `store(v)`, `add(v) -> i64` (returns the new value).
 
 ---
