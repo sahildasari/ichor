@@ -9,8 +9,10 @@
 //     Inside `ic_cl_<n>` a captured variable is the slot (`FnGen.captured`).
 //   - a named function used as a value gets a thunk `ic_thunk_<name>` that drops the environment.
 // A closure inside a generic function is generated once per instance of that function.
-// HOOK(ownership): nothing frees an escaping environment yet; `ic_env_hdr.drop` is the slot for
-// a generated destructor, and `emitClosure` is where a moved capture leaves its variable.
+// An escaping environment has a generated destructor (`ic_env_hdr.drop`) and clone function.
+// A closure that modifies a captured value which owns memory can hold references into it
+// while it runs, so it must not be re-entered (a struct holding the closure can be handed to
+// the closure itself): its environment has a `busy` flag, and a second entry panics.
 
 import { ice } from "./diag.ts";
 import type { TExpr, LocalVar } from "./tast.ts";
@@ -119,6 +121,8 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   // environment carries their evidence. An escaping one uses none (E0512).
   const evs = e.escaping ? [] : evidenceInScope(f);
   evs.forEach((_ev, i) => fields.push(`  const ic_ev *ev${i};`));
+  const guarded = e.escaping && caps.some((c) => c.mutated && g.derive.needsDrop(c.local.type));
+  if (guarded) fields.push("  bool busy;");
   g.typeDefs.push(`typedef struct ${env} {\n  ic_env_hdr hdr;\n${fields.join("\n")}${fields.length ? "\n" : ""}} ${env};`);
 
   // the code
@@ -134,7 +138,29 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   cf.emitBody(e.body);
   const sig = `static ${g.retType(e.ret)} ${code}(${decls.join(", ")})`;
   g.protos.push(`${sig};`);
-  g.bodies.push(`${sig} { /* closure at ${f.loc(e.span).replace(/"/g, "")} */\n${cf.out.join("\n")}\n}`);
+  const where = `/* closure at ${f.loc(e.span).replace(/"/g, "")} */`;
+  if (!guarded) g.bodies.push(`${sig} { ${where}\n${cf.out.join("\n")}\n}`);
+  else {
+    // the body keeps its many ways out; the flag is set and cleared around it
+    const ret = g.retType(e.ret);
+    const inner = `static ${ret} ${code}_body(${decls.join(", ")})`;
+    g.protos.push(`${inner};`);
+    g.bodies.push(`${inner} { ${where}\n${cf.out.join("\n")}\n}`);
+    const names = ["ic_env", ...e.params.map((_p, i) => `a${i}`)];
+    const outerDecls = decls.map((d, i) => (i === 0 ? d : d.replace(/[A-Za-z_][A-Za-z0-9_]*$/, names[i]!)));
+    const call = `${code}_body(${names.join(", ")})`;
+    const run = isUnitLike(e.ret) ? [`  ${call};`, "  e->busy = false;"] : [`  ${ret} r = ${call};`, "  e->busy = false;", "  return r;"];
+    g.bodies.push(
+      [
+        `static ${ret} ${code}(${outerDecls.join(", ")}) {`,
+        `  ${env} *e = (${env} *)ic_env;`,
+        `  if (e->busy) ic_panic("a closure that modifies its captured values was called while it was already running", ${f.loc(e.span)});`,
+        "  e->busy = true;",
+        ...run,
+        "}",
+      ].join("\n"),
+    );
+  }
 
   const v = f.fresh("cl");
   if (!e.escaping) {
@@ -153,6 +179,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
       `  const ${env} *s = (const ${env} *)p;`,
       `  ${env} *d = (${env} *)ic_alloc(sizeof(${env}));`,
       "  d->hdr = s->hdr;",
+      ...(guarded ? ["  d->busy = false;"] : []),
       ...caps.map((c) => `  d->${slot(c.local)} = ${g.derive.cloneExpr(c.local.type, `s->${slot(c.local)}`)};`),
       "  return d;",
       "}",
@@ -161,6 +188,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   const ev = f.fresh("env");
   f.line(`${env} *${ev} = (${env} *)ic_alloc(sizeof(${env}));`);
   f.line(`${ev}->hdr.clone = ${cloneFn};`);
+  if (guarded) f.line(`${ev}->busy = false;`);
   // the environment owns its slots: destroying the closure destroys them and frees the block
   const dropFn = `ic_envdrop_${id}`;
   const dropSig = `static void ${dropFn}(void *p)`;

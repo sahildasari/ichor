@@ -97,14 +97,25 @@ export function capturesOf(params: LocalVar[], body: TExpr): Capture[] {
           else if (s.kind === "Assign") write(s.target);
         }
         break;
+      case "With":
+        for (const b of e.bindings) {
+          if (b.local !== null) declared.add(b.local);
+          if (b.byRef) write(b.handler);
+        }
+        break;
+      case "Catch":
+        for (const a of e.arms) patLocals(a.pat, declared);
+        break;
       case "IfLet":
       case "WhileLet":
       case "ForEach":
         patLocals(e.pat, declared);
         if (e.kind === "ForEach" && e.byRef) write(e.iter);
+        if (e.kind !== "ForEach" && e.mode === "ref") write(e.scrut);
         break;
       case "Match":
         for (const a of e.arms) patLocals(a.pat, declared);
+        if (e.mode === "ref") write(e.scrut);
         break;
       case "ForRange":
         declared.add(e.local);
@@ -112,6 +123,7 @@ export function capturesOf(params: LocalVar[], body: TExpr): Capture[] {
       case "Call":
       case "Builtin":
       case "CallValue":
+      case "IfaceCall":
         for (const a of e.args) if (a.mode === "inout") write(a.expr);
         break;
       case "Closure":

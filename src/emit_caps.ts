@@ -121,6 +121,15 @@ function vtableType(g: CGen, iface: InterfaceInfo): string {
   return name;
 }
 
+/** Does the method take a function value (which may use capabilities: a borrowed closure)? */
+function takesFn(m: FnInfo): boolean {
+  return m.params.some((p) => prune(p.type).k === "fn");
+}
+
+function hasCallback(iface: InterfaceInfo): boolean {
+  return [...iface.methods.values()].some(takesFn);
+}
+
 /**
  * The method table of one `impl Interface for Type` (generated on first use). Each entry is
  * a thunk that unpacks the evidence: the receiver from `ev->self`, and from `ev->env` the
@@ -169,7 +178,27 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
         body.push("  }", "  return r;");
       }
     }
-    out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
+    const calls = takesFn(want);
+    const writes = m.self === "inout" && hasCallback(iface);
+    if (!calls && !writes) {
+      out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
+      continue;
+    }
+    // a method that takes a function value can be re-entered through it (see `ic_ev.busy`)
+    const names = ["ev", ...want.params.map((_p, i) => `a${i}`)];
+    const run = `${thunk}_run(${names.join(", ")})`;
+    out.push(`static ${ret} ${thunk}_run(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
+    const lines: string[] = [];
+    if (writes) {
+      const msg = cStrZ(`<${iface.name}.${want.name}>`);
+      lines.push(`  if (ev->busy && *ev->busy) ic_panic("a handler method that modifies its handler was called while the handler was running a callback", ${msg});`);
+    }
+    if (calls) lines.push("  if (ev->busy) ++*ev->busy;");
+    if (ret === "void") lines.push(`  ${run};`);
+    else lines.push(`  ${ret} r_run = ${run};`);
+    if (calls) lines.push("  if (ev->busy) --*ev->busy;");
+    if (ret !== "void") lines.push("  return r_run;");
+    out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n${lines.join("\n")}\n}`);
   }
   out.push(`static const ${VT} ${name} = {${thunks.length ? thunks.join(", ") : "0"}};`);
   g.bodies.push(out.join("\n"));
@@ -194,7 +223,7 @@ export function hostEvidence(f: FnGen, ifaces: InterfaceInfo[]): string[] {
     const h = f.fresh("host");
     const ev = f.fresh("ev");
     f.line(`${f.g.ctype(nominalType(host, []))} ${h} = {0};`);
-    f.line(`const ic_ev ${ev} = {(void *)&${h}, &${vtableFor(f.g, impl)}, 0};`);
+    f.line(`const ic_ev ${ev} = {(void *)&${h}, &${vtableFor(f.g, impl)}, 0, 0};`);
     f.line(`(void)${ev};`); // the body may not use the interface
     env(f).set(iface, `(&${ev})`);
     return `(&${ev})`;
@@ -244,7 +273,13 @@ function withInto(f: FnGen, e: Extract<TExpr, { kind: "With" }>, dest: string | 
       f.line(`const ic_ev *const ${captured}[] = {${b.impl.uses.map((u) => evidence(f, u)).join(", ")}};`);
     }
     const ev = f.fresh("ev");
-    f.line(`const ic_ev ${ev} = {(void *)${self}, &${vtableFor(f.g, b.impl)}, ${captured}};`);
+    let busy = "0";
+    if (hasCallback(b.iface)) {
+      const n = f.fresh("busy");
+      f.line(`uint32_t ${n} = 0;`);
+      busy = `&${n}`;
+    }
+    f.line(`const ic_ev ${ev} = {(void *)${self}, &${vtableFor(f.g, b.impl)}, ${captured}, ${busy}};`);
     f.line(`(void)${ev};`); // the body may not use the interface
     inner.set(b.iface, `(&${ev})`);
   }
