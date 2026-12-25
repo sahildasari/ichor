@@ -11,11 +11,11 @@ impl<T> Stack<T> {
 fn largest<T: Ord>(xs: List<T>) -> T? {
     var best: T? = None
     for x in xs {
-        if let Some(b) = best {
-            if x > b { best = Some(x.clone()) }
-        } else {
-            best = Some(x.clone())
+        let better = match best {
+            Some(b) => x > b,
+            None => true,
         }
+        if better { best = Some(x.clone()) }
     }
     best
 }

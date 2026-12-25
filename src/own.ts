@@ -319,6 +319,13 @@ export class Own {
       this.moveLocal(e, what);
       return;
     }
+    // `*b` of an owned box `b` takes the contents and with them the whole box
+    let box: TExpr = e;
+    while (box.kind === "Deref") box = box.obj;
+    if (e.kind === "Deref" && box.kind === "Local" && this.unmovable(box.local) === null) {
+      this.moveLocal(box, what);
+      return;
+    }
     this.use(e, "read");
     const kind =
       e.kind === "Index" ? (e.coll === "map" ? "a value of a map" : "an element of a list") :

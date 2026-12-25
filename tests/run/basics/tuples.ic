@@ -1,4 +1,4 @@
-fn swap_pair(p: (i64, str)) -> (str, i64) { (p.1, p.0) }
+fn swap_pair(p: (i64, str)) -> (str, i64) { (p.1.clone(), p.0) }
 
 fn main() {
     let t = (1, "two", 3.0)

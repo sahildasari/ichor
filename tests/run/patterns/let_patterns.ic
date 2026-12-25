@@ -1,6 +1,6 @@
 struct Point { x: i64, y: i64 }
 struct Named { name: str, at: Point }
-enum Maybe { Just(i64), Nothing }
+enum Maybe { Just(i64), Nothing } deriving Copy
 enum Wrapper { Only(i64, str) }
 
 fn first_or(m: Maybe, fallback: i64) -> i64 {

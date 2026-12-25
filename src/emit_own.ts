@@ -152,9 +152,17 @@ function ownedValue(f: FnGen, e: TExpr): string {
     } else ice("a field of a value that is neither a struct nor a tuple", e.span);
     return r;
   }
-  if (e.kind === "Deref" && !isPlace(e)) {
-    // the contents leave the box; the box itself is released
-    const base = ownedValue(f, e.obj);
+  if (e.kind === "Deref") {
+    // the contents leave the box; the box itself is released (`*b` of an owned variable `b`
+    // takes the whole box)
+    let base: string;
+    if (e.obj.kind === "Local") {
+      const flag = flagOf(f, e.obj, e.obj.local);
+      base = f.spill(e.obj.type, f.local(e.obj.local));
+      f.line(`${flag} = false;`);
+    } else if (isPlace(e.obj) && e.obj.kind !== "Deref") {
+      return ice("a value is moved out of a box that is not owned", e.span);
+    } else base = ownedValue(f, e.obj);
     const value = `(*(${f.g.ctype(e.type)} *)${base})`;
     if (!release(f, base)) return value;
     const r = f.spill(e.type, value);
@@ -170,11 +178,11 @@ function ownedValue(f: FnGen, e: TExpr): string {
  */
 export function takeNow(f: FnGen, e: TExpr): string {
   if (isUnitLike(e.type) || !needsDrop(f, e.type)) return emitExpr(f, e);
-  if (isPlace(e)) {
-    if (e.kind !== "Local") return ice("a value is moved out of a place that is not a variable", e.span);
+  if (e.kind === "Local") {
     f.line(`${flagOf(f, e, e.local)} = false;`);
     return f.local(e.local);
   }
+  if (isPlace(e) && e.kind !== "Deref") return ice("a value is moved out of a place that is not a variable", e.span);
   const s = ownedValue(f, e);
   release(f, s);
   return s;
@@ -204,7 +212,7 @@ export class Taken {
       const s = emitExpr(f, e);
       return hold && !f.isTemp(s) && !isUnitLike(e.type) ? f.alias(e.type, s) : s;
     }
-    if (isPlace(e)) {
+    if (isPlace(e) && e.kind !== "Deref") {
       if (e.kind !== "Local") return ice("a value is moved out of a place that is not a variable", e.span);
       const flag = flagOf(f, e, e.local);
       if (!hold) {
