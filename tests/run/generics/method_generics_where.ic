@@ -1,0 +1,4 @@
+struct S<T> { v: T }
+impl<T> S<T> { fn conv<U: Default>(self) -> U { U.default() }
+ fn shown(self) -> str where T: Show { "{self.v}" } }
+fn main() { let s = S { v: 1 }; println("{s.conv<str>().len()} {s.shown()}"); let n: i64 = s.conv(); println(n) }

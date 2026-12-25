@@ -1,0 +1,18 @@
+<1> Pair { a: x, b: 1 } Pair { a: [1.5], b: x } Pair { a: 0, b:  }
+Let { name: x, value: Num(4), body: Add(Var(x), Neg(Num(1))) } = 3
+true
+Node { val: 1, next: Some(Node { val: 2, next: None }) } 3
+Some(9) None
+[(0, a), (7, a), (21, a), (28, a), (14, z)]
+[[1, 0, 0, 9], [0, 0, 5, 9]]
+{a: {b: 42}}
+7
+{the: 3, cat: 1, dog: 1, end: 1}
+[the, end, dog, cat] 4
+997 5 997 998 496511
+30
+20 true false
+Some([1]) Some(None) 1 true
+Ok(())
+((1, 2), [Some(a), None], 1e21, 0.1, 100.0, -0.0, 1.5e-7)
+[1, 2, 3, 4, 5] true true true true

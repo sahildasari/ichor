@@ -1,0 +1,2 @@
+fn d<T: Default>() -> T { T.default() }
+fn main() { let t: (i64, str, bool) = d(); let c: char = d(); let r: Result<i64, str> = Ok(1); println("{t} {c == char(u8.wrap(0))} {r < Err("x")} {Some(Box.new(2)) == Some(Box.new(2))} {d<Set<i64>>()} {d<Box<f64>>()}") }

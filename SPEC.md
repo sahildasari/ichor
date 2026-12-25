@@ -191,8 +191,19 @@ impl Point {
   the struct is.
 - Generics: `fn first<T>(xs: List<T>) -> T?`, `struct Pair<A, B> { a: A, b: B }`,
   `enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) }`. Bounds: `<T: Ord + Show>`.
-  Generic arguments are inferred at call sites; explicit form `f<i64>(x)`, `List<str>.new()`.
-  Generics are monomorphised.
+  Generic arguments are inferred at call sites; explicit form `f<i64>(x)`, `List<str>.new()`,
+  `x.method<U>()`. Generics are monomorphised.
+  - Methods of a generic type are written `impl<T> Stack<T> { ... }`: the `impl` declares its
+    own parameters and applies each of them once, in declaration order, to the type. Bounds may
+    be written on the `impl` parameters (`impl<K: Hash + Eq, V> Table<K, V>`), and a method may
+    add bounds for itself with `where` (`fn sorted(self) -> List<T> where T: Ord`) or take
+    generic parameters of its own. A method name may be defined once per type, over all its
+    `impl` blocks (`E0202`).
+  - A bound is checked where the generic item is used (`E0602`): at each call of a generic
+    function, and wherever a generic struct or enum with bounded parameters is named or
+    constructed. Inside a generic body a parameter has exactly the traits of its bounds.
+  - Wrong number of generic arguments is `E0303`; arguments that cannot be inferred from the
+    call's arguments or the expected type (`let xs = []`, `None` with no context) are `E0304`.
 - A recursive type without indirection (`Box`, `List`, `Map`, `Option<Box<..>>`) is `E0330`.
 - `const` initialisers are compile-time constant expressions (literals, operators, other consts).
   There are no mutable globals.
@@ -365,7 +376,15 @@ fn total<T: Shape>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()
 | `Iterator` | `type Item`; `next(inout self) -> Self.Item?` | `for` | no |
 | `Arbitrary` | (compiler-provided) | `prop` | yes |
 
-`deriving A, B` follows the closing `}` of a struct or enum.
+`deriving A, B` follows the closing `}` of a struct or enum. Every field must have the derived
+trait (`E0602`; `E0408` for `Copy`). On a generic type the derive is conditional: a field
+whose type is a generic parameter is assumed to have the trait, and an instance has the trait
+only when its type arguments do (`Pair<i64, str>` is `Eq` but not `Copy`). The derived
+`Default` of an enum is its first variant, with default fields. Built-in types have these
+traits structurally: tuples, `List`, `Option`, `Result` and `Box` have each of `Eq`, `Ord`,
+`Hash`, `Show` when their contents do; `Map` and `Set` have `Eq` (order-insensitive), `Hash`
+and `Show`, not `Ord`; `Default` is `0`, `0.0`, `false`, `'\0'`, `""`, an empty collection,
+`None`, or a box of the default. `Hasher.new()` makes a hasher, `h.finish() -> u64` reads it.
 
 Derived / built-in `Show` formats: integers in decimal; floats in the shortest form that
 round-trips, always with a `.` or exponent (`1.0`, `0.1`, `1e21`); `true`/`false`; `str` and

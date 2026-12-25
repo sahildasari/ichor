@@ -1,0 +1,3 @@
+enum E { A(i64, str), B } deriving Default, Show
+enum Dir { North, South } deriving Default, Show, Eq, Ord, Hash, Copy
+fn main() { println("{E.default()} {Dir.default()} {North < South}") }

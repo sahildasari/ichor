@@ -1,0 +1,103 @@
+struct Pair<A, B> { a: A, b: B } deriving Eq, Ord, Hash, Show, Default
+impl<A: Show, B> Pair<A, B> {
+    fn swap(own self) -> Pair<B, A> { Pair { a: self.b, b: self.a } }
+    fn map_a<C>(own self, own c: C) -> Pair<C, B> { Pair { a: c, b: self.b } }
+    fn label(self) -> str { "<{self.a}>" }
+}
+enum Expr {
+    Num(i64),
+    Add(Box<Expr>, Box<Expr>),
+    Neg(Box<Expr>),
+    Let { name: str, value: Box<Expr>, body: Box<Expr> },
+    Var(str),
+} deriving Show, Eq
+fn eval(e: Expr, env: Map<str, i64>) -> i64 {
+    match e {
+        Num(n) => n,
+        Add(a, b) => eval(*a, env) + eval(*b, env),
+        Neg(a) => -eval(*a, env),
+        Let { name, value, body } => {
+            var inner = env.clone()
+            inner[name.clone()] = eval(*value, env)
+            eval(*body, inner)
+        }
+        Var(n) => env[n],
+    }
+}
+struct Node { val: i64, next: Box<Node>? } deriving Show
+fn sum_list(n: Node) -> i64 {
+    match n.next {
+        Some(b) => n.val + sum_list(*b),
+        None => n.val,
+    }
+}
+fn largest<T: Ord + Copy>(xs: List<T>) -> T? {
+    var best: T? = None
+    for x in xs {
+        match best {
+            Some(b) if b >= x => {}
+            _ => { best = Some(x) }
+        }
+    }
+    best
+}
+fn pairs<K: Hash + Eq + Copy, V: Copy>(m: Map<K, V>) -> List<(K, V)> {
+    var out: List<(K, V)> = []
+    for (k, v) in m { out.push((k, v)) }
+    out
+}
+fn main() {
+    let p = Pair { a: 1, b: "x" }
+    println("{p.label()} {p.clone().swap()} {p.clone().map_a([1.5])} {Pair<i64, str>.default()}")
+    let e = Let { name: "x", value: Box.new(Num(4)), body: Box.new(Add(Box.new(Var("x")), Box.new(Neg(Box.new(Num(1)))))) }
+    println("{e} = {eval(e, Map.new())}")
+    println(e == e.clone())
+    let n = Node { val: 1, next: Some(Box.new(Node { val: 2, next: None })) }
+    println("{n} {sum_list(n)}")
+    println("{largest([3, 9, 2])} {largest<u8>([])}")
+    var m: Map<i64, char> = Map.new()
+    for i in 0..5 { m[i * 7] = 'a' }
+    m.remove(14)
+    m[14] = 'z'
+    println("{pairs(m)}")
+    var grid: List<List<i64>> = List.filled(2, List.filled(3, 0))
+    grid[1][2] = 5
+    grid[0][0] += 1
+    for row in &grid { row.push(9) }
+    println(grid)
+    var nested: Map<str, Map<str, i64>> = Map.new()
+    nested["a"] = Map.new()
+    nested["a"]["b"] = 2
+    nested["a"]["b"] *= 21
+    println(nested)
+    var total = 0
+    for (i, (a, b)) in [(1, 2), (3, 4)].enumerate() { total += i64.wrap(i) * (a + b) }
+    println(total)
+    var words: Map<str, u64> = Map.new()
+    for w in "the cat the dog the end".split(" ") {
+        if words.has(w) { words[w] += 1 } else { words[w] = 1 }
+    }
+    println(words)
+    var ks = words.keys()
+    ks.sort()
+    ks.reverse()
+    println("{ks} {ks.len()}")
+    var big: List<u64> = []
+    for i in 0..u64(1000) { big.push(i) }
+    big.truncate(998); big.swap(0, 997); big.insert(1, 5); println("{big[0]} {big[1]} {big.remove(0)} {big.len()} {big.sum()}")
+    var s: Set<(i64, i64)> = Set.new()
+    for i in 0..100 { s.insert((i % 10, i % 3)) }
+    println(s.len())
+    for i in 0..10 { s.remove((i, 0)) }
+    println("{s.len()} {s.has((1, 1))} {s.has((0, 0))}")
+    let o: List<i64>? = Some([1])
+    let oo: i64?? = Some(None)
+    println("{o} {oo} {o.clone().unwrap().len()} {Some(Some(1)) > oo}")
+    let r: Result<(), str> = Ok(())
+    println(r)
+    let t = ((1, 2), [Some('a'), None], 1.0e21, 0.1, 100.0, -0.0, 1.5e-7)
+    println(t)
+    var ws = [1, 2, 3]
+    ws.extend([4, 5])
+    println("{ws} {ws.clone() == [1, 2, 3, 4, 5]} {[[1], [2, 3]] < [[1], [2, 4]]} {"abc" < "abd"} {(1, "z") > (1, "a")}")
+}
