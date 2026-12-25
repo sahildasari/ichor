@@ -92,6 +92,8 @@ export interface BodyCx {
   capsEscaping?: boolean;
   /** the error set `raise` and `?` propagate into (SPEC.md §8); absent: none */
   errors?: Type[];
+  /** a closure whose error set is inferred: errors outside `errors` are collected here (errsets.ts) */
+  errSink?: TypeVar;
   /** `test` / `prop` bodies: `?` and `raise` accept any error type, an error fails the test */
   anyError?: boolean;
   /**
@@ -99,6 +101,8 @@ export interface BodyCx {
    * has no capabilities of its own (`capsEscaping` is set with it).
    */
   closure?: { escaping: boolean };
+  /** set in the body of a `prop` itself (not in its closures): `assume` is allowed */
+  inProp?: boolean;
 }
 
 /** A type argument or element type still to be inferred; E0304 if the statement ends first. */
@@ -567,7 +571,11 @@ export class Checker {
     // ownership (SPEC.md §6) is checked on bodies that are otherwise correct
     if (this.diags.errorCount() === errorsBefore) {
       const fn = this.body?.fn ?? null;
-      const params = fn ? [...(fn.selfLocal ? [fn.selfLocal] : []), ...fn.paramLocals] : [];
+      const params = fn
+        ? [...(fn.selfLocal ? [fn.selfLocal] : []), ...fn.paramLocals]
+        : this.body?.test?.prop && this.body.inProp
+          ? this.body.test.prop.params.map((p) => p.local)
+          : [];
       checkOwnership(this.diags, te, params);
     }
     return te;

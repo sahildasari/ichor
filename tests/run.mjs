@@ -11,7 +11,10 @@
 //                    with status 1 and report that code (at that line, if given)
 //   tests/panic/**   `//! panic: <substring>` : must compile, exit with status 70 and print
 //                    the substring on stderr
-//   tests/itest/**   `//! tests: N passed, M failed` : the last line `ichor test` prints
+//                    `//! exit: 1 <substring>` in the same directory: an error escaping `main`
+//                    (status 1, `error: ...` on stderr) instead of a panic
+//   tests/itest/**   `//! tests: N passed, M failed` : the last line `ichor test` prints. With a
+//                    NAME.out (main.out) the whole of stdout must equal it.
 //   tests/parse/**   `ichor parse` must succeed; if NAME.ast exists its JSON must match
 //
 // The same five kinds are looked for under tests/spec/<kind>/ and tests/found/<kind>/.
@@ -226,6 +229,18 @@ async function runTest(t) {
       return null;
     }
     case "panic": {
+      const escaped = /^\/\/!\s*exit:\s*1\s+(.*)$/.exec(first);
+      if (escaped) {
+        // an error escaping `main`: the program ends normally (leaks count), with status 1
+        const want = escaped[1].trim();
+        const r = await ichor(["run", t.entry], true);
+        const c = crashed(r);
+        if (c) return c;
+        if (r.status !== 1) return `exit status ${r.status}, expected 1 (an error escaping main)\n${indent(clip(r.stderr || r.stdout))}`;
+        if (!/^error: /m.test(r.stderr)) return `stderr has no \`error: \` line\n${indent(clip(r.stderr))}`;
+        if (!r.stderr.includes(want)) return `stderr does not contain ${JSON.stringify(want)}\n${indent(clip(r.stderr))}`;
+        return null;
+      }
       const m = /^\/\/!\s*panic:\s*(.*)$/.exec(first);
       if (!m) return "first line must be `//! panic: <substring of stderr>`";
       const want = m[1].trim();
@@ -240,7 +255,8 @@ async function runTest(t) {
     case "itest": {
       const m = /^\/\/!\s*(tests: \d+ passed, (\d+) failed)\s*$/.exec(first);
       if (!m) return "first line must be `//! tests: N passed, M failed`";
-      const r = await ichor(["test", t.entry]);
+      // with nothing failing, every test ran to its end: leaks are errors (--asan)
+      const r = await ichor(["test", t.entry], Number(m[2]) === 0);
       const c = crashed(r);
       if (c) return c;
       const lines = r.stdout.trimEnd().split("\n");
@@ -248,6 +264,11 @@ async function runTest(t) {
       if (last !== m[1]) return `last line is ${JSON.stringify(last)}, expected ${JSON.stringify(m[1])}\n${indent(clip(r.stdout + r.stderr))}`;
       const wantStatus = Number(m[2]) > 0 ? 1 : 0;
       if (r.status !== wantStatus) return `exit status ${r.status}, expected ${wantStatus}\n${indent(clip(r.stderr))}`;
+      const outFile = t.expectBase + ".out";
+      if (existsSync(outFile)) {
+        const expected = readFileSync(outFile, "utf8");
+        if (r.stdout !== expected) return `stdout differs from ${relative(ROOT, outFile)}\n${indent(firstDiff(r.stdout, expected))}`;
+      }
       return null;
     }
     case "parse": {

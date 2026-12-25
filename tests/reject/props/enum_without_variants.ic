@@ -1,0 +1,3 @@
+//! error: E0701
+enum Empty {} deriving Show, Arbitrary
+prop "p" (x: Empty) { assert true }

@@ -3,6 +3,7 @@
 // that the receiver, the explicit arguments, the expected type and the arguments decide.
 // Conversions (`T(x)`, `T.wrap(x)`, ...) are in check_conv.ts.
 
+import { checkAssume } from "./check_prop.ts";
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
@@ -12,7 +13,8 @@ import { lookupBareVariant, findVariant, futureName, instNominal, resolvePath, v
 import { conversion, primStatic } from "./check_conv.ts";
 import { noteBorrowedClosure, callValue } from "./check_closure.ts";
 import { traitMethodCall, traitStaticCall, missingTraitMethod } from "./check_traits.ts";
-import { markFallible, parseBuiltin } from "./check_errors.ts";
+import { markFallible, parseBuiltin, setStr } from "./check_errors.ts";
+import { flattenErrs, openErrSet, closeErrSet } from "./errsets.ts";
 import { interfaceOf, ifaceCall, consoleShorthand } from "./check_caps.ts";
 import type { BuiltinDef } from "./builtins.ts";
 import {
@@ -22,7 +24,7 @@ import {
 import type { TExpr, TArg, FieldInitT } from "./tast.ts";
 import { placePath, pathsOverlap } from "./tast.ts";
 import type { PlacePath } from "./tast.ts";
-import type { Type, FnInfo, VariantInfo, FieldInfo, NominalInfo, Subst, StructType, EnumType, AppType } from "./types.ts";
+import type { Type, FnInfo, VariantInfo, FieldInfo, NominalInfo, Subst, StructType, EnumType, AppType, TypeParam, TypeVar } from "./types.ts";
 import {
   prune, unify, typeStr, isCopy, freshVar, ERROR, UNIT, substType, makeSubst, fieldTypeIn, APP_ARITY,
 } from "./types.ts";
@@ -164,9 +166,14 @@ export function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr
     s = makeSubst(fn.generics, targs);
     if (o.owner !== null && fn.selfType !== null) unify(substType(fn.selfType, s), o.owner);
   }
+  // a generic parameter that only appears in error sets is the union of what the arguments
+  // can fail with (errsets.ts): `Never` if nothing can
+  const errParams = errorParams(fn);
   if (o.explicit !== null) {
     const ex = o.explicit.map((t) => resolveType(cx, t));
-    if (ex.length !== own) {
+    // trailing error parameters may be left out: `xs.map<i64>(f)`
+    const omitted = own - ex.length;
+    if (omitted < 0 || !fn.generics.slice(fn.generics.length - omitted).every((g) => errParams.has(g))) {
       cx.error("E0303", `\`${fn.name}\` takes ${plural(own, "generic argument")}, found ${ex.length}`, span);
     } else {
       ex.forEach((t, i) => unify(targs[fn.implGenerics + i]!, t));
@@ -174,8 +181,27 @@ export function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr
   }
   const ret = substType(fn.ret, s);
   if (s !== null) cx.hint(ret, o.expected);
+  const open: TypeVar[] = [];
+  for (const g of errParams) {
+    const v = s && prune(s.get(g)!);
+    if (v && v.k === "var") {
+      openErrSet(v);
+      open.push(v);
+    }
+  }
   const params = s === null ? fn.params : fn.params.map((p) => ({ ...p, type: substType(p.type, s) }));
   const checked = checkArgs(cx, params, args, span, `\`${fn.name}\``);
+  for (const v of open) {
+    const narrow = closeErrSet(v);
+    if (narrow !== null) {
+      cx.error(
+        "E0301",
+        `a function value passed to \`${fn.name}\` can fail with \`${setStr(narrow.has) || "nothing"}\`, but the same error parameter needs \`${setStr(narrow.need)}\``,
+        span,
+        "wrap it in a closure",
+      );
+    }
+  }
   fn.generics.forEach((g, i) => {
     for (const b of g.bounds) {
       cx.requireTrait(targs[i]!, b as "Eq", span, `needed by \`${fn.name}\` (its parameter \`${g.name}\` is bounded by \`${b}\`)`);
@@ -188,7 +214,44 @@ export function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr
   const all = recv ? [{ mode: fn.self!, expr: recv }, ...checked] : checked;
   checkOverlap(cx, all);
   // a function with an error set: the call is a fallible operand (SPEC.md §8)
-  return markFallible({ kind: "Call", fn, typeArgs: targs, args: all, type: ret, span }, s === null ? fn.errors : fn.errors.map((t) => substType(t, s)));
+  return markFallible({ kind: "Call", fn, typeArgs: targs, args: all, type: ret, span }, flattenErrs(s === null ? fn.errors : fn.errors.map((t) => substType(t, s))));
+}
+
+/** The generic parameters of `fn` that appear in error sets and nowhere else. */
+function errorParams(fn: FnInfo): Set<TypeParam> {
+  const found = new Set<TypeParam>();
+  if (fn.generics.length === 0) return found;
+  const inValue = new Set<TypeParam>();
+  const walk = (t: Type, error: boolean): void => {
+    const p = prune(t);
+    switch (p.k) {
+      case "param":
+        (error ? found : inValue).add(p);
+        return;
+      case "tuple":
+        p.elems.forEach((e) => walk(e, false));
+        return;
+      case "struct":
+      case "enum":
+      case "app":
+        p.args.forEach((e) => walk(e, false));
+        return;
+      case "fn":
+        p.params.forEach((x) => walk(x.type, false));
+        walk(p.ret, false);
+        p.errs.forEach((e) => walk(e, true));
+        return;
+      case "proj":
+        walk(p.base, false);
+        return;
+    }
+  };
+  fn.params.forEach((p) => walk(p.type, false));
+  walk(fn.ret, false);
+  if (fn.selfType !== null) walk(fn.selfType, false);
+  fn.errors.forEach((e) => walk(e, true));
+  for (const g of found) if (inValue.has(g) || g.bounds.size > 0 || (g.traits ?? []).length > 0) found.delete(g);
+  return found;
 }
 
 function variantCall(cx: Checker, v: VariantInfo, args: A.Expr[], span: Span, targs: Type[] | null, expected: Type | null): TExpr {
@@ -556,6 +619,7 @@ export const exprHandlers: ExprHandlers = {
           const targs = callee.typeArgs ? explicitArgs(cx, v.owner, callee.typeArgs, callee.span) : null;
           return variantCall(cx, v, e.args, e.span, targs, expected);
         }
+        if (name === "assume" && callee.typeArgs === null) return checkAssume(cx, e.args, e.span);
         const def = BUILTIN_FNS.get(name);
         if (def && callee.typeArgs === null && (!def.hidden || cx.mod.isPrelude)) {
           const call = callBuiltin(cx, def, null, e.args, e.span, e);

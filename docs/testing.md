@@ -179,8 +179,12 @@ Prefer a range to `assume` when either would do: a discarded case is a wasted ca
 - The seed is derived from the property's name, so a run is repeatable. `--seed N` chooses
   another.
 - When a case fails, the runner **shrinks** it: it looks for a smaller input that still
-  fails, and prints the shrunk arguments (through `Show`), the failing assertion and the seed
-  that replays the failure.
+  fails. Shorter collections, numbers nearer zero and earlier enum variants are smaller. The
+  result is a counterexample that no single simplification improves, which is usually, but
+  not always, the smallest one.
+- A panic, a failed `assert` and an escaping error all count as failures.
+- A property whose `assume` rejects nearly everything (more than 10 discards per requested
+  case) gives up and fails.
 
 ```sh
 ichor test rotate.ic --cases 1000
@@ -199,6 +203,22 @@ prop "sorting is the same as reversing" (xs: List<i64>) {
     assert sorted == reversed
 }
 ```
+
+```
+FAIL sorting is the same as reversing
+    property failed after 4 passing cases (shrunk in 57 steps)
+      xs = [-1, 0]
+    assertion failed: sorted == reversed
+      left:  [-1, 0]
+      right: [0, -1]
+      at sort.ic:6
+    seed: 3084227776986714975 (replay with `--seed 3084227776986714975`)
+```
+
+After the `FAIL` line: how many cases passed first, the shrunk arguments (their `Show` text,
+with strings and characters quoted), the failure, and the seed. If `--cases` was given, the
+replay line includes it: replaying needs both. Console output of the minimal case, if any,
+follows under `output:`.
 
 ### Properties with capabilities and errors
 

@@ -1,0 +1,2 @@
+//! error: E0701
+prop "p" (s: str in 0..3) { assert true }

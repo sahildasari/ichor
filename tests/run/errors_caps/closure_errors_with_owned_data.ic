@@ -1,0 +1,94 @@
+// Failing closures with heap data: partial results, captured variables and the error payload
+// are destroyed or handed on exactly once.
+struct Bad { word: str, seen: List<str> } deriving Show
+struct Short { len: u64 } deriving Show
+
+struct Pipeline { step: fn(str) -> str ! Bad }
+
+fn check(w: str) -> str ! Bad | Short {
+    if w == "no" { raise Bad { word: w.clone(), seen: ["a {w}"] } }
+    if w.len() < 2 { raise Short { len: w.len() } }
+    w.to_upper()
+}
+
+fn both<E>(a: fn(str) -> str ! E, b: fn(str) -> str ! E, w: str) -> str ! E {
+    "{a(w)?}+{b(w)?}"
+}
+
+fn shout(w: str) -> str ! Bad {
+    if w == "no" { raise Bad { word: w.clone(), seen: [] } }
+    "{w}!"
+}
+
+fn hush(w: str) -> str ! Short {
+    if w.len() < 2 { raise Short { len: w.len() } }
+    w.to_lower()
+}
+
+fn run(p: Pipeline, words: List<str>) -> List<str> ! Bad {
+    words.map(w => (p.step)(w)?)?
+}
+
+fn relay<E>(words: List<str>, f: fn(str) -> str ! E) -> List<str> ! E {
+    words.map(f)?
+}
+
+fn describe(words: List<str>) -> str {
+    var seen: List<str> = []
+    let out = words.map(w => {
+        seen.push("saw {w}")
+        check(w)?
+    }) catch {
+        Bad { word, seen: s } => ["bad {word} {s}"],
+        e: Short => ["short {e.len}"],
+    }
+    "{out} after {seen}"
+}
+
+fn main() {
+    println(describe(["ab", "cd"]))
+    println(describe(["ab", "no", "cd"]))
+    println(describe(["ab", "c"]))
+
+    println(both(w => shout(w)?, w => hush(w)?, "Hey") else "failed")
+    println(both(w => shout(w)?, w => hush(w)?, "n") else "failed")
+    println(both(w => w.clone(), w => w.to_upper(), "plain"))
+    println(both(shout, shout, "no") catch { Bad { word, .. } => "bad {word}" })
+
+    let suffix = "?".repeat(2)
+    let p = Pipeline { step: w => {
+        if w.is_empty() { raise Bad { word: suffix.clone(), seen: [] } }
+        "{w}{suffix}"
+    } }
+    println(run(p, ["x", "y"]) else [])
+    let q = Pipeline { step: shout }
+    println(run(q, ["x", "no"]) catch { e: Bad => [e.word.clone()] })
+
+    println(relay(["a", "b"], w => w.to_upper()))
+    println(relay(["aa", "b"], hush) catch { e: Short => ["{e.len}"] })
+
+    let local = (w: str) => { if w.len() > 3 { raise Short { len: w.len() } }; w.clone() }
+    println(local("abc") else "long")
+    println(local("abcd") else "long")
+    match try local("abcde") {
+        Ok(s) => println(s),
+        Err(e) => println(e),
+    }
+
+    var nums = [3, 1, 2]
+    nums.sort_by((a, b) => a.cmp(b))
+    println(nums)
+    var odd = ["bb", "a", "ccc"]
+    odd.sort_by((a, b) => { if a.len() < 2 { raise Short { len: a.len() } }; a.cmp(b) }) catch {
+        e: Short => println("sort stopped {e.len}")
+    }
+    println(odd.len())
+
+    let total = nums.fold(0, (acc, n) => {
+        if n > 2 { raise Short { len: 9 } }
+        acc + n
+    }) else -1
+    println(total)
+    println(nums.count(n => n > 1))
+    println(Some("q").map(w => hush(w)?) catch { e: Short => Some("caught {e.len}") })
+}

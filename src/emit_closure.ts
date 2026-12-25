@@ -22,6 +22,9 @@ import type { CGen } from "./emit.ts";
 import { FnGen, localCName, passedByValue } from "./emit.ts";
 import { emitExpr, emitArgs, isUnitLike } from "./emit_expr.ts";
 import { ownLocal } from "./emit_own.ts";
+import { errsOfFn, resultCType, widen } from "./emit_errors.ts";
+import { typeKey } from "./emit_types.ts";
+import { flattenErrs } from "./errsets.ts";
 import { evidence, evidenceInScope, setEvidence } from "./emit_caps.ts";
 
 interface State {
@@ -39,7 +42,27 @@ function state(g: CGen): State {
 function codeType(g: CGen, t: FnType): string {
   // the parameter ABI of emit.ts (isRefParam): a read parameter of a type that is not Copy is a pointer
   const ps = t.params.map((p) => (byPointer(p.mode, p.type) ? `${g.ctype(p.type)} *` : g.ctype(p.type)));
-  return `${g.retType(t.ret)} (*)(${["void *", ...ps].join(", ")})`;
+  return `${cReturn(g, t.ret, flattenErrs(t.errs))} (*)(${["void *", ...ps].join(", ")})`;
+}
+
+/** The C return type: a tagged result when there is an error set (emit_errors.ts). */
+function cReturn(g: CGen, ret: Type, errs: Type[]): string {
+  return errs.length > 0 ? resultCType(g, ret, errs) : g.retType(ret);
+}
+
+/** The body of a thunk that returns a `want` result, around a call of a function failing with `mine`. */
+function thunkBody(g: CGen, call: string, ret: Type, mine: Type[], want: Type[]): string {
+  if (want.length === 0) return isUnitLike(ret) ? `  ${call}` : `  return ${call}`;
+  const R = resultCType(g, ret, want);
+  if (mine.length === 0) {
+    // the function cannot fail: its value is a successful result
+    const made = isUnitLike(ret) ? `  ${call}` : `  r.u.ok = ${call}`;
+    return `  ${R} r = {0};\n${made}\n  return r;`;
+  }
+  const own = resultCType(g, ret, mine);
+  if (own === R) return `  return ${call}`;
+  const ok = isUnitLike(ret) ? "  if (t.tag == 0) return r;" : "  if (t.tag == 0) { r.u.ok = t.u.ok; return r; }";
+  return [`  ${own} t = ${call}`, `  ${R} r = {0};`, ok, ...widen(g, "t", "r", mine).map((l) => "  " + l), "  return r;"].join("\n");
 }
 
 function byPointer(mode: string | null, type: Type): boolean {
@@ -58,7 +81,11 @@ export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): strin
   // its value carries the evidence current here in a stack environment. The checker allows
   // this only where the value cannot escape (E0512 otherwise), so the environment outlives it.
   const uses = fn.uses;
-  const key = `${cname}@${loc}`;
+  const type = prune(e.type);
+  if (type.k !== "fn") return ice("a named function used as a value of no `fn` type", e.span);
+  // the error set of the `fn` type may be larger than the function's own
+  const want = flattenErrs(type.errs);
+  const key = `${cname}@${loc}!${want.map(typeKey).join("|")}`;
   let thunk = st.thunks.get(key);
   if (thunk === undefined) {
     thunk = `ic_thunk_${st.thunks.size}_${cname.replace(/^ic_f_/, "")}`;
@@ -75,10 +102,10 @@ export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): strin
     });
     if (prelude) args.push(loc);
     uses.forEach((_u, i) => args.push(`((const ic_ev *const *)((const ic_env_hdr *)ic_env + 1))[${i}]`));
-    const sig = `static ${g.retType(ret)} ${thunk}(${decls.join(", ")})`;
+    const sig = `static ${cReturn(g, ret, want)} ${thunk}(${decls.join(", ")})`;
     g.protos.push(`${sig};`);
     const call = `${cname}(${args.join(", ")});`;
-    g.bodies.push(`${sig} {\n  (void)ic_env;\n  ${isUnitLike(ret) ? call : `return ${call}`}\n}`);
+    g.bodies.push(`${sig} {\n  (void)ic_env;\n${thunkBody(g, call, ret, errsOfFn(fn, e.typeArgs), want)}\n}`);
   }
   if (uses.length > 0) {
     const ev = f.fresh("env");
@@ -88,7 +115,8 @@ export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): strin
   return `((ic_closure){(ic_fnptr)${thunk}, 0})`;
 }
 
-export function emitCallValue(f: FnGen, e: Extract<TExpr, { kind: "CallValue" }>): string {
+/** `value(args)` as a C expression; a callee that can fail yields its tagged result. */
+export function callValueString(f: FnGen, e: Extract<TExpr, { kind: "CallValue" }>): string {
   const t = prune(e.callee.type);
   if (t.k !== "fn") return ice("call of a value that is not a function", e.span);
   // the callee is evaluated before the arguments; the copy of the handle owns nothing
@@ -99,7 +127,11 @@ export function emitCallValue(f: FnGen, e: Extract<TExpr, { kind: "CallValue" }>
     f.line(`ic_closure ${c} = ${c0};`);
   }
   const args = emitArgs(f, e.args, true);
-  const call = `((${codeType(f.g, t)})${c}.fn)(${[`${c}.env`, ...args].join(", ")})`;
+  return `((${codeType(f.g, t)})${c}.fn)(${[`${c}.env`, ...args].join(", ")})`;
+}
+
+export function emitCallValue(f: FnGen, e: Extract<TExpr, { kind: "CallValue" }>): string {
+  const call = callValueString(f, e);
   if (isUnitLike(e.type)) {
     f.line(`${call};`);
     return "0";
@@ -127,6 +159,8 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
 
   // the code
   const cf = new FnGen(g, e.ret, f.path, false);
+  const fnType = prune(e.type);
+  if (fnType.k === "fn") cf.errs = flattenErrs(fnType.errs);
   const decls = ["void *ic_env", ...e.params.map((p) => g.paramDecl(p))];
   for (const p of e.params) cf.scope.locals.push(p);
   cf.line(`${env} *ic_e = (${env} *)ic_env;`);
@@ -136,7 +170,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   for (const c of caps) cf.captured.set(c.local, e.escaping ? `ic_e->${slot(c.local)}` : `(*ic_e->${slot(c.local)})`);
   evs.forEach(([iface], i) => setEvidence(cf, iface, `ic_e->ev${i}`));
   cf.emitBody(e.body);
-  const sig = `static ${g.retType(e.ret)} ${code}(${decls.join(", ")})`;
+  const sig = `static ${cReturn(g, e.ret, cf.errs)} ${code}(${decls.join(", ")})`;
   g.protos.push(`${sig};`);
   const where = `/* closure at ${f.loc(e.span).replace(/"/g, "")} */`;
   if (!guarded) g.bodies.push(`${sig} { ${where}\n${cf.out.join("\n")}\n}`);

@@ -1,0 +1,2 @@
+//! error: E0701
+prop "p" (n: u8 in 3) { assert true }

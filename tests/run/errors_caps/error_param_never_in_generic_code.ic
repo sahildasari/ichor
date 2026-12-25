@@ -1,0 +1,48 @@
+// Generic code whose error parameter is Never in one instance and a real error in another.
+struct A { s: str } deriving Show
+struct Holder<E> { f: fn(i64) -> List<str> ! E }
+fn use_holder<E>(h: Holder<E>) -> List<str> ! E { (h.f)(1)? }
+fn consume(own s: str) uses Console { println("consumed {s}") }
+fn tail<E>(f: fn() -> List<str> ! E) uses Console {
+    let s = "x".repeat(3)
+    f() catch { _ => consume(s) }
+    println("after")
+}
+fn pick<E>(f: fn() -> List<str> ! E) -> List<str> {
+    let s = "y".repeat(3)
+    let v = f() else [s]
+    v
+}
+fn deep<E>(n: i64, f: fn(i64) -> str ! E) -> str ! E | A uses Console {
+    defer println("leave {n}")
+    if n == 0 { return f(n)? }
+    if n > 100 { raise A { s: "n" } }
+    let held = "held {n}"
+    let r = deep(n - 1, f)?
+    "{held} {r}"
+}
+trait Walk {
+    fn walk<E>(self, f: fn(str) -> str ! E) -> str ! E
+}
+struct W { s: str }
+impl Walk for W {
+    fn walk<E>(self, f: fn(str) -> str ! E) -> str ! E { f(self.s)? }
+}
+fn via<T: Walk, E>(t: T, f: fn(str) -> str ! E) -> str ! E { t.walk(f)? }
+fn main() {
+    let p = "p"
+    let h = Holder { f: x => ["{x}{p}"] }
+    println(use_holder(h))
+    let g: Holder<A> = Holder { f: x => { if x > 0 { raise A { s: "held" } }; [] } }
+    println(use_holder(g) catch { e: A => [e.s.clone()] })
+    tail(() => ["a"])
+    tail(() => { raise A { s: "z" } })
+    println(pick(() => ["a"]))
+    println(pick(() => { raise A { s: "z" } }))
+    println(deep(2, n => "base {n}") else "no")
+    println(deep(2, n => { raise A { s: "deep" } }) catch { e: A => e.s.clone() })
+    println(via(W { s: "abc" }, s => s.to_upper()))
+    println(via(W { s: "abc" }, s => { raise A { s: s.clone() } }) catch { e: A => "caught {e.s}" })
+    println([1, 2].map<str>(x => "{x}"))
+    println([1, 2].map(x => { raise A { s: "always" } }) else ["e"])
+}

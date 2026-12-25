@@ -29,6 +29,8 @@ export class DeriveGen {
   protos: string[] = [];
   bodies: string[] = [];
   private done = new Set<string>();
+  /** the name prefix of the `Show` helpers (emit_prop.ts has a second, quoting, set) */
+  protected showKind = "show";
 
   constructor(g: CGen) {
     this.g = g;
@@ -122,7 +124,7 @@ export class DeriveGen {
   }
 
   private showFn(t: Composite): string {
-    const name = this.g.helperName("show", t);
+    const name = this.g.helperName(this.showKind, t);
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(ic_str *out, ${ct} v)`, () => {
       const L: string[] = [];

@@ -1,0 +1,30 @@
+//! tests: 0 passed, 5 failed
+struct Odd { n: u64 } deriving Show
+fn main() {}
+
+fn half(n: u64) -> u64 ! Odd {
+    if n % 2 == 1 { raise Odd { n: n } }
+    n / 2
+}
+
+prop "an index is in bounds" (xs: List<u8>, i: u64 in 0..10) {
+    let _ = xs[i]
+}
+
+prop "halving works" (n: u64 in 10..=20) {
+    assert half(n)? <= 10
+}
+
+prop "a panic with owned values alive" (words: List<str>) {
+    let copy = words.clone()
+    if copy.len() > 2 { panic("too many words") }
+}
+
+prop "almost everything is assumed away" (n: u32) {
+    assume(n == 12345)
+    assert true
+}
+
+prop "an empty range" (n: u8 in 5..5) {
+    assert true
+}

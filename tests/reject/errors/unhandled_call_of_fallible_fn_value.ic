@@ -1,0 +1,4 @@
+//! error: E0502
+struct A { s: str } deriving Show
+fn g(f: fn() -> i64 ! A) -> i64 { f() }
+fn main() {}

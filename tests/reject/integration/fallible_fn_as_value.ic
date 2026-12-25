@@ -1,6 +1,6 @@
-//! error: E0999
-// INTEGRATION GAP (v0.0.3): fn types carry no error set yet, so a function that can fail has
-// no type as a value. Rejected rather than passed with the wrong C result type.
+//! error: E0502 @7
+// A function that can fail is a value of a `fn` type with its error set: `map` then fails the
+// same way, and the result must be handled.
 struct E { m: str } deriving Show
 fn f(x: i64) -> i64 ! E { x }
 fn main() {

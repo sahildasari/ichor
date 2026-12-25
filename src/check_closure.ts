@@ -10,8 +10,9 @@
 //     reports E0512 instead of E0510 (`BodyCx.closure.escaping`, read by `Checker.requireCap`);
 //   - records the captured variables in `Closure.captures` (the ownership checker needs them
 //     for moves, borrows and the drop of the environment).
-// HOOK(errors+capabilities): a closure's own error set (`?` / `raise` inside the literal) and
-// `! E` / `uses` on fn types are not implemented here; `fnTypeOf` rejects them with E0999.
+// A closure has its own error set: the one of the `fn` type it is written for, or, where that
+// type ends in a generic error parameter (or there is no such type), whatever its body raises
+// and propagates (check_errors.ts, errsets.ts). `uses` on a `fn` type is checked in check_fnuses.ts.
 
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
@@ -22,24 +23,19 @@ import { checkPattern, declareBindings } from "./check_pattern.ts";
 import { isIrrefutable } from "./exhaust.ts";
 import type { TExpr, TStmt, TPat, LocalVar, Capture } from "./tast.ts";
 import { childExprs, placeRoot } from "./tast.ts";
-import type { Type, FnType, FnInfo, Subst, BuiltinTrait } from "./types.ts";
-import { prune, unify, typeStr, freshVar, makeSubst, substType, ERROR, UNIT } from "./types.ts";
+import type { Type, FnType, FnInfo, Subst, BuiltinTrait, TypeVar } from "./types.ts";
+import { flattenErrs, openErrSet, isOpenErrSet, addErrs, closeErrSet } from "./errsets.ts";
+import { resolveErrorSet, markFallible } from "./check_errors.ts";
+import { checkFnTypeUses } from "./check_fnuses.ts";
+import { prune, unify, typeStr, freshVar, makeSubst, substType, typeEq, ERROR, UNIT } from "./types.ts";
 
 /** Resolves `fn(A, inout B) -> R`. */
 export function fnTypeOf(cx: Checker, t: Extract<A.TypeExpr, { kind: "TFn" }>): Type {
   const params = t.params.map((p) => ({ mode: p.mode, type: resolveType(cx, p.type) }));
   const ret = t.ret ? resolveType(cx, t.ret) : UNIT;
-  // HOOK(errors+capabilities): error-carrying fn types (`fn(T) -> U ! E`, with `E` = Never when
-  // the closure cannot fail) and `uses` on fn types.
-  if (t.errors.length > 0) {
-    cx.diags.unimplemented("error sets (`! E`) in function types", t.errors[0]!.span);
-    return ERROR;
-  }
-  if (t.uses.length > 0) {
-    cx.diags.unimplemented("`uses` in function types", t.uses[0]!.span);
-    return ERROR;
-  }
-  return { k: "fn", params, ret };
+  const errs = resolveErrorSet(cx, t.errors);
+  checkFnTypeUses(cx, t);
+  return { k: "fn", params, ret, errs };
 }
 
 /** Closure literals passed directly to a non-`own` parameter of `fn` type: they do not escape. */
@@ -205,8 +201,21 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
       lets.push({ kind: "Let", span: p.pat.span, pat, init: { kind: "Local", local, type, span: p.pat.span }, else: null });
     });
     const ret: Type = want?.ret ?? freshVar(null);
-    // The closure's own body context. This is where its capability (and, later, error) context
-    // is decided: see the header comment.
+    // The closure's error set. With a `fn` type to fit, that type's set, open where it names a
+    // generic error parameter still to be inferred; otherwise inferred from the body.
+    let errs: Type[] = want?.errs ?? [];
+    let fixed = flattenErrs(errs);
+    let sink = fixed.find((t): t is TypeVar => t.k === "var");
+    fixed = fixed.filter((t) => t !== sink);
+    // (a variable this closure opens, it also binds)
+    const opened = want === null || (sink !== undefined && !isOpenErrSet(sink));
+    if (want === null) {
+      sink = freshVar(null);
+      errs = [sink];
+    }
+    if (sink !== undefined) openErrSet(sink);
+    // The closure's own body context. This is where its capability and error context is
+    // decided: see the header comment.
     const inner: BodyCx = {
       fn: outer?.fn ?? null,
       test: outer?.test ?? null,
@@ -217,8 +226,8 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
       closure: { escaping },
       // an escaping closure may not use capabilities (E0512, check_caps.ts `requireCapability`)
       capsEscaping: escaping ? true : outer?.capsEscaping,
-      // INTEGRATION GAP: a closure has no error set of its own yet, so `?` / `raise` inside
-      // it are rejected (no `errors` here) instead of leaving through the enclosing function
+      errors: fixed,
+      ...(sink !== undefined ? { errSink: sink } : {}),
     };
     cx.body = inner;
     let body: TExpr;
@@ -227,13 +236,14 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
       else body = cx.coerce(cx.checkExpr(e.body, ret), ret);
     } finally {
       cx.body = outer;
+      if (opened && sink !== undefined) closeErrSet(sink);
     }
     // a closure that never produces a value (`() => panic("..")`) returns `()`
     const r = prune(ret);
     if (r.k === "var" && r.lit === null && prune(body.type).k === "never") r.ref = UNIT;
     if (lets.length > 0) body = { kind: "Block", stmts: [...lets], tail: body, type: body.type, span: body.span };
     const captures = capturesOf(params, body);
-    const type: FnType = { k: "fn", params: sig, ret };
+    const type: FnType = { k: "fn", params: sig, ret, errs };
     if (mismatch) return cx.errorExpr(e.span);
     return { kind: "Closure", params, body, ret, captures, escaping, type, span: e.span };
   });
@@ -255,8 +265,6 @@ export function fnValue(cx: Checker, fn: FnInfo, span: Span, expected: Type | nu
       "pass it directly to a non-`own` `fn` parameter, or call it inside a closure given to one",
     );
   } else for (const cap of fn.uses) cx.requireCap(cap, `\`${fn.name}\``, span);
-  // INTEGRATION GAP: `fn` types carry no error set yet, so a function that can fail has no type as a value
-  if (fn.errors.length > 0) return cx.unimpl("functions with an error set (`! E`) as function values (call it inside a closure)", span);
   let s: Subst | null = null;
   let targs: Type[] = [];
   if (fn.generics.length > 0) {
@@ -267,6 +275,7 @@ export function fnValue(cx: Checker, fn: FnInfo, span: Span, expected: Type | nu
     k: "fn",
     params: fn.params.map((p) => ({ mode: p.mode, type: substType(p.type, s) })),
     ret: substType(fn.ret, s),
+    errs: fn.errors.map((t) => substType(t, s)),
   };
   if (s !== null) {
     cx.hint(type, expected);
@@ -275,6 +284,17 @@ export function fnValue(cx: Checker, fn: FnInfo, span: Span, expected: Type | nu
       for (const b of g.bounds) cx.requireTrait(targs[i]!, b as BuiltinTrait, span, why);
       for (const tr of g.traits ?? []) cx.requireTrait(targs[i]!, tr, span, why);
     });
+  }
+  // A function fits a `fn` type with a larger error set: its thunk widens the result
+  // (emit_closure.ts). It contributes its errors to a generic error parameter.
+  const ex = expected ? prune(expected) : null;
+  if (ex !== null && ex.k === "fn" && ex.errs.length > 0) {
+    const mine = flattenErrs(type.errs);
+    const want = flattenErrs(ex.errs);
+    const sink = want.find((t): t is TypeVar => t.k === "var" && isOpenErrSet(t));
+    const missing = mine.filter((t) => !want.some((w) => typeEq(w, t)));
+    if (sink !== undefined) addErrs(sink, missing);
+    if (sink !== undefined || missing.length === 0) type.errs = ex.errs;
   }
   return { kind: "FnRef", fn, typeArgs: targs, type, span };
 }
@@ -285,7 +305,7 @@ export function callValue(cx: Checker, callee: TExpr, args: A.Expr[], span: Span
   if (t.k !== "fn") return null;
   const checked = checkArgs(cx, t.params, args, span, "this function value");
   if (checked.length !== t.params.length) return { kind: "Error", type: t.ret, span };
-  return { kind: "CallValue", callee, args: checked, type: t.ret, span };
+  return markFallible({ kind: "CallValue", callee, args: checked, type: t.ret, span }, flattenErrs(t.errs));
 }
 
 export const exprHandlers: ExprHandlers = {

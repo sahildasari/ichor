@@ -1,0 +1,8 @@
+//! error: E0501 @7
+struct Stop { at: i64 } deriving Show
+
+fn apply(f: fn(i64) -> i64) -> i64 { f(1) }
+
+fn main() {
+    println(apply(x => { raise Stop { at: x } }))
+}

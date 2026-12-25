@@ -667,6 +667,22 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
   parameter lets failures flow through: `fn map<U, E>(self, f: fn(T) -> U ! E) -> List<U> ! E`.
   When the closure cannot fail, `E` is `Never` and `T ! Never` is just `T`.
   Inside a closure literal, `?` and `raise` refer to the closure's own error set.
+- A closure's error set is the one of the `fn` type it is written for; a `fn` type without
+  `!` cannot fail (`E0501`). Where that type names a generic error parameter, or there is no
+  `fn` type to fit, the set is inferred from the body. A generic parameter that appears only
+  in error sets is an *error parameter*: at a call it is the union of what all the arguments
+  can fail with, and it may be left out of explicit generic arguments. Inside the generic
+  function its errors can only be propagated, or handled by `_` or `else` (not named in
+  `catch`, not converted with `try`).
+- A named function fits a `fn` type whose error set is larger than its own. A function
+  *value* (a variable, parameter or field) has exactly its type's set; wrap it in a closure
+  to widen it.
+- `uses C` may be written in the type of a non-`own` parameter only (`E0512` elsewhere). It
+  names what a function passed there is expected to use; it does not change which handlers
+  run, since scoping is lexical, and calling the parameter needs no capability.
+- The prelude's eager closure-taking methods (`List` `map filter fold each any all find count
+  sort_by`, `Option.map`, `Iterator.fold`) have an error parameter. The lazy adapters
+  `Iterator.map` and `filter` do not: their closures cannot fail.
 - `return` inside a closure returns from the closure. `break` and `continue` cannot reach a
   loop outside the closure (`E0305`).
 - A function value held in a field is called with the field access in parentheses:
@@ -714,11 +730,40 @@ prop "split then join round-trips" (n: u64 in 0..=500, s: str) { ... }
 
 - Each parameter is generated from its type via `Arbitrary` (built in for all numeric types,
   `bool`, `char`, `str`, tuples, `List`, `Map`, `Set`, `Option`, `Result`, `Box`; derivable for
-  structs and enums). `name: T in a..b` / `a..=b` restricts an integer parameter.
-- `assume(cond)` inside the body discards the current case when `cond` is false.
+  structs and enums). The type must also implement `Show`, to print a counterexample (`E0602`).
+  A type without `Arbitrary`, or without any finite value (`struct S { next: Box<S> }`), is
+  `E0701`.
+- A derived generator for an enum numbers first the variants that do not contain the type
+  itself, in declaration order, then the recursive ones; failing cases shrink toward the
+  first. Recursive values always terminate.
+- `name: T in a..b` / `a..=b` restricts an integer parameter (`E0701` for another type). The
+  bounds are expressions of type `T` that cannot mention the parameters; an empty range fails
+  the property.
+- `assume(cond)` discards the current case when `cond` is false. It may appear only directly
+  in the body of a `prop`, not in a closure or another function (`E0701`), nor in a `defer`.
 - The runner tries 100 cases by default (`--cases N`), with a seed derived from the property
-  name unless `--seed N` is given. On failure it **shrinks** to a smaller counterexample and
-  prints the shrunk arguments (via `Show`), the failing assertion and the seed to replay.
+  name unless `--seed N` is given. A property that discards more than 10 cases for each case
+  it was asked to run gives up, which is a failure.
+- A failed `assert`, a panic or an error escaping the body fails the case. The runner then
+  **shrinks** it to a smaller counterexample. Shrinking finds a local minimum, not
+  necessarily the smallest input there is.
+- A property counts as one test. A failing one prints, after its `FAIL <name>` line:
+
+  ```
+      property failed after 2 passing cases (shrunk in 19 steps)
+        xs = [1, 0]
+      assertion failed: ys == xs
+        left:  [0, 1]
+        right: [1, 0]
+        at shop.ic:14
+      seed: 9362778263384726131 (replay with `--seed 9362778263384726131`)
+  ```
+
+  One `name = value` line per parameter (the `Show` text, with `str` and `char` values quoted
+  and escaped), then what failed (`assertion failed:`, `panic:` or `error:`), then the seed
+  (with `--cases N` if one was given: a replay needs the same number of cases). Console
+  output of the minimal case follows under `output:`. A property that gave up prints
+  ``gave up: `assume` discarded D cases while only P passed`` and the seed.
 
 ### Structured concurrency
 

@@ -478,6 +478,19 @@ _Noreturn void ic_main_error(ic_str shown);
 /* An error that escaped a test body (`?` / `raise` in a test): fails the test. */
 _Noreturn void ic_test_error(ic_str shown, const char *loc);
 
+/*
+ * Support for property tests (ic_proptest.c), used inside a test.
+ * ic_test_trap runs fn(ctx) catching panics, failed asserts and escaped errors: false if one
+ * happened, and ic_test_failure() then describes it (a view, valid until the next failure).
+ * The captured console output can be cut back to an earlier length. ic_test_fail_report
+ * fails the current test with these detail lines and takes ownership of them.
+ */
+bool ic_test_trap(void (*fn)(void *ctx), void *ctx);
+ic_str ic_test_failure(void);
+uint64_t ic_test_output_length(void);
+void ic_test_output_truncate(uint64_t len);
+_Noreturn void ic_test_fail_report(ic_str report);
+
 /* ------------------------------------------------------------------ program and test entry */
 
 void ic_rt_init(int argc, char **argv);

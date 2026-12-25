@@ -10,19 +10,19 @@
 pub enum Option<T> {
     None,
     Some(T),
-} deriving Eq, Ord, Hash, Show, Copy, Default
+} deriving Eq, Ord, Hash, Show, Copy, Default, Arbitrary
 
 pub enum Result<T, E> {
     Ok(T),
     Err(E),
-} deriving Eq, Ord, Hash, Show, Copy
+} deriving Eq, Ord, Hash, Show, Copy, Arbitrary
 
 // The variant order is fixed: `cmp` relies on Less = 0, Equal = 1, Greater = 2.
 pub enum Ordering {
     Less,
     Equal,
     Greater,
-} deriving Eq, Ord, Hash, Show, Copy
+} deriving Eq, Ord, Hash, Show, Copy, Arbitrary
 
 pub struct ParseError { text: str } deriving Show, Eq
 pub struct IoError { path: str, reason: str } deriving Show, Eq
@@ -85,10 +85,10 @@ pub trait Iterator {
         out
     }
 
-    fn fold<B>(own self, own init: B, f: fn(B, Self.Item) -> B) -> B {
+    fn fold<B, E>(own self, own init: B, f: fn(B, Self.Item) -> B ! E) -> B ! E {
         var it = self
         var acc = init
-        while let Some(x) = it.next() { acc = f(acc, x) }
+        while let Some(x) = it.next() { acc = f(acc, x)? }
         acc
     }
 
@@ -261,9 +261,9 @@ impl<T> Option<T> {
         }
     }
 
-    fn map<U>(own self, f: fn(T) -> U) -> U? {
+    fn map<U, E>(own self, f: fn(T) -> U ! E) -> U? ! E {
         match self {
-            Some(v) => Some(f(v)),
+            Some(v) => Some(f(v)?),
             None => None,
         }
     }
@@ -350,62 +350,64 @@ impl<T> List<T> {
 
     // ---- methods that take a closure (SPEC.md §12); the closure only borrows what it uses
 
-    fn map<U>(self, f: fn(T) -> U) -> List<U> {
+    // A closure that can fail makes the method fail the same way (`E` is `Never` otherwise).
+
+    fn map<U, E>(self, f: fn(T) -> U ! E) -> List<U> ! E {
         var out: List<U> = List.with_capacity(self.len())
-        for x in self { out.push(f(x)) }
+        for x in self { out.push(f(x)?) }
         out
     }
 
-    fn filter(self, f: fn(T) -> bool) -> List<T> {
+    fn filter<E>(self, f: fn(T) -> bool ! E) -> List<T> ! E {
         var out: List<T> = List.new()
         for x in self {
-            if f(x) { out.push(x.clone()) }
+            if f(x)? { out.push(x.clone()) }
         }
         out
     }
 
-    fn fold<B>(self, own init: B, f: fn(B, T) -> B) -> B {
+    fn fold<B, E>(self, own init: B, f: fn(B, T) -> B ! E) -> B ! E {
         var acc = init
-        for x in self { acc = f(acc, x) }
+        for x in self { acc = f(acc, x)? }
         acc
     }
 
-    fn each(self, f: fn(T) -> ()) {
-        for x in self { f(x) }
+    fn each<E>(self, f: fn(T) -> () ! E) ! E {
+        for x in self { f(x)? }
     }
 
-    fn any(self, f: fn(T) -> bool) -> bool {
+    fn any<E>(self, f: fn(T) -> bool ! E) -> bool ! E {
         for x in self {
-            if f(x) { return true }
+            if f(x)? { return true }
         }
         false
     }
 
-    fn all(self, f: fn(T) -> bool) -> bool {
+    fn all<E>(self, f: fn(T) -> bool ! E) -> bool ! E {
         for x in self {
-            if !f(x) { return false }
+            if !f(x)? { return false }
         }
         true
     }
 
-    fn find(self, f: fn(T) -> bool) -> T? {
+    fn find<E>(self, f: fn(T) -> bool ! E) -> T? ! E {
         for x in self {
-            if f(x) { return Some(x.clone()) }
+            if f(x)? { return Some(x.clone()) }
         }
         None
     }
 
-    fn count(self, f: fn(T) -> bool) -> u64 {
+    fn count<E>(self, f: fn(T) -> bool ! E) -> u64 ! E {
         var n: u64 = 0
         for x in self {
-            if f(x) { n += 1 }
+            if f(x)? { n += 1 }
         }
         n
     }
 
     // Stable. Sorts the positions with a merge sort, then puts the elements in place by swaps
     // (elements are never copied or moved out of the list).
-    fn sort_by(inout self, f: fn(T, T) -> Ordering) {
+    fn sort_by<E>(inout self, f: fn(T, T) -> Ordering ! E) ! E {
         let n = self.len()
         if n < 2 { return }
         var idx: List<u64> = List.with_capacity(n)
@@ -422,7 +424,7 @@ impl<T> List<T> {
                 var k = lo
                 while a < mid && b < hi {
                     // the right run goes first only when it is strictly smaller
-                    if f(self[idx[b]], self[idx[a]]) == Less {
+                    if f(self[idx[b]], self[idx[a]])? == Less {
                         buf[k] = idx[b]
                         b += 1
                     } else {

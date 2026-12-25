@@ -1,1 +1,0 @@
-tests/spec/run/errors_caps/fallible_function_as_value.ic  # pending: error-carrying fn types (`fn(T) -> U ! E`); a fallible function as a value is E0999
