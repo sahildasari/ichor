@@ -1,0 +1,14 @@
+// Comparing a variable with itself is valid Ichor (`x != x` is the usual NaN test). The C
+// emitted for it is `v == v`, which gcc -Wall flags (-Wtautological-compare); under the test
+// driver's -Werror the build fails with an internal compiler error.
+fn is_nan(x: f64) -> bool {
+    x != x
+}
+
+fn main() {
+    let n = 7
+    println(n == n)
+    println(n < n)
+    println(is_nan(0.0 / 0.0))
+    println(is_nan(1.5))
+}

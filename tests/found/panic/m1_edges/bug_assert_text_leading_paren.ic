@@ -1,0 +1,5 @@
+//! panic: assertion failed: (1 + 1) * 2 == 5
+// The failure message quotes the asserted expression; its text must start at the `(`.
+fn main() {
+    assert (1 + 1) * 2 == 5
+}

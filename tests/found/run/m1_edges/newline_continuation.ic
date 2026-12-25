@@ -1,0 +1,68 @@
+struct P { x: i64 } deriving Show
+fn f(c: bool) ->
+    i64 {
+    if c {
+        return 1
+    }
+
+    else {
+        return 2
+    }
+}
+fn g() { return
+}
+fn h() -> i64 { return 5; }
+fn main() {
+    let s = "abc"
+        // a comment between
+        /* and a block */
+
+        .to_upper() // trailing
+        .len()
+    println(s)
+    println(f(true)); println(f(false)); g(); println(h())
+    let m = match s { 3 =>
+        "three",
+        _
+          => "other"
+    }
+    println(m)
+    let p = P {
+
+        x: 1,
+
+    }
+    println(p)
+    let l2: List<i64> = [
+
+    ]
+    println(l2)
+    var k = 0
+    loop {
+        k += 1
+        if k > 2 { break }
+        else { continue }
+    }
+    println(k)
+    let z = loop { break
+    }
+    println(z)
+    let q = (1
+        + 2
+        - 1)
+    println(q)
+    let t: (i64,
+            str) = (1,
+        "x",)
+    println(t); println(g())
+    if k > 0 { println("a") } else
+    { println("b") }
+    let w = k.
+        max(10).
+        min(5)
+    println(w)
+    let cmp = k ==
+        3 &&
+        true
+    println(cmp)
+}

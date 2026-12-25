@@ -1,0 +1,8 @@
+//! panic: slice is not on a char boundary
+// `é` is two bytes: 1 is inside it (SPEC §12: `slice` panics off a char boundary).
+fn main() {
+    let s = "héllo"
+    println(s.slice(0, 1))
+    println(s.slice(1, 3))
+    println(s.slice(0, 2))
+}

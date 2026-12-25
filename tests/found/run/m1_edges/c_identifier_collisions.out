@@ -1,0 +1,25 @@
+105
+645
+Pair { a: 1, b: a }
+Pair_i64_str { a: true }
+Option_i64 { x: 1 }
+Some(1)
+4
+p
+18
+3
+5
+105
+s
+Some(1.5)
+Pair { a: Pair { a: 1, b: 2 }, b: Pair { a: a, b: [1] } }
+true
+Node(Node(Leaf, 1, Leaf), 2, Leaf)
+2
+0
+5
+0.1
+Pair { a: 255, b: -128 }
+(1, (2, x), [Some(())])
+List_i64 { int: 1 }
+[1]

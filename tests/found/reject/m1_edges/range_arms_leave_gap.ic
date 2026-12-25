@@ -1,0 +1,8 @@
+//! error: E0320 @7
+// The two ranges leave exactly one value (101) uncovered.
+fn main() {
+    let y: u8 = 3
+    match y { 0..=100 => println(1), 101..=255 => println(3) }
+    match (y, true) { (0..=127, true) => println(1), (128..=255, _) => println(2), (_, false) => println(3) }
+    match y { 0..=100 => println(1), 102..=255 => println(3) }
+}

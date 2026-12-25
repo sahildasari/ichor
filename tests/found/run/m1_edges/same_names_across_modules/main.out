@@ -1,0 +1,19 @@
+Item { v: 1 }
+Item { v: b2 }
+Item { v: true }
+Item { v: 0.5 }
+a.util
+b.util
+a_util
+main
+1
+b2
+3
+1
+s
+Item { v: b2 }
+One
+Three
+15
+true
+true

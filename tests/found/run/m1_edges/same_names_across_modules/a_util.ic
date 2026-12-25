@@ -1,0 +1,3 @@
+pub struct Item { v: bool } deriving Show
+pub fn make() -> Item { Item { v: true } }
+pub fn name() -> str { "a_util" }

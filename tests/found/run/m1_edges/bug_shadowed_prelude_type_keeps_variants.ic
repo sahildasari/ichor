@@ -1,0 +1,10 @@
+// A module may define its own `Ordering`; that shadows the prelude *type* name only.
+// `Less` is a separate prelude name (SPEC §12) and nothing here redefines it.
+struct Ordering { rank: i64 }
+
+fn main() {
+    let o = Ordering { rank: 3 }
+    println(o.rank)
+    println(Less)
+    println(1.cmp(2) == Less)
+}

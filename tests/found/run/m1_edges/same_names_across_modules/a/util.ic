@@ -1,0 +1,8 @@
+pub struct Item { v: i64 } deriving Show, Eq
+pub enum Kind { One, Two } deriving Show
+pub const LIMIT: i64 = 1
+pub fn make() -> Item { Item { v: LIMIT } }
+pub fn name() -> str { "a.util" }
+pub fn id<T>(own x: T) -> T { x }
+impl Item { pub fn get(self) -> i64 { self.v } }
+fn hidden() -> i64 { 1 }

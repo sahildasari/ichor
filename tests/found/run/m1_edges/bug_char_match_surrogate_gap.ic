@@ -1,0 +1,13 @@
+// A `char` is one Unicode scalar value (SPEC §2), so U+D800..=U+DFFF are not values of the
+// type (the lexer already rejects '\u{D800}' with E0103). These two arms cover every char.
+fn plane(c: char) -> i64 {
+    match c {
+        '\0'..='\u{D7FF}' => 1,
+        '\u{E000}'..='\u{10FFFF}' => 2,
+    }
+}
+
+fn main() {
+    println(plane('a'))
+    println(plane('\u{E000}'))
+}

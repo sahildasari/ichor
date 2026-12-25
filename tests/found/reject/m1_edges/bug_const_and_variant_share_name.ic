@@ -1,0 +1,11 @@
+//! error: E0202
+// Enum variants are constructors in the enclosing module's scope (SPEC §4), so the constant
+// and the variant are two definitions of `Limit` in one module. Today the constant silently
+// wins: a bare `Limit` is the i64 everywhere, even where an `Level` is expected.
+const Limit: i64 = 5
+
+enum Level { Limit, Free }
+
+fn main() {
+    println(Limit)
+}

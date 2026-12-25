@@ -1,0 +1,7 @@
+pub struct Item { v: str } deriving Show, Eq
+pub enum Kind { One, Two, Three } deriving Show
+pub const LIMIT: i64 = 2
+pub fn make() -> Item { Item { v: "b{LIMIT}" } }
+pub fn name() -> str { "b.util" }
+pub fn id<T>(own x: T) -> T { x }
+impl Item { pub fn get(self) -> str { self.v.clone() } }

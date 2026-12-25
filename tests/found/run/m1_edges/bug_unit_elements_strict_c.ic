@@ -1,0 +1,19 @@
+// `()` is an ordinary type: collections of it must build. With the C warnings the test driver
+// turns on (ICHOR_STRICT_C=1: -Wall -Werror) the code generated for unit elements does not
+// compile ("statement with no effect", "unused variable", "right-hand operand of comma
+// expression has no effect") and the compiler reports an internal error.
+fn main() {
+    var marks = List.filled(2, ())
+    marks.push(())
+    println(marks.pop())
+    println(marks.get(0))
+    println(marks == [(), ()])
+    var seen: Map<i64, ()> = Map.new()
+    seen[7] = ()
+    println(seen.insert(8, ()))
+    println(seen.get(7))
+    println(seen.remove(7))
+    println(seen)
+    var u = ()
+    println(take(&u))
+}

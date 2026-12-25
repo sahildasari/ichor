@@ -1,0 +1,47 @@
+fn tr(tag: str, v: i64) -> i64 uses Console { println(tag); v }
+fn tu(tag: str, v: u64) -> u64 uses Console { println(tag); v }
+fn mk(tag: str) -> List<i64> uses Console { println(tag); [1, 2, 3] }
+struct P { x: i64, y: i64, z: List<i64> } deriving Show
+fn mkp(tag: str) -> P uses Console { println(tag); P { x: 1, y: 2, z: [0] } }
+enum E { A(i64), B }
+fn mke(tag: str) -> E uses Console { println(tag); A(1) }
+fn main() {
+    for i in tr("lo", 0)..tr("hi", 2) { println(i) }
+    for i in tr("lo", 0)..=tr("hi", 1) { println(i) }
+    match tr("scrut", 1) { 0 => println("z"), 1 => println("o"), _ => println("x") }
+    match mke("scrut2") { B => println("b"), A(2) => println("a2"), A(n) if n > 5 => println("big"), A(n) => println(n) }
+    if let A(n) = mke("iflet") { println(n) }
+    let A(q) = mke("letelse") else { return }
+    println(mk("idx")[tu("i", 1)])
+    println(mk("len").len())
+    println(mkp("fld").x)
+    let p2 = P { x: tr("upd", 9), ..mkp("base") }
+    println(p2)
+    println(tr("recv", 5).clamp(tr("lo", 0), tr("hi", 3)))
+    println(tr("a", 1).max(tr("b", 2)).min(tr("c", 0)))
+    assert tr("al", 1) == tr("ar", 1), "msg"
+    assert tr("al", 1) < tr("ar", 2)
+    println(min(tr("m1", 1), tr("m2", 2)))
+    var xs = [1, 2, 3]
+    xs.swap(tu("s1", 0), tu("s2", 1))
+    xs.insert(tu("ins", 0), tr("val", 7))
+    println(xs)
+    println(mk("cmp1") == mk("cmp2"))
+    println(mk("lt1") < mk("lt2"))
+    println("{mk("show")}")
+    var ps = [mkp("p0")]
+    ps[tu("pi", 0)].z[tu("zi", 0)] = tr("pv", 4)
+    ps[tu("pi", 0)].x = tr("pv", 4)
+    println(ps)
+    println(mk("neg")[0] - tr("r", 1))
+    println((tr("t0", 1), tr("t1", 2)).1)
+    println(Some(tr("some", 1)).unwrap_or(tr("dflt", 2)))
+    println(i8.try(tr("try", 1)))
+    println(tr("w", 1) +% tr("w2", 2))
+    println(mk("contains").contains(tr("cv", 2)))
+    println(mk("sl").slice(tu("sa", 0), tu("sb", 1)))
+    println("abc".slice(tu("sa", 0), tu("sb", 1)))
+    while tr("cond", 0) > 0 { }
+    println(if tr("c", 1) > 0 { tr("then", 1) } else { tr("else", 2) })
+    println(tr("x", 1) == tr("y", 1) && tr("z", 0) != tr("w", 0) || tr("never", 0) == 0)
+}

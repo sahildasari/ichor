@@ -1,0 +1,10 @@
+// `spin` is never called, and a function that always recurses is still valid Ichor. gcc -Wall
+// reports -Winfinite-recursion for the generated C, which the test driver's -Werror turns
+// into an internal compiler error.
+fn spin(n: u64) -> u64 {
+    spin(n + 1)
+}
+
+fn main() {
+    println("ok")
+}

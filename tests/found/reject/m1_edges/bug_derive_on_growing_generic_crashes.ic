@@ -1,0 +1,10 @@
+//! error: E0999
+// `Show` for `Nest<i64>` needs `Show` for `Nest<Nest<i64>>`, and so on without end. The type
+// alone is fine (without the derive this program runs); with it the compiler must report an
+// error, not die with "internal compiler error: RangeError: Maximum call stack size exceeded".
+struct Nest<T> { inner: Option<Box<Nest<Nest<T>>>>, v: T } deriving Show
+
+fn main() {
+    let n: Nest<i64> = Nest { inner: None, v: 1 }
+    println(n)
+}

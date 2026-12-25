@@ -1,0 +1,21 @@
+import a.util
+import b.util as bu
+import a_util
+struct Item { v: f64 } deriving Show
+fn make() -> Item { Item { v: 0.5 } }
+fn name() -> str { "main" }
+fn a_util_make() -> i64 { 7 }
+fn util_make() -> i64 { 8 }
+fn main() {
+    println(util.make()); println(bu.make()); println(a_util.make()); println(make())
+    println(util.name()); println(bu.name()); println(a_util.name()); println(name())
+    println(util.make().get()); println(bu.make().get())
+    println(util.LIMIT + bu.LIMIT)
+    println(util.id(1)); println(bu.id("s")); println(util.id(bu.make()))
+    println(util.Kind.One); println(bu.Kind.Three)
+    println(a_util_make() + util_make())
+    let x: util.Item = util.make()
+    let y: bu.Item = bu.make()
+    println(x == util.Item { v: 1 })
+    println(y == bu.Item { v: "b2" })
+}

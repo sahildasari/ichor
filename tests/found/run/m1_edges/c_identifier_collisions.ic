@@ -1,0 +1,42 @@
+struct List_i64 { int: i64 } deriving Show
+struct Pair<A, B> { a: A, b: B } deriving Show, Eq
+struct Pair_i64_str { a: bool } deriving Show
+struct Option_i64 { x: i64 } deriving Show
+enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) } deriving Show
+fn double(register: i64) -> i64 { register * 2 }
+fn printf(s: str) -> str { s }
+fn malloc(n: i64) -> i64 { n }
+fn free(n: i64) -> i64 { n }
+fn exit_(n: i64) -> i64 { n }
+fn abort() -> i64 { 1 }
+fn memcpy() -> i64 { 2 }
+fn strlen(s: str) -> u64 { s.len() }
+fn ic_panic() -> i64 { 3 }
+fn main_() -> i64 { 4 }
+fn int() -> i64 { 5 }
+fn id<T>(own x: T) -> T { x }
+fn id_i64(x: i64) -> i64 { x + 100 }
+fn pair<A, B>(own a: A, own b: B) -> Pair<A, B> { Pair { a, b } }
+fn depth<T>(t: Tree<T>) -> i64 { match t { Leaf => 0, Node(l, _, r) => 1 + max(depth(*l), depth(*r)) } }
+fn main() {
+    let auto = 1; let switch = 2; let default = 3; let char_ = 4; let long = 5; let void = 6; let static = 7
+    let unsigned = 8; let signed = 9; let short = 10; let float = 11; let typedef = 12; let sizeof = 13; let goto = 14
+    let do = 15; let case = 16; let union = 17; let volatile = 18; let extern = 19; let inline = 20; let restrict = 21
+    let errno = 22; let stdout = 23; let stdin = 24; let main = 25; let argc = 26; let argv = 27; let _x = 28; let __x = 29; let _ = 30
+    let null = 31; let bool_ = 32; let int8_t = 33; let size_t = 34; let asm = 35; let typeof = 36; let linux = 37; let unix = 38; let i386 = 39
+    println(auto + switch + default + char_ + long + void + static + unsigned + signed + short + float + typedef + sizeof + goto)
+    println(do + case + union + volatile + extern + inline + restrict + errno + stdout + stdin + main + argc + argv + _x + __x + null + bool_ + int8_t + size_t + asm + typeof + linux + unix + i386)
+    more(); println(List_i64 { int: 1 }); println([i64_()]) 
+}
+fn i64_() -> i64 { 1 }
+fn more() uses Console {
+    println(pair(1, "a")); println(Pair_i64_str { a: true }); println(Option_i64 { x: 1 }); println(Some(1))
+    println(double(2)); println(printf("p")); println(malloc(1) + free(1) + exit_(1) + abort() + memcpy() + ic_panic() + main_() + int())
+    println(strlen("abc")); println(id(5)); println(id_i64(5)); println(id("s")); println(id(id(Some(id(1.5)))))
+    println(pair(pair(1, 2), pair("a", [1]))); println(pair(1, 2) == pair(1, 2))
+    let t = Node(Box.new(Node(Box.new(Leaf), 1, Box.new(Leaf))), 2, Box.new(Leaf))
+    println(t); println(depth(t))
+    let t2: Tree<str> = Leaf; println(depth(t2))
+    println(id<u8>(5)); println(id<f32>(0.1)); println(pair<u8, i8>(255, -128))
+    println(id((1, (2, "x"), [Some(())])))
+}

@@ -1,0 +1,21 @@
+//! tests: 6 passed, 12 failed
+// The runner survives panics of every kind, keeps going, and reports each failure.
+fn boom(x: i64) -> i64 { if x > 0 { panic("boom {x}") } else { x } }
+test "" { assert true }
+test "dup" { assert 1 == 1 }
+test "dup2" { assert 1 == 2 }
+test "unicode 日本 \"quoted\" \n newline" { assert "a" == "b", "msg {1 + 1}" }
+test "panic" { boom(1); println("unreachable") }
+test "overflow" { let x: u8 = 255; let y = x + u8.wrap(boom(0)) + 1; println(y) }
+test "index" { let xs: List<i64> = []; println(xs[0]) }
+test "after panic still runs" { assert 2 > 1 }
+test "prints" { println("captured?"); assert false }
+test "prints ok" { println("captured ok") }
+test "float assert" { assert 0.1 + 0.2 == 0.3 }
+test "nan" { let n = 0.0 / 0.0; assert n == n }
+test "list assert" { assert [1, 2] == [1, 3] }
+test "early return" { if true { return }; assert false }
+test "div zero" { let z = boom(0); println(1 / z) }
+test "assert no show" { assert (1 < 2) == false }
+test "many asserts" { assert 1 == 2; assert 3 == 4 }
+test "last" { assert true }

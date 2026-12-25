@@ -1,0 +1,22 @@
+fn a(c: bool) -> i64 { 1 + if c { return 10 } else { 2 } }
+fn b(c: bool) -> i64 { let x: i64 = if c { return 20 } else { 5 }; x }
+fn c2(n: i64) -> i64 { let xs = [1, 2, 3]; xs[if n > 0 { 1 } else { return -1 }] }
+fn d(n: i64) -> i64 { let v = match n { 0 => return 100, 1 => panic("one"), k => k * 2 }; v }
+fn e(n: i64) -> i64 { var i = 0; let r = loop { i += 1; if i > n { break i * 10 }; if i == 3 { return -3 } }; r }
+fn f(n: i64) -> i64 { var t = 0; for i in 0..n { t += match i % 3 { 0 => continue, 1 => i, _ => { if i > 6 { break }; 0 } } }; t }
+fn g(n: i64) -> str { "{if n > 0 { "pos" } else { return "early" }}!" }
+fn h(n: i64) -> (i64, i64) { (n, if n > 0 { return (0, 0) } else { 1 }) }
+fn k(n: i64) -> List<i64> { [1, if n > 0 { return [] } else { 2 }, 3] }
+fn l(n: i64) -> i64 { let x = { if n > 0 { return 1 }; 2 } + { 3 }; x }
+fn m(n: i64) -> bool { n > 0 && return false }
+fn nn(n: i64) -> bool { n > 0 || { return true } }
+fn o(n: i64) -> i64 { while true { if n > 0 { return 1 } else { break } }; 2 }
+fn p(n: i64) -> i64 { loop { return n } }
+fn q(n: i64) -> i64 { let x: i64 = loop { break loop { break if n > 0 { 1 } else { 2 } } }; x }
+fn r(n: i64) -> i64 { return return n }
+fn s(n: i64) -> i64 { let x = panic("s{n}"); 5 }
+fn main() {
+    println(a(true)); println(a(false)); println(b(true)); println(b(false)); println(c2(1)); println(c2(0)); println(d(0)); println(d(5))
+    println(e(2)); println(e(5)); println(f(10)); println(g(1)); println(g(0)); println(h(1)); println(h(0)); println(k(1)); println(k(0))
+    println(l(1)); println(l(0)); println(m(1)); println(m(0)); println(nn(1)); println(nn(0)); println(o(1)); println(o(0)); println(p(4)); println(q(1)); println(r(3))
+}
