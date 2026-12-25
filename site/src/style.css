@@ -1,0 +1,345 @@
+/* Flat colour, hard edges, one ink. The palette is the trailer's (media/trailer/gfx.py). */
+
+@font-face { font-family: Display; src: url(inter-display-black.woff2) format("woff2"); font-weight: 900; font-display: swap }
+@font-face { font-family: Text; src: url(inter-medium.woff2) format("woff2"); font-weight: 500; font-display: swap }
+@font-face { font-family: Text; src: url(inter-bold.woff2) format("woff2"); font-weight: 700; font-display: swap }
+@font-face { font-family: Code; src: url(jetbrains-mono-regular.woff2) format("woff2"); font-weight: 400; font-display: swap }
+@font-face { font-family: Code; src: url(jetbrains-mono-bold.woff2) format("woff2"); font-weight: 700; font-display: swap }
+
+:root {
+  --yellow: #ffcb05;
+  --mustard: #e8a900;
+  --ochre: #c48b00;
+  --ink: #1d1404;
+  --cream: #fff0b0;
+  --oxide: #7a2200;
+  --edge: clamp(20px, 3.4vw, 56px);
+  --gap: clamp(20px, 2.4vw, 40px);
+  --rule: 3px;
+  --snap: cubic-bezier(.2, .9, .1, 1);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; margin: 0 }
+html { font: 500 17px/1.5 Text, "Inter", system-ui, sans-serif; color: var(--ink); background: var(--yellow); -webkit-text-size-adjust: 100%; scroll-padding-top: 16px }
+body { min-width: 320px }
+h1, h2, h3 { font-family: Display, "Inter Display", "Inter", system-ui, sans-serif; font-weight: 900; line-height: 1; text-wrap: balance }
+a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 2px }
+a:hover { background: var(--ink); color: var(--ground); text-decoration-color: transparent }
+:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px }
+code, pre, output { font-family: Code, "JetBrains Mono", ui-monospace, monospace; font-variant-ligatures: none }
+code { font-size: .92em }
+ul, ol { padding: 0 }
+
+/* A ground sets the colours everything on it uses. */
+.yellow, body { --ground: var(--yellow); --fg: var(--ink); --str: var(--oxide); --com: #4a3600 }
+.mustard { --ground: var(--mustard); --fg: var(--ink); --str: #601800; --com: #4a3600 }
+.ochre { --ground: var(--ochre); --fg: var(--ink); --str: #4f1300; --com: var(--ink) }
+.ink { --ground: var(--ink); --fg: var(--yellow); --str: var(--cream); --com: var(--ochre) }
+section { background: var(--ground); color: var(--fg); padding: clamp(56px, 7.5vw, 120px) var(--edge) }
+.ink a:hover { background: var(--yellow); color: var(--ink) }
+
+.skip { position: absolute; left: -9999px; background: var(--ink); color: var(--yellow); padding: 12px 16px; z-index: 2 }
+.skip:focus { left: 0 }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+/* --- top bar and footer --- */
+
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; padding: 14px var(--edge); font-weight: 700; border-bottom: var(--rule) solid var(--ink) }
+.bar a { text-decoration: none; padding: 4px 0 }
+.bar nav { display: flex; flex-wrap: wrap; gap: 0 clamp(14px, 2vw, 30px) }
+.bar nav a:hover, .bar nav [aria-current] { background: none; color: inherit; box-shadow: inset 0 -3px var(--ink) }
+.home { display: flex; align-items: center; gap: 10px; font: 900 22px/1 Display, sans-serif }
+.home:hover { background: none; color: inherit }
+
+.foot { background: var(--ink); color: var(--yellow); --fg: var(--yellow); padding: 28px var(--edge); display: flex; flex-wrap: wrap; gap: 8px 48px; font-size: 15px }
+.foot a:hover { background: var(--yellow); color: var(--ink) }
+
+/* --- opening --- */
+
+.hero { padding-top: clamp(28px, 4vw, 64px); padding-bottom: 0; overflow: hidden }
+.lead { display: grid; grid-template-columns: 8fr 3fr; gap: var(--gap) calc(var(--gap) * 2); align-items: start }
+.what { font-size: clamp(22px, 2.75vw, 42px); line-height: 1.2; letter-spacing: -.015em; max-width: 26em }
+.ver { border-top: var(--rule) solid var(--ink); padding-top: 12px }
+.ver b { display: block; font: 900 clamp(34px, 3.6vw, 56px)/1.1 Display, sans-serif; letter-spacing: -.03em }
+/* With this tracking the five letters are 2.969 em wide, starting .031 em in, and the capitals are
+   .735 em high. They stand on the ink field below; what is lower than its edge is cut off. */
+.hero h1 { container-type: inline-size; margin: clamp(36px, 5vw, 76px) 0 -1px; line-height: 0; white-space: nowrap }
+.hero h1 > span { display: inline-block; font-size: calc(100cqw / 2.969); height: .735em; line-height: 1; letter-spacing: -.035em; vertical-align: top; translate: -.031em 0 }
+.hero h1 i { display: block; font-style: normal; margin-top: -.129em }
+
+/* --- the signature --- */
+
+.signature { padding-block: clamp(28px, 4vw, 64px) }
+.part { display: grid; grid-template-columns: 7fr 5fr; gap: 2px var(--gap); align-items: baseline; padding: .55em 0; border-top: 1px solid var(--ochre) }
+.part:first-child { border-top: 0 }
+.part dt { font-size: clamp(18px, 2.5vw, 38px); line-height: 1.2; white-space: pre-wrap }
+.part dt code { font-size: 1em; color: var(--cream) }
+.part dt i { font-style: normal }
+.part dt .k { color: var(--yellow) }
+.part dd { font-size: clamp(16px, 1.3vw, 19px) }
+
+/* --- trailer --- */
+
+.trailer { padding-block: clamp(28px, 4vw, 64px) }
+.trailer video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--ink) }
+.screen { position: relative }
+.screen button { position: absolute; left: 0; bottom: 0; font: 900 clamp(20px, 2.8vw, 42px)/1 Display, sans-serif; letter-spacing: -.02em; padding: .55em .8em }
+.trailer p { margin-top: 14px }
+
+/* --- sections --- */
+
+h2 { font-size: clamp(38px, 10.2vw, 168px); letter-spacing: -.03em; line-height: .92; text-transform: uppercase; overflow: hidden; padding-bottom: .2em; margin-bottom: clamp(12px, 1.8vw, 28px) }
+h2 span { display: block }
+h2 a { text-decoration-thickness: .06em; text-underline-offset: .1em }
+.text h2 { overflow: visible }
+.say p { max-width: 38em }
+.say p + p, .say p + .pick { margin-top: 1em }
+.say.wide { margin-bottom: clamp(28px, 3vw, 48px) }
+.say.wide p { font-size: clamp(18px, 1.6vw, 23px); line-height: 1.42; max-width: 42em }
+.note { font-size: 15px; margin-top: 12px }
+
+.demo.side { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--gap) }
+.half { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); gap: 0 var(--gap) }
+.half .wide { grid-column: 1 / -1 }
+.stack { min-width: 0 }
+.state { display: none }
+
+fieldset { border: 0; padding: 0; min-width: 0 }
+legend { padding: 0; font-weight: 700; margin-bottom: 10px }
+.say .pick { margin-top: 28px }
+.pick label { display: block; position: relative; border-top: var(--rule) solid var(--fg); cursor: pointer }
+.pick label:last-child { border-bottom: var(--rule) solid var(--fg) }
+.pick input, .cover input { position: absolute; opacity: 0; width: 100%; height: 100%; inset: 0; margin: 0; cursor: pointer }
+.pick span { display: block; padding: 10px 12px 10px 0; transition: padding .18s var(--snap) }
+.pick label:hover span { padding-left: 12px }
+.pick :checked + span { background: var(--fg); color: var(--yellow); padding-left: 12px }
+.pick :focus-visible + span, .cover :focus-visible + span { outline: 3px solid var(--fg); outline-offset: 3px }
+
+/* --- code --- */
+
+pre { font-size: clamp(13px, 1.06vw, 16px); line-height: 1.6; overflow-x: auto; tab-size: 4 }
+pre code { font-size: 1em; display: block; min-width: max-content }
+pre .l { display: block; white-space: pre }
+pre i { font-style: normal }
+.ic .k, .part .k { font-weight: 700 }
+.ic .s { color: var(--str) }
+.ic .c { color: var(--com) }
+.ic .new { background: var(--cream); --str: var(--oxide); box-shadow: -8px 0 var(--cream), 8px 0 var(--cream) }
+.ic:has(.new, .bad), .half .ic { padding-inline: 8px; margin-inline: -8px }
+.ic .bad { background: var(--oxide); color: var(--cream); --str: var(--cream); padding-block: .15em }
+.ic .bad .k { color: inherit }
+.term { background: var(--ink); color: var(--yellow); padding: 18px 22px; margin-top: 24px }
+.term .cmd { color: var(--cream) }
+.term .e, .term b { font-weight: 700 }
+.term .e { white-space: pre-wrap }
+.term .h { display: flex }
+.term .h > span:first-child { flex: none; white-space: pre }
+.term .hint { white-space: normal; flex: 1 1 0; min-width: 22ch; max-width: 60ch }
+.term code { min-width: 0 }
+.term a:hover { background: var(--yellow); color: var(--ink) }
+.ink .term { border: var(--rule) solid var(--yellow) }
+
+/* --- error sets --- */
+
+.arm { cursor: pointer }
+.arm:hover { background: var(--cream) }
+.cover { display: flex; flex-direction: column; align-items: flex-start; gap: 8px }
+.cover label { position: relative; display: block }
+.cover span { display: block; font: 900 clamp(26px, 3.3vw, 52px)/1 Display, sans-serif; letter-spacing: -.03em; padding: .16em .3em .2em; background: var(--ink); color: var(--yellow); border: var(--rule) solid var(--ink); transition: translate .22s var(--snap) }
+.cover input:not(:checked) + span { background: none; color: var(--oxide); border-color: var(--oxide); text-decoration: line-through; text-decoration-thickness: .1em; translate: 1.1em 0 }
+
+/* --- capabilities --- */
+
+.with-plug { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 320px); gap: var(--gap); align-items: end }
+.plug { width: 100%; height: auto; overflow: hidden; font: 400 17px Code, monospace; text-anchor: middle }
+.plug .big { font-weight: 700; font-size: 25px }
+.plug .on { fill: var(--yellow) }
+.plug .body, .plug .cord { fill: var(--ink) }
+.plug .cream { fill: var(--cream) }
+.plug .yellow { fill: var(--yellow) }
+
+/* --- property tests --- */
+
+.shrink { margin-top: 32px; border-top: var(--rule) solid var(--ink); padding-top: 16px }
+.shrink h3 { font-size: clamp(20px, 1.9vw, 28px); letter-spacing: -.01em; word-spacing: .06em }
+.run { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px 20px; margin: 16px 0 }
+.run label { min-width: 8.5em; font-variant-numeric: tabular-nums }
+button { font: 700 17px/1 Text, sans-serif; background: var(--ink); color: var(--yellow); border: var(--rule) solid var(--ink); border-radius: 0; padding: 11px 18px; cursor: pointer }
+button:hover { background: var(--yellow); color: var(--ink) }
+.shrink ol { list-style: none; border-left: var(--rule) solid var(--ink); height: calc(var(--slots) * 40px); font: 700 clamp(13px, 1.1vw, 16px)/34px Code, monospace }
+.shrink li { background: var(--ink); color: var(--yellow); height: 34px; margin-bottom: 6px; width: calc(var(--w) * 100%); min-width: 2em; white-space: nowrap }
+.shrink li span { padding-left: 10px }
+.shrink p { font-size: 15px }
+
+input[type=range] { appearance: none; width: 100%; height: 34px; background: linear-gradient(var(--fg), var(--fg)) center / 100% var(--rule) no-repeat; cursor: pointer; margin: 0; border-radius: 0 }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 34px; background: var(--fg); border: 0; border-radius: 0 }
+input[type=range]::-moz-range-thumb { width: 16px; height: 34px; background: var(--fg); border: 0; border-radius: 0 }
+
+/* --- tasks --- */
+
+.lanes { position: relative; margin-top: 28px; padding-bottom: 44px }
+.lane { position: relative; height: 40px; margin-bottom: 6px; border-bottom: 1px solid var(--ink) }
+.lane b { position: absolute; left: 0; top: 7px; font: 700 15px/26px Code, monospace }
+.lane span { position: absolute; left: 72px; top: 0; height: 40px; width: calc((100% - 72px) * var(--w)); background: var(--ink); color: var(--yellow); transform-origin: 0 }
+.lane em { font: 700 15px/40px Code, monospace; padding-left: 12px; white-space: nowrap }
+.lane.cancelled span { background: none; color: var(--ink); box-shadow: inset 0 0 0 var(--rule) var(--ink) }
+.lane.raises span { background: #4f1300; color: var(--cream) }
+.end { position: absolute; left: 72px; right: 0; top: 0; bottom: 8px; pointer-events: none }
+.end::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(100% * var(--w) - var(--rule)); width: var(--rule); background: var(--cream) }
+.end span { position: absolute; bottom: 0; right: calc(100% - 100% * var(--w) + 12px); font-weight: 700; white-space: nowrap }
+
+/* --- arithmetic --- */
+
+.knob label { display: block; font-size: clamp(20px, 2.4vw, 36px); font-weight: 400 }
+.knob label code { font-size: 1em }
+.knob output { display: inline-block; min-width: 3ch; font-weight: 700 }
+.knob input { margin: 14px 0 28px }
+.results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: var(--rule) solid var(--ink); border-bottom: var(--rule) solid var(--ink) }
+.results > div { padding: 16px var(--gap) 18px; border-left: var(--rule) solid var(--ink) }
+.results > div:first-child { border-left: 0; padding-left: 0 }
+.results h3 { font: 400 clamp(15px, 1.35vw, 20px)/1.3 Code, monospace }
+.results output { --size: clamp(64px, 12.5vw, 200px); display: flex; align-items: center; height: calc(var(--size) * 1.05); font: 900 var(--size)/1 Display, sans-serif; letter-spacing: -.035em; margin-left: -.03em }
+.results .panic output { font-size: calc(var(--size) * .67); color: var(--oxide) }
+
+/* --- C --- */
+
+.pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gap); align-items: start }
+figcaption { font-weight: 700; border-top: var(--rule) solid var(--ink); padding: 10px 0 16px }
+
+/* --- speed --- */
+
+table { border-collapse: collapse; text-align: left; width: 100% }
+.n { text-align: right; font-variant-numeric: tabular-nums }
+.bench { margin-bottom: 40px }
+.bench caption { text-align: left; font-weight: 700; padding-bottom: 14px }
+.bench thead th { border-bottom: var(--rule) solid var(--ink); padding-bottom: 8px; vertical-align: bottom; white-space: nowrap }
+.bench thead .n { padding-left: 18px }
+.bench tbody th { width: 72%; padding: 8px 0; font: 400 clamp(14px, 1.2vw, 18px)/1.3 Code, monospace }
+.bench .name { display: inline-block; width: 10em; vertical-align: middle }
+.bench .track { display: inline-flex; width: calc(100% - 10.2em); height: 38px; vertical-align: middle; position: relative }
+.track::after { content: ""; position: absolute; top: -9px; bottom: -9px; left: calc(100% * var(--one)); width: 0; border-left: 3px dashed var(--cream) }
+.track .c { width: calc(100% * var(--w)); background: var(--ink) }
+.track .over { width: calc(100% * var(--w)); background: var(--oxide) }
+.bench td { padding: 8px 0 8px 18px; font: 400 clamp(14px, 1.2vw, 18px)/1.3 Code, monospace }
+.bench .ratio { font: 900 clamp(24px, 3vw, 48px)/1 Display, sans-serif; letter-spacing: -.03em }
+.cols { columns: 2; column-gap: calc(var(--gap) * 1.5) }
+.cols p, .cols ul { margin-bottom: 1em; break-inside: avoid }
+.cols ul { padding-left: 1.1em; list-style: square }
+.cols li + li { margin-top: .35em }
+
+/* --- run, origins --- */
+
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap) }
+.steps > div { border-top: var(--rule) solid var(--yellow); padding-top: 14px }
+.steps h3, .tools h3 { font: 700 18px/1.3 Text, sans-serif; margin-bottom: 14px }
+.steps .term { margin-top: 0; margin-bottom: 14px }
+.tools { margin-top: clamp(36px, 4vw, 64px); border-top: var(--rule) solid var(--yellow); padding-top: 14px }
+.tools dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--gap); margin-bottom: 20px }
+#origins h2 { text-transform: none }
+.split { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: var(--gap) }
+.split .say p { font-size: clamp(17px, 1.4vw, 21px) }
+.from caption { text-align: left; font-weight: 700; padding-bottom: 10px }
+.from tr { border-top: var(--rule) solid var(--ink) }
+.from tr:last-child { border-bottom: var(--rule) solid var(--ink) }
+.from th { font: 900 clamp(24px, 2.6vw, 40px)/1 Display, sans-serif; letter-spacing: -.03em; padding: 10px var(--gap) 12px 0; width: 1% }
+
+/* --- documentation --- */
+
+.book { display: grid; grid-template-columns: 272px minmax(0, 1fr) }
+nav.side { display: block; padding: 32px 24px 48px var(--edge) }
+nav.side ul { list-style: none; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding: 4px; margin-left: -4px }
+nav.side li a { display: block; padding: 5px 8px; margin-left: -8px; font-weight: 700; text-decoration: none }
+nav.side [aria-current] { background: var(--ink); color: var(--yellow) }
+nav.side ol { list-style: none; padding: 6px 0 10px }
+nav.side ol a { font-weight: 500; font-size: 15px; line-height: 1.35; padding: 4px 8px }
+article { background: var(--cream); --ground: var(--cream); padding-bottom: 72px; min-width: 0 }
+article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edge) clamp(20px, 2.4vw, 36px); font-size: clamp(36px, 6.6vw, 104px); letter-spacing: -.03em; line-height: 1; overflow-wrap: break-word }
+.text { padding: 36px var(--edge) 0; max-width: calc(860px + 2 * var(--edge)) }
+.text > * + * { margin-top: 1.05em }
+.text h2 { font-size: clamp(28px, 3vw, 42px); letter-spacing: -.03em; text-transform: none; line-height: 1.05; margin: 1.9em 0 0; padding: 14px 0 0; border-top: var(--rule) solid var(--ink) }
+.text > h2:first-child { margin-top: 0 }
+.text h3 { font-size: 22px; letter-spacing: -.02em; line-height: 1.2; margin-top: 1.9em }
+.text h2 code, .text h3 code { font-size: .86em; font-weight: 700 }
+.text h4 { margin-top: 1.6em }
+.text ul, .text ol { padding-left: 1.4em }
+.text li + li { margin-top: .4em }
+.text li > ul, .text li > ol, .text li > p, .text li > pre { margin-top: .5em }
+.text ul { list-style: square }
+.text pre { background: var(--yellow); padding: 18px 20px; font-size: 14.5px }
+.text pre.term { background: var(--ink) }
+.text :not(pre) > code { background: rgb(255 203 5 / .45); padding: .08em .25em }
+.text a > code { background: none; padding: 0 }
+.text hr { border: 0; border-top: var(--rule) solid var(--ink) }
+.table { overflow-x: auto }
+.table th, .table td { padding: 8px 18px 8px 0; vertical-align: top; border-bottom: 1px solid var(--ink) }
+.table thead th { border-bottom-width: var(--rule); font-weight: 700 }
+.turn { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); padding: 64px var(--edge) 0; max-width: calc(860px + 2 * var(--edge)) }
+.turn a { border-top: var(--rule) solid var(--ink); padding: 10px 0; font: 900 26px/1.1 Display, sans-serif; letter-spacing: -.02em; text-decoration: none }
+.turn small { display: block; font: 500 15px/1.6 Text, sans-serif; letter-spacing: 0 }
+
+/* --- narrower --- */
+
+@media (max-width: 1080px) {
+  .demo.side, .half, .pair, .split { grid-template-columns: minmax(0, 1fr) }
+  .half > pre { margin-bottom: 28px }
+  .steps { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 860px) {
+  .lead { grid-template-columns: 1fr }
+  .cols { columns: 1 }
+  .book { grid-template-columns: minmax(0, 1fr) }
+  nav.side { padding: 16px var(--edge) }
+  nav.side ul { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 0 18px }
+  nav.side ol { display: none }
+}
+@media (max-width: 640px) {
+  .bar nav { font-size: 15px; gap: 0 12px }
+  .bench thead th { font-size: 14px }
+  .bench thead .n { padding-left: 8px }
+  .part { grid-template-columns: 1fr; padding: .7em 0 }
+  .part dt { white-space: normal }
+  .with-plug { grid-template-columns: minmax(0, 1fr) }
+  .plug { max-width: 260px }
+  .term { padding: 14px 16px; margin-inline: calc(var(--edge) * -1) }
+  .steps .term, .text .term { margin-inline: 0 }
+  .term .h { display: block }
+  .term .hint { display: block; min-width: 0 }
+  .run { grid-template-columns: auto 1fr }
+  .run input { grid-column: 1 / -1 }
+  .results { grid-template-columns: 1fr }
+  .results > div, .results > div:first-child { border-left: 0; padding: 12px 0; border-top: 1px solid var(--ink) }
+  .results > div:first-child { border-top: 0 }
+  .results output { --size: 88px }
+  .bench tbody th { width: auto }
+  .bench .name, .bench .track { display: flex; width: 100% }
+  .bench .track { height: 24px; margin-top: 4px }
+  .bench td { vertical-align: bottom; padding-left: 12px }
+  .bench .ratio { font-size: 24px }
+  .tools dl { grid-template-columns: 1fr; gap: 0 }
+  .tools dd { margin-bottom: 10px }
+}
+
+/* --- motion: type and flat shapes only, and only for those who want it --- */
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth }
+  .hero h1 i { animation: rise .7s calc(var(--i) * 70ms) var(--snap) backwards }
+  @keyframes rise { from { transform: translateY(100%) } }
+  .js .state.on .term { animation: drop .28s var(--snap) }
+  @keyframes drop { from { transform: translateY(-18px) } }
+  .js .state.on .bad, .js .state.on .new { animation: wipe .3s var(--snap) }
+  @keyframes wipe { from { clip-path: inset(0 100% 0 0) } }
+  .js .state.on .plug .in { animation: plug .45s cubic-bezier(.5, 0, .2, 1) }
+  @keyframes plug { from { transform: translateY(-190px) } }
+  .js .state.on .lane span { animation: grow calc(var(--w) * 1.1s) linear }
+  @keyframes grow { from { transform: scaleX(0) } }
+  @supports (animation-timeline: view()) {
+    section > h2 > span { animation: up linear both; animation-timeline: --title; animation-range: entry 0% entry 90% }
+    section > h2 { view-timeline: --title }
+    @keyframes up { from { transform: translateY(100%) } }
+    .track .c, .track .over { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% entry 160%; transform-origin: 0 }
+    .track .over { animation-name: slide }
+    @keyframes slide { from { transform: translateX(-60%) scaleX(0) } }
+  }
+}

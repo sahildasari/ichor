@@ -1,0 +1,42 @@
+# The Ichor website
+
+A static site: plain HTML, CSS and one script, no framework, no request to another host. The
+build needs Node only.
+
+```sh
+node site/build.mjs                    # writes site/dist/ (ignored by git)
+node site/serve.mjs                    # http://localhost:4173/
+node site/serve.mjs --base /ichor/     # the same below a path, as GitHub Pages serves a project
+```
+
+## Where the content comes from
+
+| On the site | Source |
+|---|---|
+| documentation | `docs/*.md` and `SPEC.md` |
+| example programs and their output | `examples/`, `examples/expected/`, the table in `README.md` |
+| benchmark numbers, the shrinking steps | `media/data.json` |
+| status, and the notes under the benchmarks | the marked blocks in `README.md` |
+| video | `media/out/ichor-demo.mp4`, copied by the build |
+| programs on the landing page | `site/src/samples.mjs` |
+| their output | `site/src/captured.json`, recorded from `bin/ichor` |
+
+After a release, or after changing a sample, record the outputs again and rebuild:
+
+```sh
+node site/tools/capture.mjs
+node site/build.mjs
+```
+
+Never edit `captured.json` by hand.
+
+## Settings
+
+`site/config.json`. `repo` is the public address of the repository. While it is empty, the
+links that need it are left out. `posterAt` is the second of the trailer used as its still
+(needs `ffmpeg` at build time; without it the build uses `poster`).
+
+## Fonts
+
+Inter and JetBrains Mono, under the SIL Open Font License (`src/fonts/OFL.txt`), reduced to the
+characters the site uses by `site/tools/pack-fonts.mjs`.

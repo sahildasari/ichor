@@ -1,0 +1,54 @@
+// The parts every page shares: head, top bar, footer, the mark.
+
+import { esc } from './ichor.mjs'
+
+// The drop of the trailer (media/trailer/kit.py), as a polygon, with a lowercase i cut out of it.
+const DROP = Array.from({ length: 72 }, (_, i) => {
+  const a = 2 * Math.PI * i / 72
+  return `${(50 + Math.sin(a) * Math.sin(a / 2) ** 1.6 * 50).toFixed(1)},${(50 - Math.cos(a) * 50).toFixed(1)}`
+}).join(' ')
+export const markSvg = (ink, ground, attrs = '') =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 0 72 100" ${attrs}><polygon points="${DROP}" fill="${ink}"/>` +
+  `<path d="M45 35h10v10H45zM45 54h10v30H45z" fill="${ground}"/></svg>`
+
+export function shell({ title, description, root, page, site, body, script }) {
+  const nav = [
+    ['language', 'Language', root + '#ownership'],
+    ['speed', 'Speed', root + '#speed'],
+    ['run', 'Run it', root + '#run'],
+    ['examples', 'Examples', root + 'examples/'],
+    ['docs', 'Docs', root + 'docs/'],
+    ...(site.repo ? [['source', 'Source', site.repo]] : []),
+  ]
+  const home = root || './'
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+<meta name="theme-color" content="#ffcb05">
+<link rel="icon" href="${root}assets/mark.svg" type="image/svg+xml">
+<link rel="preload" href="${root}assets/inter-display-black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${root}assets/style.css">
+</head>
+<body class="${page}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+<a class="home" href="${home}">${markSvg('currentColor', 'var(--yellow)', 'width="20" height="28" aria-hidden="true"')}Ichor</a>
+<nav aria-label="Site">${nav.map(([id, label, href]) =>
+    `<a href="${href}"${id === page ? ' aria-current="true"' : ''}>${label}</a>`).join('')}</nav>
+</header>
+<main id="main">
+${body}
+</main>
+<footer class="foot">
+<p>Ichor ${esc(site.version)}. MIT licence.</p>
+<p>Inspired by <a href="${site.blood}">Blood</a>.</p>
+<p>Set in Inter and JetBrains Mono, under the <a href="${root}assets/OFL.txt">SIL Open Font License</a>.</p>
+</footer>
+${script ? `<script src="${root}assets/site.js" defer></script>\n` : ''}</body>
+</html>
+`
+}

@@ -5,3 +5,4 @@ node_modules/
 .claude/
 media/out/stills/
 __pycache__/
+/site/dist/
