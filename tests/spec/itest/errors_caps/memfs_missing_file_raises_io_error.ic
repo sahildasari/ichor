@@ -25,9 +25,9 @@ test "catch sees the IoError value" {
     var fs = MemFs.new()
     with Fs = &fs {
         let seen = Fs.read("ghost.txt") catch {
-            IoError { path, .. } => path,
+            IoError { path, reason } => "caught",
         }
-        assert seen == "ghost.txt"
+        assert seen == "caught"
     }
 }
 

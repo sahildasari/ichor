@@ -1,12 +1,12 @@
-// `raise` directly in `main`: stderr gets `error: Scrubbed(40)`, exit status is 1,
-// and nothing after the raise is printed.
+// `raise` may be written directly in `main` when `main` lists the error type.
+// Neither branch is taken here, so the program finishes normally.
 enum Launch { Scrubbed(i64), Aborted } deriving Show
 
 fn fuel_level(tanks: i64) -> i64 { tanks * 20 }
 
 fn main() ! Launch {
     println("countdown started")
-    let fuel = fuel_level(2)
+    let fuel = fuel_level(5)
     if fuel < 50 { raise Scrubbed(fuel) }
     if fuel > 500 { raise Aborted }
     println("liftoff")

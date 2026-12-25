@@ -1,0 +1,15 @@
+// `main` lists OutOfInk, so `?` may propagate out of it. No page fails here,
+// so the program finishes normally.
+struct OutOfInk { page: i64 } deriving Show
+
+fn print_page(page: i64) ! OutOfInk uses Console {
+    if page == 9 { raise OutOfInk { page: page } }
+    println("page {page}")
+}
+
+fn main() ! OutOfInk {
+    for page in 1..4 {
+        print_page(page)?
+    }
+    println("done")
+}

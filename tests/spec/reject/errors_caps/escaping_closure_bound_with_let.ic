@@ -1,16 +1,13 @@
-//! error: E0512 @18
+//! error: E0512 @15
 interface Bell { fn ring(times: i64) -> i64 }
 
-struct Tower { rung: i64 }
+struct Tower { pitch: i64 }
 
 impl Bell for Tower {
-    fn ring(inout self, times: i64) -> i64 {
-        self.rung += times
-        self.rung
-    }
+    fn ring(self, times: i64) -> i64 { self.pitch * times }
 }
 
-fn tower() -> Tower { Tower { rung: 0 } }
+fn tower() -> Tower { Tower { pitch: 3 } }
 
 fn main() {
     with Bell = tower() {
