@@ -44,6 +44,7 @@ export type ConvMode =
   | "wrap" // T.wrap(x)
   | "sat" // T.sat(x)
   | "from"; // f64.from(x)
+// `T.try(x)` is lowered by the checker to `if <fits> { Some(<conversion>) } else { None }`.
 
 export type TExpr =
   | (Node & { kind: "IntLit"; value: bigint })
@@ -62,6 +63,10 @@ export type TExpr =
   | (Node & { kind: "Builtin"; def: BuiltinDef; typeArgs: Type[]; args: TArg[]; text: string })
   | (Node & { kind: "Conv"; mode: ConvMode; operand: TExpr })
   | (Node & { kind: "Tuple"; elems: TExpr[] })
+  | (Node & { kind: "ListLit"; elems: TExpr[] }) // `[a, b, c]`; `type` is `List<T>`
+  | (Node & { kind: "Index"; obj: TExpr; index: TExpr; coll: "list" | "map" }) // `xs[i]`, `m[k]`
+  | (Node & { kind: "Deref"; obj: TExpr }) // `*b` (also inserted by auto-dereference of a `Box`)
+  | (Node & { kind: "Default" }) // `T.default()`
   | (Node & { kind: "TupleField"; obj: TExpr; index: number })
   | (Node & { kind: "Field"; obj: TExpr; field: FieldInfo })
   | (Node & { kind: "StructLit"; decl: StructInfo; inits: FieldInitT[]; base: TExpr | null })
@@ -74,6 +79,17 @@ export type TExpr =
   | (Node & { kind: "WhileLet"; pat: TPat; scrut: TExpr; body: TExpr })
   | (Node & { kind: "Loop"; body: TExpr })
   | (Node & { kind: "ForRange"; local: LocalVar; lo: TExpr; hi: TExpr; inclusive: boolean; body: TExpr })
+  | (Node & {
+      kind: "ForEach";
+      /** matched against each item: the element, `(key, value)`, or `(index, element)` with `enumerate` */
+      pat: TPat;
+      iter: TExpr;
+      source: "list" | "map" | "set";
+      enumerate: boolean;
+      /** `for x in &xs`: `pat` is a `Bind` (or `Wild`) whose local points at the element */
+      byRef: boolean;
+      body: TExpr;
+    })
   | (Node & { kind: "Break"; value: TExpr | null })
   | (Node & { kind: "Continue" })
   | (Node & { kind: "Return"; value: TExpr | null })
@@ -125,6 +141,8 @@ export function isPlace(e: TExpr): boolean {
       return true;
     case "Field":
     case "TupleField":
+    case "Index":
+    case "Deref":
       return isPlace(e.obj);
     default:
       return false;
@@ -138,8 +156,126 @@ export function placeRoot(e: TExpr): LocalVar | null {
       return e.local;
     case "Field":
     case "TupleField":
+    case "Index":
+    case "Deref":
       return placeRoot(e.obj);
     default:
       return null;
+  }
+}
+
+export interface PlacePath {
+  root: LocalVar;
+  /** field names, tuple indexes, `[]` for an element and `*` for the contents of a box */
+  path: string[];
+}
+
+/** The path of a place: its root variable and what is selected from it. */
+export function placePath(e: TExpr): PlacePath | null {
+  const sub = (obj: TExpr, seg: string): PlacePath | null => {
+    const p = placePath(obj);
+    return p && { root: p.root, path: [...p.path, seg] };
+  };
+  switch (e.kind) {
+    case "Local":
+      return { root: e.local, path: [] };
+    case "Field":
+      return sub(e.obj, e.field.name);
+    case "TupleField":
+      return sub(e.obj, String(e.index));
+    case "Index":
+      return sub(e.obj, "[]");
+    case "Deref":
+      return sub(e.obj, "*");
+    default:
+      return null;
+  }
+}
+
+/** Two places overlap when one is a prefix of the other (`a[i]` and `a[j]` always do). */
+export function pathsOverlap(a: PlacePath, b: PlacePath): boolean {
+  if (a.root !== b.root) return false;
+  const n = Math.min(a.path.length, b.path.length);
+  for (let i = 0; i < n; i++) if (a.path[i] !== b.path[i]) return false;
+  return true;
+}
+
+/** The expressions directly inside a statement. */
+export function stmtExprs(s: TStmt): TExpr[] {
+  switch (s.kind) {
+    case "Let":
+      return s.else ? [s.init, s.else] : [s.init];
+    case "Assign":
+      return [s.target, s.value];
+    case "Expr":
+    case "Defer":
+      return [s.expr];
+    case "Assert":
+      return s.message ? [s.cond, s.message] : [s.cond];
+  }
+}
+
+/** The direct sub-expressions of an expression (including those of a block's statements). */
+export function childExprs(e: TExpr): TExpr[] {
+  switch (e.kind) {
+    case "IntLit":
+    case "FloatLit":
+    case "BoolLit":
+    case "CharLit":
+    case "StrLit":
+    case "Unit":
+    case "Local":
+    case "Const":
+    case "Default":
+    case "Continue":
+    case "Error":
+      return [];
+    case "Interp":
+      return e.parts.filter((p): p is TExpr => typeof p !== "string");
+    case "Unary":
+    case "Conv":
+      return [e.operand];
+    case "Binary":
+    case "Logical":
+      return [e.lhs, e.rhs];
+    case "Call":
+    case "Builtin":
+      return e.args.map((a) => a.expr);
+    case "Tuple":
+    case "ListLit":
+      return e.elems;
+    case "TupleField":
+    case "Field":
+    case "Deref":
+      return [e.obj];
+    case "Index":
+      return [e.obj, e.index];
+    case "StructLit":
+      return [...e.inits.map((i) => i.value), ...(e.base ? [e.base] : [])];
+    case "Variant":
+      return e.inits.map((i) => i.value);
+    case "Block":
+      return [...e.stmts.flatMap(stmtExprs), ...(e.tail ? [e.tail] : [])];
+    case "If":
+      return [e.cond, e.then, ...(e.else ? [e.else] : [])];
+    case "IfLet":
+      return [e.scrut, e.then, ...(e.else ? [e.else] : [])];
+    case "Match":
+      return [e.scrut, ...e.arms.flatMap((a) => (a.guard ? [a.guard, a.body] : [a.body]))];
+    case "While":
+      return [e.cond, e.body];
+    case "WhileLet":
+      return [e.scrut, e.body];
+    case "Loop":
+      return [e.body];
+    case "ForRange":
+      return [e.lo, e.hi, e.body];
+    case "ForEach":
+      return [e.iter, e.body];
+    case "Break":
+    case "Return":
+      return e.value ? [e.value] : [];
+    case "NeverTo":
+      return [e.inner];
   }
 }

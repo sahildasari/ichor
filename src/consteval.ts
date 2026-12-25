@@ -33,27 +33,31 @@ export function evalConst(cx: Checker, c: ConstInfo): void {
   cx.scope = null;
   cx.pushScope();
   try {
-    let te: TExpr;
-    if (c.ast.type) {
-      c.type = resolveType(cx, c.ast.type);
-      te = cx.expect(c.ast.value, c.type);
-    } else {
-      te = cx.checkExpr(c.ast.value, null);
-      cx.finishLiterals();
-      c.type = prune(te.type);
-    }
-    cx.finishLiterals();
-    if (prune(te.type).k !== "error" && prune(c.type).k !== "error") {
-      try {
-        c.value = evalExpr(cx, te);
-      } catch (e) {
-        if (!(e instanceof ConstError)) throw e;
-        cx.error(e.code, e.message, e.span);
+    // a constant is checked in its own module, whoever asks for its value first
+    cx.inModule(c.module, () => {
+      const mark = cx.inferenceMark();
+      let te: TExpr;
+      if (c.ast.type) {
+        c.type = resolveType(cx, c.ast.type);
+        te = cx.expect(c.ast.value, c.type);
+      } else {
+        te = cx.checkExpr(c.ast.value, null);
+        cx.finishInference(mark);
+        c.type = prune(te.type);
+      }
+      cx.finishInference(mark);
+      if (prune(te.type).k !== "error" && prune(c.type).k !== "error") {
+        try {
+          c.value = evalExpr(cx, te);
+        } catch (e) {
+          if (!(e instanceof ConstError)) throw e;
+          cx.error(e.code, e.message, e.span);
+          c.type = ERROR;
+        }
+      } else {
         c.type = ERROR;
       }
-    } else {
-      c.type = ERROR;
-    }
+    });
   } finally {
     cx.popScope();
     cx.body = savedBody;

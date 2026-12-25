@@ -1,0 +1,5 @@
+// std.math: mathematical constants (SPEC.md §12). The functions (`sqrt`, `sin`, ...) are
+// methods of the float types.
+
+pub const PI: f64 = 3.141592653589793
+pub const E: f64 = 2.718281828459045

@@ -1,15 +1,16 @@
 // Checking of literals, names, operators, tuples and field access.
 
+import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
 import { typeRefOf } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
 import { BUILTIN_FNS } from "./builtins.ts";
 import type { TExpr } from "./tast.ts";
-import type { Type, VariantInfo, NominalInfo } from "./types.ts";
+import type { Type, VariantInfo, NominalInfo, ItemInfo, ModuleInfo, StructType, EnumType } from "./types.ts";
 import {
-  prune, unify, typeStr, hasTrait, isNumeric, isIntLike, isFloatLike, nominalType, intMin, intMax,
-  BOOL, CHAR, STR, UNIT, ERROR,
+  prune, unify, typeStr, isNumeric, isIntLike, isFloatLike, nominalType, intMin, intMax, fieldTypeIn, listOf,
+  BOOL, CHAR, STR, UNIT, ERROR, U64,
 } from "./types.ts";
 
 const COMPARISONS = new Set(["==", "!=", "<", "<=", ">", ">="]);
@@ -35,8 +36,100 @@ export function findVariant(decl: NominalInfo, name: string): VariantInfo | null
   return decl.variants.find((v) => v.name === name) ?? null;
 }
 
+/** The variant `name` of one of the public enums of another module (`geo.Circle`). */
+export function variantOfModule(mod: ModuleInfo, name: string): VariantInfo | null {
+  for (const e of mod.enums) {
+    if (!e.pub) continue;
+    const v = e.variants.find((x) => x.name === name);
+    if (v) return v;
+  }
+  return null;
+}
+
+/**
+ * The type of a use of the struct or enum `decl`: with the given generic arguments, or with
+ * fresh inference variables that the expected type (a hint) and the fields then decide.
+ */
+export function instNominal(
+  cx: Checker,
+  decl: NominalInfo,
+  args: Type[] | null,
+  span: Span,
+  expected: Type | null,
+): StructType | EnumType {
+  if (args !== null || decl.generics.length === 0) return nominalType(decl, args ?? []);
+  const t = nominalType(
+    decl,
+    decl.generics.map((g) => cx.freshInfer(span, `the type argument \`${g.name}\` of \`${decl.name}\``)),
+  );
+  cx.hint(t, expected);
+  return t;
+}
+
+/**
+ * Resolves a dotted path that names a struct, a variant or another item: `Name`, `Enum.Variant`,
+ * `module.Name`, `module.Enum.Variant`, `module.Variant`. Reports E0201/E0203/E0204 itself.
+ */
+export function resolvePath(cx: Checker, path: A.Ident[], what: string): ItemInfo | VariantInfo | null {
+  let i = 0;
+  let mod: ModuleInfo | null = null;
+  if (path.length > 1) {
+    mod = cx.moduleAlias(path[0]!.name);
+    if (mod !== null) i = 1;
+  }
+  const first = path[i]!;
+  const rest = path.length - i - 1;
+  const full = path.map((p) => p.name).join(".");
+  if (rest === 0) {
+    if (mod !== null) {
+      if (mod.items.has(first.name)) return cx.itemOf(mod, first);
+      const v = variantOfModule(mod, first.name);
+      if (v) return v;
+      cx.error("E0201", `module \`${mod.name}\` has no item \`${first.name}\``, first.span);
+      return null;
+    }
+    if (first.name === "Self") {
+      const self = cx.body?.selfType;
+      if (self && (self.k === "struct" || self.k === "enum")) return self.decl;
+      cx.error("E0201", "`Self` does not name a struct here", first.span);
+      return null;
+    }
+    const item = cx.item(first.name);
+    if (item) return item;
+    const v = lookupBareVariant(cx, first.name, first.span);
+    if (v === "ambiguous") return null;
+    if (v) return v;
+    const future = futureName(first.name);
+    if (future) cx.diags.unimplemented(future, first.span);
+    else cx.error("E0201", `unknown ${what} \`${first.name}\``, first.span);
+    return null;
+  }
+  if (rest === 1) {
+    const item = mod !== null ? (mod.items.has(first.name) ? cx.itemOf(mod, first) : undefined) : cx.item(first.name);
+    if (item === null) return null;
+    if (item && item.kind === "enum") {
+      const v = findVariant(item, path[i + 1]!.name);
+      if (v) return v;
+      cx.error("E0201", `enum \`${item.name}\` has no variant \`${path[i + 1]!.name}\``, path[i + 1]!.span);
+      return null;
+    }
+    if (item) {
+      cx.error("E0201", `\`${first.name}\` is not an enum`, first.span);
+      return null;
+    }
+  }
+  cx.error("E0201", `unknown ${what} \`${full}\``, path[0]!.span);
+  return null;
+}
+
 /** A unit variant used as a value. */
-export function unitVariant(cx: Checker, v: VariantInfo, span: A.Ident["span"]): TExpr {
+export function unitVariant(
+  cx: Checker,
+  v: VariantInfo,
+  span: A.Ident["span"],
+  args: Type[] | null = null,
+  expected: Type | null = null,
+): TExpr {
   if (v.shape !== "unit") {
     cx.error(
       "E0303",
@@ -47,8 +140,40 @@ export function unitVariant(cx: Checker, v: VariantInfo, span: A.Ident["span"]):
     );
     return cx.errorExpr(span);
   }
-  if (v.owner.generics.length > 0) return cx.errorExpr(span);
-  return { kind: "Variant", variant: v, inits: [], type: nominalType(v.owner), span };
+  return { kind: "Variant", variant: v, inits: [], type: instNominal(cx, v.owner, args, span, expected), span };
+}
+
+/** The value an item denotes when its name is used as an expression. */
+export function itemValue(cx: Checker, item: ItemInfo, name: string, span: Span, expected: Type | null): TExpr {
+  switch (item.kind) {
+    case "const":
+      evalConst(cx, item);
+      return { kind: "Const", decl: item, type: item.type, span };
+    case "fn":
+      return cx.unimpl("function values (using a function without calling it)", span);
+    case "struct":
+      if (item.fields.length === 0) {
+        // unit struct used as a value: `Closed`
+        return { kind: "StructLit", decl: item, inits: [], base: null, type: instNominal(cx, item, null, span, expected), span };
+      }
+      cx.error("E0301", `\`${name}\` is a struct; write \`${name} { .. }\` to make a value`, span);
+      return cx.errorExpr(span);
+    case "enum":
+      cx.error("E0301", `\`${name}\` is an enum; write \`${name}.Variant\` to make a value`, span);
+      return cx.errorExpr(span);
+    case "alias":
+      cx.error("E0301", `\`${name}\` is a type, not a value`, span);
+      return cx.errorExpr(span);
+  }
+}
+
+/** Looks through boxes: `Box<T>` values are dereferenced automatically for fields and methods. */
+export function autoDeref(cx: Checker, e: TExpr): TExpr {
+  for (;;) {
+    const t = cx.resolved(e.type);
+    if (t.k !== "app" || t.name !== "Box") return e;
+    e = { kind: "Deref", obj: e, type: t.args[0]!, span: e.span };
+  }
 }
 
 /** The trait behind each overloadable operator (SPEC.md §7). */
@@ -78,7 +203,7 @@ function checkArith(cx: Checker, e: Extract<A.Expr, { kind: "Binary" }>, expecte
   const t = prune(lhs.type);
   const bad = (need: string): TExpr => {
     const opTrait = OP_TRAITS[op];
-    if (opTrait !== undefined && (t.k === "struct" || t.k === "enum")) {
+    if (opTrait !== undefined && (t.k === "struct" || t.k === "enum" || t.k === "param")) {
       cx.error("E0602", `\`${typeStr(t)}\` does not implement \`${opTrait}\`, needed by \`${op}\``, e.span);
       return { kind: "Error", type: ERROR, span: e.span };
     }
@@ -88,17 +213,13 @@ function checkArith(cx: Checker, e: Extract<A.Expr, { kind: "Binary" }>, expecte
   switch (op) {
     case "==":
     case "!=":
-      if (!hasTrait(t, "Eq")) {
-        cx.error("E0602", `\`${typeStr(t)}\` does not implement \`Eq\`, needed by \`${op}\``, e.span, "add `deriving Eq`");
-      }
+      cx.requireTrait(t, "Eq", e.span, `needed by \`${op}\``);
       return { kind: "Binary", op, lhs, rhs, type: BOOL, span: e.span };
     case "<":
     case "<=":
     case ">":
     case ">=":
-      if (!hasTrait(t, "Ord")) {
-        cx.error("E0602", `\`${typeStr(t)}\` does not implement \`Ord\`, needed by \`${op}\``, e.span, "add `deriving Ord`");
-      }
+      cx.requireTrait(t, "Ord", e.span, `needed by \`${op}\``);
       return { kind: "Binary", op, lhs, rhs, type: BOOL, span: e.span };
     case "+":
       if (t.k === "str") return { kind: "Binary", op, lhs, rhs, type: STR, span: e.span };
@@ -173,50 +294,44 @@ export const exprHandlers: ExprHandlers = {
         parts.push(cx.coerce(te, UNIT));
         continue;
       }
-      if (t.k !== "error" && !hasTrait(t, "Show")) {
-        cx.error(
-          "E0602",
-          `\`${typeStr(t)}\` does not implement \`Show\`, needed to interpolate it into a string`,
-          p.span,
-          "add `deriving Show`",
-        );
-      }
+      cx.requireTrait(t, "Show", p.span, "needed to interpolate it into a string");
       parts.push(te);
     }
     return { kind: "Interp", parts, type: STR, span: e.span };
   },
 
-  Name(cx, e) {
-    if (e.typeArgs !== null) return cx.unimpl("generic arguments", e.span);
-    const local = cx.lookup(e.name);
+  Name(cx, e, expected) {
+    const local = e.typeArgs === null ? cx.lookup(e.name) : null;
     if (local) return { kind: "Local", local, type: local.type, span: e.span };
     if (e.name === "self") {
       cx.error("E0201", "`self` is only available in methods that declare it", e.span);
       return cx.errorExpr(e.span);
     }
-    const item = cx.mod.items.get(e.name);
-    if (item) {
-      switch (item.kind) {
-        case "const":
-          evalConst(cx, item);
-          return { kind: "Const", decl: item, type: item.type, span: e.span };
-        case "fn":
-          return cx.unimpl("function values (using a function without calling it)", e.span);
-        case "struct":
-          if (item.fields.length === 0 && item.generics.length === 0) {
-            // unit struct used as a value: `Closed`
-            return { kind: "StructLit", decl: item, inits: [], base: null, type: nominalType(item), span: e.span };
-          }
-          cx.error("E0301", `\`${e.name}\` is a struct; write \`${e.name} { .. }\` to make a value`, e.span);
-          return cx.errorExpr(e.span);
-        case "enum":
-          cx.error("E0301", `\`${e.name}\` is an enum; write \`${e.name}.Variant\` to make a value`, e.span);
-          return cx.errorExpr(e.span);
+    if (e.typeArgs !== null) {
+      // `Name<Args>` alone is a type; `f<T>` without a call would be a function value
+      const tr = typeRefOf(cx, e);
+      if (tr !== null && tr.k === "nominal" && tr.decl.kind === "struct" && tr.decl.fields.length === 0) {
+        return { kind: "StructLit", decl: tr.decl, inits: [], base: null, type: instNominal(cx, tr.decl, tr.args, e.span, expected), span: e.span };
       }
+      if (tr !== null) {
+        cx.error("E0301", `\`${e.name}<..>\` is a type, not a value`, e.span);
+        return cx.errorExpr(e.span);
+      }
+      if (cx.item(e.name)?.kind === "fn" || BUILTIN_FNS.has(e.name)) {
+        return cx.unimpl("function values (using a function without calling it)", e.span);
+      }
+      cx.error("E0201", `unknown name \`${e.name}\``, e.span, "not found in this scope");
+      return cx.errorExpr(e.span);
     }
+    if (cx.typeParams.has(e.name)) {
+      cx.error("E0301", `\`${e.name}\` is a type parameter, not a value`, e.span);
+      return cx.errorExpr(e.span);
+    }
+    const item = cx.item(e.name);
+    if (item) return itemValue(cx, item, e.name, e.span, expected);
     const v = lookupBareVariant(cx, e.name, e.span);
     if (v === "ambiguous") return cx.errorExpr(e.span);
-    if (v) return unitVariant(cx, v, e.span);
+    if (v) return unitVariant(cx, v, e.span, null, expected);
     if (BUILTIN_FNS.has(e.name)) {
       return cx.unimpl("function values (using a function without calling it)", e.span);
     }
@@ -226,6 +341,10 @@ export const exprHandlers: ExprHandlers = {
       cx.error("E0301", `\`${e.name}\` is a type, not a value`, e.span);
       return cx.errorExpr(e.span);
     }
+    if (cx.mod.imports.has(e.name)) {
+      cx.error("E0301", `\`${e.name}\` is a module, not a value`, e.span, `write \`${e.name}.item\``);
+      return cx.errorExpr(e.span);
+    }
     if (FUTURE_NAMES[e.name]) return cx.unimpl(FUTURE_NAMES[e.name]!, e.span);
     cx.error("E0201", `unknown name \`${e.name}\``, e.span, "not found in this scope");
     return cx.errorExpr(e.span);
@@ -233,8 +352,14 @@ export const exprHandlers: ExprHandlers = {
 
   Unary(cx, e, expected) {
     if (e.op === "*") {
-      cx.checkExpr(e.operand, null);
-      return cx.unimpl("dereference (`*`) and `Box`", e.span);
+      const obj = cx.checkExpr(e.operand, null);
+      const t = cx.known(obj.type, e.operand.span);
+      if (t.k === "error") return cx.errorExpr(e.span);
+      if (t.k !== "app" || t.name !== "Box") {
+        cx.error("E0301", `cannot dereference \`${typeStr(t)}\`: \`*\` works on a \`Box\``, e.span);
+        return cx.errorExpr(e.span);
+      }
+      return { kind: "Deref", obj, type: t.args[0]!, span: e.span };
     }
     if (e.op === "!") {
       const operand = cx.expect(e.operand, BOOL);
@@ -305,9 +430,39 @@ export const exprHandlers: ExprHandlers = {
     return { kind: "Tuple", elems, type: { k: "tuple", elems: elems.map((x) => x.type) }, span: e.span };
   },
 
+  List(cx, e, expected) {
+    const ex = expected ? prune(expected) : null;
+    const elem: Type = ex && ex.k === "app" && ex.name === "List" ? ex.args[0]! : cx.freshInfer(e.span, "the element type of this list");
+    const elems = e.elems.map((x) => cx.expect(x, elem));
+    return { kind: "ListLit", elems, type: listOf(elem), span: e.span };
+  },
+
+  Index(cx, e) {
+    const obj = autoDeref(cx, cx.checkExpr(e.obj, null));
+    const t = cx.known(obj.type, e.obj.span);
+    if (t.k === "app" && t.name === "List") {
+      const index = cx.expect(e.index, U64);
+      return { kind: "Index", obj, index, coll: "list", type: t.args[0]!, span: e.span };
+    }
+    if (t.k === "app" && t.name === "Map") {
+      const index = cx.expect(e.index, t.args[0]!);
+      return { kind: "Index", obj, index, coll: "map", type: t.args[1]!, span: e.span };
+    }
+    cx.checkExpr(e.index, null);
+    if (t.k !== "error" && t.k !== "never") {
+      cx.error(
+        "E0305",
+        `cannot index a value of type \`${typeStr(t)}\``,
+        e.span,
+        t.k === "str" ? "use `s.byte(i)`, `s.slice(a, b)` or `s.chars()`" : "only `List` and `Map` can be indexed",
+      );
+    }
+    return cx.errorExpr(e.span);
+  },
+
   TupleIndex(cx, e) {
-    const obj = cx.checkExpr(e.obj, null);
-    const t = cx.resolved(obj.type);
+    const obj = autoDeref(cx, cx.checkExpr(e.obj, null));
+    const t = cx.known(obj.type, e.obj.span);
     if (t.k === "error") return cx.errorExpr(e.span);
     if (t.k !== "tuple") {
       cx.error("E0305", `\`${typeStr(t)}\` is not a tuple: it has no field \`.${e.index}\``, e.span);
@@ -324,11 +479,25 @@ export const exprHandlers: ExprHandlers = {
     return { kind: "TupleField", obj, index: e.index, type: t.elems[e.index]!, span: e.span };
   },
 
-  Field(cx, e) {
-    if (e.typeArgs !== null) return cx.unimpl("generic arguments", e.span);
+  Field(cx, e, expected) {
+    // `module.NAME`: a constant, unit struct or unit variant of another module
+    if (e.obj.kind === "Name" && e.obj.typeArgs === null) {
+      const mod = cx.moduleAlias(e.obj.name);
+      if (mod !== null) {
+        if (e.typeArgs !== null) return cx.unimpl("function values (using a function without calling it)", e.span);
+        if (!mod.items.has(e.name.name)) {
+          const v = variantOfModule(mod, e.name.name);
+          if (v) return unitVariant(cx, v, e.span, null, expected);
+        }
+        const item = cx.itemOf(mod, e.name);
+        if (item === null) return cx.errorExpr(e.span);
+        return itemValue(cx, item, `${e.obj.name}.${e.name.name}`, e.span, expected);
+      }
+    }
     // `Type.NAME`: integer limits and enum variants
     const tr = typeRefOf(cx, e.obj);
     if (tr !== null) {
+      if (e.typeArgs !== null) return cx.unimpl("function values (using a function without calling it)", e.span);
       if (tr.k === "future") return cx.unimpl(tr.what, e.obj.span);
       if (tr.k === "prim") {
         const t = tr.type;
@@ -338,8 +507,16 @@ export const exprHandlers: ExprHandlers = {
         cx.error("E0201", `type \`${tr.name}\` has no constant \`${e.name.name}\``, e.name.span);
         return cx.errorExpr(e.span);
       }
+      if (tr.k !== "nominal") {
+        cx.error(
+          "E0201",
+          `type \`${tr.k === "app" ? tr.name : tr.param.name}\` has no associated item \`${e.name.name}\``,
+          e.name.span,
+        );
+        return cx.errorExpr(e.span);
+      }
       const v = findVariant(tr.decl, e.name.name);
-      if (v) return unitVariant(cx, v, e.span);
+      if (v) return unitVariant(cx, v, e.span, tr.args, expected);
       if (tr.decl.methods.has(e.name.name)) {
         return cx.unimpl("function values (using a function without calling it)", e.span);
       }
@@ -352,12 +529,16 @@ export const exprHandlers: ExprHandlers = {
       );
       return cx.errorExpr(e.span);
     }
-    const obj = cx.checkExpr(e.obj, null);
-    const t = cx.resolved(obj.type);
+    if (e.typeArgs !== null) {
+      cx.checkExpr(e.obj, null);
+      return cx.unimpl("function values (using a function without calling it)", e.span);
+    }
+    const obj = autoDeref(cx, cx.checkExpr(e.obj, null));
+    const t = cx.known(obj.type, e.obj.span);
     if (t.k === "error") return cx.errorExpr(e.span);
     if (t.k === "struct") {
       const f = t.decl.fields.find((x) => x.name === e.name.name);
-      if (f) return { kind: "Field", obj, field: f, type: f.type, span: e.span };
+      if (f) return { kind: "Field", obj, field: f, type: fieldTypeIn(t, f), span: e.span };
       if (t.decl.methods.has(e.name.name)) {
         cx.error("E0305", `\`${e.name.name}\` is a method of \`${t.decl.name}\`; call it with \`()\``, e.name.span);
         return cx.errorExpr(e.span);
@@ -370,15 +551,7 @@ export const exprHandlers: ExprHandlers = {
 
 /** Prelude names of SPEC.md §12 that are not implemented yet. */
 const FUTURE_NAMES: Record<string, string> = {
-  Some: "the `Option` type",
-  None: "the `Option` type",
-  Ok: "the `Result` type",
-  Err: "the `Result` type",
-  Less: "the `Ordering` type",
-  Equal: "the `Ordering` type",
-  Greater: "the `Ordering` type",
   assume: "property tests",
-  take: "the `take` helper",
   cancelled: "structured concurrency",
 };
 

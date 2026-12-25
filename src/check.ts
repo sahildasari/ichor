@@ -16,14 +16,17 @@ import { Diagnostics, ice } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { TExpr, TStmt, LocalVar } from "./tast.ts";
 import { isPlace, placeRoot } from "./tast.ts";
-import type { Type, FnInfo, ModuleInfo, Program, TestInfo, TypeVar } from "./types.ts";
-import { prune, unify, typeStr, I64, F64, ERROR, UNIT, intMin, intMax, freshVar } from "./types.ts";
+import type { Type, FnInfo, ModuleInfo, Program, TestInfo, TypeVar, TypeParam, ItemInfo, AliasInfo, BuiltinTrait, Lang } from "./types.ts";
+import {
+  prune, unify, tryUnify, typeStr, I64, F64, ERROR, UNIT, intMin, intMax, freshVar, hasTrait, containsVar,
+} from "./types.ts";
 import { exprHandlers as basicHandlers } from "./check_expr.ts";
 import { exprHandlers as callHandlers } from "./check_call.ts";
 import { exprHandlers as controlHandlers } from "./check_control.ts";
 import { exprHandlers as unimplHandlers } from "./check_unimpl.ts";
 import { stmtHandlers } from "./check_stmt.ts";
 import { resolveType } from "./check_types.ts";
+import "./builtins_coll.ts"; // registers the List/Map/Set/Box built-ins
 
 export type ExprHandler<K extends A.Expr["kind"]> = (
   cx: Checker,
@@ -67,10 +70,20 @@ export interface BodyCx {
   caps: Set<string>;
 }
 
-export interface AliasInfo {
-  ast: Extract<A.Item, { kind: "TypeAlias" }>;
+/** A type argument or element type still to be inferred; E0304 if the statement ends first. */
+interface PendingVar {
+  v: TypeVar;
+  span: Span;
+  what: string;
+}
+
+/** A trait requirement on a type that is not fully inferred yet. */
+interface PendingBound {
   type: Type;
-  state: "todo" | "busy" | "done";
+  trait: BuiltinTrait;
+  span: Span;
+  /** what needs it, for the message: "needed by `==`" */
+  why: string;
 }
 
 export interface CheckOptions {
@@ -89,10 +102,11 @@ export class Checker {
   /** literals whose type is still an inference variable */
   private pendingLits: TExpr[] = [];
 
-  /** `type Name = T` aliases of the current module, resolved on first use */
-  aliases = new Map<string, AliasInfo>();
-  /** generic parameter names of the item being checked (generics are reported as E0999) */
-  genericNames = new Set<string>();
+  private pendingVars: PendingVar[] = [];
+  private pendingBounds: PendingBound[] = [];
+
+  /** generic parameters in scope: those of the item whose signature or body is being checked */
+  typeParams = new Map<string, TypeParam>();
   /** what `Self` means while resolving the signatures of an `impl` */
   selfTypeForSignature: Type | null = null;
 
@@ -125,17 +139,159 @@ export class Checker {
     return { kind: "Error", type: ERROR, span };
   }
 
-  resolveAlias(name: string, span: Span): Type {
-    const a = this.aliases.get(name)!;
+  get lang(): Lang {
+    return this.program.lang;
+  }
+
+  // ------------------------------------------------------------ names
+
+  /** A top-level name usable bare in the current module: own items, imported names, the prelude. */
+  item(name: string): ItemInfo | undefined {
+    return this.mod.scope.get(name);
+  }
+
+  /** The module `name` refers to (`import a.b` makes `b` one), unless a local variable hides it. */
+  moduleAlias(name: string): ModuleInfo | null {
+    if (this.lookup(name)) return null;
+    return this.mod.imports.get(name) ?? null;
+  }
+
+  /** The item `name` of another module, which must be `pub` (E0203); E0201 if there is none. */
+  itemOf(mod: ModuleInfo, name: A.Ident): ItemInfo | null {
+    const item = mod.items.get(name.name);
+    if (!item) {
+      this.error("E0201", `module \`${mod.name}\` has no item \`${name.name}\``, name.span);
+      return null;
+    }
+    if (!item.pub && mod !== this.mod) {
+      this.error("E0203", `\`${name.name}\` is private to module \`${mod.name}\``, name.span, "mark it `pub` to use it from other modules");
+      return null;
+    }
+    return item;
+  }
+
+  /** Runs `f` as if checking inside `mod`, outside any generic item (for lazily resolved items). */
+  inModule<T>(mod: ModuleInfo, f: () => T): T {
+    const saved = { mod: this.mod, params: this.typeParams, self: this.selfTypeForSignature };
+    this.mod = mod;
+    this.typeParams = new Map();
+    this.selfTypeForSignature = null;
+    try {
+      return f();
+    } finally {
+      this.mod = saved.mod;
+      this.typeParams = saved.params;
+      this.selfTypeForSignature = saved.self;
+    }
+  }
+
+  resolveAlias(a: AliasInfo, span: Span): Type {
     if (a.state === "done") return a.type;
     if (a.state === "busy") {
-      this.error("E0330", `type alias \`${name}\` refers to itself`, span);
+      this.error("E0330", `type alias \`${a.name}\` refers to itself`, span);
       return ERROR;
     }
     a.state = "busy";
-    a.type = resolveType(this, a.ast.type);
+    const savedBody = this.body;
+    this.body = null;
+    a.type = this.inModule(a.module, () => resolveType(this, a.ast.type));
+    this.body = savedBody;
     a.state = "done";
     return a.type;
+  }
+
+  // ------------------------------------------------------------ inference
+
+  /** A fresh type variable that must be decided by the end of the statement (E0304). */
+  freshInfer(span: Span, what: string): TypeVar {
+    const v = freshVar(null);
+    this.pendingVars.push({ v, span, what });
+    return v;
+  }
+
+  /** Uses the expected type as a hint: binds variables in `t` if (and only if) the two fit. */
+  hint(t: Type, expected: Type | null): void {
+    if (expected !== null && prune(expected).k !== "error") tryUnify(t, expected);
+  }
+
+  /**
+   * E0602 unless `type` has `trait`. While the type still has inference variables the check
+   * waits for the end of the statement.
+   */
+  requireTrait(type: Type, trait: BuiltinTrait, span: Span, why: string): void {
+    if (containsVar(type)) {
+      this.pendingBounds.push({ type, trait, span, why });
+      return;
+    }
+    const t = prune(type);
+    if (t.k === "error" || hasTrait(t, trait)) return;
+    const derivable = t.k === "struct" || t.k === "enum";
+    this.error(
+      "E0602",
+      trait === "Num"
+        ? `\`${typeStr(t)}\` is not a numeric type, ${why}`
+        : `\`${typeStr(t)}\` does not implement \`${trait}\`, ${why}`,
+      span,
+      t.k === "param" ? `add the bound \`${t.name}: ${trait}\`` : derivable && trait !== "Num" ? `add \`deriving ${trait}\`` : "",
+    );
+  }
+
+  /** The type must be known here (to look for a field or method): E0304 if it is not inferred yet. */
+  known(t0: Type, span: Span): Type {
+    const t = this.resolved(t0);
+    if (t.k === "var") {
+      this.error("E0304", "cannot infer the type of this expression yet", span, "add a type annotation");
+      t.ref = ERROR;
+      return ERROR;
+    }
+    return t;
+  }
+
+  /** Where the pending lists stand; pass it to `finishInference` to finish what came after. */
+  inferenceMark(): number[] {
+    return [this.pendingLits.length, this.pendingVars.length, this.pendingBounds.length];
+  }
+
+  /**
+   * Ends inference for everything registered since `mark`: literal types take their defaults,
+   * undecided type arguments are E0304, and waiting trait requirements are checked.
+   */
+  finishInference(mark: number[] = [0, 0, 0]): void {
+    this.finishLiterals(mark[0]);
+    const vars = this.pendingVars.splice(mark[1]!);
+    for (const p of vars) {
+      const t = prune(p.v);
+      if (t.k !== "var") continue;
+      if (t.lit !== null) {
+        t.ref = t.lit === "float" ? F64 : I64;
+        continue;
+      }
+      this.error("E0304", `cannot infer ${p.what}`, p.span, "add a type annotation or explicit type arguments");
+      t.ref = ERROR;
+    }
+    const bounds = this.pendingBounds.splice(mark[2]!);
+    for (const b of bounds) {
+      // a literal variable that is still open here will become i64 / f64
+      this.defaultLiterals(b.type);
+      if (!containsVar(b.type)) this.requireTrait(b.type, b.trait, b.span, b.why);
+    }
+  }
+
+  private defaultLiterals(t0: Type): void {
+    const t = prune(t0);
+    switch (t.k) {
+      case "var":
+        if (t.lit !== null) t.ref = t.lit === "float" ? F64 : I64;
+        return;
+      case "tuple":
+        t.elems.forEach((e) => this.defaultLiterals(e));
+        return;
+      case "struct":
+      case "enum":
+      case "app":
+        t.args.forEach((e) => this.defaultLiterals(e));
+        return;
+    }
   }
 
   // ------------------------------------------------------------ scopes
@@ -225,8 +381,9 @@ export class Checker {
   checkStmt(s: A.Stmt): TStmt | null {
     const h = stmtHandlers[s.kind] as StmtHandler<A.Stmt["kind"]> | undefined;
     if (!h) return ice(`no checker for statement kind ${s.kind}`, s.span);
+    const mark = this.inferenceMark();
     const r = h(this, s);
-    this.finishLiterals();
+    this.finishInference(mark);
     return r;
   }
 
@@ -245,9 +402,8 @@ export class Checker {
    * Defaults literal types that context did not decide (i64 / f64) and range-checks them.
    * Runs at the end of every statement, so `let x = 1` is always i64.
    */
-  finishLiterals(): void {
-    const lits = this.pendingLits;
-    this.pendingLits = [];
+  finishLiterals(from = 0): void {
+    const lits = this.pendingLits.splice(from);
     for (const e of lits) {
       let t = prune(e.type);
       if (t.k === "var") {
@@ -345,7 +501,7 @@ export class Checker {
     } else {
       te = this.coerce(this.checkExpr(block, ret), ret);
     }
-    this.finishLiterals();
+    this.finishInference();
     return te;
   }
 }

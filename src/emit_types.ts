@@ -1,11 +1,12 @@
 // C names, C types and C literals for Ichor types and values.
 //
-// Mangling (stable; monomorphised generics in M1b append their type arguments the same way):
+// Mangling (instances of generics append their type arguments):
 //   primitive        i64, str, bool, unit ...
 //   tuple            tup<N>_<elem>_<elem>
 //   struct / enum    <module>__<Name>[_of<N>_<arg>_<arg>]
-// C type            ic_t_<mangled type>
-// function          ic_f_<module>__<name>             method  ic_f_<module>__<Type>__<name>
+//   List/Map/Set/Box <Name>_of<N>_<arg>_<arg>
+// C type            ic_t_<mangled type>   (List, Map, Set, Box: ic_list, ic_map *, ic_box)
+// function          ic_f_<module>__<name>[_of<N>_<arg>..]   method  ic_f_<module>__<Type>__<name>[..]
 // derived helpers   ic_show_<mangled>, ic_eq_<mangled>, ic_cmp_<mangled>, ic_clone_<mangled>
 
 import { ice } from "./diag.ts";
@@ -35,6 +36,10 @@ export function mangleType(t0: Type): string {
     case "struct":
     case "enum":
       return mangleNominal(t.decl) + (t.args.length ? `_of${t.args.length}_${t.args.map(mangleType).join("_")}` : "");
+    case "app":
+      return `${t.name}_of${t.args.length}_${t.args.map(mangleType).join("_")}`;
+    case "hasher":
+      return "Hasher";
     case "param":
       return ice(`generic parameter ${t.name} reached code generation`);
     case "var":
@@ -43,13 +48,13 @@ export function mangleType(t0: Type): string {
 }
 
 export function mangleNominal(d: NominalInfo): string {
-  return `${sanitize(d.module.name)}__${d.name}`;
+  return `${d.module.cname}__${d.name}`;
 }
 
 export function mangleFn(fn: FnInfo, typeArgs: Type[] = []): string {
-  const owner = fn.owner ? `${fn.owner.name}__` : "";
+  const owner = fn.ownerName !== null ? `${sanitize(fn.ownerName)}__` : "";
   const args = typeArgs.length ? `_of${typeArgs.length}_${typeArgs.map(mangleType).join("_")}` : "";
-  return `ic_f_${sanitize(fn.module.name)}__${owner}${fn.name}${args}`;
+  return `ic_f_${fn.module.cname}__${owner}${fn.name}${args}`;
 }
 
 const C_INT: Record<string, string> = {
@@ -74,6 +79,11 @@ export function primCType(t: Type): string | null {
     case "never":
     case "error":
       return "ic_unit";
+    case "app":
+      // element types are erased in C: see runtime/ic_rt.h
+      return t.name === "List" ? "ic_list" : t.name === "Box" ? "ic_box" : "ic_map *";
+    case "hasher":
+      return "ic_hasher";
     default:
       return null;
   }

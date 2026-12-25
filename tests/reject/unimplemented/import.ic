@@ -1,3 +1,0 @@
-//! error: E0999 @2
-import std.math
-fn main() {}

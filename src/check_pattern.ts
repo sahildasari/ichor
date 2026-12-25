@@ -2,11 +2,11 @@
 
 import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
-import { lookupBareVariant, findVariant, futureName } from "./check_expr.ts";
+import { resolvePath, instNominal } from "./check_expr.ts";
 import { evalConst } from "./consteval.ts";
 import type { TPat, LocalVar } from "./tast.ts";
-import type { Type, VariantInfo, StructInfo, FieldInfo, ConstValue } from "./types.ts";
-import { prune, unify, typeStr, typeEq, intMin, intMax, ERROR, I64, F64 } from "./types.ts";
+import type { Type, VariantInfo, StructInfo, FieldInfo, ConstValue, StructType, EnumType, NominalInfo } from "./types.ts";
+import { prune, unify, typeStr, typeEq, intMin, intMax, fieldTypeIn, ERROR, I64, F64 } from "./types.ts";
 
 export type Bindings = Map<string, LocalVar>;
 
@@ -122,13 +122,14 @@ class PatCx {
       case "PName":
         return this.named(pat, type);
       case "PVariant": {
-        const target = this.resolve(pat.path, type, pat);
+        const target = this.resolve(pat.path, pat);
         if (target === null || target.kind !== "variant") {
           if (target !== null) cx.error("E0301", `\`${target.name}\` is a struct, not a variant; use \`${target.name} { .. }\``, pat.span);
           pat.args.forEach((p) => this.check(p, ERROR));
           return this.wild(ERROR, pat);
         }
-        if (!this.variantType(target, type, pat)) {
+        const vt = this.variantType(target, type, pat);
+        if (vt === null) {
           pat.args.forEach((p) => this.check(p, ERROR));
           return this.wild(ERROR, pat);
         }
@@ -145,11 +146,11 @@ class PatCx {
           pat.args.forEach((p) => this.check(p, ERROR));
           return this.wild(ERROR, pat);
         }
-        const fields = pat.args.map((p, i) => this.check(p, target.fields[i]!.type));
-        return { kind: "Variant", variant: target, fields, type, span: pat.span };
+        const fields = pat.args.map((p, i) => this.check(p, fieldTypeIn(vt, target.fields[i]!)));
+        return { kind: "Variant", variant: target, fields, type: vt, span: pat.span };
       }
       case "PStruct": {
-        const target = this.resolve(pat.path, type, pat);
+        const target = this.resolve(pat.path, pat);
         const loose = (): TPat => {
           for (const f of pat.fields) {
             this.check(f.pat ?? { kind: "PBind", span: f.name.span, name: f.name }, ERROR);
@@ -158,20 +159,19 @@ class PatCx {
         };
         if (target === null) return loose();
         if (target.kind === "variant") {
-          if (!this.variantType(target, type, pat)) return loose();
+          const vt = this.variantType(target, type, pat);
+          if (vt === null) return loose();
           if (target.shape !== "struct") {
             cx.error("E0303", `variant \`${target.name}\` has no named fields`, pat.span);
             return loose();
           }
-          const fields = this.fieldPats(pat, target.fields, `variant \`${target.name}\``);
-          return { kind: "Variant", variant: target, fields, type, span: pat.span };
+          const fields = this.fieldPats(pat, target.fields, vt, `variant \`${target.name}\``);
+          return { kind: "Variant", variant: target, fields, type: vt, span: pat.span };
         }
-        if (type.k !== "error" && !(type.k === "struct" && type.decl === target)) {
-          this.mismatch(pat, type, `struct \`${target.name}\``);
-          return loose();
-        }
-        const fields = this.fieldPats(pat, target.fields, `struct \`${target.name}\``);
-        return { kind: "Struct", decl: target, fields, type, span: pat.span };
+        const st = this.structType(target, type, pat);
+        if (st === null) return loose();
+        const fields = this.fieldPats(pat, target.fields, st, `struct \`${target.name}\``);
+        return { kind: "Struct", decl: target, fields, type: st, span: pat.span };
       }
       case "PTyped":
         cx.diags.unimplemented("typed catch arms (`name: Type`)", pat.span);
@@ -188,16 +188,40 @@ class PatCx {
     );
   }
 
-  private variantType(v: VariantInfo, type: Type, pat: A.Pattern): boolean {
-    if (type.k === "error") return false;
-    if (type.k !== "enum" || type.decl !== v.owner) {
-      this.mismatch(pat, type, `a variant of \`${v.owner.name}\``);
-      return false;
-    }
-    return true;
+  /** A scrutinee whose type is not inferred yet takes the type the pattern asks for. */
+  private scrutinee(decl: NominalInfo, type: Type, pat: A.Pattern): Type {
+    if (type.k !== "var" || type.lit !== null) return type;
+    unify(type, instNominal(this.cx, decl, null, pat.span, null));
+    return prune(type);
   }
 
-  private fieldPats(pat: Extract<A.Pattern, { kind: "PStruct" }>, fields: FieldInfo[], what: string): TPat[] {
+  /** The enum type the variant pattern matches, or null (reported) if the value is of another type. */
+  private variantType(v: VariantInfo, type0: Type, pat: A.Pattern): EnumType | null {
+    const type = this.scrutinee(v.owner, type0, pat);
+    if (type.k === "error") return null;
+    if (type.k !== "enum" || type.decl !== v.owner) {
+      this.mismatch(pat, type, `a variant of \`${v.owner.name}\``);
+      return null;
+    }
+    return type;
+  }
+
+  private structType(decl: StructInfo, type0: Type, pat: A.Pattern): StructType | null {
+    const type = this.scrutinee(decl, type0, pat);
+    if (type.k === "error") return null;
+    if (type.k !== "struct" || type.decl !== decl) {
+      this.mismatch(pat, type, `struct \`${decl.name}\``);
+      return null;
+    }
+    return type;
+  }
+
+  private fieldPats(
+    pat: Extract<A.Pattern, { kind: "PStruct" }>,
+    fields: FieldInfo[],
+    type: StructType | EnumType,
+    what: string,
+  ): TPat[] {
     const cx = this.cx;
     const out: (TPat | null)[] = fields.map(() => null);
     for (const fp of pat.fields) {
@@ -213,7 +237,7 @@ class PatCx {
         this.check(sub, ERROR);
         continue;
       }
-      out[f.index] = this.check(sub, f.type);
+      out[f.index] = this.check(sub, fieldTypeIn(type, f));
     }
     const missing = fields.filter((f) => out[f.index] === null);
     if (missing.length > 0 && !pat.rest) {
@@ -224,79 +248,55 @@ class PatCx {
         "add `..` to ignore the other fields",
       );
     }
-    return out.map((p, i) => p ?? { kind: "Wild", type: fields[i]!.type, span: pat.span });
+    return out.map((p, i) => p ?? { kind: "Wild", type: fieldTypeIn(type, fields[i]!), span: pat.span });
   }
 
   /** Resolves the path of a variant / struct pattern. */
-  private resolve(path: A.Ident[], _type: Type, pat: A.Pattern): VariantInfo | StructInfo | null {
+  private resolve(path: A.Ident[], pat: A.Pattern): VariantInfo | StructInfo | null {
     const cx = this.cx;
-    const first = path[0]!;
-    if (path.length === 1) {
-      if (first.name === "Self") {
-        const self = cx.body?.selfType;
-        if (self && self.k === "struct") return self.decl;
-        cx.error("E0201", "`Self` does not name a struct here", first.span);
-        return null;
-      }
-      const item = cx.mod.items.get(first.name);
-      if (item && item.kind === "struct") return item;
-      const v = lookupBareVariant(cx, first.name, first.span);
-      if (v === "ambiguous") return null;
-      if (v) return v;
-      const future = futureName(first.name);
-      if (future) cx.diags.unimplemented(future, first.span);
-      else cx.error("E0201", `unknown variant or struct \`${first.name}\` in pattern`, first.span);
-      return null;
+    let target = resolvePath(cx, path, "variant or struct");
+    if (target === null) return null;
+    if (target.kind === "alias") {
+      const t = prune(cx.resolveAlias(target, pat.span));
+      if (t.k === "struct") target = t.decl;
     }
-    if (path.length === 2) {
-      const item = cx.mod.items.get(first.name);
-      if (item && item.kind === "enum") {
-        const v = findVariant(item, path[1]!.name);
-        if (v) return v;
-        cx.error("E0201", `enum \`${item.name}\` has no variant \`${path[1]!.name}\``, path[1]!.span);
-        return null;
-      }
-      if (item) {
-        cx.error("E0201", `\`${first.name}\` is not an enum`, first.span);
-        return null;
-      }
-    }
-    if (!cx.mod.items.has(first.name)) cx.diags.unimplemented("imports and modules", pat.span);
-    else cx.error("E0201", `unknown variant \`${path.map((p) => p.name).join(".")}\``, pat.span);
+    if (target.kind === "variant" || target.kind === "struct") return target;
+    cx.error("E0301", `\`${path.map((p) => p.name).join(".")}\` is not a struct or a variant`, pat.span);
     return null;
   }
 
   /** An uppercase name: a unit variant or a constant. */
   private named(pat: Extract<A.Pattern, { kind: "PName" }>, type: Type): TPat {
     const cx = this.cx;
-    if (pat.path.length === 1) {
-      const name = pat.path[0]!.name;
-      const item = cx.mod.items.get(name);
-      if (item && item.kind === "const") {
-        evalConst(cx, item);
-        if (item.value === null) return this.wild(ERROR, pat);
-        if (type.k !== "error" && !typeEq(item.type, type)) {
-          this.mismatch(pat, type, `the constant \`${name}\` of type \`${typeStr(item.type)}\``);
-          return this.wild(ERROR, pat);
-        }
-        if (item.value.k === "unit") return this.wild(type, pat);
-        return { kind: "Lit", value: item.value, type, span: pat.span };
-      }
-      if (item && item.kind === "struct" && item.fields.length === 0) {
-        if (type.k !== "error" && !(type.k === "struct" && type.decl === item)) {
-          this.mismatch(pat, type, `struct \`${item.name}\``);
-          return this.wild(ERROR, pat);
-        }
-        return { kind: "Struct", decl: item, fields: [], type, span: pat.span };
-      }
+    // a constant: `MAX_ROWS`, `module.MAX_ROWS`
+    let item = pat.path.length === 1 ? cx.item(pat.path[0]!.name) : undefined;
+    if (pat.path.length === 2) {
+      const mod = cx.moduleAlias(pat.path[0]!.name);
+      if (mod !== null && mod.items.get(pat.path[1]!.name)?.kind === "const") item = cx.itemOf(mod, pat.path[1]!) ?? undefined;
     }
-    const target = this.resolve(pat.path, type, pat);
+    if (item && item.kind === "const") {
+      evalConst(cx, item);
+      if (item.value === null) return this.wild(ERROR, pat);
+      if (type.k !== "error" && !unify(type, item.type)) {
+        this.mismatch(pat, type, `the constant \`${item.name}\` of type \`${typeStr(item.type)}\``);
+        return this.wild(ERROR, pat);
+      }
+      if (item.value.k === "unit") return this.wild(type, pat);
+      return { kind: "Lit", value: item.value, type, span: pat.span };
+    }
+    const target = this.resolve(pat.path, pat);
     if (target === null) return this.wild(ERROR, pat);
     if (target.kind !== "variant") {
+      if (target.fields.length === 0) {
+        const st = this.structType(target, type, pat);
+        if (st === null) return this.wild(ERROR, pat);
+        return { kind: "Struct", decl: target, fields: [], type: st, span: pat.span };
+      }
       cx.error("E0301", `\`${target.name}\` is a struct: write \`${target.name} { .. }\` to match it`, pat.span);
       return this.wild(ERROR, pat);
     }
-    if (!this.variantType(target, type, pat)) return this.wild(ERROR, pat);
+    const vt = this.variantType(target, type, pat);
+    if (vt === null) return this.wild(ERROR, pat);
     if (target.shape !== "unit") {
       cx.error(
         "E0303",
@@ -307,7 +307,7 @@ class PatCx {
       );
       return this.wild(ERROR, pat);
     }
-    return { kind: "Variant", variant: target, fields: [], type, span: pat.span };
+    return { kind: "Variant", variant: target, fields: [], type: vt, span: pat.span };
   }
 
   private litValue(e: A.Expr, type: Type, pat: A.Pattern): ConstValue | null {
@@ -376,4 +376,4 @@ class PatCx {
   }
 }
 
-export { prune };
+export { prune, typeEq };

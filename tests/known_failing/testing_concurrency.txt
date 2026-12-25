@@ -1,6 +1,5 @@
 tests/spec/itest/testing_concurrency/comparison_asserts_on_show_values.ic # not implemented yet: list literals and the `List` type
 tests/spec/itest/testing_concurrency/concurrency_inside_tests.ic # not implemented yet: the `Channel` type
-tests/spec/itest/testing_concurrency/panic_fails_only_that_test.ic # not implemented yet: list literals and the `List` type
 tests/spec/itest/testing_concurrency/prop_assume.ic # not implemented yet: property tests
 tests/spec/itest/testing_concurrency/prop_bool_char_str_float.ic # not implemented yet: property tests
 tests/spec/itest/testing_concurrency/prop_collections.ic # not implemented yet: property tests
@@ -12,7 +11,6 @@ tests/spec/itest/testing_concurrency/prop_option_result_box_tuple.ic # not imple
 tests/spec/itest/testing_concurrency/prop_question_mark.ic # not implemented yet: error sets (`! E`)
 tests/spec/itest/testing_concurrency/question_mark_in_tests.ic # not implemented yet: error sets (`! E`)
 tests/spec/panic/testing_concurrency/division_by_zero_in_gather_branch.ic # not implemented yet: `gather` blocks
-tests/spec/panic/testing_concurrency/failed_check_in_main.ic # not implemented yet: list literals and the `List` type
 tests/spec/panic/testing_concurrency/panic_in_spawned_task.ic # not implemented yet: `group` blocks
 tests/spec/reject/testing_concurrency/captured_variable_is_frozen_before_the_spawn.ic # not implemented yet: the `List` type
 tests/spec/reject/testing_concurrency/channel_send_moves_its_argument.ic # not implemented yet: the `Channel` type

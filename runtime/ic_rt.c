@@ -3,6 +3,7 @@
 #include "ic_rt.h"
 
 #include <time.h>
+#include <unistd.h>
 
 #include <setjmp.h>
 #include <stdio.h>
@@ -39,6 +40,29 @@ void *ic_realloc(void *p, uint64_t size) {
 }
 
 void ic_free(void *p) { free(p); }
+
+/* A kept block is preceded by its size, so that it can be copied when it "grows". */
+#define IC_KEEP_HEADER (sizeof(max_align_t) > 16 ? sizeof(max_align_t) : 16)
+
+void *ic_keep_alloc(size_t size) {
+  if (size > SIZE_MAX - IC_KEEP_HEADER) {
+    fputs("panic: out of memory\n", stderr);
+    exit(70);
+  }
+  unsigned char *base = ic_alloc((uint64_t)(size + IC_KEEP_HEADER));
+  memcpy(base, &size, sizeof size);
+  return base + IC_KEEP_HEADER;
+}
+
+void *ic_keep_realloc(void *p, size_t size) {
+  void *q = ic_keep_alloc(size);
+  if (p) {
+    size_t old;
+    memcpy(&old, (unsigned char *)p - IC_KEEP_HEADER, sizeof old);
+    memcpy(q, p, old < size ? old : size);
+  }
+  return q;
+}
 
 /* ------------------------------------------------------------------ strings */
 
@@ -243,6 +267,267 @@ uint8_t ic_str_byte(ic_str s, uint64_t i, const char *loc) {
   return s.ptr[i];
 }
 
+/* ------------------------------------------------------------------ List<T> */
+
+static _Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len, const char *loc) {
+  char msg[128];
+  snprintf(msg, sizeof msg, "%s: the index is %llu but the length is %llu", what, (unsigned long long)i,
+           (unsigned long long)len);
+  ic_panic(msg, loc);
+}
+
+/* Makes room for `extra` more elements. The old storage is left alone (see ic_keep_alloc). */
+static void ic_list_reserve(ic_list *l, uint64_t extra, size_t size) {
+  uint64_t need;
+  if (__builtin_add_overflow(l->len, extra, &need)) ic_panic("list too large", "runtime");
+  if (need <= l->cap) return;
+  uint64_t cap = l->cap ? l->cap * 2 : 4;
+  if (cap < need) cap = need;
+  uint64_t bytes;
+  if (__builtin_mul_overflow(cap, (uint64_t)size, &bytes) || bytes > (uint64_t)SIZE_MAX / 2) {
+    ic_panic("list too large", "runtime");
+  }
+  void *p = ic_alloc(bytes);
+  if (l->len) memcpy(p, l->ptr, (size_t)(l->len * size));
+  l->ptr = p;
+  l->cap = cap;
+}
+
+ic_list ic_list_with_capacity(uint64_t cap, size_t size) {
+  ic_list l = {0, 0, 0};
+  if (cap) ic_list_reserve(&l, cap, size);
+  return l;
+}
+
+static inline unsigned char *ic_list_slot(const ic_list *l, uint64_t i, size_t size) {
+  return (unsigned char *)l->ptr + i * size;
+}
+
+void *ic_list_at(ic_list *l, uint64_t i, size_t size, const char *loc) {
+  if (i >= l->len) ic_panic_index("index out of range", i, l->len, loc);
+  return ic_list_slot(l, i, size);
+}
+
+void ic_list_push(ic_list *l, const void *elem, size_t size) {
+  ic_list_reserve(l, 1, size);
+  memcpy(ic_list_slot(l, l->len, size), elem, size);
+  l->len++;
+}
+
+void ic_list_extend(ic_list *l, ic_list other, size_t size) {
+  if (other.len == 0) return;
+  /* `other` may be a copy of *l (xs.extend(xs)): its storage survives the growth */
+  ic_list_reserve(l, other.len, size);
+  memmove(ic_list_slot(l, l->len, size), other.ptr, (size_t)(other.len * size));
+  l->len += other.len;
+}
+
+void ic_list_insert(ic_list *l, uint64_t i, const void *elem, size_t size, const char *loc) {
+  if (i > l->len) ic_panic_index("insert index out of range", i, l->len, loc);
+  ic_list_reserve(l, 1, size);
+  unsigned char *at = ic_list_slot(l, i, size);
+  memmove(at + size, at, (size_t)((l->len - i) * size));
+  memcpy(at, elem, size);
+  l->len++;
+}
+
+void ic_list_remove(ic_list *l, uint64_t i, void *out, size_t size, const char *loc) {
+  if (i >= l->len) ic_panic_index("remove index out of range", i, l->len, loc);
+  unsigned char *at = ic_list_slot(l, i, size);
+  memcpy(out, at, size);
+  memmove(at, at + size, (size_t)((l->len - i - 1) * size));
+  l->len--;
+}
+
+void ic_list_truncate(ic_list *l, uint64_t n) {
+  if (n < l->len) l->len = n;
+}
+
+void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size, const char *loc) {
+  if (i >= l->len) ic_panic_index("swap index out of range", i, l->len, loc);
+  if (j >= l->len) ic_panic_index("swap index out of range", j, l->len, loc);
+  ic_swap(ic_list_slot(l, i, size), ic_list_slot(l, j, size), size);
+}
+
+void ic_list_reverse(ic_list *l, size_t size) {
+  if (l->len < 2) return;
+  for (uint64_t i = 0, j = l->len - 1; i < j; i++, j--) {
+    ic_swap(ic_list_slot(l, i, size), ic_list_slot(l, j, size), size);
+  }
+}
+
+/* Stable bottom-up merge sort between the list's storage and one scratch buffer. */
+void ic_list_sort(ic_list *l, size_t size, int (*cmp)(const void *, const void *)) {
+  uint64_t n = l->len;
+  if (n < 2) return;
+  unsigned char *src = l->ptr;
+  unsigned char *scratch = ic_alloc(n * size);
+  unsigned char *dst = scratch;
+  for (uint64_t width = 1; width < n; width *= 2) {
+    for (uint64_t lo = 0; lo < n; lo += 2 * width) {
+      uint64_t mid = lo + width < n ? lo + width : n;
+      uint64_t hi = lo + 2 * width < n ? lo + 2 * width : n;
+      uint64_t a = lo, b = mid, out = lo;
+      while (a < mid && b < hi) {
+        /* take from the right run only when it is strictly smaller: equal elements keep their order */
+        if (cmp(src + b * size, src + a * size) < 0) {
+          memcpy(dst + out++ * size, src + b++ * size, size);
+        } else {
+          memcpy(dst + out++ * size, src + a++ * size, size);
+        }
+      }
+      if (a < mid) memcpy(dst + out * size, src + a * size, (size_t)((mid - a) * size));
+      out += mid - a;
+      if (b < hi) memcpy(dst + out * size, src + b * size, (size_t)((hi - b) * size));
+    }
+    unsigned char *t = src;
+    src = dst;
+    dst = t;
+  }
+  if (src != (unsigned char *)l->ptr) memcpy(l->ptr, src, (size_t)(n * size));
+  ic_free(scratch);
+}
+
+ic_str ic_list_join(ic_list l, ic_str sep) {
+  ic_str r = {0, 0, 0};
+  const ic_str *items = l.ptr;
+  for (uint64_t i = 0; i < l.len; i++) {
+    if (i > 0) ic_str_push(&r, sep);
+    ic_str_push(&r, items[i]);
+  }
+  return r;
+}
+
+ic_box ic_box_new(const void *value, size_t size) {
+  void *p = ic_alloc(size);
+  memcpy(p, value, size);
+  return p;
+}
+
+/* ------------------------------------------------------------------ Map<K, V>, Set<T> */
+
+ic_map *ic_map_new(size_t key_size, size_t val_size) {
+  ic_map *m = ic_alloc(sizeof *m);
+  ic_map_init(m, key_size, val_size);
+  return m;
+}
+
+void *ic_map_at(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, const char *loc) {
+  void *v = ic_map_find(m, hash, key, eq, NULL);
+  if (!v) ic_panic("key not found in the map", loc);
+  return v;
+}
+
+void ic_map_set(ic_map *m, uint64_t hash, const void *key, const void *val, ic_map_eq_fn eq, size_t val_size) {
+  (void)val_size;
+  /* no destructors yet: an overwritten value is simply replaced */
+  ic_map_insert(m, hash, key, val, eq, NULL, NULL);
+}
+
+void ic_map_take(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, void *ctx, void *key_out,
+                 void *val_out, const char *loc) {
+  if (!ic_map_remove(m, hash, key, eq, ctx, key_out, val_out)) ic_panic("key not found in the map", loc);
+}
+
+/* ------------------------------------------------------------------ strings and lists */
+
+/* A string that shares the bytes of another (never freed, copied before it grows). */
+static ic_str ic_str_copy_of(const uint8_t *p, uint64_t n) { return ic_str_from_bytes(p, n); }
+
+ic_list ic_str_chars(ic_str s) {
+  ic_list l = ic_list_with_capacity(s.len, sizeof(uint32_t));
+  uint64_t i = 0;
+  while (i < s.len) {
+    uint8_t b = s.ptr[i];
+    uint32_t c;
+    int n;
+    if (b < 0x80) {
+      c = b;
+      n = 1;
+    } else if (b < 0xE0) {
+      c = b & 0x1Fu;
+      n = 2;
+    } else if (b < 0xF0) {
+      c = b & 0x0Fu;
+      n = 3;
+    } else {
+      c = b & 0x07u;
+      n = 4;
+    }
+    for (int k = 1; k < n && i + (uint64_t)k < s.len; k++) c = (c << 6) | (s.ptr[i + (uint64_t)k] & 0x3Fu);
+    ic_list_push(&l, &c, sizeof c);
+    i += (uint64_t)n;
+  }
+  return l;
+}
+
+ic_list ic_str_bytes(ic_str s) {
+  ic_list l = ic_list_with_capacity(s.len, 1);
+  if (s.len) memcpy(l.ptr, s.ptr, (size_t)s.len);
+  l.len = s.len;
+  return l;
+}
+
+/* Byte length of the character starting at s.ptr[i]. */
+static uint64_t ic_utf8_len_at(ic_str s, uint64_t i) {
+  uint8_t b = s.ptr[i];
+  uint64_t n = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+  return i + n <= s.len ? n : s.len - i;
+}
+
+ic_list ic_str_split(ic_str s, ic_str sep) {
+  ic_list l = {0, 0, 0};
+  if (sep.len == 0) {
+    /* an empty separator splits between characters */
+    for (uint64_t i = 0; i < s.len;) {
+      uint64_t n = ic_utf8_len_at(s, i);
+      ic_str part = ic_str_copy_of(s.ptr + i, n);
+      ic_list_push(&l, &part, sizeof part);
+      i += n;
+    }
+    return l;
+  }
+  uint64_t pos = 0;
+  for (;;) {
+    int64_t at = ic_str_find_from(s, sep, pos);
+    uint64_t end = at < 0 ? s.len : (uint64_t)at;
+    ic_str part = ic_str_copy_of(s.ptr + pos, end - pos);
+    ic_list_push(&l, &part, sizeof part);
+    if (at < 0) break;
+    pos = end + sep.len;
+  }
+  return l;
+}
+
+ic_list ic_str_lines(ic_str s) {
+  ic_list l = {0, 0, 0};
+  uint64_t start = 0;
+  for (uint64_t i = 0; i <= s.len; i++) {
+    if (i < s.len && s.ptr[i] != '\n') continue;
+    if (i == s.len && start == s.len) break; /* no empty line after a final line end */
+    uint64_t end = i;
+    if (end > start && s.ptr[end - 1] == '\r') end--;
+    ic_str part = ic_str_copy_of(s.ptr + start, end - start);
+    ic_list_push(&l, &part, sizeof part);
+    start = i + 1;
+  }
+  return l;
+}
+
+bool ic_str_find(ic_str s, ic_str sub, uint64_t *at) {
+  int64_t i = ic_str_find_from(s, sub, 0);
+  if (i < 0) return false;
+  *at = (uint64_t)i;
+  return true;
+}
+
+ic_str ic_str_from_chars(ic_list chars) {
+  ic_str r = {0, 0, 0};
+  const uint32_t *cs = chars.ptr;
+  for (uint64_t i = 0; i < chars.len; i++) ic_str_push_char(&r, cs[i]);
+  return r;
+}
+
 /* ------------------------------------------------------------------ Show */
 
 static void ic_push_cstr(ic_str *out, const char *s) { ic_str_push_bytes(out, s, (uint64_t)strlen(s)); }
@@ -430,6 +715,63 @@ uint64_t ic_random_u64(void) {
   return result;
 }
 
+bool ic_read_line(ic_str *out) {
+  ic_str line = {0, 0, 0};
+  bool any = false;
+  fflush(stdout);
+  for (;;) {
+    int c = fgetc(stdin);
+    if (c == EOF) break;
+    any = true;
+    if (c == '\n') break;
+    char ch = (char)c;
+    ic_str_push_bytes(&line, &ch, 1);
+  }
+  if (!any) return false;
+  if (line.len > 0 && line.ptr[line.len - 1] == '\r') line.len--;
+  *out = line;
+  return true;
+}
+
+static int ic_argc = 0;
+static char **ic_argv = NULL;
+
+ic_list ic_env_args(void) {
+  ic_list l = {0, 0, 0};
+  for (int i = 1; i < ic_argc; i++) {
+    ic_str a = ic_str_from_bytes((const uint8_t *)ic_argv[i], (uint64_t)strlen(ic_argv[i]));
+    ic_list_push(&l, &a, sizeof a);
+  }
+  return l;
+}
+
+/* A NUL-terminated copy of s (the caller frees it); NULL if s contains a NUL byte. */
+static char *ic_cstring(ic_str s) {
+  if (s.len && memchr(s.ptr, 0, (size_t)s.len)) return NULL;
+  char *c = ic_alloc(s.len + 1);
+  if (s.len) memcpy(c, s.ptr, (size_t)s.len);
+  c[s.len] = 0;
+  return c;
+}
+
+bool ic_env_get(ic_str name, ic_str *out) {
+  char *c = ic_cstring(name);
+  if (!c) return false;
+  const char *v = getenv(c);
+  ic_free(c);
+  if (!v) return false;
+  *out = ic_str_from_bytes((const uint8_t *)v, (uint64_t)strlen(v));
+  return true;
+}
+
+bool ic_fs_exists(ic_str path) {
+  char *c = ic_cstring(path);
+  if (!c) return false;
+  bool ok = access(c, F_OK) == 0;
+  ic_free(c);
+  return ok;
+}
+
 _Noreturn void ic_exit(int32_t code) {
   fflush(stdout);
   fflush(stderr);
@@ -486,8 +828,8 @@ _Noreturn void ic_assert_fail(const char *text, const char *loc, const ic_str *l
 /* ------------------------------------------------------------------ program and test entry */
 
 void ic_rt_init(int argc, char **argv) {
-  (void)argc;
-  (void)argv;
+  ic_argc = argc;
+  ic_argv = argv;
 }
 
 int ic_rt_finish(void) {

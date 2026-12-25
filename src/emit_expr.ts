@@ -13,9 +13,9 @@ import type { BinOp } from "./ast.ts";
 import type { TExpr, TArg, TBlock, TPat } from "./tast.ts";
 import { isPlace } from "./tast.ts";
 import type { Type, IntType, FloatType } from "./types.ts";
-import { prune, isCopy } from "./types.ts";
+import { prune, isCopy, U64 } from "./types.ts";
 import type { FnGen } from "./emit.ts";
-import { fieldName, variantMember } from "./emit.ts";
+import { fieldName, variantMember, localCName } from "./emit.ts";
 import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts";
 import { emitStmt } from "./emit_stmt.ts";
@@ -74,7 +74,15 @@ function computeClass(e: TExpr): number {
       return READ;
     case "Field":
     case "TupleField":
+    case "Deref":
       return Math.max(READ, exprClass(e.obj));
+    case "Index":
+      // out of range / missing key
+      return Math.max(PANIC, exprClass(e.obj), exprClass(e.index));
+    case "ListLit":
+      return maxClass(e.elems, READ);
+    case "Default":
+      return READ;
     case "Unary": {
       const t = prune(e.type);
       return Math.max(exprClass(e.operand), e.op === "-" && t.k === "int" ? PANIC : CONST);
@@ -131,10 +139,28 @@ export function emitOperands(f: FnGen, exprs: TExpr[]): string[] {
   });
 }
 
+/** Does the place go through an element of a collection (whose address is only good until the collection changes)? */
+function hasIndex(e: TExpr): boolean {
+  switch (e.kind) {
+    case "Index":
+      return true;
+    case "Field":
+    case "TupleField":
+    case "Deref":
+      return hasIndex(e.obj);
+    default:
+      return false;
+  }
+}
+
 /** Call arguments: like emitOperands, with `inout` arguments passed by address. */
 export function emitArgs(f: FnGen, args: TArg[]): string[] {
   // the address of a place does not depend on evaluation order
   const classes = args.map((a) => (a.mode === "inout" && isPlace(a.expr) ? CONST : exprClass(a.expr)));
+  // The address of an element is taken in the call expression itself, after every statement
+  // the other arguments need. An argument with effects must therefore not be evaluated inside
+  // that expression (C could run it after the address was taken): it goes into a temporary.
+  const elementRef = args.some((a) => a.mode === "inout" && isPlace(a.expr) && hasIndex(a.expr));
   return args.map((a, i) => {
     if (a.mode === "inout") {
       if (isPlace(a.expr)) return `&${emitPlace(f, a.expr)}`;
@@ -143,7 +169,8 @@ export function emitArgs(f: FnGen, args: TArg[]): string[] {
       return `&${f.isTemp(v) ? v : f.spill(a.expr.type, v)}`;
     }
     const s = emitExpr(f, a.expr);
-    if (mustSpill(classes, i) && !f.isTemp(s) && !isUnitLike(a.expr.type)) return f.spill(a.expr.type, s);
+    const spill = mustSpill(classes, i) || (elementRef && classes[i] === EFFECT);
+    if (spill && !f.isTemp(s) && !isUnitLike(a.expr.type)) return f.spill(a.expr.type, s);
     return s;
   });
 }
@@ -151,7 +178,7 @@ export function emitArgs(f: FnGen, args: TArg[]): string[] {
 // ---------------------------------------------------------------- entry points
 
 /** Node kinds whose result is a freshly made value (as opposed to a read of a place). */
-const PRODUCERS = new Set<TExpr["kind"]>(["Call", "Builtin", "Binary", "Tuple", "StructLit", "Variant"]);
+const PRODUCERS = new Set<TExpr["kind"]>(["Call", "Builtin", "Binary", "Tuple", "StructLit", "Variant", "ListLit", "Default"]);
 
 export function emitExpr(f: FnGen, e: TExpr): string {
   const h = EMIT[e.kind] as Handler<TExpr["kind"]>;
@@ -200,7 +227,15 @@ export function emitBlockInto(f: FnGen, e: TExpr, dest: string | null): void {
   emitInto(f, e, dest);
 }
 
-/** The C lvalue of a place expression. */
+/**
+ * The C lvalue of a place expression (or of any expression: a value that is not a place is
+ * put into a temporary first, so `f().x` and `make()[0]` work too).
+ *
+ * The lvalue of an element (`xs[i]`, `m[k]`) is a call that checks the index or key and
+ * computes the address each time it is evaluated; the index or key itself is evaluated once,
+ * here. So the string may be used several times, and it never holds an address across code
+ * that could change the collection.
+ */
 export function emitPlace(f: FnGen, e: TExpr): string {
   switch (e.kind) {
     case "Local":
@@ -209,17 +244,35 @@ export function emitPlace(f: FnGen, e: TExpr): string {
       return `${emitPlace(f, e.obj)}.${fieldName(e.field.name)}`;
     case "TupleField":
       return `${emitPlace(f, e.obj)}._${e.index}`;
-    default:
-      return ice(`not a place: ${e.kind}`, e.span);
+    case "Deref":
+      return `(*(${f.g.ctype(e.type)} *)${emitPlace(f, e.obj)})`;
+    case "Index": {
+      const base = emitPlace(f, e.obj);
+      const ct = f.g.ctype(e.type);
+      const loc = f.loc(e.span);
+      const v = emitExpr(f, e.index);
+      if (e.coll === "list") {
+        const i = exprClass(e.index) === CONST || f.isTemp(v) ? v : f.spill(U64, v);
+        return `(*(${ct} *)ic_list_at(&${base}, ${i}, sizeof(${ct}), ${loc}))`;
+      }
+      const k = f.isTemp(v) ? v : f.spill(e.index.type, v);
+      const key = f.g.derive.keyFns(e.index.type);
+      return `(*(${ct} *)ic_map_at(${base}, ${key.hash}(&${k}), &${k}, ${key.eq}, ${loc}))`;
+    }
+    default: {
+      const v = emitExpr(f, e);
+      return f.isTemp(v) ? v : f.spill(e.type, v);
+    }
   }
 }
 
 /**
  * The value a pattern is matched against: the place itself when the scrutinee is a place
- * (nothing is copied), otherwise a named temporary.
+ * (nothing is copied), otherwise a named temporary. An element of a collection is copied
+ * (shallowly) so that the tests and bindings do not look it up again and again.
  */
 export function emitScrutinee(f: FnGen, e: TExpr): string {
-  if (isPlace(e)) return emitPlace(f, e);
+  if (isPlace(e) && !hasIndex(e)) return emitPlace(f, e);
   const s = emitExpr(f, e);
   const t = f.isTemp(s) ? s : f.spill(e.type, s);
   f.line(`(void)${t};`); // a pattern may not look at the value at all
@@ -230,7 +283,8 @@ export function emitScrutinee(f: FnGen, e: TExpr): string {
 function zeroValue(f: FnGen, t: Type): string {
   const p = prune(t);
   if (p.k === "bool") return "false";
-  if (primCType(p) !== null && p.k !== "str") return "0";
+  if (p.k === "app" && p.name !== "List") return "0"; // a null handle
+  if (primCType(p) !== null && p.k !== "str" && p.k !== "app" && p.k !== "hasher") return "0";
   return `((${f.g.ctype(p)}){0})`;
 }
 
@@ -288,9 +342,19 @@ export function binaryExpr(f: FnGen, op: Exclude<BinOp, "&&" | "||">, t0: Type, 
 
 function builtinCx(f: FnGen, e: Extract<TExpr, { kind: "Builtin" }>): BuiltinEmitCx {
   const argTypes = e.args.map((a) => prune(a.expr.type));
+  /** the C literal of a variant of an option type */
+  const option = (opt: Type, name: string, value: string | null): string => {
+    const t = prune(opt);
+    const v = t.k === "enum" ? t.decl.variants.find((x) => x.name === name) : undefined;
+    if (!v) return ice(`\`${name}\` of a type that is not an option`, e.span);
+    const payload = value === null ? "" : `, .u.${variantMember(name)} = {._0 = ${value}}`;
+    return `((${f.g.ctype(t)}){.tag = ${v.index}${payload}})`;
+  };
   return {
     recv: argTypes[0] ?? { k: "unit" },
     argTypes,
+    ret: prune(e.type),
+    typeArgs: e.typeArgs.map(prune),
     loc: f.loc(e.span),
     text: cStrZ(e.text),
     show: (type, expr) => showValue(f, type, expr),
@@ -302,6 +366,13 @@ function builtinCx(f: FnGen, e: Extract<TExpr, { kind: "Builtin" }>): BuiltinEmi
       return name;
     },
     clone: (type, expr) => f.g.derive.cloneExpr(type, expr),
+    hash: (type, h, expr) => `(${f.g.derive.hashStmt(h, type, expr).replace(/;$/, "")})`,
+    ctype: (type) => f.g.ctype(type),
+    tmp: (type, expr) => (f.isTemp(expr) ? expr : f.spill(type, expr)),
+    key: (type) => f.g.derive.keyFns(type),
+    cmpFn: (type) => f.g.derive.cmpVoidFn(type),
+    some: (opt, expr) => option(opt, "Some", expr),
+    none: (opt) => option(opt, "None", null),
   };
 }
 
@@ -547,6 +618,8 @@ const EMIT: Handlers = {
   Call(f, e) {
     const name = f.g.fnName(e.fn, e.typeArgs);
     const args = emitArgs(f, e.args);
+    // prelude functions take the location to report panics at
+    if (e.fn.module.isPrelude) args.push(f.loc(e.span));
     const call = `${name}(${args.join(", ")})`;
     if (isUnitLike(e.type)) {
       f.line(`${call};`);
@@ -586,6 +659,26 @@ const EMIT: Handlers = {
     const elems = emitOperands(f, e.elems);
     return `((${f.g.ctype(e.type)}){${elems.join(", ")}})`;
   },
+
+  ListLit(f, e) {
+    const t = prune(e.type);
+    if (t.k !== "app") return ice("list literal without a list type", e.span);
+    const ct = f.g.ctype(t.args[0]!);
+    const list = f.fresh();
+    f.line(`ic_list ${list} = ic_list_with_capacity(${e.elems.length}, sizeof(${ct}));`);
+    f.noteTemp(list, t);
+    // each element is stored by its own statement, so the elements run in order
+    e.elems.forEach((el, i) => {
+      const v = emitExpr(f, el);
+      f.line(`((${ct} *)${list}.ptr)[${i}] = ${v};`);
+    });
+    f.line(`${list}.len = ${e.elems.length};`);
+    return list;
+  },
+
+  Index: emitPlace,
+  Deref: emitPlace,
+  Default: (f, e) => f.g.derive.defaultExpr(e.type),
 
   TupleField(f, e) {
     if (isPlace(e)) return emitPlace(f, e);
@@ -673,6 +766,58 @@ const EMIT: Handlers = {
     }
     enterScope(f, "loop");
     f.declLocal(e.local, i);
+    emitInto(f, e.body, null);
+    leaveScope(f);
+    f.close();
+    f.close();
+    return "0";
+  },
+
+  ForEach(f, e) {
+    const itemType = e.pat.type;
+    const item = f.g.ctype(itemType);
+    f.open("{");
+    // the collection: a pointer to the list (frozen for the loop, so the address is stable),
+    // or the map handle
+    const src = f.fresh("it");
+    if (e.source === "list") {
+      f.line(`ic_list *${src} = &${emitPlace(f, e.iter)};`);
+      const i = f.fresh("i");
+      const iterType = prune(e.iter.type);
+      const elem = f.g.ctype(iterType.k === "app" ? iterType.args[0]! : itemType);
+      f.open(`for (uint64_t ${i} = 0; ${i} < ${src}->len; ${i}++) {`);
+      enterScope(f, "loop");
+      const at = `((${elem} *)${src}->ptr)[${i}]`;
+      if (e.byRef) {
+        if (e.pat.kind !== "Bind") return ice("mutable iteration without a plain binding", e.span);
+        f.scope.locals.push(e.pat.local);
+        f.line(`${elem} *${localCName(e.pat.local)} = &${at};`);
+        f.line(`(void)${localCName(e.pat.local)};`);
+      } else {
+        const v = f.fresh("item");
+        f.line(e.enumerate ? `${item} ${v} = {${i}, ${at}};` : `${item} ${v} = ${at};`);
+        f.line(`(void)${v};`);
+        patBind(f, e.pat, v);
+      }
+    } else {
+      f.line(`ic_map *${src} = ${emitExpr(f, e.iter)};`);
+      const cur = f.fresh("cur");
+      const kp = f.fresh("kp");
+      const vp = f.fresh("vp");
+      f.line(`size_t ${cur} = 0;`);
+      f.line(`void *${kp} = 0, *${vp} = 0;`);
+      f.open(`while (ic_map_next(${src}, &${cur}, &${kp}, &${vp})) {`);
+      enterScope(f, "loop");
+      const v = f.fresh("item");
+      const t = prune(itemType);
+      if (e.source === "map" && t.k === "tuple") {
+        f.line(`${item} ${v} = {*(${f.g.ctype(t.elems[0]!)} *)${kp}, *(${f.g.ctype(t.elems[1]!)} *)${vp}};`);
+      } else {
+        f.line(`${item} ${v} = *(${item} *)${kp};`);
+      }
+      f.line(`(void)${v};`);
+      patBind(f, e.pat, v);
+    }
     emitInto(f, e.body, null);
     leaveScope(f);
     f.close();

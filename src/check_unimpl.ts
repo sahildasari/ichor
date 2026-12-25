@@ -6,7 +6,6 @@
 import type { ExprHandlers } from "./check.ts";
 
 export const exprHandlers: ExprHandlers = {
-  Index: (cx, e) => cx.unimpl("indexing (`xs[i]`)", e.span),
   Range: (cx, e) => cx.unimpl("range values outside `for` headers and patterns", e.span),
   Question: (cx, e) => cx.unimpl("error propagation (`?`)", e.span),
   Try: (cx, e) => cx.unimpl("`try` expressions", e.span),
@@ -14,7 +13,6 @@ export const exprHandlers: ExprHandlers = {
   Catch: (cx, e) => cx.unimpl("`catch` expressions", e.span),
   Raise: (cx, e) => cx.unimpl("`raise`", e.span),
   Closure: (cx, e) => cx.unimpl("closures", e.span),
-  List: (cx, e) => cx.unimpl("list literals and the `List` type", e.span),
   With: (cx, e) => cx.unimpl("`with` handlers", e.span),
   Group: (cx, e) => cx.unimpl("`group` blocks", e.span),
   Spawn: (cx, e) => cx.unimpl("`spawn`", e.span),

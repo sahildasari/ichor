@@ -1,17 +1,27 @@
-// Checking of calls: functions, methods, variant constructors, built-ins, conversions,
-// and struct literals.
+// Checking of calls: functions, methods, variant constructors, built-ins, and struct literals.
+// Generic functions are instantiated here: every type parameter becomes an inference variable
+// that the receiver, the explicit arguments, the expected type and the arguments decide.
+// Conversions (`T(x)`, `T.wrap(x)`, ...) are in check_conv.ts.
 
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
-import { typeRefOf } from "./check_types.ts";
+import { typeRefOf, resolveType, requireKey } from "./check_types.ts";
 import type { TypeRef } from "./check_types.ts";
-import { lookupBareVariant, findVariant, futureName } from "./check_expr.ts";
-import type { BuiltinDef, ParamSpec } from "./builtins.ts";
-import { BUILTIN_FNS, HOST_CAPS, HOST_METHODS, HOST_FUTURE, FUTURE_METHODS, findBuiltinMethod, typeKeyOf } from "./builtins.ts";
-import type { TExpr, TArg, FieldInitT, LocalVar } from "./tast.ts";
-import type { Type, FnInfo, VariantInfo, StructInfo, FieldInfo, NominalInfo } from "./types.ts";
-import { prune, unify, typeStr, typeEq, hasTrait, isCopy, freshVar, nominalType, ERROR, I64, I16, U8, F64, UNIT } from "./types.ts";
+import { lookupBareVariant, findVariant, futureName, instNominal, resolvePath, variantOfModule, autoDeref } from "./check_expr.ts";
+import { conversion, primStatic } from "./check_conv.ts";
+import type { BuiltinDef } from "./builtins.ts";
+import {
+  BUILTIN_FNS, BUILTIN_STATICS, HOST_CAPS, HOST_METHODS, HOST_FUTURE, FUTURE_METHODS, findOwnMethod, findAnyMethod,
+  typeKeyOf, builtinMethodNames,
+} from "./builtins.ts";
+import type { TExpr, TArg, FieldInitT } from "./tast.ts";
+import { placePath, pathsOverlap } from "./tast.ts";
+import type { PlacePath } from "./tast.ts";
+import type { Type, FnInfo, VariantInfo, FieldInfo, NominalInfo, Subst, StructType, EnumType, AppType } from "./types.ts";
+import {
+  prune, unify, typeStr, isCopy, freshVar, ERROR, UNIT, substType, makeSubst, fieldTypeIn, APP_ARITY,
+} from "./types.ts";
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -41,7 +51,7 @@ export function checkArgs(
   return out;
 }
 
-function checkArg(cx: Checker, p: { mode: A.ParamMode; type: Type; name?: string }, arg: A.Expr): TArg {
+export function checkArg(cx: Checker, p: { mode: A.ParamMode; type: Type; name?: string }, arg: A.Expr): TArg {
   if (arg.kind === "Ref") {
     if (p.mode !== "inout") {
       cx.checkExpr(arg.operand, p.type);
@@ -81,31 +91,13 @@ function checkArg(cx: Checker, p: { mode: A.ParamMode; type: Type; name?: string
   return { mode: p.mode, expr: cx.expect(arg, p.type) };
 }
 
-/** The path of a place: its root variable and the fields selected from it. */
-function placePath(e: TExpr): { root: LocalVar; path: string[] } | null {
-  switch (e.kind) {
-    case "Local":
-      return { root: e.local, path: [] };
-    case "Field": {
-      const p = placePath(e.obj);
-      return p && { root: p.root, path: [...p.path, e.field.name] };
-    }
-    case "TupleField": {
-      const p = placePath(e.obj);
-      return p && { root: p.root, path: [...p.path, String(e.index)] };
-    }
-    default:
-      return null;
-  }
-}
-
 /**
  * Exclusivity (SPEC.md §6 rule 3): within one call an `&place` argument or `inout self`
  * receiver must not overlap another argument passed by reference (E0410). Two places overlap
  * when one is a prefix of the other. `Copy` arguments are values and never conflict.
  */
 function checkOverlap(cx: Checker, args: TArg[]): void {
-  const refs: { root: LocalVar; path: string[]; excl: boolean; expr: TExpr }[] = [];
+  const refs: (PlacePath & { excl: boolean; expr: TExpr })[] = [];
   for (const a of args) {
     const p = placePath(a.expr);
     if (p === null) continue;
@@ -118,9 +110,7 @@ function checkOverlap(cx: Checker, args: TArg[]): void {
     for (let i = 0; i < j; i++) {
       const a = refs[i]!;
       const b = refs[j]!;
-      if (!(a.excl || b.excl) || a.root !== b.root) continue;
-      const n = Math.min(a.path.length, b.path.length);
-      if (a.path.slice(0, n).join("/") !== b.path.slice(0, n).join("/")) continue;
+      if (!(a.excl || b.excl) || !pathsOverlap(a, b)) continue;
       const [ex, other] = a.excl ? [a, b] : [b, a];
       cx.error(
         "E0410",
@@ -133,15 +123,47 @@ function checkOverlap(cx: Checker, args: TArg[]): void {
   }
 }
 
-function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr[], span: Span): TExpr {
-  for (const cap of fn.uses) cx.requireCap(cap, `\`${fn.name}\``, span);
-  const targs = checkArgs(cx, fn.params, args, span, `\`${fn.name}\``);
-  const all = recv ? [{ mode: fn.self!, expr: recv }, ...targs] : targs;
-  checkOverlap(cx, all);
-  return { kind: "Call", fn, typeArgs: [], args: all, type: fn.ret, span };
+export interface CallOpts {
+  /** the type the method is called on (decides the generic parameters of its `impl`) */
+  owner: Type | null;
+  /** explicit generic arguments: `f<i64>(x)` */
+  explicit: A.TypeExpr[] | null;
+  expected: Type | null;
 }
 
-function variantCall(cx: Checker, v: VariantInfo, args: A.Expr[], span: Span): TExpr {
+export function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr[], span: Span, o: CallOpts): TExpr {
+  for (const cap of fn.uses) cx.requireCap(cap, `\`${fn.name}\``, span);
+  let s: Subst | null = null;
+  let targs: Type[] = [];
+  const own = fn.generics.length - fn.implGenerics;
+  if (fn.generics.length > 0) {
+    targs = fn.generics.map((g) => cx.freshInfer(span, `the type parameter \`${g.name}\` of \`${fn.name}\``));
+    s = makeSubst(fn.generics, targs);
+    if (o.owner !== null && fn.selfType !== null) unify(substType(fn.selfType, s), o.owner);
+  }
+  if (o.explicit !== null) {
+    const ex = o.explicit.map((t) => resolveType(cx, t));
+    if (ex.length !== own) {
+      cx.error("E0303", `\`${fn.name}\` takes ${plural(own, "generic argument")}, found ${ex.length}`, span);
+    } else {
+      ex.forEach((t, i) => unify(targs[fn.implGenerics + i]!, t));
+    }
+  }
+  const ret = substType(fn.ret, s);
+  if (s !== null) cx.hint(ret, o.expected);
+  const params = s === null ? fn.params : fn.params.map((p) => ({ ...p, type: substType(p.type, s) }));
+  const checked = checkArgs(cx, params, args, span, `\`${fn.name}\``);
+  fn.generics.forEach((g, i) => {
+    for (const b of g.bounds) {
+      cx.requireTrait(targs[i]!, b as "Eq", span, `needed by \`${fn.name}\` (its parameter \`${g.name}\` is bounded by \`${b}\`)`);
+    }
+  });
+  const all = recv ? [{ mode: fn.self!, expr: recv }, ...checked] : checked;
+  checkOverlap(cx, all);
+  return { kind: "Call", fn, typeArgs: targs, args: all, type: ret, span };
+}
+
+function variantCall(cx: Checker, v: VariantInfo, args: A.Expr[], span: Span, targs: Type[] | null, expected: Type | null): TExpr {
   if (v.shape !== "tuple") {
     for (const a of args) cx.checkExpr(a, null);
     cx.error(
@@ -153,45 +175,68 @@ function variantCall(cx: Checker, v: VariantInfo, args: A.Expr[], span: Span): T
     );
     return cx.errorExpr(span);
   }
-  const targs = checkArgs(
+  const type = instNominal(cx, v.owner, targs, span, expected);
+  const checked = checkArgs(
     cx,
-    v.fields.map((f) => ({ mode: "own" as const, type: f.type })),
+    v.fields.map((f) => ({ mode: "own" as const, type: fieldTypeIn(type, f) })),
     args,
     span,
     `variant \`${v.name}\``,
   );
-  if (v.owner.generics.length > 0 || targs.length !== v.fields.length) return cx.errorExpr(span);
-  const inits: FieldInitT[] = targs.map((a, i) => ({ field: v.fields[i]!, value: a.expr }));
-  return { kind: "Variant", variant: v, inits, type: nominalType(v.owner), span };
+  if (checked.length !== v.fields.length) return cx.errorExpr(span);
+  const inits: FieldInitT[] = checked.map((a, i) => ({ field: v.fields[i]!, value: a.expr }));
+  return { kind: "Variant", variant: v, inits, type, span };
 }
 
-function specOk(cx: Checker, spec: ParamSpec, t: Type, span: Span, name: string): void {
-  if (spec !== "Show" && spec !== "Ord") return;
-  const r = cx.resolved(t);
-  if (r.k !== "error" && !hasTrait(r, spec)) {
-    cx.error("E0602", `\`${typeStr(r)}\` does not implement \`${spec}\`, needed by \`${name}\``, span, `add \`deriving ${spec}\``);
-  }
+export interface BuiltinOpts {
+  /** the type a static function is called on */
+  self?: Type | null;
+  expected?: Type | null;
 }
 
 /** A call of a built-in function or method; `recv` is the already-checked receiver. */
-export function callBuiltin(cx: Checker, def: BuiltinDef, recv: TExpr | null, args: A.Expr[], span: Span, e: A.Expr): TExpr {
+export function callBuiltin(
+  cx: Checker,
+  def: BuiltinDef,
+  recv: TExpr | null,
+  args: A.Expr[],
+  span: Span,
+  e: A.Expr,
+  o: BuiltinOpts = {},
+): TExpr {
   const out: TArg[] = [];
-  let selfType: Type | null = null;
+  let selfType: Type | null = o.self ?? null;
   if (def.uses !== undefined) cx.requireCap(def.uses, `\`${def.name}\``, span);
   if (recv !== null) {
     selfType = cx.resolved(recv.type);
     if (def.self === "inout") cx.requireMutable(recv, "receiver", def.name);
     out.push({ mode: def.self ?? "read", expr: recv });
   }
+  const retOf = (): Type => {
+    if (def.ret === "Self") return selfType ?? ERROR;
+    if (typeof def.ret === "function") return selfType === null && def.self !== null ? ERROR : def.ret(selfType ?? UNIT, cx.lang);
+    return def.ret;
+  };
   if (def.params.length !== args.length) {
     cx.error("E0303", `\`${def.name}\` takes ${plural(def.params.length, "argument")}, found ${args.length}`, span);
     for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
-    return { kind: "Error", type: def.ret === "Self" ? ERROR : def.ret, span };
+    return { kind: "Error", type: def.ret === "Self" || typeof def.ret === "function" ? ERROR : def.ret, span };
   }
+  if (selfType !== null && def.check) {
+    const complaint = def.check(selfType);
+    if (complaint !== null) {
+      for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+      cx.error("E0305", `${complaint}, not on \`${typeStr(selfType)}\``, span);
+      return { kind: "Error", type: retOf(), span };
+    }
+  }
+  if (selfType !== null && o.self != null && o.expected != null && def.ret === "Self") cx.hint(selfType, o.expected);
   args.forEach((arg, i) => {
     const p = def.params[i]!;
     const spec = p.type;
-    if (spec === "Self" && selfType !== null) {
+    if (typeof spec === "function") {
+      out.push(checkArg(cx, { mode: p.mode, type: spec(selfType ?? ERROR, cx.lang) }, arg));
+    } else if (spec === "Self" && selfType !== null) {
       out.push(checkArg(cx, { mode: p.mode, type: selfType }, arg));
     } else if (typeof spec === "string" && p.mode === "inout") {
       // `swap(&a, ..)`: any mutable place; later "Self" parameters take its type
@@ -206,116 +251,19 @@ export function callBuiltin(cx: Checker, def: BuiltinDef, recv: TExpr | null, ar
       }
       const te = cx.checkExpr(inner, null);
       const t = cx.resolved(te.type);
-      specOk(cx, spec, t, arg.span, def.name);
+      if (spec === "Show" || spec === "Ord") cx.requireTrait(t, spec, arg.span, `needed by \`${def.name}\``);
       if (selfType === null) selfType = t;
       out.push({ mode: p.mode, expr: t.k === "never" ? cx.coerce(te, UNIT) : te });
     } else {
       out.push(checkArg(cx, { mode: p.mode, type: spec }, arg));
     }
   });
+  if (selfType !== null && def.needs) {
+    for (const [t, trait] of def.needs(selfType)) cx.requireTrait(t, trait, span, `needed by \`${def.name}\``);
+  }
   checkOverlap(cx, out);
-  const type = def.ret === "Self" ? selfType ?? ERROR : def.ret;
   const text = args.length > 0 ? e.span.file.text.slice(args[0]!.span.start, args[0]!.span.end) : "";
-  return { kind: "Builtin", def, typeArgs: [], args: out, text, type, span };
-}
-
-// ---------------------------------------------------------------- conversions
-
-/** Is `T(x)` from `src` to `dst` lossless (SPEC.md §2)? */
-export function isLossless(src: Type, dst: Type): boolean {
-  if (typeEq(src, dst)) return src.k === "int" || src.k === "float" || src.k === "char";
-  if (src.k === "int" && dst.k === "int") {
-    if (src.signed === dst.signed) return dst.bits >= src.bits;
-    return !src.signed && dst.signed && dst.bits > src.bits;
-  }
-  if (src.k === "int" && dst.k === "float") return dst.bits === 64 || src.bits <= 16;
-  if (src.k === "float" && dst.k === "float") return dst.bits >= src.bits;
-  if (src.k === "char" && dst.k === "int") return isLossless({ k: "int", name: "u32", bits: 32, signed: false }, dst);
-  if (src.k === "int" && dst.k === "char") return src.bits === 8 && !src.signed;
-  return false;
-}
-
-/** The operand of a conversion; an unconstrained literal takes a type that suits the target. */
-function convOperand(cx: Checker, arg: A.Expr, target: Type, lossless: boolean): TExpr {
-  const te = cx.checkExpr(arg, null);
-  const t = prune(te.type);
-  if (t.k === "var" && t.lit === "int") {
-    // wrap / sat / from take any integer: a bare literal there is an i64
-    if (!lossless) unify(t, I64);
-    else if (target.k === "int") unify(t, target);
-    else if (target.k === "float") unify(t, target.bits === 64 ? I64 : I16);
-    else if (target.k === "char") unify(t, U8);
-    else unify(t, I64);
-  } else if (t.k === "var" && t.lit === "float") {
-    unify(t, target.k === "float" ? target : F64);
-  }
-  return te;
-}
-
-function conversion(cx: Checker, tr: Extract<TypeRef, { k: "prim" }>, args: A.Expr[], span: Span): TExpr {
-  const target = tr.type;
-  if (args.length !== 1) {
-    for (const a of args) cx.checkExpr(a, null);
-    cx.error("E0303", `the conversion \`${tr.name}(..)\` takes 1 argument, found ${args.length}`, span);
-    return { kind: "Error", type: target, span };
-  }
-  const operand = convOperand(cx, args[0]!, target, true);
-  const src = prune(operand.type);
-  if (src.k === "error") return { kind: "Error", type: target, span };
-  if (src.k === "never") return operand;
-  if (!isLossless(src, target)) {
-    let hint = "";
-    if (target.k === "int" && src.k === "int") hint = `use \`${tr.name}.wrap(x)\`, \`${tr.name}.sat(x)\` or \`${tr.name}.try(x)\``;
-    else if (target.k === "int" && src.k === "float") hint = `use \`${tr.name}.sat(x)\` or \`${tr.name}.try(x)\``;
-    else if (target.k === "float" && (src.k === "int" || src.k === "float")) hint = `use \`${tr.name}.from(x)\``;
-    else if (target.k === "str") hint = "use `x.show()` or string interpolation";
-    cx.error(
-      "E0310",
-      `\`${tr.name}(..)\` cannot convert from \`${typeStr(src)}\`: the conversion is not lossless`,
-      span,
-      hint,
-    );
-    return { kind: "Error", type: target, span };
-  }
-  return { kind: "Conv", mode: "lossless", operand, type: target, span };
-}
-
-/** `T.wrap(x)`, `T.sat(x)`, `T.from(x)`, `T.try(x)`, `T.parse(s)` on a primitive type. */
-function primStatic(cx: Checker, tr: Extract<TypeRef, { k: "prim" }>, name: A.Ident, args: A.Expr[], span: Span): TExpr {
-  const target = tr.type;
-  const method = name.name;
-  const numericTarget = target.k === "int" || target.k === "float";
-  if (numericTarget && (method === "try" || method === "parse")) {
-    for (const a of args) cx.checkExpr(a, null);
-    return cx.unimpl(method === "try" ? "`T.try(x)` (needs `Option`)" : "`T.parse(s)` (needs error sets)", span);
-  }
-  const valid =
-    (target.k === "int" && (method === "wrap" || method === "sat")) || (target.k === "float" && method === "from");
-  if (!valid) {
-    for (const a of args) cx.checkExpr(a, null);
-    cx.error("E0201", `type \`${tr.name}\` has no function \`${method}\``, name.span);
-    return cx.errorExpr(span);
-  }
-  if (args.length !== 1) {
-    for (const a of args) cx.checkExpr(a, null);
-    cx.error("E0303", `\`${tr.name}.${method}\` takes 1 argument, found ${args.length}`, span);
-    return { kind: "Error", type: target, span };
-  }
-  const operand = convOperand(cx, args[0]!, target, false);
-  const src = cx.resolved(operand.type);
-  if (src.k === "error") return { kind: "Error", type: target, span };
-  if (src.k === "never") return operand;
-  const ok = method === "wrap" ? src.k === "int" : src.k === "int" || src.k === "float";
-  if (!ok) {
-    cx.error(
-      "E0301",
-      `\`${tr.name}.${method}\` cannot convert from \`${typeStr(src)}\``,
-      args[0]!.span,
-      method === "wrap" ? "expected an integer" : "expected a number",
-    );
-    return { kind: "Error", type: target, span };
-  }
-  return { kind: "Conv", mode: method as "wrap" | "sat" | "from", operand, type: target, span };
+  return { kind: "Builtin", def, typeArgs: [], args: out, text, type: retOf(), span };
 }
 
 // ---------------------------------------------------------------- struct literals
@@ -324,6 +272,7 @@ function structFields(
   cx: Checker,
   e: Extract<A.Expr, { kind: "StructLit" }>,
   fields: FieldInfo[],
+  type: StructType | EnumType,
   what: string,
   allowMissing: boolean,
 ): FieldInitT[] {
@@ -343,7 +292,7 @@ function structFields(
       continue;
     }
     seen.add(f.name);
-    inits.push({ field: f, value: cx.expect(valueExpr, f.type) });
+    inits.push({ field: f, value: cx.expect(valueExpr, fieldTypeIn(type, f)) });
   }
   if (!allowMissing) {
     const missing = fields.filter((f) => !seen.has(f.name)).map((f) => `\`${f.name}\``);
@@ -354,52 +303,15 @@ function structFields(
   return inits;
 }
 
-function resolveLitPath(cx: Checker, e: Extract<A.Expr, { kind: "StructLit" }>): StructInfo | VariantInfo | null {
-  const path = e.path;
-  const first = path[0]!;
-  if (path.length === 1) {
-    if (first.name === "Self") {
-      const self = cx.body?.selfType;
-      if (self && self.k === "struct") return self.decl;
-      cx.error("E0201", "`Self { .. }` is only available inside an `impl` of a struct", first.span);
-      return null;
-    }
-    const item = cx.mod.items.get(first.name);
-    if (item && item.kind === "struct") return item;
-    if (item) {
-      cx.error("E0301", `\`${first.name}\` is not a struct`, first.span);
-      return null;
-    }
-    const v = lookupBareVariant(cx, first.name, first.span);
-    if (v === "ambiguous") return null;
-    if (v) return v;
-    const future = futureName(first.name);
-    if (future) {
-      cx.diags.unimplemented(future, first.span);
-      return null;
-    }
-    cx.error("E0201", `unknown struct or variant \`${first.name}\``, first.span);
+/** The explicit generic arguments of `Name<Args> { .. }`, or null (also when their number is wrong). */
+function explicitArgs(cx: Checker, decl: NominalInfo, args: A.TypeExpr[] | null, span: Span): Type[] | null {
+  if (args === null) return null;
+  const resolved = args.map((a) => resolveType(cx, a));
+  if (resolved.length !== decl.generics.length) {
+    cx.error("E0303", `type \`${decl.name}\` takes ${plural(decl.generics.length, "generic argument")}, found ${resolved.length}`, span);
     return null;
   }
-  if (path.length === 2) {
-    const item = cx.mod.items.get(first.name);
-    if (item && item.kind === "enum") {
-      const v = findVariant(item, path[1]!.name);
-      if (v) return v;
-      cx.error("E0201", `enum \`${item.name}\` has no variant \`${path[1]!.name}\``, path[1]!.span);
-      return null;
-    }
-    if (item) {
-      cx.error("E0201", `\`${first.name}\` is not an enum`, first.span);
-      return null;
-    }
-  }
-  if (!cx.mod.items.has(first.name) && !cx.lookup(first.name)) {
-    cx.diags.unimplemented("imports and modules", e.span);
-    return null;
-  }
-  cx.error("E0201", `unknown struct or variant \`${path.map((p) => p.name).join(".")}\``, e.span);
-  return null;
+  return resolved;
 }
 
 // ---------------------------------------------------------------- handlers
@@ -408,9 +320,66 @@ function checkLoose(cx: Checker, args: A.Expr[]): void {
   for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
 }
 
-function staticCall(cx: Checker, decl: NominalInfo, name: A.Ident, args: A.Expr[], span: Span): TExpr {
+/** `Type.default()` (trait `Default`). */
+function defaultCall(cx: Checker, type: Type, args: A.Expr[], span: Span): TExpr {
+  if (args.length !== 0) {
+    checkLoose(cx, args);
+    cx.error("E0303", `\`default\` takes 0 arguments, found ${args.length}`, span);
+  }
+  cx.requireTrait(type, "Default", span, "needed by `default()`");
+  return { kind: "Default", type, span };
+}
+
+/** The built-in generic type a static call is made on: its explicit arguments, or fresh variables. */
+function appSelf(cx: Checker, tr: Extract<TypeRef, { k: "app" }>, span: Span, expected: Type | null): AppType {
+  if (tr.args !== null) return { k: "app", name: tr.name, args: tr.args };
+  const names = tr.name === "Map" ? ["key type", "value type"] : ["element type"];
+  const t: AppType = {
+    k: "app",
+    name: tr.name,
+    args: names.slice(0, APP_ARITY[tr.name]).map((n) => cx.freshInfer(span, `the ${n} of this \`${tr.name}\``)),
+  };
+  cx.hint(t, expected);
+  return t;
+}
+
+function staticCall(
+  cx: Checker,
+  tr: Exclude<TypeRef, { k: "future" }>,
+  name: A.Ident,
+  explicit: A.TypeExpr[] | null,
+  args: A.Expr[],
+  span: Span,
+  e: A.Expr,
+  expected: Type | null,
+): TExpr {
+  if (tr.k === "prim") {
+    const def = BUILTIN_STATICS.get(typeKeyOf(tr.type) ?? "any")?.get(name.name);
+    if (def) return callBuiltin(cx, def, null, args, span, e, { self: tr.type, expected });
+    if (name.name === "default") return defaultCall(cx, tr.type, args, span);
+    return primStatic(cx, tr, name, args, span);
+  }
+  if (tr.k === "param") {
+    if (name.name === "default") return defaultCall(cx, tr.param, args, span);
+    checkLoose(cx, args);
+    cx.error("E0201", `type parameter \`${tr.param.name}\` has no function \`${name.name}\``, name.span);
+    return cx.errorExpr(span);
+  }
+  if (tr.k === "app") {
+    const self = appSelf(cx, tr, span, expected);
+    if (tr.args === null) requireKey(cx, self, span);
+    const def = BUILTIN_STATICS.get(tr.name)?.get(name.name);
+    if (def) return callBuiltin(cx, def, null, args, span, e, { self, expected });
+    const ext = cx.program.ext.get(tr.name)?.get(name.name);
+    if (ext && ext.self === null) return callFn(cx, ext, null, args, span, { owner: self, explicit, expected });
+    if (name.name === "default") return defaultCall(cx, self, args, span);
+    checkLoose(cx, args);
+    cx.error("E0201", `type \`${tr.name}\` has no function \`${name.name}\``, name.span);
+    return cx.errorExpr(span);
+  }
+  const decl = tr.decl;
   const v = findVariant(decl, name.name);
-  if (v) return variantCall(cx, v, args, span);
+  if (v) return variantCall(cx, v, args, span, tr.args, expected);
   const m = decl.methods.get(name.name);
   if (m) {
     if (m.self !== null) {
@@ -420,93 +389,91 @@ function staticCall(cx: Checker, decl: NominalInfo, name: A.Ident, args: A.Expr[
         `\`${name.name}\` is a method: call it on a value, \`value.${name.name}(..)\``,
         name.span,
       );
-      return { kind: "Error", type: m.ret, span };
+      return { kind: "Error", type: ERROR, span };
     }
-    return callFn(cx, m, null, args, span);
+    const owner = tr.args !== null ? instNominal(cx, decl, tr.args, span, null) : null;
+    return callFn(cx, m, null, args, span, { owner, explicit, expected });
   }
+  if (name.name === "default") return defaultCall(cx, instNominal(cx, decl, tr.args, span, expected), args, span);
   checkLoose(cx, args);
   cx.error("E0201", `\`${decl.name}\` has no function${decl.kind === "enum" ? " or variant" : ""} \`${name.name}\``, name.span);
   return cx.errorExpr(span);
 }
 
-function methodCall(cx: Checker, recv: TExpr, name: A.Ident, args: A.Expr[], span: Span, e: A.Expr): TExpr {
-  const t = cx.resolved(recv.type);
-  if (t.k === "error") {
+function methodCall(
+  cx: Checker,
+  recv: TExpr,
+  name: A.Ident,
+  explicit: A.TypeExpr[] | null,
+  args: A.Expr[],
+  span: Span,
+  e: A.Expr,
+  expected: Type | null,
+): TExpr {
+  const t0 = cx.known(recv.type, recv.span);
+  if (t0.k === "error") {
     checkLoose(cx, args);
     return cx.errorExpr(span);
   }
-  if (t.k === "never") {
+  if (t0.k === "never") {
     checkLoose(cx, args);
     return recv;
   }
-  if (t.k === "struct" || t.k === "enum") {
-    const m = t.decl.methods.get(name.name);
-    if (m) {
-      if (m.self === null) {
-        checkLoose(cx, args);
-        cx.error(
-          "E0305",
-          `\`${name.name}\` is a static function: call it as \`${t.decl.name}.${name.name}(..)\``,
-          name.span,
-        );
-        return { kind: "Error", type: m.ret, span };
+  // The methods every type has (`show`, `clone`, `eq`, `cmp`, `hash`) apply to the value as it
+  // is; a user type may define its own. Anything else looks through boxes.
+  let obj = recv;
+  for (;;) {
+    const t = cx.resolved(obj.type);
+    if (t.k === "struct" || t.k === "enum") {
+      const m = t.decl.methods.get(name.name);
+      if (m) {
+        if (m.self === null) {
+          checkLoose(cx, args);
+          cx.error(
+            "E0305",
+            `\`${name.name}\` is a static function: call it as \`${t.decl.name}.${name.name}(..)\``,
+            name.span,
+          );
+          return { kind: "Error", type: ERROR, span };
+        }
+        if (m.self === "inout") cx.requireMutable(obj, "receiver", name.name);
+        return callFn(cx, m, obj, args, span, { owner: t, explicit, expected });
       }
-      if (m.self === "inout") cx.requireMutable(recv, "receiver", name.name);
-      return callFn(cx, m, recv, args, span);
     }
-  }
-  const def = findBuiltinMethod(t, name.name);
-  if (def) {
-    if (def.id === "any.show" && !hasTrait(t, "Show")) {
-      cx.error("E0602", `\`${typeStr(t)}\` does not implement \`Show\``, name.span, "add `deriving Show`");
+    const own = findOwnMethod(t, name.name);
+    if (own && (!own.hidden || cx.mod.isPrelude)) return callBuiltin(cx, own, obj, args, span, e);
+    const key = typeKeyOf(t);
+    const ext = key !== null ? cx.program.ext.get(key)?.get(name.name) : undefined;
+    if (ext && ext.self !== null) {
+      if (ext.self === "inout") cx.requireMutable(obj, "receiver", name.name);
+      return callFn(cx, ext, obj, args, span, { owner: t, explicit, expected });
     }
-    if (def.id === "any.eq" && !hasTrait(t, "Eq")) {
-      cx.error("E0602", `\`${typeStr(t)}\` does not implement \`Eq\``, name.span, "add `deriving Eq`");
+    if (obj === recv) {
+      const any = findAnyMethod(name.name);
+      if (any) return callBuiltin(cx, any, recv, args, span, e);
     }
-    if (def.id === "any.clone" && !cloneable(t)) {
-      checkLoose(cx, args);
-      return cx.unimpl(`\`clone\` for \`${typeStr(t)}\``, span);
-    }
-    return callBuiltin(cx, def, recv, args, span, e);
+    if (t.k !== "app" || t.name !== "Box") break;
+    obj = { kind: "Deref", obj, type: t.args[0]!, span: obj.span };
   }
   checkLoose(cx, args);
-  const future = FUTURE_METHODS[`${typeKeyOf(t)}.${name.name}`] ?? FUTURE_METHODS[`any.${name.name}`];
+  const t = cx.resolved(obj.type);
+  const optionLike = t.k === "enum" && t.decl === cx.lang.option ? "Option" : typeKeyOf(t);
+  const future = FUTURE_METHODS[`${optionLike}.${name.name}`];
   if (future !== undefined) return cx.unimpl(future, name.span);
   if (t.k === "struct" && t.decl.fields.some((f) => f.name === name.name)) {
     cx.error("E0305", `\`${name.name}\` is a field of \`${t.decl.name}\`, not a method`, name.span);
   } else {
-    cx.error("E0305", `no method \`${name.name}\` on type \`${typeStr(t)}\``, name.span);
+    cx.error("E0305", `no method \`${name.name}\` on type \`${typeStr(t0)}\``, name.span);
   }
   return cx.errorExpr(span);
 }
 
-/** Types whose `clone` is implemented: plain copies and `str`, and aggregates of those. */
-function cloneable(t0: Type): boolean {
-  const t = prune(t0);
-  switch (t.k) {
-    case "tuple":
-      return t.elems.every(cloneable);
-    case "struct":
-      return t.decl.fields.every((f) => cloneable(f.type));
-    case "enum":
-      return t.decl.variants.every((v) => v.fields.every((f) => cloneable(f.type)));
-    case "param":
-      return false;
-    default:
-      return true;
-  }
-}
-
 export const exprHandlers: ExprHandlers = {
-  Call(cx, e) {
+  Call(cx, e, expected) {
     const callee = e.callee;
     if (callee.kind === "Name") {
-      if (callee.typeArgs !== null) {
-        checkLoose(cx, e.args);
-        return cx.unimpl("generic arguments", callee.span);
-      }
       const name = callee.name;
-      const local = cx.lookup(name);
+      const local = callee.typeArgs === null ? cx.lookup(name) : null;
       if (local) {
         checkLoose(cx, e.args);
         const t = prune(local.type);
@@ -515,11 +482,11 @@ export const exprHandlers: ExprHandlers = {
         }
         return cx.errorExpr(e.span);
       }
-      const item = cx.mod.items.get(name);
+      const item = cx.typeParams.has(name) ? undefined : cx.item(name);
       if (item) {
         switch (item.kind) {
           case "fn":
-            return callFn(cx, item, null, e.args, e.span);
+            return callFn(cx, item, null, e.args, e.span, { owner: null, explicit: callee.typeArgs, expected });
           case "struct":
             checkLoose(cx, e.args);
             cx.error("E0305", `\`${name}\` is a struct: write \`${name} { .. }\` to make a value`, callee.span);
@@ -532,29 +499,53 @@ export const exprHandlers: ExprHandlers = {
             checkLoose(cx, e.args);
             cx.error("E0305", `constant \`${name}\` is not callable`, callee.span);
             return cx.errorExpr(e.span);
+          case "alias":
+            break; // `Meters(5)`: a conversion to the aliased type, below
         }
       }
-      const v = lookupBareVariant(cx, name, callee.span);
-      if (v === "ambiguous") {
-        checkLoose(cx, e.args);
-        return cx.errorExpr(e.span);
+      if (!item) {
+        const v = lookupBareVariant(cx, name, callee.span);
+        if (v === "ambiguous") {
+          checkLoose(cx, e.args);
+          return cx.errorExpr(e.span);
+        }
+        if (v) {
+          const targs = callee.typeArgs ? explicitArgs(cx, v.owner, callee.typeArgs, callee.span) : null;
+          return variantCall(cx, v, e.args, e.span, targs, expected);
+        }
+        const def = BUILTIN_FNS.get(name);
+        if (def && callee.typeArgs === null) return callBuiltin(cx, def, null, e.args, e.span, e);
       }
-      if (v) return variantCall(cx, v, e.args, e.span);
-      const def = BUILTIN_FNS.get(name);
-      if (def) return callBuiltin(cx, def, null, e.args, e.span, e);
       const tr = typeRefOf(cx, callee);
       if (tr && tr.k === "prim") return conversion(cx, tr, e.args, e.span);
       checkLoose(cx, e.args);
       if (tr && tr.k === "future") return cx.unimpl(tr.what, callee.span);
+      if (tr) {
+        cx.error("E0305", `\`${name}\` is a type: it cannot be called like a function`, callee.span);
+        return cx.errorExpr(e.span);
+      }
       const future = futureName(name);
       if (future) return cx.unimpl(future, callee.span);
       cx.error("E0201", `unknown function \`${name}\``, callee.span, "not found in this scope");
       return cx.errorExpr(e.span);
     }
     if (callee.kind === "Field") {
-      if (callee.typeArgs !== null) {
-        checkLoose(cx, e.args);
-        return cx.unimpl("generic arguments", callee.span);
+      // `module.f(..)`, `module.Variant(..)`
+      if (callee.obj.kind === "Name" && callee.obj.typeArgs === null) {
+        const mod = cx.moduleAlias(callee.obj.name);
+        if (mod !== null) {
+          const v = mod.items.has(callee.name.name) ? null : variantOfModule(mod, callee.name.name);
+          if (v) return variantCall(cx, v, e.args, e.span, null, expected);
+          const item = cx.itemOf(mod, callee.name);
+          if (item !== null && item.kind === "fn") {
+            return callFn(cx, item, null, e.args, e.span, { owner: null, explicit: callee.typeArgs, expected });
+          }
+          checkLoose(cx, e.args);
+          if (item !== null) {
+            cx.error("E0305", `\`${callee.obj.name}.${item.name}\` is not a function`, callee.name.span);
+          }
+          return cx.errorExpr(e.span);
+        }
       }
       const tr = typeRefOf(cx, callee.obj);
       if (tr !== null) {
@@ -562,14 +553,9 @@ export const exprHandlers: ExprHandlers = {
           checkLoose(cx, e.args);
           return cx.unimpl(tr.what, callee.obj.span);
         }
-        if (tr.k === "prim") return primStatic(cx, tr, callee.name, e.args, e.span);
-        return staticCall(cx, tr.decl, callee.name, e.args, e.span);
+        return staticCall(cx, tr, callee.name, callee.typeArgs, e.args, e.span, e, expected);
       }
-      if (callee.obj.kind === "Name" && callee.obj.typeArgs !== null) {
-        checkLoose(cx, e.args);
-        return cx.unimpl("generic arguments", callee.obj.span);
-      }
-      if (callee.obj.kind === "Name" && HOST_CAPS.has(callee.obj.name)) {
+      if (callee.obj.kind === "Name" && HOST_CAPS.has(callee.obj.name) && !cx.lookup(callee.obj.name)) {
         // `Clock.now_ms()`: a method of a host interface (user items of that name were found above)
         const id = `${callee.obj.name}.${callee.name.name}`;
         const def = HOST_METHODS.get(id);
@@ -581,7 +567,7 @@ export const exprHandlers: ExprHandlers = {
         return cx.errorExpr(e.span);
       }
       const recv = cx.checkExpr(callee.obj, null);
-      return methodCall(cx, recv, callee.name, e.args, e.span, e);
+      return methodCall(cx, recv, callee.name, callee.typeArgs, e.args, e.span, e, expected);
     }
     const f = cx.checkExpr(callee, null);
     checkLoose(cx, e.args);
@@ -590,18 +576,23 @@ export const exprHandlers: ExprHandlers = {
     return cx.errorExpr(e.span);
   },
 
-  StructLit(cx, e) {
+  StructLit(cx, e, expected) {
     const loose = (): TExpr => {
       for (const f of e.fields) if (f.value) cx.checkExpr(f.value, null);
       if (e.base) cx.checkExpr(e.base, null);
       return cx.errorExpr(e.span);
     };
-    if (e.typeArgs !== null) {
-      loose();
-      return cx.unimpl("generic arguments", e.span);
-    }
-    const target = resolveLitPath(cx, e);
+    let target = resolvePath(cx, e.path, "struct or variant");
     if (target === null) return loose();
+    const shown = e.path.map((p) => p.name).join(".");
+    let aliasArgs: Type[] | null = null;
+    if (target.kind === "alias") {
+      const t = prune(cx.resolveAlias(target, e.span));
+      if (t.k === "struct") {
+        target = t.decl;
+        aliasArgs = t.args;
+      }
+    }
     if (target.kind === "variant") {
       if (target.shape !== "struct") {
         loose();
@@ -617,14 +608,19 @@ export const exprHandlers: ExprHandlers = {
         cx.checkExpr(e.base, null);
         cx.error("E0306", "`..base` is only allowed in struct literals, not in enum variants", e.base.span);
       }
-      const inits = structFields(cx, e, target.fields, `variant \`${target.name}\``, false);
-      if (target.owner.generics.length > 0) return cx.errorExpr(e.span);
-      return { kind: "Variant", variant: target, inits, type: nominalType(target.owner), span: e.span };
+      const type = instNominal(cx, target.owner, explicitArgs(cx, target.owner, e.typeArgs, e.span), e.span, expected);
+      const inits = structFields(cx, e, target.fields, type, `variant \`${target.name}\``, false);
+      return { kind: "Variant", variant: target, inits, type, span: e.span };
     }
-    const type = nominalType(target);
-    const inits = structFields(cx, e, target.fields, `struct \`${target.name}\``, e.base !== null);
+    if (target.kind !== "struct") {
+      cx.error("E0301", `\`${shown}\` is not a struct`, e.path[0]!.span);
+      return loose();
+    }
+    const type = instNominal(cx, target, aliasArgs ?? explicitArgs(cx, target, e.typeArgs, e.span), e.span, expected);
+    const inits = structFields(cx, e, target.fields, type, `struct \`${target.name}\``, e.base !== null);
     const base = e.base ? cx.expect(e.base, type) : null;
-    if (target.generics.length > 0) return cx.errorExpr(e.span);
     return { kind: "StructLit", decl: target, inits, base, type, span: e.span };
   },
 };
+
+export { builtinMethodNames, autoDeref };

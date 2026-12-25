@@ -6,22 +6,30 @@
 // `c(args, cx)` to get the C expression. Nothing else needs to change.
 
 import type { ParamMode } from "./ast.ts";
-import type { Type, IntType, FloatType } from "./types.ts";
-import { STR, BOOL, U64, U8, U32, I32, NEVER, UNIT, CHAR } from "./types.ts";
+import type { Type, IntType, FloatType, Lang, BuiltinTrait } from "./types.ts";
+import { STR, BOOL, U64, U8, U32, I32, NEVER, UNIT, CHAR, HASHER, listOf, optionOf } from "./types.ts";
+
+/** A type computed from the receiver type (or, for a static function, the type it is called on). */
+export type SpecFn = (self: Type, lang: Lang) => Type;
 
 /**
  * A parameter type: a concrete type, or
  *  - "Self": the type of the receiver (methods) or of the first argument (functions)
  *  - "Show" / "Ord" / "Any": any type with that trait / any type at all
+ *  - a function of the receiver type: the element type of a list, the key type of a map, ...
  */
-export type ParamSpec = Type | "Self" | "Show" | "Ord" | "Any";
-export type RetSpec = Type | "Self";
+export type ParamSpec = Type | "Self" | "Show" | "Ord" | "Any" | SpecFn;
+export type RetSpec = Type | "Self" | SpecFn;
 
 export interface BuiltinEmitCx {
   /** pruned type of the receiver, or of the first argument */
   recv: Type;
   /** pruned types of all arguments, receiver first */
   argTypes: Type[];
+  /** pruned type of the call's result */
+  ret: Type;
+  /** explicit type arguments of the call (only the compiler-made `__fits` has any) */
+  typeArgs: Type[];
   /** C string literal "file:line" of the call */
   loc: string;
   /** source text of the first argument (for `dbg`) as a C string literal */
@@ -36,6 +44,19 @@ export interface BuiltinEmitCx {
   eq(type: Type, a: string, b: string): string;
   /** deep copy of a value */
   clone(type: Type, expr: string): string;
+  /** C statement-expression feeding a value to the `ic_hasher` at pointer `h` */
+  hash(type: Type, h: string, expr: string): string;
+  /** the C type of an Ichor type */
+  ctype(type: Type): string;
+  /** stores a value in a new named C local (so its address can be taken); returns the name */
+  tmp(type: Type, expr: string): string;
+  /** names of the generated key functions of a `Map`/`Set` key type: hash, equality */
+  key(type: Type): { hash: string; eq: string };
+  /** name of a generated `int f(const void *, const void *)` comparing two values of `type` */
+  cmpFn(type: Type): string;
+  /** `Some(expr)` / `None` of the option type `opt` */
+  some(opt: Type, expr: string): string;
+  none(opt: Type): string;
 }
 
 export interface BuiltinDef {
@@ -56,38 +77,48 @@ export interface BuiltinDef {
   atoms: boolean;
   /** host capability the caller must hold (SPEC.md §9), e.g. "Console" for `println` */
   uses?: string;
+  /** usable only inside std/prelude.ic (building blocks of methods written there) */
+  hidden?: boolean;
+  /** traits the call needs, given the receiver type: `sort` needs `Ord` elements */
+  needs?: (self: Type) => [Type, BuiltinTrait][];
+  /** a further condition on the receiver type; returns the complaint, or null if it is fine */
+  check?: (self: Type) => string | null;
   c: (args: string[], cx: BuiltinEmitCx) => string;
 }
 
-export type TypeKey = "int" | "float" | "bool" | "char" | "str" | "any";
+export type TypeKey = "int" | "float" | "bool" | "char" | "str" | "any" | "List" | "Map" | "Set" | "Box" | "Hasher";
 
 export const BUILTIN_FNS = new Map<string, BuiltinDef>();
 export const BUILTIN_METHODS = new Map<TypeKey, Map<string, BuiltinDef>>();
+/** Static functions of built-in types: `List.new()`, `Box.new(v)`, `str.from_chars(cs)`. */
+export const BUILTIN_STATICS = new Map<TypeKey, Map<string, BuiltinDef>>();
 /** The host interfaces of SPEC.md §9; `main` uses all of them implicitly. */
 export const HOST_CAPS: ReadonlySet<string> = new Set(["Console", "Fs", "Clock", "Env", "Random"]);
 /** Implemented methods of host interfaces, by "Interface.method". */
 export const HOST_METHODS = new Map<string, BuiltinDef>();
 /** Host interface methods that exist in the spec but are not implemented yet, with what they wait for. */
 export const HOST_FUTURE: Record<string, string> = {
-  "Console.read_line": "`Console.read_line` (needs `Option`)",
-  "Fs.read": "the `Fs` capability",
-  "Fs.write": "the `Fs` capability",
-  "Fs.append": "the `Fs` capability",
-  "Fs.exists": "the `Fs` capability",
-  "Fs.remove": "the `Fs` capability",
-  "Fs.list": "the `Fs` capability",
-  "Env.args": "`Env.args` (needs `List`)",
-  "Env.get": "`Env.get` (needs `Option`)",
+  "Fs.read": "`Fs.read` (needs error sets)",
+  "Fs.write": "`Fs.write` (needs error sets)",
+  "Fs.append": "`Fs.append` (needs error sets)",
+  "Fs.remove": "`Fs.remove` (needs error sets)",
+  "Fs.list": "`Fs.list` (needs error sets)",
 };
 
 type Emit = BuiltinDef["c"];
-type Spec = ParamSpec | { inout: ParamSpec } | { own: ParamSpec };
+export type Spec = ParamSpec | { inout: ParamSpec } | { own: ParamSpec };
+type Extra = Partial<Pick<BuiltinDef, "hidden" | "needs" | "check">>;
+
+function isModeSpec(s: Spec): s is { inout: ParamSpec } | { own: ParamSpec } {
+  return typeof s === "object" && ("inout" in s || "own" in s);
+}
 
 function params(specs: Spec[]): BuiltinDef["params"] {
   return specs.map((s) => {
-    if (typeof s === "object" && "inout" in s) return { mode: "inout" as const, type: s.inout };
-    if (typeof s === "object" && "own" in s) return { mode: "own" as const, type: s.own };
-    return { mode: "read" as const, type: s as ParamSpec };
+    if (isModeSpec(s)) {
+      return "inout" in s ? { mode: "inout" as const, type: s.inout } : { mode: "own" as const, type: s.own };
+    }
+    return { mode: "read" as const, type: s };
   });
 }
 
@@ -101,7 +132,8 @@ function host(iface: string, name: string, ps: Spec[], ret: RetSpec, c: Emit): v
   HOST_METHODS.set(id, { id, name: id, self: null, params: params(ps), ret, effect: "effect", atoms: false, uses: iface, c });
 }
 
-function method(
+/** A method of a built-in type. With `atoms` the C template may mention an argument twice. */
+export function method(
   key: TypeKey,
   name: string,
   self: ParamMode,
@@ -110,21 +142,43 @@ function method(
   effect: BuiltinDef["effect"],
   c: Emit,
   atoms = false,
+  extra: Extra = {},
 ): void {
   let table = BUILTIN_METHODS.get(key);
   if (!table) BUILTIN_METHODS.set(key, (table = new Map()));
-  table.set(name, { id: `${key}.${name}`, name, self, params: params(ps), ret, effect, atoms, c });
+  table.set(name, { id: `${key}.${name}`, name, self, params: params(ps), ret, effect, atoms, c, ...extra });
+}
+
+/** A static function of a built-in type: `List.new()`. "Self" is the type it is called on. */
+export function stat(
+  key: TypeKey,
+  name: string,
+  ps: Spec[],
+  ret: RetSpec,
+  effect: BuiltinDef["effect"],
+  c: Emit,
+  atoms = false,
+  extra: Extra = {},
+): void {
+  let table = BUILTIN_STATICS.get(key);
+  if (!table) BUILTIN_STATICS.set(key, (table = new Map()));
+  table.set(name, { id: `${key}.${name}`, name: `${key}.${name}`, self: null, params: params(ps), ret, effect, atoms, c, ...extra });
 }
 
 /** Spec methods of built-in types that are not implemented yet, by "<type key>.<name>", with what they wait for. */
 export const FUTURE_METHODS: Record<string, string> = {
-  "str.chars": "`str.chars` (needs `List`)",
-  "str.bytes": "`str.bytes` (needs `List`)",
-  "str.split": "`str.split` (needs `List`)",
-  "str.lines": "`str.lines` (needs `List`)",
-  "str.find": "`str.find` (needs `Option`)",
-  "any.cmp": "the `Ordering` type",
-  "any.hash": "the `Hash` trait",
+  "List.map": "closures",
+  "List.filter": "closures",
+  "List.fold": "closures",
+  "List.each": "closures",
+  "List.any": "closures",
+  "List.all": "closures",
+  "List.find": "closures",
+  "List.count": "closures",
+  "List.sort_by": "closures",
+  "List.into_iter": "iterators",
+  "List.enumerate": "`enumerate()` outside the header of a `for` loop",
+  "Option.map": "closures",
 };
 
 /** Runtime function suffix of a numeric type: `i64`, `u8`, `f32`. */
@@ -148,17 +202,56 @@ fn("exit", [I32], NEVER, "effect", (a) => `ic_exit(${a[0]})`, false, "Env");
 fn("dbg", ["Show"], UNIT, "effect", (a, cx) => `ic_dbg(${cx.loc}, ${cx.text}, ${cx.show(cx.argTypes[0]!, a[0]!)})`);
 fn("panic", [STR], NEVER, "effect", (a, cx) => `ic_panic_str(${a[0]}, ${cx.loc})`);
 fn("unreachable", [], NEVER, "effect", (_a, cx) => `ic_panic("entered unreachable code", ${cx.loc})`);
-fn("min", ["Ord", "Self"], "Self", "pure", (a, cx) => `(${cx.cmp(cx.recv, a[1]!, a[0]!)} < 0 ? ${a[1]} : ${a[0]})`, true);
-fn("max", ["Ord", "Self"], "Self", "pure", (a, cx) => `(${cx.cmp(cx.recv, a[1]!, a[0]!)} > 0 ? ${a[1]} : ${a[0]})`, true);
+// `min`, `max` and `take` are written in Ichor: see std/prelude.ic
+
+/**
+ * Compiler-made test behind `T.try(x)`: is the argument exactly representable in the type
+ * argument? Not reachable by name.
+ */
+export const FITS: BuiltinDef = {
+  id: "__fits",
+  name: "try",
+  self: null,
+  params: [{ mode: "read", type: "Any" }],
+  ret: BOOL,
+  effect: "pure",
+  atoms: false,
+  c: (a, cx) => {
+    const src = cx.argTypes[0]!;
+    const from = src.k === "float" ? "f" : (src as IntType).signed ? "i" : "u";
+    const cast = from === "f" ? "double" : from === "i" ? "int64_t" : "uint64_t";
+    return `ic_fits_${sfx(cx.typeArgs[0]!)}_${from}((${cast})${a[0]})`;
+  },
+};
 
 // ---------------------------------------------------------------- every type
 
 // `show` yields a new owned string, so showing a `str` copies it
 method("any", "show", "read", [], STR, "pure", (a, cx) =>
-  cx.recv.k === "str" ? `ic_str_clone(${a[0]})` : cx.show(cx.recv, a[0]!));
+  cx.recv.k === "str" ? `ic_str_clone(${a[0]})` : cx.show(cx.recv, a[0]!), false, { needs: (t) => [[t, "Show"]] });
 method("any", "clone", "read", [], "Self", "pure", (a, cx) => cx.clone(cx.recv, a[0]!));
 // the method behind `==` (trait `Eq`)
-method("any", "eq", "read", ["Self"], BOOL, "pure", (a, cx) => cx.eq(cx.recv, a[0]!, a[1]!), true);
+method("any", "eq", "read", ["Self"], BOOL, "pure", (a, cx) => cx.eq(cx.recv, a[0]!, a[1]!), true, {
+  needs: (t) => [[t, "Eq"]],
+});
+// the method behind `<` (trait `Ord`): the three variants of `Ordering` are numbered 0, 1, 2
+method("any", "cmp", "read", ["Self"], (_t, lang) => (lang.ordering ? { k: "enum", decl: lang.ordering, args: [] } : UNIT), "pure",
+  (a, cx) => `((${cx.ctype(cx.ret)}){.tag = (uint32_t)(IC_SIGN(${cx.cmp(cx.recv, a[0]!, a[1]!)}) + 1)})`, true, {
+    needs: (t) => [[t, "Ord"]],
+  });
+// trait `Hash`: feeds the value to a hasher
+method("any", "hash", "read", [{ inout: HASHER }], UNIT, "effect", (a, cx) => cx.hash(cx.recv, a[1]!, a[0]!), true, {
+  needs: (t) => [[t, "Hash"]],
+});
+
+// ---------------------------------------------------------------- Hasher (SipHash, keyed per process)
+
+stat("Hasher", "new", [], HASHER, "pure", (_a, cx) => {
+  const h = cx.scratch(HASHER);
+  return `(ic_hasher_init(&${h}), ${h})`;
+});
+method("Hasher", "finish", "read", [], U64, "pure", (a, cx) => `ic_hasher_finish(&${cx.tmp(HASHER, a[0]!)})`);
+method("Hasher", "write_u64", "inout", [U64], UNIT, "effect", (a) => `ic_hasher_write_u64(${a[0]}, ${a[1]})`);
 
 // ---------------------------------------------------------------- host interfaces (SPEC.md §9)
 
@@ -168,6 +261,17 @@ host("Console", "eprintln", [STR], UNIT, (a) => `ic_eprintln(${a[0]})`);
 host("Clock", "now_ms", [], U64, () => `ic_clock_now_ms()`);
 host("Clock", "sleep", [U64], UNIT, (a) => `ic_clock_sleep(${a[0]})`);
 host("Random", "next_u64", [], U64, () => `ic_random_u64()`);
+const optStr: SpecFn = (_t, lang) => optionOf(lang, STR);
+host("Console", "read_line", [], optStr, (_a, cx) => {
+  const line = cx.scratch(STR);
+  return `(ic_read_line(&${line}) ? ${cx.some(cx.ret, line)} : ${cx.none(cx.ret)})`;
+});
+host("Env", "args", [], listOf(STR), () => `ic_env_args()`);
+host("Env", "get", [STR], optStr, (a, cx) => {
+  const v = cx.scratch(STR);
+  return `(ic_env_get(${a[0]}, &${v}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
+});
+host("Fs", "exists", [STR], BOOL, (a) => `ic_fs_exists(${a[0]})`);
 
 // ---------------------------------------------------------------- integers
 
@@ -212,6 +316,15 @@ method("str", "byte", "read", [U64], U8, "panic", (a, cx) => `ic_str_byte(${a[0]
 method("str", "push", "inout", [STR], UNIT, "effect", (a) => `ic_str_push(${a[0]}, ${a[1]})`);
 method("str", "push_char", "inout", [CHAR], UNIT, "effect", (a) => `ic_str_push_char(${a[0]}, ${a[1]})`);
 method("str", "clear", "inout", [], UNIT, "effect", (a) => `ic_str_clear(${a[0]})`);
+method("str", "chars", "read", [], listOf(CHAR), "pure", (a) => `ic_str_chars(${a[0]})`);
+method("str", "bytes", "read", [], listOf(U8), "pure", (a) => `ic_str_bytes(${a[0]})`);
+method("str", "split", "read", [STR], listOf(STR), "pure", (a) => `ic_str_split(${a[0]}, ${a[1]})`);
+method("str", "lines", "read", [], listOf(STR), "pure", (a) => `ic_str_lines(${a[0]})`);
+method("str", "find", "read", [STR], (_t, lang) => optionOf(lang, U64), "pure", (a, cx) => {
+  const i = cx.scratch(U64);
+  return `(ic_str_find(${a[0]}, ${a[1]}, &${i}) ? ${cx.some(cx.ret, i)} : ${cx.none(cx.ret)})`;
+});
+stat("str", "from_chars", [listOf(CHAR)], STR, "pure", (a) => `ic_str_from_chars(${a[0]})`);
 
 /** Which method table applies to a (pruned) type. */
 export function typeKeyOf(t: Type): TypeKey | null {
@@ -222,9 +335,23 @@ export function typeKeyOf(t: Type): TypeKey | null {
     case "char":
     case "str":
       return t.k;
+    case "app":
+      return t.name;
+    case "hasher":
+      return "Hasher";
     default:
       return null;
   }
+}
+
+/** A method of the type's own table (not the ones every type has). */
+export function findOwnMethod(t: Type, name: string): BuiltinDef | null {
+  const key = typeKeyOf(t);
+  return key !== null ? BUILTIN_METHODS.get(key)?.get(name) ?? null : null;
+}
+
+export function findAnyMethod(name: string): BuiltinDef | null {
+  return BUILTIN_METHODS.get("any")!.get(name) ?? null;
 }
 
 export function findBuiltinMethod(t: Type, name: string): BuiltinDef | null {

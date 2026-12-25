@@ -6,10 +6,25 @@
 #ifndef IC_RT_H
 #define IC_RT_H
 
+#include <float.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+
+/*
+ * ic_map.c reads this header as its configuration (-DIC_MAP_CONFIG_H='"ic_rt.h"'): the map
+ * takes its memory from the runtime and, like every other container, releases nothing until
+ * the compiler checks moves (see "allocation" below).
+ */
+#ifdef IC_MAP_CONFIG_H
+#define IC_MALLOC(size) ic_keep_alloc(size)
+#define IC_REALLOC(ptr, size) ic_keep_realloc((ptr), (size))
+#define IC_FREE(ptr) ((void)(ptr))
+#endif
+
+#include "ic_map.h"
 
 /* ------------------------------------------------------------------ basic types */
 
@@ -33,6 +48,15 @@ typedef struct {
 void *ic_alloc(uint64_t size);
 void *ic_realloc(void *p, uint64_t size);
 void ic_free(void *p);
+
+/*
+ * Blocks that are never released, for containers. The compiler does not check moves yet
+ * (milestone M2), so after `let b = a` both variables may still be used and share storage:
+ * growing one of them must leave the other's storage intact. ic_keep_realloc therefore
+ * returns a new block with the old contents and leaves the old block alone.
+ */
+void *ic_keep_alloc(size_t size);
+void *ic_keep_realloc(void *p, size_t size);
 
 /* ------------------------------------------------------------------ panics */
 
@@ -189,6 +213,56 @@ static inline float ic_clamp_f32(float x, float lo, float hi, const char *loc) {
 
 /* three-way comparisons used by derived `Ord` */
 #define IC_CMP(a, b) (((a) > (b)) - ((a) < (b)))
+/* -1, 0 or 1 for a negative, zero or positive int */
+#define IC_SIGN(x) (((x) > 0) - ((x) < 0))
+
+/*
+ * ic_fits_<T>_<i|u|f>(v): is the i64 / u64 / f64 value v exactly representable in T?
+ * (`T.try(x)`, SPEC.md section 2.)
+ */
+#define IC_FITS_INT(N, T, TMIN, TMAX)                                                              \
+  static inline bool ic_fits_##N##_i(int64_t v) {                                                  \
+    return v >= (int64_t)TMIN && (v < 0 || (uint64_t)v <= (uint64_t)TMAX);                         \
+  }                                                                                                \
+  static inline bool ic_fits_##N##_u(uint64_t v) { return v <= (uint64_t)TMAX; }                   \
+  static inline bool ic_fits_##N##_f(double v) {                                                   \
+    /* (double)TMAX + 1.0 is the exact power of two above the range (also for 64 bits) */          \
+    return v == trunc(v) && v >= (double)TMIN && v < (double)TMAX + 1.0;                           \
+  }
+IC_FITS_INT(i8, int8_t, INT8_MIN, INT8_MAX)
+IC_FITS_INT(i16, int16_t, INT16_MIN, INT16_MAX)
+IC_FITS_INT(i32, int32_t, INT32_MIN, INT32_MAX)
+IC_FITS_INT(i64, int64_t, INT64_MIN, INT64_MAX)
+IC_FITS_INT(u8, uint8_t, 0, UINT8_MAX)
+IC_FITS_INT(u16, uint16_t, 0, UINT16_MAX)
+IC_FITS_INT(u32, uint32_t, 0, UINT32_MAX)
+IC_FITS_INT(u64, uint64_t, 0, UINT64_MAX)
+
+static inline bool ic_fits_f64_i(int64_t v) {
+  double d = (double)v;
+  return d >= -9223372036854775808.0 && d < 9223372036854775808.0 && (int64_t)d == v;
+}
+static inline bool ic_fits_f64_u(uint64_t v) {
+  double d = (double)v;
+  return d < 18446744073709551616.0 && (uint64_t)d == v;
+}
+static inline bool ic_fits_f64_f(double v) {
+  (void)v;
+  return true;
+}
+static inline bool ic_fits_f32_i(int64_t v) {
+  float d = (float)v;
+  return d >= -9223372036854775808.0f && d < 9223372036854775808.0f && (int64_t)d == v;
+}
+static inline bool ic_fits_f32_u(uint64_t v) {
+  float d = (float)v;
+  return d < 18446744073709551616.0f && (uint64_t)d == v;
+}
+static inline bool ic_fits_f32_f(double v) {
+  if (v != v || v == INFINITY || v == -INFINITY) return true;
+  if (v > (double)FLT_MAX || v < -(double)FLT_MAX) return false;
+  return (double)(float)v == v;
+}
 
 /* ------------------------------------------------------------------ strings */
 
@@ -216,6 +290,65 @@ int ic_utf8_encode(uint32_t c, uint8_t *buf);
 /* Is byte offset i of s on a character boundary? */
 bool ic_utf8_is_boundary(ic_str s, uint64_t i);
 
+/* ------------------------------------------------------------------ List<T>, Box<T>, Map, Set */
+
+/*
+ * `List<T>`: `len` elements of one size, stored inline in `ptr`. The element type is erased:
+ * every function that moves elements takes `size` = sizeof(T). Storage is never released
+ * (see ic_keep_alloc), so a pointer to an element stays readable for the life of the program.
+ */
+typedef struct {
+  void *ptr;
+  uint64_t len;
+  uint64_t cap;
+} ic_list;
+
+ic_list ic_list_with_capacity(uint64_t cap, size_t size);
+/* Pointer to element i; panics when i >= len. */
+void *ic_list_at(ic_list *l, uint64_t i, size_t size, const char *loc);
+void ic_list_push(ic_list *l, const void *elem, size_t size);
+/* Appends the elements of `other` (moved, in order). */
+void ic_list_extend(ic_list *l, ic_list other, size_t size);
+void ic_list_insert(ic_list *l, uint64_t i, const void *elem, size_t size, const char *loc);
+/* Moves element i to *out and closes the gap; panics when i >= len. */
+void ic_list_remove(ic_list *l, uint64_t i, void *out, size_t size, const char *loc);
+/* Drops the elements from index n on (nothing happens when n >= len). */
+void ic_list_truncate(ic_list *l, uint64_t n);
+void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size, const char *loc);
+void ic_list_reverse(ic_list *l, size_t size);
+/* Stable sort; cmp returns <0, 0, >0. */
+void ic_list_sort(ic_list *l, size_t size, int (*cmp)(const void *, const void *));
+/* A `List<str>` joined with a separator. */
+ic_str ic_list_join(ic_list l, ic_str sep);
+
+/* `Box<T>`: a pointer to one heap value. */
+typedef void *ic_box;
+ic_box ic_box_new(const void *value, size_t size);
+
+/*
+ * `Map<K, V>` and `Set<T>` are handles (`ic_map *`) to a heap map from ic_map.h, so every
+ * copy of the handle sees the same entries.
+ */
+ic_map *ic_map_new(size_t key_size, size_t val_size);
+/* Pointer to the value of a key; panics when the key is missing (`m[k]`). */
+void *ic_map_at(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, const char *loc);
+/* `m[k] = v`: inserts or overwrites. */
+void ic_map_set(ic_map *m, uint64_t hash, const void *key, const void *val, ic_map_eq_fn eq, size_t val_size);
+/* Removes a key that must be present, moving its key and value out. */
+void ic_map_take(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, void *ctx, void *key_out,
+                 void *val_out, const char *loc);
+
+/* Feeds a string to a hasher (length, then bytes). */
+static inline void ic_hash_str_into(ic_hasher *h, ic_str s) { ic_hasher_write_str(h, s.ptr, (size_t)s.len); }
+
+/* str methods that produce lists, and their inverse */
+ic_list ic_str_chars(ic_str s);
+ic_list ic_str_bytes(ic_str s);
+ic_list ic_str_split(ic_str s, ic_str sep);
+ic_list ic_str_lines(ic_str s);
+bool ic_str_find(ic_str s, ic_str sub, uint64_t *at);
+ic_str ic_str_from_chars(ic_list chars);
+
 /* ------------------------------------------------------------------ Show: append text to *out */
 
 void ic_show_i64(ic_str *out, int64_t v);
@@ -237,7 +370,13 @@ void ic_dbg(const char *loc, const char *text, ic_str shown);
 /* swap(&a, &b): exchanges two values of `size` bytes (the places never partly overlap) */
 void ic_swap(void *a, void *b, size_t size);
 
-/* host interfaces Clock, Random, Env (SPEC.md section 9) */
+/* host interfaces Console, Clock, Random, Env, Fs (SPEC.md section 9) */
+/* Reads one line from standard input without its line end; false at the end of input. */
+bool ic_read_line(ic_str *out);
+/* The command-line arguments after the program name, as a `List<str>`. */
+ic_list ic_env_args(void);
+bool ic_env_get(ic_str name, ic_str *out);
+bool ic_fs_exists(ic_str path);
 uint64_t ic_clock_now_ms(void);
 void ic_clock_sleep(uint64_t ms);
 uint64_t ic_random_u64(void);

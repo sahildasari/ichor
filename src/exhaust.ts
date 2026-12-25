@@ -8,7 +8,7 @@ import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
 import type { TPat, TArm } from "./tast.ts";
 import type { Type, VariantInfo, ConstValue } from "./types.ts";
-import { prune, intMin, intMax } from "./types.ts";
+import { prune, intMin, intMax, fieldTypeIn } from "./types.ts";
 
 type Row = TPat[];
 
@@ -40,10 +40,10 @@ function expandOr(rows: Row[]): Row[] {
 
 function fieldTypes(t0: Type, c: Ctor): Type[] {
   const t = prune(t0);
-  if (c.k === "variant") return c.variant.fields.map((f) => f.type);
+  if (c.k === "variant") return c.variant.fields.map((f) => (t.k === "enum" ? fieldTypeIn(t, f) : f.type));
   if (c.k === "struct") {
     if (t.k === "tuple") return t.elems;
-    if (t.k === "struct") return t.decl.fields.map((f) => f.type);
+    if (t.k === "struct") return t.decl.fields.map((f) => fieldTypeIn(t, f));
   }
   return [];
 }

@@ -59,7 +59,6 @@ tests/spec/run/errors_caps/else_return_diverges.ic # not implemented yet: error 
 tests/spec/run/errors_caps/error_set_order_and_duplicates.ic # not implemented yet: error sets (`! E`)
 tests/spec/run/errors_caps/fallible_function_as_value.ic # not implemented yet: error sets (`! E`)
 tests/spec/run/errors_caps/handler_error_propagates_through_uses_function.ic # not implemented yet: interfaces
-tests/spec/run/errors_caps/helper_println_uses_console.ic # not implemented yet: the `List` type
 tests/spec/run/errors_caps/interface_handler_by_value.ic # not implemented yet: interfaces
 tests/spec/run/errors_caps/interface_method_can_fail.ic # not implemented yet: interfaces
 tests/spec/run/errors_caps/main_propagates_unit_fallible_calls.ic # not implemented yet: error sets (`! E`)

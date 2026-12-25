@@ -7,7 +7,7 @@ import type { FnGen } from "./emit.ts";
 import { cStrZ } from "./emit_types.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import {
-  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, emitScrutinee, binaryExpr, isUnitLike, showValue,
+  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, emitScrutinee, binaryExpr, isUnitLike, showValue, exprClass,
 } from "./emit_expr.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 
@@ -35,10 +35,27 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
   },
 
   Assign(f, s) {
-    const place = emitPlace(f, s.target);
+    const target = s.target;
+    if (target.kind === "Index" && target.coll === "map" && s.op === null) {
+      // `m[k] = v` inserts the key or overwrites its value
+      const map = emitPlace(f, target.obj);
+      const k0 = emitExpr(f, target.index);
+      const k = f.isTemp(k0) ? k0 : f.spill(target.index.type, k0);
+      const v0 = emitExpr(f, s.value);
+      const v = f.isTemp(v0) ? v0 : f.spill(s.value.type, v0);
+      const key = f.g.derive.keyFns(target.index.type);
+      f.line(`ic_map_set(${map}, ${key.hash}(&${k}), &${k}, &${v}, ${key.eq}, sizeof(${f.g.ctype(target.type)}));`);
+      return;
+    }
+    const place = emitPlace(f, target);
     if (s.op === null) {
-      const v = emitExpr(f, s.value);
-      if (!isUnitLike(s.target.type)) f.line(`${place} = ${v};`);
+      let v = emitExpr(f, s.value);
+      // the address of an element or of a box's contents is computed in the assignment itself:
+      // a value that does more than read is finished first
+      if (target.kind !== "Local" && exprClass(s.value) >= 2 && !f.isTemp(v) && !isUnitLike(target.type)) {
+        v = f.spill(s.value.type, v);
+      }
+      if (!isUnitLike(target.type)) f.line(`${place} = ${v};`);
       return;
     }
     // `x op= e` reads x, then evaluates e, then stores: left to right

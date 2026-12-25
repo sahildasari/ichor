@@ -3,10 +3,13 @@
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers, LoopCx } from "./check.ts";
 import { checkPattern, declareBindings } from "./check_pattern.ts";
+import { autoDeref } from "./check_expr.ts";
+import { checkFrozen } from "./freeze.ts";
 import { checkMatchExhaustive, isIrrefutable } from "./exhaust.ts";
-import type { TExpr, TStmt, TArm, TBlock } from "./tast.ts";
+import type { TExpr, TStmt, TArm, TBlock, TPat, LocalVar } from "./tast.ts";
+import { placePath } from "./tast.ts";
 import type { Type } from "./types.ts";
-import { prune, unify, typeStr, isIntLike, BOOL, UNIT, NEVER, CHAR } from "./types.ts";
+import { prune, unify, typeStr, isIntLike, BOOL, UNIT, NEVER, CHAR, U64, ERROR } from "./types.ts";
 
 /**
  * Joins the types of the branches of an `if`/`match`. With `discard` the value is unused and
@@ -96,6 +99,81 @@ export function checkBlock(cx: Checker, e: A.Block, expected: Type | null, disca
       type = diverges ? NEVER : UNIT;
     }
     return { kind: "Block", stmts, tail, type, span: e.span };
+  });
+}
+
+/**
+ * `for PATTERN in collection` over a `List` (elements), a `Map` (`(key, value)` pairs) or a
+ * `Set`; `xs.enumerate()` yields `(index, element)`; `for x in &xs` makes `x` the element
+ * itself, which the body may modify. The collection is frozen while the loop runs (E0411).
+ */
+function forEach(cx: Checker, e: Extract<A.Expr, { kind: "For" }>, loop: LoopCx): TExpr {
+  const byRef = e.iter.kind === "Ref";
+  let iterAst = e.iter.kind === "Ref" ? e.iter.operand : e.iter;
+  let enumerate = false;
+  if (
+    iterAst.kind === "Call" && iterAst.callee.kind === "Field" && iterAst.callee.name.name === "enumerate" &&
+    iterAst.args.length === 0
+  ) {
+    enumerate = true;
+    iterAst = iterAst.callee.obj;
+  }
+  const iter = autoDeref(cx, cx.checkExpr(iterAst, null));
+  const t = cx.known(iter.type, iterAst.span);
+  let item: Type | null = null;
+  let source: "list" | "map" | "set" = "list";
+  if (t.k === "app" && t.name === "List") item = enumerate ? { k: "tuple", elems: [U64, t.args[0]!] } : t.args[0]!;
+  else if (t.k === "app" && t.name === "Map" && !enumerate) {
+    item = { k: "tuple", elems: [t.args[0]!, t.args[1]!] };
+    source = "map";
+  } else if (t.k === "app" && t.name === "Set" && !enumerate) {
+    item = t.args[0]!;
+    source = "set";
+  }
+  if (item === null) {
+    if (t.k !== "error" && t.k !== "never") {
+      if (enumerate) cx.error("E0305", `\`enumerate()\` works on a \`List\`, not on \`${typeStr(t)}\``, e.iter.span);
+      else {
+        cx.error(
+          "E0301",
+          `cannot iterate over a value of type \`${typeStr(t)}\``,
+          e.iter.span,
+          t.k === "str" ? "use `s.chars()` or `s.bytes()`" : "`for` works on ranges, `List`, `Map` and `Set`",
+        );
+      }
+    }
+    item = ERROR;
+  }
+  if (byRef && (source !== "list" || enumerate) && prune(item).k !== "error") {
+    cx.diags.unimplemented("`for .. in &..` over anything but a plain `List`", e.iter.span);
+    item = ERROR;
+  }
+  if (byRef) cx.requireMutable(iter, "inout-arg");
+  return cx.scoped(() => {
+    let pat: TPat;
+    if (byRef) {
+      // the loop variable is the element itself (a pointer in the generated C)
+      let name = "_";
+      if (e.pat.kind === "PBind") name = e.pat.name.name;
+      else if (e.pat.kind !== "PWild") {
+        cx.error("E0301", "`for .. in &xs` binds each element to a plain name", e.pat.span, "destructure inside the loop body");
+      }
+      const local: LocalVar = cx.newLocal(name, item!, true, "for", e.pat.span, "inout");
+      if (name !== "_") cx.declare(local);
+      pat = { kind: "Bind", local, type: item!, span: e.pat.span };
+    } else {
+      const binds = new Map<string, LocalVar>();
+      pat = checkPattern(cx, e.pat, item!, binds, false, "for");
+      const k = prune(item!).k;
+      if (k !== "error" && k !== "never" && !isIrrefutable(cx, pat)) {
+        cx.error("E0322", "refutable pattern in `for`: an item might not match", e.pat.span, "match inside the loop body instead");
+      }
+      declareBindings(cx, binds);
+    }
+    const body = loopBody(cx, loop, e.body);
+    const frozen = placePath(iter);
+    if (frozen !== null) checkFrozen(cx, body, frozen, byRef ? "exclusive" : "read", iterAst);
+    return { kind: "ForEach", pat, iter, source, enumerate, byRef, body, type: UNIT, span: e.span };
   });
 }
 
@@ -191,12 +269,7 @@ export const exprHandlers: ExprHandlers = {
 
   For(cx, e) {
     const loop: LoopCx = { kind: "for", result: null, breaks: 0 };
-    if (e.iter.kind !== "Range") {
-      // iteration over collections and iterators comes with List/Map/Iterator
-      if (e.iter.kind === "Ref") cx.checkExpr(e.iter.operand, null);
-      else cx.checkExpr(e.iter, null);
-      return cx.unimpl("`for` over anything but a range `a..b` / `a..=b`", e.iter.span);
-    }
+    if (e.iter.kind !== "Range") return forEach(cx, e, loop);
     let lo = cx.checkExpr(e.iter.lo, null);
     let hi = cx.checkExpr(e.iter.hi, lo.type);
     const lt = prune(lo.type);

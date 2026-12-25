@@ -11,6 +11,7 @@ import { Diagnostics, SourceFile } from "./diag.ts";
 import { parseSource } from "./parser.ts";
 import type { Module } from "./ast.ts";
 import { checkProgram } from "./check_decl.ts";
+import { loadProgram } from "./modules.ts";
 import { emitProgram } from "./emit.ts";
 import type { Program } from "./types.ts";
 
@@ -21,9 +22,13 @@ const RUNTIME_DIR = join(ROOT, "runtime");
  * Runtime translation units linked into every program, and the headers they share.
  * Add new units here (e.g. "ic_map", "ic_task") as the runtime grows.
  */
-const RUNTIME_UNITS = ["ic_rt"];
-const RUNTIME_HEADERS = ["ic_rt.h"];
-const LINK_FLAGS = ["-lm"];
+const RUNTIME_UNITS = ["ic_rt", "ic_map"];
+const RUNTIME_HEADERS = ["ic_rt.h", "ic_map.h"];
+const LINK_FLAGS = ["-lm", "-pthread"];
+/** ic_map.c takes its allocator from ic_rt.h (see the note at the top of that header). */
+const UNIT_FLAGS: Record<string, string[]> = { ic_map: ['-DIC_MAP_CONFIG_H="ic_rt.h"'] };
+/** The standard library: `std/prelude.ic` (part of every program) and the `std.*` modules. */
+const STD_DIR = join(ROOT, "std");
 
 export function version(): string {
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
@@ -61,21 +66,23 @@ export function parseFile(path: string): Frontend {
   return { diags, file, ast, program: null };
 }
 
-/** Parses and checks a program. Check `diags.hasErrors()` before using `program`. */
+/** Parses and checks a program with everything it imports. Check `diags.hasErrors()` before using `program`. */
 export function checkFile(path: string, mode: Mode): Frontend {
-  const fe = parseFile(path);
-  if (fe.ast === null || fe.file === null) return fe;
+  const diags = new Diagnostics();
+  const loaded = loadProgram(path, STD_DIR, diags);
+  if (loaded === null) return { diags, file: null, ast: null, program: null };
+  const fe: Frontend = { diags, file: loaded.entry.file, ast: loaded.entry.ast, program: null };
   // Syntax errors stop here: checking a tree with holes produces misleading follow-up errors.
-  if (fe.diags.hasErrors()) return fe;
-  const program = checkProgram(fe.ast, fe.file, fe.diags, { tests: mode !== "run" });
+  if (diags.hasErrors()) return fe;
+  const program = checkProgram(loaded, diags, { tests: mode !== "run" });
   fe.program = program;
-  const hasTests = fe.ast.items.some((i) => i.kind === "Test" || i.kind === "Prop");
+  const hasTests = loaded.entry.ast.items.some((i) => i.kind === "Test" || i.kind === "Prop");
   if (program.main === null && (mode === "run" || (mode === "check" && !hasTests))) {
     const named = program.entry.items.get("main");
     if (!named) {
-      fe.diags.error("E0307", `missing \`main\`: the program \`${path}\` has no \`fn main()\``, null);
+      diags.error("E0307", `missing \`main\`: the program \`${path}\` has no \`fn main()\``, null);
     } else if (named.kind !== "fn") {
-      fe.diags.error("E0307", "`main` must be a function", named.span);
+      diags.error("E0307", "`main` must be a function", named.span);
     }
   }
   return fe;
@@ -150,7 +157,7 @@ function runtimeObjects(): { objects: string[]; key: string } {
   const keys: string[] = [];
   for (const unit of RUNTIME_UNITS) {
     const src = join(RUNTIME_DIR, `${unit}.c`);
-    const flags = ["-std=c11", "-O2", ...warnFlags()];
+    const flags = ["-std=c11", "-O2", ...warnFlags(), ...(UNIT_FLAGS[unit] ?? [])];
     const key = hash(readFileSync(src, "utf8"), ...headers, flags.join(" "), cc());
     const obj = join(dir, `${unit}-${key}.o`);
     if (!existsSync(obj)) {

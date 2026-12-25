@@ -3,7 +3,11 @@
 // A `Type` is a plain object; primitives are shared singletons. Inference uses `TypeVar`
 // (`k: "var"`): literal variables (`lit` set) stand for "some integer type" / "some float
 // type" until context decides, and default to i64 / f64. Always `prune()` before looking at
-// `k`. Generic parameters (`k: "param"`) are reserved for monomorphisation in M1b.
+// `k`. Generic parameters (`k: "param"`) appear in the signatures and bodies of generic
+// declarations; `substType` replaces them (the checker with inference variables at a use,
+// mono.ts with concrete types for each instance). `List`, `Map`, `Set` and `Box` are the
+// built-in generic types (`k: "app"`); `Option`, `Result` and `Ordering` are ordinary enums
+// declared in std/prelude.ic.
 
 import type { Span, SourceFile } from "./diag.ts";
 import type * as A from "./ast.ts";
@@ -40,6 +44,22 @@ export interface EnumType {
   args: Type[];
 }
 
+/** A generic parameter of a declaration. Compared by identity. */
+export interface TypeParam {
+  k: "param";
+  name: string;
+  /** built-in traits this parameter is known to have (`<T: Ord + Show>`, `where T: Eq`) */
+  bounds: Set<string>;
+  span: Span;
+}
+export type AppName = "List" | "Map" | "Set" | "Box";
+/** A built-in generic type applied to its arguments: `List<T>`, `Map<K, V>`, `Set<T>`, `Box<T>`. */
+export interface AppType {
+  k: "app";
+  name: AppName;
+  args: Type[];
+}
+
 export type Type =
   | IntType
   | FloatType
@@ -52,7 +72,9 @@ export type Type =
   | { k: "tuple"; elems: Type[] }
   | StructType
   | EnumType
-  | { k: "param"; name: string }
+  | AppType
+  | { k: "hasher" } // `Hasher`, the state passed to `hash`
+  | TypeParam
   | TypeVar;
 
 function int(name: IntName, bits: 8 | 16 | 32 | 64, signed: boolean): IntType {
@@ -75,11 +97,21 @@ export const STR: Type = { k: "str" };
 export const UNIT: Type = { k: "unit" };
 export const NEVER: Type = { k: "never" };
 export const ERROR: Type = { k: "error" };
+export const HASHER: Type = { k: "hasher" };
+
+export function listOf(elem: Type): AppType {
+  return { k: "app", name: "List", args: [elem] };
+}
+export function appType(name: AppName, args: Type[]): AppType {
+  return { k: "app", name, args };
+}
+/** Number of type arguments of each built-in generic type. */
+export const APP_ARITY: Record<AppName, number> = { List: 1, Map: 2, Set: 1, Box: 1 };
 
 /** Primitive types by their source name. */
 export const PRIMITIVES: Record<string, Type> = {
   i8: I8, i16: I16, i32: I32, i64: I64, u8: U8, u16: U16, u32: U32, u64: U64,
-  f32: F32, f64: F64, bool: BOOL, char: CHAR, str: STR, Never: NEVER,
+  f32: F32, f64: F64, bool: BOOL, char: CHAR, str: STR, Never: NEVER, Hasher: HASHER,
 };
 
 let nextVar = 0;
@@ -121,6 +153,10 @@ export function typeStr(t0: Type): string {
     case "struct":
     case "enum":
       return t.decl.name + (t.args.length ? "<" + t.args.map(typeStr).join(", ") + ">" : "");
+    case "app":
+      return `${t.name}<${t.args.map(typeStr).join(", ")}>`;
+    case "hasher":
+      return "Hasher";
     case "param":
       return t.name;
     case "var":
@@ -147,10 +183,13 @@ export function typeEq(a0: Type, b0: Type): boolean {
       const bn = b as StructType | EnumType;
       return a.decl === bn.decl && a.args.every((x, i) => typeEq(x, bn.args[i]!));
     }
+    case "app": {
+      const bn = b as AppType;
+      return a.name === bn.name && a.args.every((x, i) => typeEq(x, bn.args[i]!));
+    }
     case "param":
-      return a.name === (b as { name: string }).name;
     case "var":
-      return false;
+      return false; // identity was compared above
     default:
       return true;
   }
@@ -184,23 +223,147 @@ export function unify(a0: Type, b0: Type): boolean {
       for (let i = 0; i < a.args.length; i++) ok = unify(a.args[i]!, bn.args[i]!) && ok;
       return ok;
     }
+    case "app": {
+      const bn = b as AppType;
+      if (a.name !== bn.name) return false;
+      let ok = true;
+      for (let i = 0; i < a.args.length; i++) ok = unify(a.args[i]!, bn.args[i]!) && ok;
+      return ok;
+    }
     default:
       return typeEq(a, b);
   }
+}
+
+/** Variables bound since `tryUnify` started, so a failed attempt can be undone. */
+let trail: TypeVar[] | null = null;
+
+function setRef(v: TypeVar, t: Type): void {
+  v.ref = t;
+  if (trail !== null) trail.push(v);
 }
 
 function bindVar(v: TypeVar, t: Type): boolean {
   if (t.k === "var") {
     if (v.lit !== null && t.lit !== null && v.lit !== t.lit) return false;
     // keep the more specific one as the representative
-    if (v.lit !== null && t.lit === null) t.ref = v;
-    else v.ref = t;
+    if (v.lit !== null && t.lit === null) setRef(t, v);
+    else setRef(v, t);
     return true;
   }
   if (v.lit === "int" && t.k !== "int") return false;
   if (v.lit === "float" && t.k !== "float") return false;
-  v.ref = t;
+  if (occurs(v, t)) return false; // an infinite type
+  setRef(v, t);
   return true;
+}
+
+function occurs(v: TypeVar, t0: Type): boolean {
+  const t = prune(t0);
+  if (t === v) return true;
+  switch (t.k) {
+    case "tuple":
+      return t.elems.some((e) => occurs(v, e));
+    case "struct":
+    case "enum":
+    case "app":
+      return t.args.some((e) => occurs(v, e));
+    default:
+      return false;
+  }
+}
+
+/** Like `unify`, but leaves no variable bound when the types do not match. */
+export function tryUnify(a: Type, b: Type): boolean {
+  const saved = trail;
+  const mine: TypeVar[] = [];
+  trail = mine;
+  let ok: boolean;
+  try {
+    ok = unify(a, b);
+  } finally {
+    trail = saved;
+  }
+  if (!ok) for (const v of mine) v.ref = null;
+  else if (saved !== null) saved.push(...mine);
+  return ok;
+}
+
+/** Does the type still contain an inference variable (literal or not)? */
+export function containsVar(t0: Type): boolean {
+  const t = prune(t0);
+  switch (t.k) {
+    case "var":
+      return true;
+    case "tuple":
+      return t.elems.some(containsVar);
+    case "struct":
+    case "enum":
+    case "app":
+      return t.args.some(containsVar);
+    default:
+      return false;
+  }
+}
+
+/** Does the type mention a generic parameter? */
+export function containsParam(t0: Type): boolean {
+  const t = prune(t0);
+  switch (t.k) {
+    case "param":
+      return true;
+    case "tuple":
+      return t.elems.some(containsParam);
+    case "struct":
+    case "enum":
+    case "app":
+      return t.args.some(containsParam);
+    default:
+      return false;
+  }
+}
+
+// ---------------------------------------------------------------- substitution
+
+export type Subst = Map<TypeParam, Type>;
+
+export function makeSubst(params: TypeParam[], args: Type[]): Subst {
+  const m: Subst = new Map();
+  params.forEach((p, i) => m.set(p, args[i] ?? ERROR));
+  return m;
+}
+
+/** Replaces generic parameters by their images in `s`; resolved variables are pruned away. */
+export function substType(t0: Type, s: Subst | null): Type {
+  const t = prune(t0);
+  if (s === null || s.size === 0) return t;
+  switch (t.k) {
+    case "param":
+      return s.get(t) ?? t;
+    case "tuple": {
+      const elems = t.elems.map((e) => substType(e, s));
+      return elems.every((e, i) => e === t.elems[i]) ? t : { k: "tuple", elems };
+    }
+    case "struct":
+    case "enum":
+    case "app": {
+      if (t.args.length === 0) return t;
+      const args = t.args.map((e) => substType(e, s));
+      return args.every((e, i) => e === t.args[i]) ? t : ({ ...t, args } as Type);
+    }
+    default:
+      return t;
+  }
+}
+
+/** The substitution that maps a generic declaration's parameters to the arguments of `t`. */
+export function declSubst(t: StructType | EnumType): Subst | null {
+  return t.decl.generics.length === 0 ? null : makeSubst(t.decl.generics, t.args);
+}
+
+/** The type of field `f` in a value of the (possibly generic) struct or enum type `t`. */
+export function fieldTypeIn(t: StructType | EnumType, f: FieldInfo): Type {
+  return substType(f.type, declSubst(t));
 }
 
 export function isInt(t: Type): t is IntType {
@@ -212,7 +375,8 @@ export function isFloat(t: Type): t is FloatType {
 /** Integer or float, including a literal variable not yet resolved. */
 export function isNumeric(t0: Type): boolean {
   const t = prune(t0);
-  return t.k === "int" || t.k === "float" || (t.k === "var" && t.lit !== null);
+  // a type parameter bounded by the internal trait `Num` (prelude only) counts as a number
+  return t.k === "int" || t.k === "float" || (t.k === "var" && t.lit !== null) || (t.k === "param" && t.bounds.has("Num"));
 }
 export function isIntLike(t0: Type): boolean {
   const t = prune(t0);
@@ -227,16 +391,26 @@ export function isFloatLike(t0: Type): boolean {
 // Until user traits arrive (M1b) these are structural: built-in types have every trait,
 // user types have what they derive.
 
-export type BuiltinTrait = "Eq" | "Ord" | "Show" | "Copy" | "Hash" | "Default" | "Arbitrary";
+export type BuiltinTrait = "Eq" | "Ord" | "Show" | "Copy" | "Hash" | "Default" | "Arbitrary" | "Num";
 export const DERIVABLE: ReadonlySet<string> = new Set(["Eq", "Ord", "Show", "Copy", "Hash", "Default", "Arbitrary"]);
+/** Traits a generic parameter may be bounded by today (user traits arrive with `trait`). */
+export const BOUND_TRAITS: ReadonlySet<string> = new Set(["Eq", "Ord", "Show", "Copy", "Hash", "Default"]);
 
-export function hasTrait(t0: Type, trait: BuiltinTrait): boolean {
+/**
+ * Does the type have a built-in trait? Built-in types have their traits structurally; a user
+ * type has what it derives, provided its type arguments have the trait too. A generic
+ * parameter has its declared bounds (`assumeParams`: every trait, used when validating
+ * `deriving` on a generic declaration). `Num` is internal: integers and floats.
+ */
+export function hasTrait(t0: Type, trait: BuiltinTrait, assumeParams = false): boolean {
   const t = prune(t0);
   switch (t.k) {
     case "int":
+      return true;
     case "bool":
     case "char":
     case "unit":
+      return trait !== "Num";
     case "never":
     case "error":
     case "var":
@@ -244,14 +418,22 @@ export function hasTrait(t0: Type, trait: BuiltinTrait): boolean {
     case "float":
       return trait !== "Hash";
     case "str":
-      return trait !== "Copy";
+      return trait !== "Copy" && trait !== "Num";
     case "tuple":
-      return t.elems.every((e) => hasTrait(e, trait));
+      return trait !== "Num" && t.elems.every((e) => hasTrait(e, trait, assumeParams));
     case "struct":
     case "enum":
-      return t.decl.derives.has(trait);
-    case "param":
+      return t.decl.derives.has(trait) && t.args.every((a) => hasTrait(a, trait, assumeParams));
+    case "app":
+      if (trait === "Copy" || trait === "Num" || trait === "Arbitrary") return false;
+      if (trait === "Default") return t.name !== "Box" || hasTrait(t.args[0]!, trait, assumeParams);
+      // maps and sets compare without regard to order, so they have no ordering
+      if (trait === "Ord" && (t.name === "Map" || t.name === "Set")) return false;
+      return t.args.every((a) => hasTrait(a, trait, assumeParams));
+    case "hasher":
       return false;
+    case "param":
+      return assumeParams || t.bounds.has(trait);
   }
 }
 
@@ -272,8 +454,9 @@ export interface StructInfo {
   kind: "struct";
   name: string;
   module: ModuleInfo;
+  pub: boolean;
   span: Span;
-  generics: string[];
+  generics: TypeParam[];
   fields: FieldInfo[];
   derives: Set<string>;
   /** inherent methods and static functions from `impl Name { .. }` */
@@ -296,8 +479,9 @@ export interface EnumInfo {
   kind: "enum";
   name: string;
   module: ModuleInfo;
+  pub: boolean;
   span: Span;
-  generics: string[];
+  generics: TypeParam[];
   variants: VariantInfo[];
   derives: Set<string>;
   methods: Map<string, FnInfo>;
@@ -317,12 +501,20 @@ export interface FnInfo {
   kind: "fn";
   name: string;
   module: ModuleInfo;
+  pub: boolean;
   span: Span;
-  /** the type whose `impl` block declares this function, if any */
+  /** the struct or enum whose `impl` block declares this function, if any */
   owner: NominalInfo | null;
+  /** name of the `impl` target for mangling and messages: a user type, or `List`, `str`, ... */
+  ownerName: string | null;
+  /** the `impl` target in terms of this function's own generic parameters; null for free functions */
+  selfType: Type | null;
   /** receiver mode for methods; null for free and static functions */
   self: A.ParamMode | null;
-  generics: string[];
+  /** the generic parameters of the enclosing `impl` (a fresh copy per method), then the function's own */
+  generics: TypeParam[];
+  /** how many of `generics` belong to the enclosing `impl` */
+  implGenerics: number;
   params: ParamInfo[];
   ret: Type;
   /** capabilities named by the `uses` clause (host interfaces only, so far) */
@@ -346,6 +538,7 @@ export interface ConstInfo {
   kind: "const";
   name: string;
   module: ModuleInfo;
+  pub: boolean;
   span: Span;
   type: Type;
   value: ConstValue | null;
@@ -362,15 +555,37 @@ export interface TestInfo {
   body: TExpr | null;
 }
 
-export type ItemInfo = StructInfo | EnumInfo | FnInfo | ConstInfo;
+/** `type Name = T` */
+export interface AliasInfo {
+  kind: "alias";
+  name: string;
+  module: ModuleInfo;
+  pub: boolean;
+  span: Span;
+  ast: Extract<A.Item, { kind: "TypeAlias" }>;
+  type: Type;
+  state: "todo" | "busy" | "done";
+}
+
+export type ItemInfo = StructInfo | EnumInfo | FnInfo | ConstInfo | AliasInfo;
 
 export interface ModuleInfo {
   /** dotted module path; the entry module is "main" */
   name: string;
+  /** the module's part of generated C names (unique in the program) */
+  cname: string;
   file: SourceFile;
   ast: A.Module;
-  /** top-level names: types, functions, constants */
+  /** std/prelude.ic: its public items are in scope everywhere */
+  isPrelude: boolean;
+  /** the items this module declares: types, functions, constants, aliases */
   items: Map<string, ItemInfo>;
+  /** every name usable bare here: own items, then `import m.{..}` names, then the prelude */
+  scope: Map<string, ItemInfo>;
+  /** modules reachable as `name.item` (`import a.b`, `import a.b as name`) */
+  imports: Map<string, ModuleInfo>;
+  /** names of `trait` declarations (traits themselves are not implemented yet) */
+  traitNames: Set<string>;
   /** bare variant names in scope (several entries = ambiguous, E0204) */
   variants: Map<string, VariantInfo[]>;
   structs: StructInfo[];
@@ -381,12 +596,36 @@ export interface ModuleInfo {
   tests: TestInfo[];
 }
 
+/** Declarations of std/prelude.ic that the compiler itself refers to. */
+export interface Lang {
+  option: EnumInfo | null;
+  result: EnumInfo | null;
+  ordering: EnumInfo | null;
+}
+
 export interface Program {
   modules: ModuleInfo[];
   entry: ModuleInfo;
   main: FnInfo | null;
+  prelude: ModuleInfo | null;
+  lang: Lang;
+  /** methods the prelude adds to built-in types with `impl str` / `impl<T> List<T>`, by type key */
+  ext: Map<string, Map<string, FnInfo>>;
 }
 
-export function nominalType(decl: NominalInfo, args: Type[] = []): Type {
-  return decl.kind === "struct" ? { k: "struct", decl, args } : { k: "enum", decl, args };
+export function nominalType(decl: NominalInfo, args?: Type[]): StructType | EnumType {
+  // without arguments: the declaration's own parameters (the type as seen inside it)
+  const a = args ?? decl.generics;
+  return decl.kind === "struct" ? { k: "struct", decl, args: a } : { k: "enum", decl, args: a };
+}
+
+/** `Option<t>`; the error type if the prelude is missing. */
+export function optionOf(lang: Lang, t: Type): Type {
+  return lang.option ? { k: "enum", decl: lang.option, args: [t] } : ERROR;
+}
+
+/** The element type if `t` is `Option<T>`. */
+export function optionElem(lang: Lang, t0: Type): Type | null {
+  const t = prune(t0);
+  return t.k === "enum" && lang.option !== null && t.decl === lang.option ? t.args[0]! : null;
 }

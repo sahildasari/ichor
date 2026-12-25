@@ -1,7 +1,10 @@
-// Declarations: collecting items, resolving signatures, derives, recursive types, constants,
-// and driving the body checks. Entry point: `checkProgram`.
+// Declarations: collecting items, imports and scopes, signatures, derives, recursive types,
+// constants, and driving the body checks. Entry point: `checkProgram`.
+//
+// Every pass runs over all modules before the next one starts, so modules may import each
+// other in cycles: names first, then scopes, then signatures, and bodies last.
 
-import type { Span, SourceFile } from "./diag.ts";
+import type { Span } from "./diag.ts";
 import { Diagnostics } from "./diag.ts";
 import type * as A from "./ast.ts";
 import { Checker } from "./check.ts";
@@ -10,10 +13,14 @@ import { resolveType } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
 import { isUpper } from "./parse_pattern.ts";
 import { HOST_CAPS } from "./builtins.ts";
+import type { LoadResult, LoadedModule } from "./modules.ts";
 import type {
   Type, FnInfo, StructInfo, EnumInfo, ConstInfo, ModuleInfo, Program, NominalInfo, FieldInfo, VariantInfo,
+  TypeParam, ItemInfo, AliasInfo, AppName,
 } from "./types.ts";
-import { ERROR, UNIT, DERIVABLE, hasTrait, nominalType, prune, typeStr } from "./types.ts";
+import {
+  ERROR, UNIT, STR, DERIVABLE, BOUND_TRAITS, APP_ARITY, hasTrait, nominalType, prune, typeStr, substType, makeSubst,
+} from "./types.ts";
 
 /** Reports E0105 unless `name` starts with the right case. */
 export function checkCase(cx: Checker, name: A.Ident, upper: boolean, what: string): void {
@@ -27,48 +34,89 @@ export function checkCase(cx: Checker, name: A.Ident, upper: boolean, what: stri
   }
 }
 
-export function checkProgram(ast: A.Module, file: SourceFile, diags: Diagnostics, opts: CheckOptions): Program {
-  const mod: ModuleInfo = {
-    name: "main",
-    file,
-    ast,
-    items: new Map(),
-    variants: new Map(),
-    structs: [],
-    enums: [],
-    consts: [],
-    fns: [],
-    tests: [],
+function sanitize(s: string): string {
+  return s.replace(/[^A-Za-z0-9_]/g, "_");
+}
+
+export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: CheckOptions): Program {
+  const cnames = new Set<string>();
+  const infos = new Map<LoadedModule, ModuleInfo>();
+  for (const lm of loaded.modules) {
+    let cname = sanitize(lm.name);
+    for (let n = 2; cnames.has(cname); n++) cname = `${sanitize(lm.name)}_${n}`;
+    cnames.add(cname);
+    infos.set(lm, {
+      name: lm.name,
+      cname,
+      file: lm.file,
+      ast: lm.ast,
+      isPrelude: lm.isPrelude,
+      items: new Map(),
+      scope: new Map(),
+      imports: new Map(),
+      traitNames: new Set(),
+      variants: new Map(),
+      structs: [],
+      enums: [],
+      consts: [],
+      fns: [],
+      tests: [],
+    });
+  }
+  const entry = infos.get(loaded.entry)!;
+  const prelude = loaded.prelude ? infos.get(loaded.prelude)! : null;
+  const program: Program = {
+    modules: [...infos.values()],
+    entry,
+    main: null,
+    prelude,
+    lang: { option: null, result: null, ordering: null },
+    ext: new Map(),
   };
-  const program: Program = { modules: [mod], entry: mod, main: null };
   const cx = new Checker(program, diags, opts);
-  const d = new Decls(cx, mod);
-  d.collect();
-  d.signatures();
-  d.derives();
-  d.recursion();
-  d.constants();
-  d.bodies();
-  d.entry();
+  const decls = loaded.modules.map((lm) => new Decls(cx, infos.get(lm)!, lm, infos));
+  for (const d of decls) d.collect();
+  if (prelude !== null) {
+    const lang = (name: string): EnumInfo | null => {
+      const item = prelude.items.get(name);
+      return item && item.kind === "enum" ? item : null;
+    };
+    program.lang = { option: lang("Option"), result: lang("Result"), ordering: lang("Ordering") };
+  }
+  for (const d of decls) d.scopes();
+  for (const d of decls) d.signatures();
+  for (const d of decls) d.derives();
+  for (const d of decls) d.recursion();
+  for (const d of decls) d.constants();
+  for (const d of decls) d.bodies();
+  decls.find((d) => d.mod === entry)!.entry();
   return program;
 }
+
+type ImplItem = Extract<A.Item, { kind: "Impl" }>;
+
+/** What an `impl` block is for: a struct or enum of this module, or (prelude only) a built-in type. */
+type ImplTarget = { decl: NominalInfo } | { key: "str" | AppName };
 
 class Decls {
   cx: Checker;
   mod: ModuleInfo;
+  loaded: LoadedModule;
+  infos: Map<LoadedModule, ModuleInfo>;
   /** functions whose signature uses something not implemented: their bodies are not checked */
   skip = new Set<FnInfo>();
-  impls: Extract<A.Item, { kind: "Impl" }>[] = [];
+  impls: ImplItem[] = [];
   freeFns: FnInfo[] = [];
 
-  constructor(cx: Checker, mod: ModuleInfo) {
+  constructor(cx: Checker, mod: ModuleInfo, loaded: LoadedModule, infos: Map<LoadedModule, ModuleInfo>) {
     this.cx = cx;
     this.mod = mod;
+    this.loaded = loaded;
+    this.infos = infos;
   }
 
-  private define(name: A.Ident, info: StructInfo | EnumInfo | FnInfo | ConstInfo): boolean {
-    const prev = this.mod.items.get(name.name);
-    if (prev || this.cx.aliases.has(name.name)) {
+  private define(name: A.Ident, info: ItemInfo): boolean {
+    if (this.mod.items.has(name.name)) {
       this.cx.error("E0202", `\`${name.name}\` is defined more than once in this module`, name.span, "duplicate definition");
       return false;
     }
@@ -76,29 +124,55 @@ class Decls {
     return true;
   }
 
-  private generics(gs: A.GenericParam[], what: string): string[] {
-    for (const g of gs) checkCase(this.cx, g.name, true, "generic parameter");
-    if (gs.length > 0) this.cx.diags.unimplemented(what, gs[0]!.name.span);
-    return gs.map((g) => g.name.name);
+  /** The generic parameters of a declaration, with their bounds on built-in traits. */
+  private generics(gs: A.GenericParam[]): TypeParam[] {
+    const cx = this.cx;
+    const out: TypeParam[] = [];
+    for (const g of gs) {
+      checkCase(cx, g.name, true, "generic parameter");
+      if (out.some((p) => p.name === g.name.name)) {
+        cx.error("E0202", `generic parameter \`${g.name.name}\` is defined more than once`, g.name.span);
+        continue;
+      }
+      const p: TypeParam = { k: "param", name: g.name.name, bounds: new Set(), span: g.name.span };
+      this.bounds(p, g.bounds);
+      out.push(p);
+    }
+    return out;
+  }
+
+  private bounds(p: TypeParam, bounds: A.TypeExpr[]): void {
+    const cx = this.cx;
+    for (const b of bounds) {
+      const name = b.kind === "TName" && b.path.length === 1 && b.args.length === 0 ? b.path[0]!.name : null;
+      if (name !== null && (BOUND_TRAITS.has(name) || (name === "Num" && this.mod.isPrelude))) {
+        p.bounds.add(name);
+      } else if (name !== null && !this.mod.traitNames.has(name) && !FUTURE_TRAITS.has(name) && !DERIVABLE.has(name)) {
+        cx.error("E0201", `unknown trait \`${name}\``, b.span);
+      } else {
+        cx.diags.unimplemented("bounds on traits other than Eq, Ord, Hash, Show, Copy and Default", b.span);
+      }
+    }
   }
 
   // ------------------------------------------------------------ pass 1: names
 
   collect(): void {
     const cx = this.cx;
+    cx.mod = this.mod;
     for (const item of this.mod.ast.items) {
       switch (item.kind) {
         case "Import":
-          cx.diags.unimplemented("imports and modules", item.span);
-          break;
+          break; // see scopes()
         case "Struct": {
           checkCase(cx, item.name, true, "struct name");
           const info: StructInfo = {
             kind: "struct",
             name: item.name.name,
             module: this.mod,
+            pub: item.pub,
             span: item.name.span,
-            generics: this.generics(item.generics, "generic types"),
+            generics: this.generics(item.generics),
             fields: [],
             derives: new Set(),
             methods: new Map(),
@@ -113,8 +187,9 @@ class Decls {
             kind: "enum",
             name: item.name.name,
             module: this.mod,
+            pub: item.pub,
             span: item.name.span,
-            generics: this.generics(item.generics, "generic types"),
+            generics: this.generics(item.generics),
             variants: [],
             derives: new Set(),
             methods: new Map(),
@@ -130,7 +205,7 @@ class Decls {
               continue;
             }
             seen.add(v.name.name);
-            const vi: VariantInfo = {
+            info.variants.push({
               kind: "variant",
               name: v.name.name,
               index: info.variants.length,
@@ -138,26 +213,28 @@ class Decls {
               fields: [],
               owner: info,
               span: v.name.span,
-            };
-            info.variants.push(vi);
-            const list = this.mod.variants.get(vi.name);
-            if (list) list.push(vi);
-            else this.mod.variants.set(vi.name, [vi]);
+            });
           }
           break;
         }
         case "TypeAlias": {
           checkCase(cx, item.name, true, "type alias");
-          this.generics(item.generics, "generic type aliases");
-          if (this.mod.items.has(item.name.name) || cx.aliases.has(item.name.name)) {
-            cx.error("E0202", `\`${item.name.name}\` is defined more than once in this module`, item.name.span);
-            break;
-          }
-          cx.aliases.set(item.name.name, { ast: item, type: ERROR, state: item.generics.length ? "done" : "todo" });
+          if (item.generics.length > 0) cx.diags.unimplemented("generic type aliases", item.generics[0]!.name.span);
+          const info: AliasInfo = {
+            kind: "alias",
+            name: item.name.name,
+            module: this.mod,
+            pub: item.pub,
+            span: item.name.span,
+            ast: item,
+            type: ERROR,
+            state: item.generics.length ? "done" : "todo",
+          };
+          this.define(item.name, info);
           break;
         }
         case "Fn": {
-          const info = this.fnInfo(item, null);
+          const info = this.fnInfo(item, null, []);
           if (this.define(item.name, info)) this.freeFns.push(info);
           break;
         }
@@ -167,6 +244,7 @@ class Decls {
             kind: "const",
             name: item.name.name,
             module: this.mod,
+            pub: item.pub,
             span: item.name.span,
             type: ERROR,
             value: null,
@@ -178,6 +256,7 @@ class Decls {
         }
         case "Trait":
           checkCase(cx, item.name, true, "trait name");
+          this.mod.traitNames.add(item.name.name);
           cx.diags.unimplemented("traits", item.name.span);
           break;
         case "Interface":
@@ -198,17 +277,47 @@ class Decls {
     }
   }
 
-  private fnInfo(item: A.FnDecl, owner: NominalInfo | null): FnInfo {
+  /**
+   * A function or method. `implGenerics` are the parameters of the enclosing `impl`: every
+   * method gets its own copy, so a `where` clause can add bounds for that method alone.
+   */
+  private fnInfo(item: A.FnDecl, target: ImplTarget | null, implGenerics: A.GenericParam[]): FnInfo {
     const cx = this.cx;
     checkCase(cx, item.name, false, "function name");
+    const own = this.generics(item.generics);
+    const impl = this.generics(implGenerics);
+    for (const p of own) {
+      if (impl.some((q) => q.name === p.name)) {
+        cx.error("E0202", `generic parameter \`${p.name}\` is already a parameter of the \`impl\``, p.span);
+      }
+    }
+    const generics = [...impl, ...own.filter((p) => !impl.some((q) => q.name === p.name))];
+    for (const w of item.where) {
+      const p = generics.find((g) => g.name === w.name.name);
+      if (p) this.bounds(p, w.bounds);
+      else cx.error("E0201", `\`where\` names \`${w.name.name}\`, which is not a generic parameter here`, w.name.span);
+    }
+    let selfType: Type | null = null;
+    let ownerName: string | null = null;
+    if (target !== null && "decl" in target) {
+      selfType = nominalType(target.decl, impl);
+      ownerName = target.decl.name;
+    } else if (target !== null) {
+      selfType = target.key === "str" ? STR : { k: "app", name: target.key, args: impl };
+      ownerName = target.key;
+    }
     const info: FnInfo = {
       kind: "fn",
       name: item.name.name,
       module: this.mod,
+      pub: item.pub,
       span: item.name.span,
-      owner,
+      owner: target !== null && "decl" in target ? target.decl : null,
+      ownerName,
+      selfType,
       self: item.self,
-      generics: this.generics(item.generics, "generic functions"),
+      generics,
+      implGenerics: impl.length,
       params: [],
       ret: UNIT,
       uses: [],
@@ -217,7 +326,7 @@ class Decls {
       selfLocal: null,
       paramLocals: [],
     };
-    let skip = item.generics.length > 0;
+    let skip = false;
     if (item.errors.length > 0) {
       cx.diags.unimplemented("error sets (`! E`)", item.errors[0]!.span);
       skip = true;
@@ -233,24 +342,91 @@ class Decls {
         skip = true;
       }
     }
-    if (item.where.length > 0) {
-      cx.diags.unimplemented("`where` clauses", item.where[0]!.name.span);
-      skip = true;
-    }
     if (skip) this.skip.add(info);
     return info;
   }
 
-  // ------------------------------------------------------------ pass 2: signatures
+  // ------------------------------------------------------------ pass 2: imports and scopes
 
-  private resolveIn(generics: string[], self: Type | null, f: () => void): void {
+  scopes(): void {
     const cx = this.cx;
-    cx.genericNames = new Set(generics);
+    const mod = this.mod;
+    cx.mod = mod;
+    const scope = mod.scope;
+    const variants = mod.variants;
+    const addVariants = (e: EnumInfo, replace: boolean): void => {
+      for (const v of e.variants) {
+        const list = variants.get(v.name);
+        if (list && !replace) {
+          if (!list.includes(v)) list.push(v);
+        } else variants.set(v.name, [v]);
+      }
+    };
+    // the module's own items win over everything else
+    for (const [name, item] of mod.items) scope.set(name, item);
+    for (const e of mod.enums) addVariants(e, false);
+    const importedEnums: EnumInfo[] = [];
+    for (const item of mod.ast.items) {
+      if (item.kind !== "Import") continue;
+      const target = this.loaded.imports.get(item);
+      if (!target) continue; // not found: reported by the loader
+      const tm = this.infos.get(target)!;
+      if (item.names === null) {
+        const alias = item.alias ?? item.path[item.path.length - 1]!;
+        checkCase(cx, alias, false, "module name");
+        if (mod.imports.has(alias.name) || mod.items.has(alias.name)) {
+          cx.error("E0202", `\`${alias.name}\` is defined more than once in this module`, alias.span, "use `as` to give the import another name");
+          continue;
+        }
+        mod.imports.set(alias.name, tm);
+        continue;
+      }
+      for (const name of item.names) {
+        const found = tm.items.get(name.name);
+        if (!found) {
+          cx.error("E0203", `import not found: module \`${tm.name}\` has no item \`${name.name}\``, name.span);
+          continue;
+        }
+        if (!found.pub && tm !== mod) {
+          cx.error("E0203", `cannot import \`${name.name}\`: it is private to module \`${tm.name}\``, name.span, "mark it `pub`");
+          continue;
+        }
+        const prev = scope.get(name.name);
+        if (prev && prev !== found) {
+          cx.error("E0202", `\`${name.name}\` is defined more than once in this module`, name.span, "the import clashes with another definition");
+          continue;
+        }
+        scope.set(name.name, found);
+        if (found.kind === "enum") importedEnums.push(found);
+      }
+    }
+    for (const e of importedEnums) addVariants(e, false);
+    // the prelude is the outermost scope: anything above hides it
+    const prelude = cx.program.prelude;
+    if (prelude !== null && prelude !== mod) {
+      for (const [name, item] of prelude.items) {
+        if (item.pub && !scope.has(name)) {
+          scope.set(name, item);
+          if (item.kind === "enum") {
+            for (const v of item.variants) if (!variants.has(v.name)) variants.set(v.name, [v]);
+          }
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ pass 3: signatures
+
+  private resolveIn(generics: TypeParam[], self: Type | null, f: () => void): void {
+    const cx = this.cx;
+    cx.typeParams = new Map(generics.map((g) => [g.name, g]));
     cx.selfTypeForSignature = self;
+    const mark = cx.inferenceMark();
     try {
       f();
     } finally {
-      cx.genericNames = new Set();
+      cx.finishInference(mark);
+      cx.typeParams = new Map();
       cx.selfTypeForSignature = null;
     }
   }
@@ -277,9 +453,9 @@ class Decls {
     return out;
   }
 
-  private signature(info: FnInfo, self: Type | null): void {
+  private signature(info: FnInfo): void {
     const cx = this.cx;
-    this.resolveIn(info.generics, self, () => {
+    this.resolveIn(info.generics, info.selfType, () => {
       const seen = new Set<string>();
       for (const p of info.ast.params) {
         checkCase(cx, p.name, false, "parameter");
@@ -293,8 +469,64 @@ class Decls {
     });
   }
 
+  /**
+   * The target of an inherent `impl`. A generic type is implemented for all its arguments at
+   * once: `impl<T> Stack<T>` must name each parameter of the `impl` exactly once, in order.
+   */
+  private implTarget(impl: ImplItem): ImplTarget | null {
+    const cx = this.cx;
+    const t = impl.target;
+    if (t.kind !== "TName" || t.path.length !== 1) {
+      resolveType(cx, t);
+      cx.diags.unimplemented("`impl` blocks on anything but a struct or enum of this module", t.span);
+      return null;
+    }
+    const name = t.path[0]!.name;
+    const own = this.mod.items.get(name);
+    let target: ImplTarget;
+    let arity: number;
+    if (own && (own.kind === "struct" || own.kind === "enum")) {
+      target = { decl: own };
+      arity = own.generics.length;
+    } else if (this.mod.isPrelude && !own && (name === "str" || Object.hasOwn(APP_ARITY, name))) {
+      target = { key: name as "str" | AppName };
+      arity = name === "str" ? 0 : APP_ARITY[name as AppName];
+    } else {
+      this.resolveIn(this.generics(impl.generics), null, () => {
+        const ty = resolveType(cx, t);
+        if (prune(ty).k !== "error") {
+          cx.diags.unimplemented(`\`impl\` blocks on \`${typeStr(ty)}\` (only structs and enums of this module)`, t.span);
+        }
+      });
+      return null;
+    }
+    if (t.args.length !== arity) {
+      cx.error(
+        "E0303",
+        arity === 0
+          ? `type \`${name}\` takes no generic arguments`
+          : `type \`${name}\` takes ${arity} generic argument${arity === 1 ? "" : "s"}, found ${t.args.length}`,
+        t.span,
+        arity === 0 ? "" : `write \`impl<${"TUVW".slice(0, arity).split("").join(", ")}> ${name}<${"TUVW".slice(0, arity).split("").join(", ")}>\``,
+      );
+      return null;
+    }
+    const plain = t.args.every(
+      (a, i) => a.kind === "TName" && a.path.length === 1 && a.args.length === 0 && a.path[0]!.name === impl.generics[i]?.name.name,
+    );
+    if (!plain || impl.generics.length !== arity) {
+      cx.diags.unimplemented(
+        `\`impl\` blocks for particular type arguments: write \`impl<T> ${name}<T>\`, naming each parameter of the \`impl\` once, in order`,
+        t.span,
+      );
+      return null;
+    }
+    return target;
+  }
+
   signatures(): void {
     const cx = this.cx;
+    cx.mod = this.mod;
     for (const s of this.mod.structs) {
       this.resolveIn(s.generics, null, () => {
         s.fields = this.fields(s.ast.fields, `struct \`${s.name}\``);
@@ -308,56 +540,50 @@ class Decls {
         }
       });
     }
-    for (const name of cx.aliases.keys()) cx.resolveAlias(name, cx.aliases.get(name)!.ast.name.span);
+    for (const item of this.mod.items.values()) {
+      if (item.kind === "alias") cx.resolveAlias(item, item.span);
+    }
     for (const f of this.freeFns) {
-      this.signature(f, null);
+      this.signature(f);
       if (f.ast.body) this.mod.fns.push(f);
     }
     for (const impl of this.impls) {
-      const gs = this.generics(impl.generics, "generic impls");
-      let owner: NominalInfo | null = null;
-      const t = impl.target;
-      if (t.kind === "TName" && t.path.length === 1 && t.args.length === 0) {
-        const item = this.mod.items.get(t.path[0]!.name);
-        if (item && (item.kind === "struct" || item.kind === "enum")) owner = item;
-      }
-      if (owner === null) {
-        let ty: Type = ERROR;
-        this.resolveIn(gs, null, () => {
-          ty = resolveType(cx, t);
-        });
-        if (prune(ty).k !== "error") {
-          cx.diags.unimplemented(`\`impl\` blocks on \`${typeStr(ty)}\` (only structs and enums of this module)`, t.span);
-        }
-        continue;
-      }
-      if (owner.generics.length > 0 || gs.length > 0) continue;
-      const selfType = nominalType(owner);
+      const target = this.implTarget(impl);
+      if (target === null) continue;
+      const methods = "decl" in target ? target.decl.methods : this.extTable(target.key);
+      const ownerName = "decl" in target ? target.decl.name : target.key;
       for (const m of impl.items) {
         if (m.kind === "AssocType") {
           cx.diags.unimplemented("associated types", m.span);
           continue;
         }
-        const info = this.fnInfo(m, owner);
-        if (owner.methods.has(info.name)) {
-          cx.error("E0202", `\`${info.name}\` is defined more than once for \`${owner.name}\``, m.name.span, "duplicate definition");
+        const info = this.fnInfo(m, target, impl.generics);
+        if (methods.has(info.name)) {
+          cx.error("E0202", `\`${info.name}\` is defined more than once for \`${ownerName}\``, m.name.span, "duplicate definition");
           continue;
         }
-        if (owner.kind === "enum" && owner.variants.some((v) => v.name === info.name)) {
-          cx.error("E0202", `\`${info.name}\` is already a variant of \`${owner.name}\``, m.name.span);
+        if ("decl" in target && target.decl.kind === "enum" && target.decl.variants.some((v) => v.name === info.name)) {
+          cx.error("E0202", `\`${info.name}\` is already a variant of \`${ownerName}\``, m.name.span);
           continue;
         }
-        owner.methods.set(info.name, info);
-        this.signature(info, selfType);
+        methods.set(info.name, info);
+        this.signature(info);
         this.mod.fns.push(info);
       }
     }
   }
 
-  // ------------------------------------------------------------ pass 3: derives
+  private extTable(key: string): Map<string, FnInfo> {
+    let t = this.cx.program.ext.get(key);
+    if (!t) this.cx.program.ext.set(key, (t = new Map()));
+    return t;
+  }
+
+  // ------------------------------------------------------------ pass 4: derives
 
   derives(): void {
     const cx = this.cx;
+    cx.mod = this.mod;
     for (const decl of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
       for (const d of decl.ast.deriving) {
         if (!DERIVABLE.has(d.name)) {
@@ -372,14 +598,25 @@ class Decls {
       }
     }
     for (const decl of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
-      if (decl.generics.length > 0) continue;
-      const fields: FieldInfo[] =
-        decl.kind === "struct" ? decl.fields : decl.variants.flatMap((v) => v.fields);
       for (const d of decl.ast.deriving) {
-        if (d.name !== "Copy" && d.name !== "Eq" && d.name !== "Ord" && d.name !== "Show") continue;
+        const trait = d.name;
+        if (trait !== "Copy" && trait !== "Eq" && trait !== "Ord" && trait !== "Show" && trait !== "Hash" && trait !== "Default") continue;
+        // `Default` of an enum is its first variant: only that variant's fields matter
+        const fields: FieldInfo[] =
+          decl.kind === "struct"
+            ? decl.fields
+            : trait === "Default"
+              ? decl.variants[0]?.fields ?? []
+              : decl.variants.flatMap((v) => v.fields);
+        if (trait === "Default" && decl.kind === "enum" && decl.variants.length === 0) {
+          cx.error("E0602", `cannot derive \`Default\` for \`${decl.name}\`: it has no variants`, d.span);
+          decl.derives.delete(trait);
+          continue;
+        }
         for (const f of fields) {
-          if (prune(f.type).k === "error" || hasTrait(f.type, d.name)) continue;
-          if (d.name === "Copy") {
+          // a generic parameter counts as having the trait: `Pair<A, B>` is `Eq` when `A` and `B` are
+          if (prune(f.type).k === "error" || hasTrait(f.type, trait, true)) continue;
+          if (trait === "Copy") {
             cx.error(
               "E0408",
               `cannot derive \`Copy\` for \`${decl.name}\`: field \`${f.name}\` of type \`${typeStr(f.type)}\` is not \`Copy\``,
@@ -388,30 +625,39 @@ class Decls {
           } else {
             cx.error(
               "E0602",
-              `cannot derive \`${d.name}\` for \`${decl.name}\`: field \`${f.name}\` of type \`${typeStr(f.type)}\` does not implement \`${d.name}\``,
+              `cannot derive \`${trait}\` for \`${decl.name}\`: field \`${f.name}\` of type \`${typeStr(f.type)}\` does not implement \`${trait}\``,
               d.span,
             );
           }
-          decl.derives.delete(d.name);
+          decl.derives.delete(trait);
           break;
         }
       }
     }
   }
 
-  // ------------------------------------------------------------ pass 4: infinite size
+  // ------------------------------------------------------------ pass 5: infinite size
 
+  /**
+   * A type has infinite size when it contains itself without indirection. Fields are followed
+   * through tuples and through other structs and enums with their type arguments filled in
+   * (`Option<Node>` holds a `Node`); `Box`, `List`, `Map` and `Set` stop the walk.
+   */
   recursion(): void {
-    const state = new Map<NominalInfo, "busy" | "done">();
-    const visitType = (t0: Type, from: NominalInfo, span: Span): void => {
+    const busy = new Set<string>();
+    const done = new Set<string>();
+    let reported = false;
+    const visitType = (t0: Type, span: Span, depth: number): void => {
       const t = prune(t0);
-      if (t.k === "tuple") t.elems.forEach((e) => visitType(e, from, span));
-      else if (t.k === "struct" || t.k === "enum") visit(t.decl, span);
+      if (t.k === "tuple") t.elems.forEach((e) => visitType(e, span, depth));
+      else if (t.k === "struct" || t.k === "enum") visit(t, span, depth + 1);
     };
-    const visit = (d: NominalInfo, via: Span | null): void => {
-      const s = state.get(d);
-      if (s === "done") return;
-      if (s === "busy") {
+    const visit = (t: Extract<Type, { k: "struct" | "enum" }>, via: Span | null, depth: number): void => {
+      const d = t.decl;
+      const key = `${d.module.name}.${typeStr(t)}`;
+      if (done.has(key) || reported) return;
+      if (busy.has(key) || depth > 48) {
+        reported = true;
         this.cx.error(
           "E0330",
           `recursive type \`${d.name}\` has infinite size`,
@@ -420,30 +666,39 @@ class Decls {
         );
         return;
       }
-      state.set(d, "busy");
+      busy.add(key);
+      const s = d.generics.length ? makeSubst(d.generics, t.args) : null;
       const fields = d.kind === "struct" ? d.fields : d.variants.flatMap((v) => v.fields);
-      for (const f of fields) visitType(f.type, d, f.span);
-      state.set(d, "done");
+      for (const f of fields) visitType(substType(f.type, s), f.span, depth);
+      busy.delete(key);
+      done.add(key);
     };
-    for (const d of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) visit(d, null);
+    for (const d of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
+      reported = false;
+      visit(nominalType(d), null, 0);
+    }
   }
 
-  // ------------------------------------------------------------ pass 5: constants
+  // ------------------------------------------------------------ pass 6: constants
 
   constants(): void {
+    this.cx.mod = this.mod;
     for (const c of this.mod.consts) evalConst(this.cx, c);
   }
 
-  // ------------------------------------------------------------ pass 6: bodies
+  // ------------------------------------------------------------ pass 7: bodies
 
   bodies(): void {
     const cx = this.cx;
+    cx.mod = this.mod;
+    const isEntry = this.mod === cx.program.entry;
     for (const f of this.mod.fns) {
       if (this.skip.has(f) || f.ast.body === null) continue;
-      const selfType = f.owner ? nominalType(f.owner) : null;
-      const isMain = f.owner === null && f.name === "main";
+      const selfType = f.selfType;
+      const isMain = isEntry && f.owner === null && f.ownerName === null && f.name === "main";
       const caps = new Set(isMain ? HOST_CAPS : f.uses);
       cx.body = { fn: f, test: null, ret: f.ret, loops: [], selfType, caps };
+      cx.typeParams = new Map(f.generics.map((g) => [g.name, g]));
       cx.scoped(() => {
         if (f.self !== null && selfType !== null) {
           f.selfLocal = cx.newLocal("self", selfType, f.self === "inout", "self", f.ast.selfSpan ?? f.span, f.self);
@@ -456,11 +711,12 @@ class Decls {
         }
         f.body = cx.checkBody(f.ast.body!, f.ret);
       });
+      cx.typeParams = new Map();
       cx.body = null;
     }
     // functions with an unsupported signature are dropped from code generation
     this.mod.fns = this.mod.fns.filter((f) => !this.skip.has(f));
-    if (cx.opts.tests) {
+    if (cx.opts.tests && isEntry) {
       const names = new Set<string>();
       for (const t of this.mod.tests) {
         if (names.has(t.name)) cx.error("E0202", `test "${t.name}" is defined more than once`, t.span);
@@ -474,13 +730,16 @@ class Decls {
     }
   }
 
-  // ------------------------------------------------------------ pass 7: main
+  // ------------------------------------------------------------ pass 8: main
 
   entry(): void {
     const cx = this.cx;
     const main = this.mod.items.get("main");
     if (!main || main.kind !== "fn") return;
     this.cx.program.main = main;
+    if (main.generics.length > 0) {
+      cx.error("E0307", "`main` cannot be generic", main.span);
+    }
     if (main.params.length > 0) {
       cx.error("E0307", "`main` takes no parameters", main.ast.params[0]!.name.span);
     }
@@ -489,3 +748,6 @@ class Decls {
     }
   }
 }
+
+/** Built-in traits of SPEC.md §7 that cannot be used as bounds yet. */
+const FUTURE_TRAITS: ReadonlySet<string> = new Set(["Add", "Sub", "Mul", "Div", "Rem", "Neg", "Iterator"]);

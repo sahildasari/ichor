@@ -22,7 +22,7 @@ export const stmtHandlers: StmtHandlers = {
     // `let X = ..`: an uppercase name is parsed as a constant pattern; say what is wrong
     if (s.pat.kind === "PName" && s.pat.path.length === 1) {
       const id = s.pat.path[0]!;
-      if (!cx.mod.items.has(id.name) && !cx.mod.variants.has(id.name)) {
+      if (!cx.item(id.name) && !cx.mod.variants.has(id.name)) {
         checkCase(cx, id, false, "variable");
         cx.checkExpr(s.init, null);
         return null;
@@ -35,6 +35,7 @@ export const stmtHandlers: StmtHandlers = {
     // the type of the binding is decided here: `let x = 1` is i64
     cx.finishLiterals();
     const type = annotated ?? cx.resolved(init.type);
+    if (prune(type).k === "var" && s.pat.kind !== "PBind" && s.pat.kind !== "PWild") cx.known(type, s.init.span);
     const binds = new Map<string, LocalVar>();
     const pat = checkPattern(cx, s.pat, type, binds, s.mutable, "let");
     let els: TExpr | null = null;
@@ -63,13 +64,7 @@ export const stmtHandlers: StmtHandlers = {
   },
 
   Assign(cx, s) {
-    if (s.target.kind === "Index") {
-      cx.checkExpr(s.target.obj, null);
-      cx.checkExpr(s.target.index, null);
-      cx.checkExpr(s.value, null);
-      cx.diags.unimplemented("indexing (`xs[i]`)", s.target.span);
-      return null;
-    }
+    // `m[k] = v` on a map inserts or overwrites; the emitter sees an `Index` target with `coll: "map"`
     const target = cx.checkExpr(s.target, null);
     const tt = prune(target.type);
     const ok = cx.requireMutable(target, "assign");

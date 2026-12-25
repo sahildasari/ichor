@@ -1,26 +1,66 @@
 // Resolving type syntax to semantic types, and names that denote types in expressions.
 
+import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
-import type { Type, NominalInfo } from "./types.ts";
-import { PRIMITIVES, ERROR, UNIT, nominalType } from "./types.ts";
+import type { Type, NominalInfo, AppName, TypeParam, ItemInfo, StructType, EnumType, AppType } from "./types.ts";
+import { PRIMITIVES, ERROR, UNIT, APP_ARITY, nominalType, optionOf, prune } from "./types.ts";
 
 /** Library types of SPEC.md §2/§12 that this compiler version does not have yet. */
 export const FUTURE_TYPES: Record<string, string> = {
-  List: "the `List` type",
-  Map: "the `Map` type",
-  Set: "the `Set` type",
-  Option: "the `Option` type",
-  Result: "the `Result` type",
-  Box: "the `Box` type",
   Channel: "the `Channel` type",
   Mutex: "the `Mutex` type",
   Atomic: "the `Atomic` type",
-  Ordering: "the `Ordering` type",
-  ParseError: "the `ParseError` type",
-  IoError: "the `IoError` type",
-  Closed: "the `Closed` type",
 };
+
+const plural = (n: number): string => `${n} generic argument${n === 1 ? "" : "s"}`;
+
+function isApp(name: string): name is AppName {
+  return Object.hasOwn(APP_ARITY, name);
+}
+
+/** `Map` and `Set` keys must be hashable and comparable (SPEC.md §2). */
+export function requireKey(cx: Checker, t: AppType, span: Span): void {
+  if (t.name !== "Map" && t.name !== "Set") return;
+  const what = t.name === "Map" ? "needed for the keys of a `Map`" : "needed for the elements of a `Set`";
+  cx.requireTrait(t.args[0]!, "Hash", span, what);
+  cx.requireTrait(t.args[0]!, "Eq", span, what);
+}
+
+/** Checks the number of generic arguments (E0303) and resolves them. Null when the count is wrong. */
+function typeArgs(cx: Checker, name: string, want: number, args: A.TypeExpr[], span: Span): Type[] | null {
+  const resolved = args.map((a) => resolveType(cx, a));
+  if (args.length !== want) {
+    cx.error(
+      "E0303",
+      want === 0
+        ? `type \`${name}\` takes no generic arguments`
+        : `type \`${name}\` takes ${plural(want)}, found ${args.length}`,
+      span,
+    );
+    return null;
+  }
+  return resolved;
+}
+
+/** The type an item denotes when used with the given generic arguments. */
+function itemType(cx: Checker, item: ItemInfo, name: string, args: A.TypeExpr[], span: Span): Type {
+  switch (item.kind) {
+    case "struct":
+    case "enum": {
+      const targs = typeArgs(cx, name, item.generics.length, args, span);
+      return targs === null ? ERROR : nominalType(item, targs);
+    }
+    case "alias":
+      if (item.ast.generics.length > 0) return ERROR; // reported at the declaration
+      if (typeArgs(cx, name, 0, args, span) === null) return ERROR;
+      return cx.resolveAlias(item, span);
+    default:
+      for (const a of args) resolveType(cx, a);
+      cx.error("E0201", `\`${name}\` is a ${item.kind === "fn" ? "function" : "constant"}, not a type`, span);
+      return ERROR;
+  }
+}
 
 export function resolveType(cx: Checker, t: A.TypeExpr): Type {
   switch (t.kind) {
@@ -28,21 +68,31 @@ export function resolveType(cx: Checker, t: A.TypeExpr): Type {
       if (t.elems.length === 0) return UNIT;
       return { k: "tuple", elems: t.elems.map((e) => resolveType(cx, e)) };
     case "TOption":
-      resolveType(cx, t.inner);
-      cx.diags.unimplemented("the `Option` type (`T?`)", t.span);
-      return ERROR;
+      return optionOf(cx.lang, resolveType(cx, t.inner));
     case "TFn":
       cx.diags.unimplemented("function types", t.span);
       return ERROR;
     case "TName": {
+      const first = t.path[0]!;
       if (t.path.length > 1) {
-        cx.diags.unimplemented(
-          t.path[0]!.name === "Self" ? "associated types" : "module-qualified type names",
-          t.span,
-        );
+        const mod = cx.moduleAlias(first.name);
+        if (mod !== null && t.path.length === 2) {
+          const item = cx.itemOf(mod, t.path[1]!);
+          if (item === null) {
+            for (const a of t.args) resolveType(cx, a);
+            return ERROR;
+          }
+          return itemType(cx, item, `${first.name}.${item.name}`, t.args, t.span);
+        }
+        for (const a of t.args) resolveType(cx, a);
+        if (first.name === "Self" || cx.typeParams.has(first.name)) {
+          cx.diags.unimplemented("associated types", t.span);
+        } else {
+          cx.error("E0201", `unknown type \`${t.path.map((p) => p.name).join(".")}\``, t.span);
+        }
         return ERROR;
       }
-      const name = t.path[0]!.name;
+      const name = first.name;
       if (name === "Self") {
         const self = cx.body?.selfType ?? cx.selfTypeForSignature;
         if (!self) {
@@ -51,44 +101,35 @@ export function resolveType(cx: Checker, t: A.TypeExpr): Type {
         }
         return self;
       }
-      const prim = PRIMITIVES[name];
-      const item = cx.mod.items.get(name);
-      if (prim && !item) {
+      const param = cx.typeParams.get(name);
+      if (param) {
         if (t.args.length > 0) {
-          cx.error("E0303", `type \`${name}\` takes no generic arguments`, t.span);
+          for (const a of t.args) resolveType(cx, a);
+          cx.error("E0303", `generic parameter \`${name}\` takes no generic arguments`, t.span);
         }
+        return param;
+      }
+      const item = cx.item(name);
+      if (item) return itemType(cx, item, name, t.args, t.span);
+      const prim = PRIMITIVES[name];
+      if (prim) {
+        if (typeArgs(cx, name, 0, t.args, t.span) === null) return prim;
         return prim;
       }
-      if (item && (item.kind === "struct" || item.kind === "enum")) {
-        if (t.args.length > 0 || item.generics.length > 0) {
-          for (const a of t.args) resolveType(cx, a);
-          if (item.generics.length !== t.args.length) {
-            cx.error(
-              "E0303",
-              `type \`${name}\` takes ${item.generics.length} generic argument${item.generics.length === 1 ? "" : "s"}, found ${t.args.length}`,
-              t.span,
-            );
-          }
-          return ERROR; // generic declarations were already reported as E0999
-        }
-        return nominalType(item);
+      if (isApp(name)) {
+        const targs = typeArgs(cx, name, APP_ARITY[name], t.args, t.span);
+        if (targs === null) return ERROR;
+        const app: AppType = { k: "app", name, args: targs };
+        requireKey(cx, app, t.span);
+        return app;
       }
-      const alias = cx.aliases.get(name);
-      if (alias) {
-        if (t.args.length > 0) cx.error("E0303", `type alias \`${name}\` takes no generic arguments`, t.span);
-        return cx.resolveAlias(name, t.span);
-      }
-      if (cx.genericNames.has(name)) return ERROR; // generics: reported at the declaration
       const future = FUTURE_TYPES[name];
       if (future) {
         for (const a of t.args) resolveType(cx, a);
         cx.diags.unimplemented(future, t.span);
         return ERROR;
       }
-      if (item) {
-        cx.error("E0201", `\`${name}\` is a ${item.kind === "fn" ? "function" : "constant"}, not a type`, t.span);
-        return ERROR;
-      }
+      for (const a of t.args) resolveType(cx, a);
       cx.error("E0201", `unknown type \`${name}\``, t.span);
       return ERROR;
     }
@@ -97,36 +138,74 @@ export function resolveType(cx: Checker, t: A.TypeExpr): Type {
 
 export type TypeRef =
   | { k: "prim"; type: Type; name: string }
-  | { k: "nominal"; decl: NominalInfo }
+  /** `args` null: no generic arguments were written, they are inferred */
+  | { k: "nominal"; decl: NominalInfo; args: Type[] | null }
+  | { k: "app"; name: AppName; args: Type[] | null }
+  | { k: "param"; param: TypeParam }
   | { k: "future"; what: string };
+
+function refOfType(t0: Type, name: string): TypeRef | null {
+  const t = prune(t0);
+  if (t.k === "struct" || t.k === "enum") return { k: "nominal", decl: t.decl, args: t.args };
+  if (t.k === "app") return { k: "app", name: t.name, args: t.args };
+  if (t.k === "param") return { k: "param", param: t };
+  if (t.k !== "error" && t.k !== "tuple" && t.k !== "unit" && t.k !== "var") return { k: "prim", type: t, name };
+  return null;
+}
 
 /**
  * If the expression is a name that denotes a type here (not shadowed by a local), says which.
- * Used for `Type.method(..)`, `Type.CONST`, `T(x)` and `Enum.Variant`.
+ * Used for `Type.method(..)`, `Type.CONST`, `T(x)` and `Enum.Variant`. Handles `Name`,
+ * `Name<Args>` and `module.Name`.
  */
 export function typeRefOf(cx: Checker, e: A.Expr): TypeRef | null {
+  if (e.kind === "Field") {
+    // `module.Type`
+    if (e.obj.kind !== "Name" || e.obj.typeArgs !== null) return null;
+    const mod = cx.moduleAlias(e.obj.name);
+    if (mod === null) return null;
+    const item = mod.items.get(e.name.name);
+    if (!item || (item.kind !== "struct" && item.kind !== "enum" && item.kind !== "alias")) return null;
+    if (cx.itemOf(mod, e.name) === null) return null;
+    return refOfItem(cx, item, e.typeArgs, e.span);
+  }
   if (e.kind !== "Name") return null;
   if (cx.lookup(e.name)) return null;
+  const explicit = e.typeArgs;
   if (e.name === "Self") {
     const self = cx.body?.selfType;
-    if (self && (self.k === "struct" || self.k === "enum")) return { k: "nominal", decl: self.decl };
-    return null;
+    return self ? refOfType(self, "Self") : null;
   }
-  const item = cx.mod.items.get(e.name);
-  if (item) {
-    if (item.kind === "struct" || item.kind === "enum") return { k: "nominal", decl: item };
-    return null;
-  }
-  const alias = cx.aliases.get(e.name);
-  if (alias) {
-    const t = cx.resolveAlias(e.name, e.span);
-    if (t.k === "struct" || t.k === "enum") return { k: "nominal", decl: t.decl };
-    if (t.k !== "error" && t.k !== "tuple" && t.k !== "unit") return { k: "prim", type: t, name: e.name };
-    return null;
-  }
+  const param = cx.typeParams.get(e.name);
+  if (param) return { k: "param", param };
+  const item = cx.item(e.name);
+  if (item) return refOfItem(cx, item, explicit, e.span);
   const prim = PRIMITIVES[e.name];
-  if (prim) return { k: "prim", type: prim, name: e.name };
+  if (prim) {
+    if (explicit !== null) typeArgs(cx, e.name, 0, explicit, e.span);
+    return { k: "prim", type: prim, name: e.name };
+  }
+  if (isApp(e.name)) {
+    if (explicit === null) return { k: "app", name: e.name, args: null };
+    const targs = typeArgs(cx, e.name, APP_ARITY[e.name], explicit, e.span);
+    if (targs !== null) requireKey(cx, { k: "app", name: e.name, args: targs }, e.span);
+    return { k: "app", name: e.name, args: targs };
+  }
   const future = FUTURE_TYPES[e.name];
   if (future) return { k: "future", what: future };
   return null;
 }
+
+function refOfItem(cx: Checker, item: ItemInfo, explicit: A.TypeExpr[] | null, span: Span): TypeRef | null {
+  if (item.kind === "struct" || item.kind === "enum") {
+    if (explicit === null) return { k: "nominal", decl: item, args: null };
+    return { k: "nominal", decl: item, args: typeArgs(cx, item.name, item.generics.length, explicit, span) };
+  }
+  if (item.kind === "alias") {
+    if (explicit !== null) typeArgs(cx, item.name, 0, explicit, span);
+    return refOfType(cx.resolveAlias(item, span), item.name);
+  }
+  return null;
+}
+
+export type { StructType, EnumType };

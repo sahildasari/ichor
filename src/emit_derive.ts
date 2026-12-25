@@ -1,19 +1,26 @@
-// Per-type helper functions in the generated C: Show, Eq, Ord (three-way compare) and clone.
-// Primitives map to runtime functions or C operators; tuples, structs and enums get a
-// generated function the first time one is needed. (User `impl`s of these traits will hook in
-// here when traits land: look the impl up before falling back to the structural version.)
+// Per-type helper functions in the generated C: Show, Eq, Ord (three-way compare), Hash,
+// Default and clone. Primitives map to runtime functions or C operators; tuples, structs,
+// enums, lists, maps, sets and boxes get a generated function the first time one is needed.
+// Types are concrete here (generic instances such as `Pair<i64, str>` have their own helpers).
+// (User `impl`s of these traits will hook in here when traits land: look the impl up before
+// falling back to the structural version.)
 
 import { ice } from "./diag.ts";
-import type { Type, FieldInfo } from "./types.ts";
-import { prune, typeStr } from "./types.ts";
+import type { Type, FieldInfo, AppType } from "./types.ts";
+import { prune, typeStr, fieldTypeIn } from "./types.ts";
 import { mangleType, cBytes } from "./emit_types.ts";
 import type { CGen } from "./emit.ts";
 import { fieldName, variantMember } from "./emit.ts";
 
 type Aggregate = Extract<Type, { k: "tuple" | "struct" | "enum" }>;
+/** Types whose helpers are generated functions. */
+type Composite = Aggregate | AppType;
 
-function isAggregate(t: Type): t is Aggregate {
-  return t.k === "tuple" || t.k === "struct" || t.k === "enum";
+interface Member {
+  label: string;
+  /** C accessor suffix: `.f_x`, `._0`, `.u.v_Some._0` */
+  access: string;
+  type: Type;
 }
 
 export class DeriveGen {
@@ -38,15 +45,40 @@ export class DeriveGen {
     return name;
   }
 
-  /** The members of an aggregate as (label, C accessor suffix, type). */
-  private members(t: Aggregate): { label: string; access: string; type: Type }[] {
+  /** The members of a tuple or struct. */
+  private members(t: Aggregate): Member[] {
     if (t.k === "tuple") return t.elems.map((e, i) => ({ label: String(i), access: `._${i}`, type: e }));
-    if (t.k === "struct") return t.decl.fields.map((f) => ({ label: f.name, access: `.${fieldName(f.name)}`, type: f.type }));
+    if (t.k === "struct") {
+      return t.decl.fields.map((f) => ({ label: f.name, access: `.${fieldName(f.name)}`, type: fieldTypeIn(t, f) }));
+    }
     return ice("members of an enum");
   }
 
-  private variantAccess(vname: string, f: FieldInfo): string {
-    return `.u.${variantMember(vname)}.${fieldName(f.name)}`;
+  /** The fields of one variant of an enum type. */
+  private variantMembers(t: Extract<Type, { k: "enum" }>, vname: string, fields: FieldInfo[]): Member[] {
+    return fields.map((f) => ({
+      label: f.name,
+      access: `.u.${variantMember(vname)}.${fieldName(f.name)}`,
+      type: fieldTypeIn(t, f),
+    }));
+  }
+
+  /** Lines opening a loop over the list `v`: `<e>_i` is the index, `e` points at the element. */
+  private listLoop(elem: Type, v: string, e = "e"): string[] {
+    const ct = this.g.ctype(elem);
+    return [`for (uint64_t ${e}_i = 0; ${e}_i < ${v}.len; ${e}_i++) {`, `  ${ct} *${e} = (${ct} *)${v}.ptr + ${e}_i;`, `  (void)${e};`];
+  }
+
+  /** Lines declaring `k` and `v` (pointers) and opening a loop over the entries of map/set `m`. */
+  private mapLoop(t: AppType, m: string): string[] {
+    const kt = this.g.ctype(t.args[0]!);
+    const L = ["size_t cur = 0;", "void *kp = 0, *vp = 0;", `while (ic_map_next(${m}, &cur, &kp, &vp)) {`, `  ${kt} *k = (${kt} *)kp;`];
+    if (t.name === "Map") {
+      const vt = this.g.ctype(t.args[1]!);
+      L.push(`  ${vt} *v = (${vt} *)vp;`);
+    }
+    L.push("  (void)k; (void)vp;");
+    return L;
   }
 
   // ------------------------------------------------------------ Show
@@ -72,6 +104,7 @@ export class DeriveGen {
       case "tuple":
       case "struct":
       case "enum":
+      case "app":
         return `${this.showFn(t)}(${out}, ${value});`;
       default:
         return ice(`no Show for ${typeStr(t)}`);
@@ -83,11 +116,25 @@ export class DeriveGen {
     return `ic_str_push_bytes(${out}, ${lit}, ${len});`;
   }
 
-  private showFn(t: Aggregate): string {
+  private showFn(t: Composite): string {
     const name = `ic_show_${mangleType(t)}`;
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(ic_str *out, ${ct} v)`, () => {
       const L: string[] = [];
+      if (t.k === "app") {
+        const sep = ["if (n++) " + this.lit("out", ", ")];
+        if (t.name === "Box") return [this.showStmt("out", t.args[0]!, `(*(${this.g.ctype(t.args[0]!)} *)v)`)];
+        if (t.name === "List") {
+          L.push("uint64_t n = 0;", this.lit("out", "["), ...this.listLoop(t.args[0]!, "v"));
+          L.push(...sep.map((s) => "  " + s), "  " + this.showStmt("out", t.args[0]!, "(*e)"), "}", this.lit("out", "]"));
+          return L;
+        }
+        L.push("uint64_t n = 0;", this.lit("out", "{"), ...this.mapLoop(t, "v"), ...sep.map((s) => "  " + s));
+        L.push("  " + this.showStmt("out", t.args[0]!, "(*k)"));
+        if (t.name === "Map") L.push("  " + this.lit("out", ": "), "  " + this.showStmt("out", t.args[1]!, "(*v)"));
+        L.push("}", this.lit("out", "}"));
+        return L;
+      }
       if (t.k === "tuple") {
         L.push(this.lit("out", "("));
         t.elems.forEach((e, i) => {
@@ -97,27 +144,27 @@ export class DeriveGen {
         L.push(this.lit("out", t.elems.length === 1 ? ",)" : ")"));
         return L;
       }
-      const fields = (name0: string, shape: "unit" | "tuple" | "struct", fs: FieldInfo[], acc: (f: FieldInfo) => string): void => {
-        if (shape === "unit" || fs.length === 0) {
+      const fields = (name0: string, shape: "unit" | "tuple" | "struct", ms: Member[]): void => {
+        if (shape === "unit" || ms.length === 0) {
           L.push(this.lit("out", name0));
           return;
         }
         L.push(this.lit("out", shape === "tuple" ? `${name0}(` : `${name0} { `));
-        fs.forEach((f, i) => {
+        ms.forEach((m, i) => {
           if (i > 0) L.push(this.lit("out", ", "));
-          if (shape === "struct") L.push(this.lit("out", `${f.name}: `));
-          L.push(this.showStmt("out", f.type, `v${acc(f)}`));
+          if (shape === "struct") L.push(this.lit("out", `${m.label}: `));
+          L.push(this.showStmt("out", m.type, `v${m.access}`));
         });
         L.push(this.lit("out", shape === "tuple" ? ")" : " }"));
       };
       if (t.k === "struct") {
-        fields(t.decl.name, "struct", t.decl.fields, (f) => `.${fieldName(f.name)}`);
+        fields(t.decl.name, "struct", this.members(t));
         return L;
       }
       L.push("switch (v.tag) {");
       for (const v of t.decl.variants) {
         L.push(`case ${v.index}:`);
-        fields(v.name, v.shape, v.fields, (f) => this.variantAccess(v.name, f));
+        fields(v.name, v.shape, this.variantMembers(t, v.name, v.fields));
         L.push("break;");
       }
       L.push("}");
@@ -145,23 +192,48 @@ export class DeriveGen {
       case "tuple":
       case "struct":
       case "enum":
+      case "app":
         return `${this.eqFn(t)}(${a}, ${b})`;
       default:
         return ice(`no Eq for ${typeStr(t)}`);
     }
   }
 
-  private eqFn(t: Aggregate): string {
+  private eqFn(t: Composite): string {
     const name = `ic_eq_${mangleType(t)}`;
     const ct = this.g.ctype(t);
     return this.define(name, `static bool ${name}(${ct} a, ${ct} b)`, () => {
-      const all = (ms: { access: string; type: Type }[]): string =>
+      const all = (ms: Member[]): string =>
         ms.length === 0 ? "true" : ms.map((m) => this.eqExpr(m.type, `a${m.access}`, `b${m.access}`)).join(" && ");
+      if (t.k === "app") {
+        const et = this.g.ctype(t.args[0]!);
+        if (t.name === "Box") return [`return ${this.eqExpr(t.args[0]!, `(*(${et} *)a)`, `(*(${et} *)b)`)};`];
+        if (t.name === "List") {
+          return [
+            "if (a.len != b.len) return false;",
+            ...this.listLoop(t.args[0]!, "a", "x"),
+            `  ${et} *y = (${et} *)b.ptr + x_i;`,
+            `  if (!${this.eqExpr(t.args[0]!, "(*x)", "(*y)")}) return false;`,
+            "}",
+            "return true;",
+          ];
+        }
+        // maps and sets are equal when they hold the same entries, in any order
+        const key = this.keyFns(t.args[0]!);
+        const L = ["if (ic_map_len(a) != ic_map_len(b)) return false;", ...this.mapLoop(t, "a")];
+        L.push(`  void *other = ic_map_find(b, ${key.hash}(k), k, ${key.eq}, 0);`, "  if (!other) return false;");
+        if (t.name === "Map") {
+          const vt = this.g.ctype(t.args[1]!);
+          L.push(`  if (!${this.eqExpr(t.args[1]!, "(*v)", `(*(${vt} *)other)`)}) return false;`);
+        }
+        L.push("}", "return true;");
+        return L;
+      }
       if (t.k !== "enum") return [`return ${all(this.members(t))};`];
       const L = ["if (a.tag != b.tag) return false;", "switch (a.tag) {"];
       for (const v of t.decl.variants) {
         if (v.fields.length === 0) continue;
-        L.push(`case ${v.index}: return ${all(v.fields.map((f) => ({ access: this.variantAccess(v.name, f), type: f.type })))};`);
+        L.push(`case ${v.index}: return ${all(this.variantMembers(t, v.name, v.fields))};`);
       }
       L.push("default: return true;", "}");
       return L;
@@ -189,18 +261,37 @@ export class DeriveGen {
       case "struct":
       case "enum":
         return `${this.cmpFn(t)}(${a}, ${b})`;
+      case "app":
+        if (t.name === "List" || t.name === "Box") return `${this.cmpFn(t)}(${a}, ${b})`;
+        return ice(`no Ord for ${typeStr(t)}`);
       default:
         return ice(`no Ord for ${typeStr(t)}`);
     }
   }
 
-  private cmpFn(t: Aggregate): string {
+  private cmpFn(t: Composite): string {
     const name = `ic_cmp_${mangleType(t)}`;
     const ct = this.g.ctype(t);
     return this.define(name, `static int ${name}(${ct} a, ${ct} b)`, () => {
-      const seq = (ms: { access: string; type: Type }[]): string[] =>
+      const seq = (ms: Member[]): string[] =>
         ms.flatMap((m) => [`c = ${this.cmpExpr(m.type, `a${m.access}`, `b${m.access}`)};`, "if (c != 0) return c;"]);
       const L = ["int c = 0;", "(void)c;"];
+      if (t.k === "app") {
+        const et = this.g.ctype(t.args[0]!);
+        if (t.name === "Box") return [`return ${this.cmpExpr(t.args[0]!, `(*(${et} *)a)`, `(*(${et} *)b)`)};`];
+        // lists compare element by element; a proper prefix is smaller
+        L.push(
+          "uint64_t n = a.len < b.len ? a.len : b.len;",
+          `${et} *x = (${et} *)a.ptr, *y = (${et} *)b.ptr;`,
+          "(void)x; (void)y;",
+          "for (uint64_t i = 0; i < n; i++) {",
+          `  c = ${this.cmpExpr(t.args[0]!, "x[i]", "y[i]")};`,
+          "  if (c != 0) return c;",
+          "}",
+          "return IC_CMP(a.len, b.len);",
+        );
+        return L;
+      }
       if (t.k !== "enum") {
         L.push(...seq(this.members(t)), "return 0;");
         return L;
@@ -209,10 +300,148 @@ export class DeriveGen {
       for (const v of t.decl.variants) {
         if (v.fields.length === 0) continue;
         L.push(`case ${v.index}:`);
-        L.push(...seq(v.fields.map((f) => ({ access: this.variantAccess(v.name, f), type: f.type }))));
+        L.push(...seq(this.variantMembers(t, v.name, v.fields)));
         L.push("break;");
       }
       L.push("default: break;", "}", "return 0;");
+      return L;
+    });
+  }
+
+  /** Name of an `int f(const void *, const void *)` comparing two values of the type (for sorting). */
+  cmpVoidFn(t0: Type): string {
+    const t = prune(t0);
+    const name = `ic_cmpv_${mangleType(t)}`;
+    const ct = this.g.ctype(t);
+    return this.define(name, `static int ${name}(const void *a, const void *b)`, () => [
+      "(void)a; (void)b;",
+      `return ${this.cmpExpr(t, `(*(const ${ct} *)a)`, `(*(const ${ct} *)b)`)};`,
+    ]);
+  }
+
+  // ------------------------------------------------------------ Hash
+
+  /** A C statement feeding `value` to the `ic_hasher` at pointer `h`. */
+  hashStmt(h: string, t0: Type, value: string): string {
+    const t = prune(t0);
+    switch (t.k) {
+      case "int":
+        return `ic_hasher_write_u${t.bits}(${h}, (uint${t.bits}_t)${value});`;
+      case "bool":
+        return `ic_hasher_write_u8(${h}, (uint8_t)${value});`;
+      case "char":
+        return `ic_hasher_write_u32(${h}, ${value});`;
+      case "str":
+        return `ic_hash_str_into(${h}, ${value});`;
+      case "unit":
+      case "never":
+      case "error":
+        return `(void)${h};`;
+      case "tuple":
+      case "struct":
+      case "enum":
+      case "app":
+        return `${this.hashFn(t)}(${h}, ${value});`;
+      default:
+        return ice(`no Hash for ${typeStr(t)}`);
+    }
+  }
+
+  private hashFn(t: Composite): string {
+    const name = `ic_hash_${mangleType(t)}`;
+    const ct = this.g.ctype(t);
+    return this.define(name, `static void ${name}(ic_hasher *h, ${ct} v)`, () => {
+      const each = (ms: Member[]): string[] => ms.map((m) => this.hashStmt("h", m.type, `v${m.access}`));
+      if (t.k === "app") {
+        if (t.name === "Box") return [this.hashStmt("h", t.args[0]!, `(*(${this.g.ctype(t.args[0]!)} *)v)`)];
+        if (t.name === "List") {
+          return ["ic_hasher_write_u64(h, v.len);", ...this.listLoop(t.args[0]!, "v"), "  " + this.hashStmt("h", t.args[0]!, "(*e)"), "}"];
+        }
+        // equal maps may differ in order: add up the hashes of the entries
+        const L = ["uint64_t sum = 0;", ...this.mapLoop(t, "v"), "  ic_hasher one;", "  ic_hasher_init(&one);"];
+        L.push("  " + this.hashStmt("&one", t.args[0]!, "(*k)"));
+        if (t.name === "Map") L.push("  " + this.hashStmt("&one", t.args[1]!, "(*v)"));
+        L.push("  sum += ic_hasher_finish(&one);", "}", "ic_hasher_write_u64(h, (uint64_t)ic_map_len(v));", "ic_hasher_write_u64(h, sum);");
+        return L;
+      }
+      if (t.k !== "enum") return ["(void)h; (void)v;", ...each(this.members(t))];
+      const L = ["ic_hasher_write_u32(h, v.tag);", "switch (v.tag) {"];
+      for (const v of t.decl.variants) {
+        if (v.fields.length === 0) continue;
+        L.push(`case ${v.index}:`, ...each(this.variantMembers(t, v.name, v.fields)), "break;");
+      }
+      L.push("default: break;", "}");
+      return L;
+    });
+  }
+
+  /** The hash and equality functions a `Map`/`Set` with keys of this type passes to the runtime. */
+  keyFns(t0: Type): { hash: string; eq: string } {
+    const t = prune(t0);
+    const m = mangleType(t);
+    const ct = this.g.ctype(t);
+    const hash = this.define(`ic_khash_${m}`, `static uint64_t ic_khash_${m}(const void *k)`, () => [
+      "ic_hasher h;",
+      "ic_hasher_init(&h);",
+      "(void)k;",
+      this.hashStmt("&h", t, `(*(const ${ct} *)k)`),
+      "return ic_hasher_finish(&h);",
+    ]);
+    const eq = this.define(`ic_keq_${m}`, `static bool ic_keq_${m}(const void *a, const void *b, void *ctx)`, () => [
+      "(void)a; (void)b; (void)ctx;",
+      `return ${this.eqExpr(t, `(*(const ${ct} *)a)`, `(*(const ${ct} *)b)`)};`,
+    ]);
+    return { hash, eq };
+  }
+
+  // ------------------------------------------------------------ Default
+
+  /** A C expression for the default value of a type (`T.default()`). */
+  defaultExpr(t0: Type): string {
+    const t = prune(t0);
+    switch (t.k) {
+      case "int":
+      case "float":
+      case "char":
+      case "unit":
+      case "never":
+      case "error":
+        return `((${this.g.ctype(t)})0)`;
+      case "bool":
+        return "false";
+      case "str":
+        return `IC_STR("", 0)`;
+      case "tuple":
+      case "struct":
+      case "enum":
+      case "app":
+        return `${this.defaultFn(t)}()`;
+      default:
+        return ice(`no Default for ${typeStr(t)}`);
+    }
+  }
+
+  private defaultFn(t: Composite): string {
+    const name = `ic_default_${mangleType(t)}`;
+    const ct = this.g.ctype(t);
+    return this.define(name, `static ${ct} ${name}(void)`, () => {
+      if (t.k === "app") {
+        const et = this.g.ctype(t.args[0]!);
+        if (t.name === "List") return ["return (ic_list){0, 0, 0};"];
+        if (t.name === "Map") return [`return ic_map_new(sizeof(${et}), sizeof(${this.g.ctype(t.args[1]!)}));`];
+        if (t.name === "Set") return [`return ic_map_new(sizeof(${et}), 0);`];
+        return [`${et} v = ${this.defaultExpr(t.args[0]!)};`, `return ic_box_new(&v, sizeof(${et}));`];
+      }
+      const L = [`${ct} r;`, "memset(&r, 0, sizeof r);"];
+      const fill = (ms: Member[]): void => {
+        for (const m of ms) L.push(`r${m.access} = ${this.defaultExpr(m.type)};`);
+      };
+      if (t.k === "enum") {
+        // the default of an enum is its first variant
+        const v = t.decl.variants[0];
+        if (v) fill(this.variantMembers(t, v.name, v.fields));
+      } else fill(this.members(t));
+      L.push("return r;");
       return L;
     });
   }
@@ -228,33 +457,74 @@ export class DeriveGen {
       case "tuple":
       case "struct":
       case "enum":
+      case "app":
         return this.needsDeepClone(t) ? `${this.cloneFn(t)}(${a})` : a;
       default:
         return a;
     }
   }
 
+  private deep = new Map<string, boolean>();
+
   private needsDeepClone(t0: Type): boolean {
     const t = prune(t0);
     switch (t.k) {
       case "str":
+      case "app":
         return true;
       case "tuple":
         return t.elems.some((e) => this.needsDeepClone(e));
       case "struct":
-        return t.decl.fields.some((f) => this.needsDeepClone(f.type));
-      case "enum":
-        return t.decl.variants.some((v) => v.fields.some((f) => this.needsDeepClone(f.type)));
+      case "enum": {
+        const key = mangleType(t);
+        const known = this.deep.get(key);
+        if (known !== undefined) return known;
+        // a type reaches itself only through a box or a collection, which are deep already
+        this.deep.set(key, false);
+        const fields = t.k === "struct" ? t.decl.fields : t.decl.variants.flatMap((v) => v.fields);
+        const r = fields.some((f) => this.needsDeepClone(fieldTypeIn(t, f)));
+        this.deep.set(key, r);
+        return r;
+      }
       default:
         return false;
     }
   }
 
-  private cloneFn(t: Aggregate): string {
+  private cloneFn(t: Composite): string {
     const name = `ic_clone_${mangleType(t)}`;
     const ct = this.g.ctype(t);
     return this.define(name, `static ${ct} ${name}(${ct} v)`, () => {
-      const copy = (ms: { access: string; type: Type }[]): string[] =>
+      if (t.k === "app") {
+        const et = this.g.ctype(t.args[0]!);
+        if (t.name === "Box") {
+          return [`${et} c = ${this.cloneExpr(t.args[0]!, `(*(${et} *)v)`)};`, `return ic_box_new(&c, sizeof(${et}));`];
+        }
+        if (t.name === "List") {
+          return [
+            `ic_list r = ic_list_with_capacity(v.len, sizeof(${et}));`,
+            ...this.listLoop(t.args[0]!, "v"),
+            `  ((${et} *)r.ptr)[e_i] = ${this.cloneExpr(t.args[0]!, "(*e)")};`,
+            "}",
+            "r.len = v.len;",
+            "return r;",
+          ];
+        }
+        const key = this.keyFns(t.args[0]!);
+        const isMap = t.name === "Map";
+        const vt = isMap ? this.g.ctype(t.args[1]!) : "";
+        const L = [`ic_map *r = ic_map_new(sizeof(${et}), ${isMap ? `sizeof(${vt})` : "0"});`, ...this.mapLoop(t, "v")];
+        L.push(`  ${et} kc = ${this.cloneExpr(t.args[0]!, "(*k)")};`);
+        if (isMap) {
+          L.push(`  ${vt} vc = ${this.cloneExpr(t.args[1]!, "(*v)")};`);
+          L.push(`  ic_map_insert(r, ${key.hash}(&kc), &kc, &vc, ${key.eq}, 0, 0);`);
+        } else {
+          L.push(`  ic_map_insert(r, ${key.hash}(&kc), &kc, 0, ${key.eq}, 0, 0);`);
+        }
+        L.push("}", "return r;");
+        return L;
+      }
+      const copy = (ms: Member[]): string[] =>
         ms.filter((m) => this.needsDeepClone(m.type)).map((m) => `r${m.access} = ${this.cloneExpr(m.type, `v${m.access}`)};`);
       const L = [`${ct} r = v;`];
       if (t.k !== "enum") {
@@ -262,7 +532,7 @@ export class DeriveGen {
       } else {
         L.push("switch (v.tag) {");
         for (const v of t.decl.variants) {
-          const lines = copy(v.fields.map((f) => ({ access: this.variantAccess(v.name, f), type: f.type })));
+          const lines = copy(this.variantMembers(t, v.name, v.fields));
           if (lines.length === 0) continue;
           L.push(`case ${v.index}:`, ...lines, "break;");
         }
@@ -273,5 +543,3 @@ export class DeriveGen {
     });
   }
 }
-
-export { isAggregate };

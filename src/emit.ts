@@ -1,6 +1,7 @@
 // C code generation: typed tree -> one C translation unit.
 //
 //   emit.ts          CGen (whole-program state: types, helpers, function queue), FnGen (one body)
+//   mono.ts          the typed body of one instance of a generic function
 //   emit_types.ts    name mangling, C type names, literals
 //   emit_derive.ts   generated Show / Eq / Ord / clone helpers per type
 //   emit_scope.ts    lexical scopes and the single scope-exit path (defers now, drops in M2)
@@ -15,7 +16,9 @@ import { ice } from "./diag.ts";
 import type { Span } from "./diag.ts";
 import type { TExpr, LocalVar } from "./tast.ts";
 import type { Type, Program, FnInfo, TestInfo, NominalInfo, StructType, EnumType } from "./types.ts";
-import { prune, isCopy, typeStr } from "./types.ts";
+import { prune, isCopy, typeStr, fieldTypeIn } from "./types.ts";
+import { instantiate } from "./mono.ts";
+import type { FnBody } from "./mono.ts";
 import { mangleType, mangleFn, primCType, cStrZ } from "./emit_types.ts";
 import type { EScope } from "./emit_scope.ts";
 import { newScope, leaveScope } from "./emit_scope.ts";
@@ -27,12 +30,15 @@ export interface EmitOptions {
   mode: "program" | "test";
 }
 
-/** One function instance to generate (type arguments are empty until generics land). */
+/** One function instance to generate: a function and the type arguments for its generic parameters. */
 interface FnInstance {
   fn: FnInfo;
   typeArgs: Type[];
   cname: string;
 }
+
+/** Instances of generic functions per program; past this something recurses without end. */
+const MAX_INSTANCES = 20000;
 
 export class CGen {
   program: Program;
@@ -70,7 +76,7 @@ export class CGen {
         break;
       }
       case "struct": {
-        const fields = t.decl.fields.map((f) => `  ${this.ctype(f.type)} ${fieldName(f.name)};`);
+        const fields = t.decl.fields.map((f) => `  ${this.ctype(fieldTypeIn(t, f))} ${fieldName(f.name)};`);
         if (fields.length === 0) fields.push("  uint8_t _empty;");
         this.typeDefs.push(`typedef struct ${name} {\n${fields.join("\n")}\n} ${name}; /* ${typeStr(t)} */`);
         break;
@@ -79,7 +85,7 @@ export class CGen {
         const members: string[] = [];
         for (const v of t.decl.variants) {
           if (v.fields.length === 0) continue;
-          const fs = v.fields.map((f) => `${this.ctype(f.type)} ${fieldName(f.name)};`).join(" ");
+          const fs = v.fields.map((f) => `${this.ctype(fieldTypeIn(t, f))} ${fieldName(f.name)};`).join(" ");
           members.push(`    struct { ${fs} } ${variantMember(v.name)};`);
         }
         const union = members.length ? `\n  union {\n${members.join("\n")}\n  } u;` : "";
@@ -98,19 +104,23 @@ export class CGen {
   fnName(fn: FnInfo, typeArgs: Type[] = []): string {
     const cname = mangleFn(fn, typeArgs);
     if (!this.requested.has(cname)) {
-      const inst = { fn, typeArgs, cname };
+      if (this.requested.size >= MAX_INSTANCES) {
+        ice(`more than ${MAX_INSTANCES} function instances: \`${fn.name}\` is probably instantiated with ever larger types`, fn.span);
+      }
+      const inst = { fn, typeArgs: typeArgs.map(prune), cname };
       this.requested.set(cname, inst);
       this.queue.push(inst);
     }
     return cname;
   }
 
-  private signature(inst: FnInstance): string {
-    const { fn } = inst;
-    const ret = this.retType(fn.ret);
+  private signature(inst: FnInstance, body: FnBody): string {
+    const ret = this.retType(body.ret);
     const params: string[] = [];
-    if (fn.selfLocal) params.push(this.paramDecl(fn.selfLocal));
-    for (const p of fn.paramLocals) params.push(this.paramDecl(p));
+    if (body.selfLocal) params.push(this.paramDecl(body.selfLocal));
+    for (const p of body.paramLocals) params.push(this.paramDecl(p));
+    // prelude functions report panics at their caller: see FnGen.loc
+    if (inst.fn.module.isPrelude) params.push("const char *ic_caller");
     // not `static`: an unused user function must not produce a C warning
     return `${ret} ${inst.cname}(${params.length ? params.join(", ") : "void"})`;
   }
@@ -128,13 +138,16 @@ export class CGen {
   private emitFn(inst: FnInstance): void {
     const { fn } = inst;
     if (fn.body === null) ice(`function ${fn.name} has no checked body`, fn.span);
-    const sig = this.signature(inst);
+    const body = instantiate(fn, inst.typeArgs);
+    const sig = this.signature(inst, body);
     this.protos.push(`${sig};`);
-    const f = new FnGen(this, fn.ret, fn.module.file.path);
-    if (fn.selfLocal) f.scope.locals.push(fn.selfLocal);
-    for (const p of fn.paramLocals) f.scope.locals.push(p);
-    f.emitBody(fn.body);
-    this.bodies.push(`${sig} {\n${f.out.join("\n")}\n}`);
+    const f = new FnGen(this, body.ret, fn.module.file.path, fn.module.isPrelude);
+    if (body.selfLocal) f.scope.locals.push(body.selfLocal);
+    for (const p of body.paramLocals) f.scope.locals.push(p);
+    if (fn.module.isPrelude) f.line("(void)ic_caller;");
+    f.emitBody(body.body);
+    const what = inst.typeArgs.length ? ` /* ${fn.name}<${inst.typeArgs.map(typeStr).join(", ")}> */` : "";
+    this.bodies.push(`${sig} {${what}\n${f.out.join("\n")}\n}`);
   }
 
   private emitTest(t: TestInfo, index: number): string {
@@ -154,8 +167,10 @@ export class CGen {
   generate(opts: EmitOptions): string {
     const program = this.program;
     let entry: string;
-    // every non-generic function is generated, used or not, so that its C is always compiled
+    // every non-generic user function is generated, used or not, so that its C is always
+    // compiled; generic functions and the prelude are generated on demand
     for (const m of program.modules) {
+      if (m.isPrelude) continue;
       for (const fn of m.fns) {
         if (fn.generics.length === 0 && fn.body !== null) this.fnName(fn);
       }
@@ -236,11 +251,14 @@ export class FnGen {
   scope: EScope;
   /** the function's outermost scope: `return` exits through here */
   fnScope: EScope;
+  /** panics are reported at the caller's location, passed in as the C parameter `ic_caller` */
+  callerLoc: boolean;
 
-  constructor(g: CGen, ret: Type, path: string) {
+  constructor(g: CGen, ret: Type, path: string, callerLoc = false) {
     this.g = g;
     this.ret = ret;
     this.path = path;
+    this.callerLoc = callerLoc;
     this.scope = this.fnScope = newScope("fn", null);
   }
 
@@ -305,7 +323,7 @@ export class FnGen {
   }
 
   /** Temporaries of move types are recorded in their scope: M2 drops them at scope exit. */
-  private noteTemp(name: string, type: Type): void {
+  noteTemp(name: string, type: Type): void {
     if (!isCopy(type)) this.scope.temps.push({ name, type });
   }
 
@@ -326,6 +344,7 @@ export class FnGen {
 
   /** "file:line" of a span as a C string literal, for panics. */
   loc(span: Span): string {
+    if (this.callerLoc) return "ic_caller";
     const { line } = span.file.lineCol(span.start);
     return cStrZ(`${span.file.path}:${line}`);
   }

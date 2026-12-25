@@ -1,0 +1,111 @@
+// Built-in methods of `List`, `Map`, `Set` and `Box` that need runtime support.
+//
+// Only the primitive operations live here (as C templates over runtime/ic_rt.h and
+// runtime/ic_map.h). Everything that can be expressed with them is written in Ichor in
+// std/prelude.ic (`impl<T> List<T> { .. }`): `pop`, `get`, `first`, `contains`, `Map.insert`,
+// `Map.get`, ... A `hidden` method is a building block for the prelude only.
+//
+// C representation: a `List<T>` is an `ic_list` (pointer, length, capacity) by value; a
+// `Map`/`Set` is a pointer to a heap `ic_map` (so that copies of the handle agree); a `Box<T>`
+// is a pointer to one heap `T`. Element types are erased: templates pass `sizeof(T)`.
+
+import type { Type, AppType } from "./types.ts";
+import { BOOL, U64, UNIT, STR, prune } from "./types.ts";
+import type { SpecFn } from "./builtins.ts";
+import { method, stat } from "./builtins.ts";
+
+const arg = (i: number): SpecFn => (t) => (prune(t) as AppType).args[i]!;
+/** element of a list / set, contents of a box, key of a map */
+const elem = arg(0);
+const val = arg(1);
+const targ = (t: Type, i = 0): Type => (prune(t) as AppType).args[i]!;
+
+// ---------------------------------------------------------------- List<T>
+
+stat("List", "new", [], "Self", "pure", () => `((ic_list){0, 0, 0})`);
+stat("List", "with_capacity", [U64], "Self", "pure", (a, cx) => `ic_list_with_capacity(${a[0]}, sizeof(${cx.ctype(targ(cx.ret))}))`);
+method("List", "len", "read", [], U64, "pure", (a) => `(${a[0]}).len`);
+method("List", "push", "inout", [{ own: elem }], UNIT, "effect", (a, cx) => {
+  const t = targ(cx.recv);
+  return `ic_list_push(${a[0]}, &${cx.tmp(t, a[1]!)}, sizeof(${cx.ctype(t)}))`;
+});
+method("List", "insert", "inout", [U64, { own: elem }], UNIT, "effect", (a, cx) => {
+  const t = targ(cx.recv);
+  return `ic_list_insert(${a[0]}, ${a[1]}, &${cx.tmp(t, a[2]!)}, sizeof(${cx.ctype(t)}), ${cx.loc})`;
+});
+method("List", "remove", "inout", [U64], elem, "effect", (a, cx) => {
+  const t = targ(cx.recv);
+  const out = cx.scratch(t);
+  return `(ic_list_remove(${a[0]}, ${a[1]}, &${out}, sizeof(${cx.ctype(t)}), ${cx.loc}), ${out})`;
+});
+method("List", "clear", "inout", [], UNIT, "effect", (a) => `ic_list_truncate(${a[0]}, 0)`);
+method("List", "truncate", "inout", [U64], UNIT, "effect", (a) => `ic_list_truncate(${a[0]}, ${a[1]})`);
+method("List", "swap", "inout", [U64, U64], UNIT, "effect", (a, cx) =>
+  `ic_list_swap(${a[0]}, ${a[1]}, ${a[2]}, sizeof(${cx.ctype(targ(cx.recv))}), ${cx.loc})`);
+method("List", "extend", "inout", [{ own: "Self" }], UNIT, "effect", (a, cx) =>
+  `ic_list_extend(${a[0]}, ${a[1]}, sizeof(${cx.ctype(targ(cx.recv))}))`);
+method("List", "reverse", "inout", [], UNIT, "effect", (a, cx) => `ic_list_reverse(${a[0]}, sizeof(${cx.ctype(targ(cx.recv))}))`);
+method("List", "sort", "inout", [], UNIT, "effect", (a, cx) => {
+  const t = targ(cx.recv);
+  return `ic_list_sort(${a[0]}, sizeof(${cx.ctype(t)}), ${cx.cmpFn(t)})`;
+}, false, { needs: (t) => [[targ(t), "Ord"]] });
+method("List", "join", "read", [STR], STR, "pure", (a) => `ic_list_join(${a[0]}, ${a[1]})`, false, {
+  check: (t) => (prune(targ(t)).k === "str" || prune(targ(t)).k === "error" ? null : "`join` works on a `List<str>`"),
+});
+
+// ---------------------------------------------------------------- Map<K, V>
+
+const keyNeeds = (t: Type): [Type, "Hash" | "Eq"][] => [[targ(t), "Hash"], [targ(t), "Eq"]];
+
+/** `hash, &key, eq` for a lookup of the key in the C local `k`. */
+function probe(cx: { key(t: Type): { hash: string; eq: string } }, keyType: Type, k: string): string {
+  const fns = cx.key(keyType);
+  return `${fns.hash}(&${k}), &${k}, ${fns.eq}, 0`;
+}
+
+stat("Map", "new", [], "Self", "pure", (_a, cx) =>
+  `ic_map_new(sizeof(${cx.ctype(targ(cx.ret, 0))}), sizeof(${cx.ctype(targ(cx.ret, 1))}))`, false, { needs: keyNeeds });
+method("Map", "len", "read", [], U64, "pure", (a) => `((uint64_t)ic_map_len(${a[0]}))`);
+method("Map", "has", "read", [elem], BOOL, "pure", (a, cx) => {
+  const kt = targ(cx.recv);
+  return `(ic_map_find(${a[0]}, ${probe(cx, kt, cx.tmp(kt, a[1]!))}) != 0)`;
+});
+method("Map", "clear", "inout", [], UNIT, "effect", (a) => `ic_map_clear(*(${a[0]}), 0, 0)`);
+// removes the entry of a key that is known to be present and yields its value
+method("Map", "__take", "inout", [elem], val, "effect", (a, cx) => {
+  const kt = targ(cx.recv, 0);
+  const vt = targ(cx.recv, 1);
+  const k = cx.tmp(kt, a[1]!);
+  const oldKey = cx.scratch(kt);
+  const out = cx.scratch(vt);
+  return `(ic_map_take(*(${a[0]}), ${probe(cx, kt, k)}, &${oldKey}, &${out}, ${cx.loc}), ${out})`;
+}, false, { hidden: true });
+
+// ---------------------------------------------------------------- Set<T>
+
+stat("Set", "new", [], "Self", "pure", (_a, cx) => `ic_map_new(sizeof(${cx.ctype(targ(cx.ret))}), 0)`, false, { needs: keyNeeds });
+method("Set", "len", "read", [], U64, "pure", (a) => `((uint64_t)ic_map_len(${a[0]}))`);
+method("Set", "has", "read", [elem], BOOL, "pure", (a, cx) => {
+  const kt = targ(cx.recv);
+  return `(ic_map_find(${a[0]}, ${probe(cx, kt, cx.tmp(kt, a[1]!))}) != 0)`;
+});
+method("Set", "insert", "inout", [{ own: elem }], BOOL, "effect", (a, cx) => {
+  const kt = targ(cx.recv);
+  const fns = cx.key(kt);
+  const k = cx.tmp(kt, a[1]!);
+  // true from the runtime means "was already there"
+  return `(!ic_map_insert(*(${a[0]}), ${fns.hash}(&${k}), &${k}, 0, ${fns.eq}, 0, 0))`;
+});
+method("Set", "remove", "inout", [elem], BOOL, "effect", (a, cx) => {
+  const kt = targ(cx.recv);
+  const old = cx.scratch(kt);
+  return `ic_map_remove(*(${a[0]}), ${probe(cx, kt, cx.tmp(kt, a[1]!))}, &${old}, 0)`;
+});
+method("Set", "clear", "inout", [], UNIT, "effect", (a) => `ic_map_clear(*(${a[0]}), 0, 0)`);
+
+// ---------------------------------------------------------------- Box<T>
+
+stat("Box", "new", [{ own: elem }], "Self", "pure", (a, cx) => {
+  const t = targ(cx.ret);
+  return `ic_box_new(&${cx.tmp(t, a[0]!)}, sizeof(${cx.ctype(t)}))`;
+});
