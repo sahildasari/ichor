@@ -1,0 +1,7 @@
+//! error: E0402 @5
+struct P { x: i64 }
+impl P {
+    fn bump(inout self) { self.x += 1 }
+    fn twice(self) { self.bump() }
+}
+fn main() {}

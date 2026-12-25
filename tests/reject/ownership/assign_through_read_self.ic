@@ -1,0 +1,6 @@
+//! error: E0402 @4
+struct P { x: i64 }
+impl P {
+    fn set(self, v: i64) { self.x = v }
+}
+fn main() {}

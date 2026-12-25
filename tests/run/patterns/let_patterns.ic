@@ -1,0 +1,47 @@
+struct Point { x: i64, y: i64 }
+struct Named { name: str, at: Point }
+enum Maybe { Just(i64), Nothing }
+enum Wrapper { Only(i64, str) }
+
+fn first_or(m: Maybe, fallback: i64) -> i64 {
+    let Just(n) = m else { return fallback }
+    n
+}
+
+fn sum_until_nothing(a: Maybe, b: Maybe) -> i64 {
+    var total = 0
+    for i in 0..2 {
+        let Just(n) = if i == 0 { a } else { b } else { break }
+        total += n
+    }
+    total
+}
+
+fn main() {
+    let (a, b) = (1, "one")
+    println("{a} {b}")
+    let Point { x, y } = Point { x: 3, y: 4 }
+    println(x * y)
+    let Point { x: px, .. } = Point { x: 7, y: 0 }
+    println(px)
+    let Named { name, at: Point { y: ny, .. } } = Named { name: "n", at: Point { x: 1, y: 2 } }
+    println("{name} {ny}")
+    let ((p, q), _) = ((1, 2), 3)
+    println(p + q)
+    var (m, n) = (10, 20)
+    m += n
+    n = 0
+    println("{m} {n}")
+    // an enum with one variant can be destructured directly
+    let Only(num, text) = Only(5, "five")
+    println("{num} {text}")
+    let (c, d): (u8, i16) = (255, -1)
+    println("{c} {d}")
+    println(first_or(Just(9), 0))
+    println(first_or(Nothing, -1))
+    println(sum_until_nothing(Just(1), Just(2)))
+    println(sum_until_nothing(Just(1), Nothing))
+    println(sum_until_nothing(Nothing, Just(2)))
+    let Just(z) = Just(4) else { panic("no") }
+    println(z)
+}

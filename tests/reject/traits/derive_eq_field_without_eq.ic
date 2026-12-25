@@ -1,0 +1,4 @@
+//! error: E0602 @3
+struct Inner { x: i64 }
+struct Outer { inner: Inner } deriving Eq
+fn main() {}

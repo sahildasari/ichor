@@ -1,0 +1,5 @@
+//! error: E0310 @4
+fn main() {
+    let n: i32 = -1
+    let u = u32(n)
+}

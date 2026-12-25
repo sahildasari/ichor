@@ -10,7 +10,7 @@
 import { ice } from "./diag.ts";
 import type { Span } from "./diag.ts";
 import type { BinOp } from "./ast.ts";
-import type { TExpr, TArg, TBlock } from "./tast.ts";
+import type { TExpr, TArg, TBlock, TPat } from "./tast.ts";
 import { isPlace } from "./tast.ts";
 import type { Type, IntType, FloatType } from "./types.ts";
 import { prune, isCopy } from "./types.ts";
@@ -363,7 +363,12 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
   const end = f.fresh("ic_arm_end_");
   let jumps = 0;
   let total = false;
-  for (const arm of e.arms) {
+  // With a guard, each alternative of an or-pattern is tried on its own: if the guard fails
+  // for the bindings of one alternative, a later alternative may still match.
+  const arms = e.arms.flatMap((arm) =>
+    arm.guard === null ? [arm] : expandAlternatives(arm.pat).map((pat) => ({ ...arm, pat })),
+  );
+  for (const arm of arms) {
     const test = patTest(f, arm.pat, s);
     const always = test === "1" && arm.guard === null;
     f.open(always ? "{" : `if (${test}) {`);
@@ -402,6 +407,38 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
   }
   if (jumps > 0) f.line(`${end}:;`);
   f.close();
+}
+
+/**
+ * The or-free patterns that together match what `p` matches, in order. Gives up (returns the
+ * pattern unchanged, so the first matching alternative binds) past 32 combinations.
+ */
+function expandAlternatives(p: TPat): TPat[] {
+  const product = (subs: TPat[], rebuild: (parts: TPat[]) => TPat): TPat[] => {
+    let combos: TPat[][] = [[]];
+    for (const sub of subs) {
+      const alts = expandAlternatives(sub);
+      const next: TPat[][] = [];
+      for (const c of combos) for (const a of alts) next.push([...c, a]);
+      if (next.length > 32) return [p];
+      combos = next;
+    }
+    return combos.map(rebuild);
+  };
+  switch (p.kind) {
+    case "Or": {
+      const out = p.alts.flatMap(expandAlternatives);
+      return out.length > 32 ? [p] : out;
+    }
+    case "Variant":
+      return product(p.fields, (fields) => ({ ...p, fields }));
+    case "Struct":
+      return product(p.fields, (fields) => ({ ...p, fields }));
+    case "Tuple":
+      return product(p.elems, (elems) => ({ ...p, elems }));
+    default:
+      return [p];
+  }
 }
 
 function loopInto(f: FnGen, e: Extract<TExpr, { kind: "Loop" }>, dest: string | null): void {

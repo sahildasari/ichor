@@ -518,6 +518,7 @@ export function parseBlock(p: Parser): A.Block {
     while (!p.at("}")) {
       if (p.peek().kind === "eof") p.error("expected `}` to close the block, found end of file", open.span);
       const before = p.pos;
+      p.stmtStart = before;
       try {
         stmts.push(parseStmt(p));
         const t = p.peek();

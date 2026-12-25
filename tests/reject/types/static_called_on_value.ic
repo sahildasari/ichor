@@ -1,0 +1,7 @@
+//! error: E0305 @6
+struct P { x: i64 }
+impl P { fn make() -> P { P { x: 0 } } }
+fn main() {
+    let p = P.make()
+    p.make()
+}

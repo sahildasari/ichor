@@ -1,0 +1,6 @@
+//! error: E0302 @5
+struct P { x: i64 }
+fn main() {
+    let p = P { x: 1 }
+    p.x = 2
+}

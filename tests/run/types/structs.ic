@@ -1,0 +1,47 @@
+struct Point { x: f64, y: f64 } deriving Show, Eq, Copy
+struct Line { from: Point, to: Point } deriving Show, Eq
+struct Person {
+    name: str
+    age: u32
+    tags: (str, str)
+} deriving Show
+struct Marker
+struct Empty {} deriving Show, Eq
+
+fn mid(l: Line) -> Point {
+    Point { x: (l.from.x + l.to.x) / 2.0, y: (l.from.y + l.to.y) / 2.0 }
+}
+
+fn main() {
+    let p = Point { x: 1.0, y: 2.0 }
+    println(p)
+    println(p.x + p.y)
+    // shorthand
+    let x = 5.0
+    let y = 6.0
+    let q = Point { x, y }
+    println(q)
+    // fields in any order
+    let r = Point { y: 1.0, x: 9.0 }
+    println(r)
+    // nested structs and field assignment
+    var l = Line { from: p, to: q }
+    println(l)
+    l.to.x = 3.0
+    l.from = Point { x: 0.0, y: 0.0 }
+    println(l)
+    println(mid(l))
+    println(p == Point { x: 1.0, y: 2.0 })
+    println(p != q)
+    println(l == l)
+    var who = Person { name: "Ada", age: 36, tags: ("math", "code") }
+    who.age += 1
+    who.name.push(" L.")
+    who.tags.1 = "engines"
+    println(who)
+    println(who.name.len())
+    let m = Marker
+    let _ = m
+    println(Empty {})
+    println(Empty {} == Empty {})
+}

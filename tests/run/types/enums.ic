@@ -1,0 +1,55 @@
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+    Empty,
+} deriving Show, Eq
+
+enum Color { Red, Green, Blue } deriving Show, Eq, Ord, Copy
+
+enum Token {
+    Num(i64)
+    Word(str)
+    Pair(i64, str)
+    End
+} deriving Show, Eq
+
+fn area(s: Shape) -> f64 {
+    match s {
+        Circle(r) => 3.0 * r * r,
+        Rect { w, h } => w * h,
+        Empty => 0.0,
+    }
+}
+
+fn name(c: Color) -> str {
+    match c { Red => "red", Green => "green", Blue => "blue" }
+}
+
+fn main() {
+    let c = Circle(2.0)
+    let r = Rect { w: 2.0, h: 3.5 }
+    let e = Empty
+    println("{c} {r} {e}")
+    println("{area(c)} {area(r)} {area(e)}")
+    // qualified names always work
+    let q = Shape.Circle(1.0)
+    let q2 = Shape.Rect { h: 1.0, w: 2.0 }
+    let q3 = Shape.Empty
+    println("{q} {q2} {q3}")
+    println(c == Circle(2.0))
+    println(c == Circle(2.5))
+    println(c != e)
+    println(r == Rect { w: 2.0, h: 3.5 })
+    println(Empty == Shape.Empty)
+    println("{name(Red)} {name(Color.Green)} {name(Blue)}")
+    println(Red < Green)
+    println(Blue > Green)
+    println(Green <= Green)
+    println(max(Red, Blue))
+    let t = (Num(1), Word("hi"), Pair(2, "x"), End)
+    println(t)
+    println(t.1 == Word("hi"))
+    var cur = Red
+    cur = Blue
+    println(cur)
+}

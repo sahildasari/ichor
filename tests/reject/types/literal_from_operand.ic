@@ -1,0 +1,5 @@
+//! error: E0311 @4
+fn main() {
+    let a: u8 = 1
+    let b = a + 300
+}

@@ -1,0 +1,2 @@
+//! error: E0307 @2
+fn main(n: i64) {}

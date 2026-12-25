@@ -1,0 +1,40 @@
+fn grade(score: u8) -> char {
+    match score {
+        90..=255 => 'A',
+        80..=89 => 'B',
+        70..80 => 'C',
+        0..70 => 'F',
+    }
+}
+
+fn kind(c: char) -> str {
+    match c {
+        'a'..='z' => "lower",
+        'A'..='Z' => "upper",
+        '0'..='9' => "digit",
+        _ => "other",
+    }
+}
+
+fn sign(n: i64) -> str {
+    match n {
+        -9223372036854775808..=-1 => "negative",
+        0 => "zero",
+        1..=9223372036854775807 => "positive",
+    }
+}
+
+fn bucket(n: i32) -> i32 {
+    match n {
+        -5..=5 => 0,
+        6..100 | -100..-5 => 1,
+        _ => 2,
+    }
+}
+
+fn main() {
+    println("{grade(95)} {grade(90)} {grade(89)} {grade(80)} {grade(79)} {grade(70)} {grade(69)} {grade(0)}")
+    println("{kind('q')} {kind('Q')} {kind('5')} {kind('!')} {kind('é')}")
+    println("{sign(-3)} {sign(0)} {sign(3)}")
+    println("{bucket(0)} {bucket(-5)} {bucket(6)} {bucket(-6)} {bucket(99)} {bucket(100)} {bucket(-100)} {bucket(-101)}")
+}

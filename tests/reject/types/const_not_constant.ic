@@ -1,0 +1,4 @@
+//! error: E0301 @3
+fn f() -> i64 { 1 }
+const X: i64 = f()
+fn main() {}

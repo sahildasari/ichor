@@ -1,0 +1,4 @@
+//! error: E0305 @3
+fn main() {
+    println(5.frobnicate())
+}

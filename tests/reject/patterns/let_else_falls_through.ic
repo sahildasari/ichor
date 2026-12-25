@@ -1,0 +1,6 @@
+//! error: E0321 @4
+enum Maybe { Just(i64), Nothing }
+fn main() {
+    let Just(n) = Just(1) else { println("no") }
+    println(n)
+}

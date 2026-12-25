@@ -1,0 +1,5 @@
+//! error: E0402 @3
+fn f(n: i64) {
+    n = 5
+}
+fn main() {}

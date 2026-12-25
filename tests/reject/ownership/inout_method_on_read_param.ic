@@ -1,0 +1,5 @@
+//! error: E0402 @3
+fn f(s: str) {
+    s.push("x")
+}
+fn main() {}

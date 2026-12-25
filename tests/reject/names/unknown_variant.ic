@@ -1,0 +1,5 @@
+//! error: E0201 @4
+enum Color { Red, Green }
+fn main() {
+    let c = Color.Blue
+}

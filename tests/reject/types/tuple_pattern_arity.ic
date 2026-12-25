@@ -1,0 +1,4 @@
+//! error: E0301 @3
+fn main() {
+    let (a, b, c) = (1, 2)
+}

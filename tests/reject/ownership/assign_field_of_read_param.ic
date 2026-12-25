@@ -1,0 +1,6 @@
+//! error: E0402 @4
+struct P { x: i64 }
+fn f(p: P) {
+    p.x = 5
+}
+fn main() {}

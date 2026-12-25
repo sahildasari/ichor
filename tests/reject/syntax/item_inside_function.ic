@@ -1,0 +1,4 @@
+//! error: E0101 @3
+fn main() {
+    fn inner() {}
+}

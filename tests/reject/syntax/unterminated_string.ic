@@ -1,0 +1,4 @@
+//! error: E0102 @3
+fn main() {
+    println("no end)
+}

@@ -1,0 +1,5 @@
+//! error: E0301 @4
+fn main() {
+    let small: u8 = 1
+    let wide: u32 = small
+}

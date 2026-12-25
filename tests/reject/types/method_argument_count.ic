@@ -1,0 +1,4 @@
+//! error: E0303 @3
+fn main() {
+    "abc".contains()
+}

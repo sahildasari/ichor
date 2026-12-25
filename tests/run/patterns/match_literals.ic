@@ -1,0 +1,65 @@
+fn int_name(n: i64) -> str {
+    match n {
+        0 => "zero",
+        1 => "one",
+        -1 => "minus one",
+        _ => "many",
+    }
+}
+
+fn str_kind(s: str) -> i64 {
+    match s {
+        "" => 0,
+        "yes" | "y" => 1,
+        "no" => 2,
+        _ => 3,
+    }
+}
+
+fn char_kind(c: char) -> str {
+    match c {
+        'a' | 'e' | 'i' | 'o' | 'u' => "vowel",
+        ' ' => "space",
+        '\n' => "newline",
+        _ => "other",
+    }
+}
+
+fn flag(b: bool) -> i64 {
+    match b { true => 1, false => 0 }
+}
+
+fn float_kind(x: f64) -> str {
+    match x {
+        0.0 => "zero",
+        1.5 => "one and a half",
+        _ => "other",
+    }
+}
+
+const LIMIT: i64 = 100
+const WORD: str = "magic"
+
+fn consts(n: i64, s: str) -> str {
+    match (n, s) {
+        (LIMIT, WORD) => "both",
+        (LIMIT, _) => "limit",
+        (_, WORD) => "word",
+        _ => "neither",
+    }
+}
+
+fn main() {
+    println("{int_name(0)} {int_name(1)} {int_name(-1)} {int_name(7)}")
+    println("{str_kind("")} {str_kind("y")} {str_kind("yes")} {str_kind("no")} {str_kind("maybe")}")
+    println("{char_kind('e')} {char_kind(' ')} {char_kind('\n')} {char_kind('z')}")
+    println("{flag(true)} {flag(false)}")
+    println("{float_kind(0.0)} {float_kind(1.5)} {float_kind(2.0)}")
+    println("{consts(100, "magic")} {consts(100, "x")} {consts(1, "magic")} {consts(1, "x")}")
+    match () { () => println("unit") }
+    let small: u8 = 200
+    match small {
+        200 => println("two hundred"),
+        _ => println("other"),
+    }
+}

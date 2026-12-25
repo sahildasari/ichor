@@ -1,0 +1,6 @@
+//! error: E0306 @5
+struct P { x: i64, y: i64 }
+fn main() {
+    let p = P { x: 1, y: 2 }
+    let P { x } = p
+}

@@ -1,0 +1,5 @@
+//! error: E0303 @4
+enum E { Pair(i64, i64) }
+fn main() {
+    let e = Pair(1)
+}

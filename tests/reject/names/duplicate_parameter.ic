@@ -1,0 +1,3 @@
+//! error: E0202 @2
+fn f(a: i64, a: i64) {}
+fn main() {}

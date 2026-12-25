@@ -1,0 +1,4 @@
+//! error: E0311 @3
+fn main() {
+    let x: u8 = 256
+}

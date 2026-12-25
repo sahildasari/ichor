@@ -1,0 +1,7 @@
+//! error: E0202 @5
+struct P { x: i64 }
+impl P {
+    fn get(self) -> i64 { self.x }
+    fn get(self) -> i64 { 0 }
+}
+fn main() {}

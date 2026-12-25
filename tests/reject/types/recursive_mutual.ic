@@ -1,0 +1,4 @@
+//! error: E0330
+struct A { b: (i64, B) }
+struct B { a: A }
+fn main() {}

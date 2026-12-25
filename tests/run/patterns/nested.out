@@ -1,0 +1,16 @@
+origin
+on x axis at 5
+on y axis
+dot Point { x: 3, y: 4 }
+segment spanning 7
+home
+work at 3,4
+A7 then B
+a one and 5
+a one and 6
+ends in A2
+group
+zero true a
+9 false x
+small b
+rest true

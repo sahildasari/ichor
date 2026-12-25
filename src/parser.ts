@@ -97,7 +97,19 @@ export class Parser {
     return `\`${t.text}\``;
   }
 
-  error(message: string, span: Span = this.peek().span, code = "E0101"): never {
+  /** Token index where the statement or item being parsed starts (see `error`). */
+  stmtStart = 0;
+
+  error(message: string, span?: Span, code = "E0101"): never {
+    if (span === undefined) {
+      const t = this.peek();
+      const prev = this.toks[this.pos - 1];
+      span = t.span;
+      // Something is missing at the end of a line: point there, not at the next line.
+      if ((t.nl || t.kind === "eof") && prev && this.pos > this.stmtStart) {
+        span = { file: prev.span.file, start: prev.span.end, end: prev.span.end + 1 };
+      }
+    }
     throw new ParseError(code, message, span);
   }
 
@@ -235,6 +247,7 @@ export function parseModule(p: Parser, file: SourceFile): A.Module {
   const items: A.Item[] = [];
   while (p.peek().kind !== "eof") {
     const before = p.pos;
+    p.stmtStart = before;
     try {
       const item = parseItem(p);
       items.push(item);
@@ -436,6 +449,7 @@ function parseMembers(p: Parser, owner: "trait" | "impl" | "interface"): (A.FnDe
   while (!p.at("}")) {
     if (p.peek().kind === "eof") p.error("expected `}`, found end of file");
     const before = p.pos;
+    p.stmtStart = before;
     try {
       const start = p.peek().span;
       const pub = p.eat("pub");

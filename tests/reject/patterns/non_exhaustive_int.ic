@@ -1,0 +1,7 @@
+//! error: E0320 @3
+fn main() {
+    match 5 {
+        0 => println("zero"),
+        1..=100 => println("small"),
+    }
+}

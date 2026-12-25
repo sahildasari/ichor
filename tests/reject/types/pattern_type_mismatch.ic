@@ -1,0 +1,7 @@
+//! error: E0301 @4
+fn main() {
+    match 5 {
+        "five" => println("no"),
+        _ => println("ok"),
+    }
+}

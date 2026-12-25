@@ -1,0 +1,6 @@
+//! error: E0204 @5
+enum Light { On, Off }
+enum Switch { On, Off }
+fn main() {
+    let s = On
+}

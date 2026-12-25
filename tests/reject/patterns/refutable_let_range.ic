@@ -1,0 +1,5 @@
+//! error: E0322 @4
+fn main() {
+    let n: u8 = 5
+    let 0..=9 = n
+}

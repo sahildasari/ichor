@@ -1,0 +1,6 @@
+//! error: E0404 @5
+fn show(n: i64) { println(n) }
+fn main() {
+    var x = 1
+    show(&x)
+}

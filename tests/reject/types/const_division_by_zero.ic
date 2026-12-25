@@ -1,0 +1,3 @@
+//! error: E0311 @2
+const BAD: i64 = 1 / 0
+fn main() {}

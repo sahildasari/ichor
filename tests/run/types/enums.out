@@ -1,0 +1,16 @@
+Circle(2.0) Rect { w: 2.0, h: 3.5 } Empty
+12.0 7.0 0.0
+Circle(1.0) Rect { w: 2.0, h: 1.0 } Empty
+true
+false
+true
+true
+true
+red green blue
+true
+true
+true
+Blue
+(Num(1), Word(hi), Pair(2, x), End)
+true
+Blue

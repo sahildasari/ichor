@@ -1,0 +1,4 @@
+//! error: E0307 @3
+fn main() {
+    while true { break 5 }
+}

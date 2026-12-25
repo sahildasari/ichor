@@ -1,0 +1,54 @@
+enum Op { Add(i64), Sub(i64), Mul(i64), Nop }
+
+fn apply(acc: i64, op: Op) -> i64 {
+    match op {
+        Add(n) | Sub(n) if n == 0 => acc,
+        Add(n) => acc + n,
+        Sub(n) => acc - n,
+        Mul(n) if n == 1 => acc,
+        Mul(0) => 0,
+        Mul(n) => acc * n,
+        Nop => acc,
+    }
+}
+
+fn classify(n: i64) -> str {
+    match n {
+        x if x < 0 => "negative",
+        0 => "zero",
+        x if x % 2 == 0 => "even",
+        _ => "odd",
+    }
+}
+
+fn pair(a: i64, b: i64) -> str {
+    match (a, b) {
+        (x, y) if x == y => "same",
+        (x, _) | (_, x) if x == 0 => "has zero",
+        (1, n) | (n, 1) => "one and {n}",
+        _ => "other",
+    }
+}
+
+// a guard that is a plain name must not be read as a closure
+fn flagged(n: i64, flag: bool) -> str {
+    match n {
+        0 if flag => "zero, flagged",
+        0 => "zero",
+        _ if (flag) => "flagged",
+        _ => "plain",
+    }
+}
+
+fn main() {
+    println(apply(10, Add(5)))
+    println(apply(10, Sub(3)))
+    println(apply(10, Add(0)))
+    println(apply(10, Mul(1)))
+    println(apply(10, Mul(0)))
+    println(apply(10, Mul(4)))
+    println(apply(10, Nop))
+    println("{classify(-2)} {classify(0)} {classify(4)} {classify(7)}")
+    println("{pair(3, 3)} {pair(0, 5)} {pair(5, 0)} {pair(1, 9)} {pair(9, 1)} {pair(2, 3)}")
+    println("{flagged(0, true)} {flagged(0, false)} {flagged(1, true)} {flagged(1, false)}")
+}

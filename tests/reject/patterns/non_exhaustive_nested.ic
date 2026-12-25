@@ -1,0 +1,10 @@
+//! error: E0320 @5
+enum Inner { A, B }
+enum Outer { One(Inner), Two }
+fn f(o: Outer) -> i64 {
+    match o {
+        One(A) => 1,
+        Two => 2,
+    }
+}
+fn main() {}

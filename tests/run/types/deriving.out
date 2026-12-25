@@ -1,0 +1,17 @@
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+Mid(3)
+Version { major: 2, minor: 9, tag: x }
+Wrapper { inner: (Version { major: 1, minor: 0, tag: rc }, High { boost: 2.0 }) }
+true
+true
+81

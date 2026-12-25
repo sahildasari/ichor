@@ -1,0 +1,53 @@
+struct Point { x: i64, y: i64 } deriving Show
+enum Shape {
+    Dot(Point),
+    Segment(Point, Point),
+    Labeled { name: str, at: Point },
+    Group((Shape2, Shape2)),
+}
+enum Shape2 { A(i64), B }
+
+fn describe(s: Shape) -> str {
+    match s {
+        Dot(Point { x: 0, y: 0 }) => "origin",
+        Dot(Point { x, y: 0 }) => "on x axis at {x}",
+        Dot(Point { x: 0, .. }) => "on y axis",
+        Dot(p) => "dot {p}",
+        Segment(Point { x: x1, .. }, Point { x: x2, .. }) => "segment spanning {x2 - x1}",
+        Labeled { name: "home", .. } => "home",
+        Labeled { name, at: Point { x, y } } => "{name} at {x},{y}",
+        Group((A(n), B)) => "A{n} then B",
+        Group((A(1), A(m))) | Group((A(m), A(1))) => "a one and {m}",
+        Group((_, A(n))) => "ends in A{n}",
+        Group(_) => "group",
+    }
+}
+
+fn tuple_match(t: (i64, (bool, str))) -> str {
+    match t {
+        (0, (true, s)) => "zero true {s}",
+        (n, (false, "x")) => "{n} false x",
+        (1 | 2, (_, s)) => "small {s}",
+        (_, (flag, _)) => "rest {flag}",
+    }
+}
+
+fn main() {
+    let p = Point { x: 3, y: 4 }
+    println(describe(Dot(Point { x: 0, y: 0 })))
+    println(describe(Dot(Point { x: 5, y: 0 })))
+    println(describe(Dot(Point { x: 0, y: 5 })))
+    println(describe(Dot(p)))
+    println(describe(Segment(Point { x: 1, y: 1 }, Point { x: 8, y: 1 })))
+    println(describe(Labeled { name: "home", at: p }))
+    println(describe(Labeled { name: "work", at: p }))
+    println(describe(Group((A(7), B))))
+    println(describe(Group((A(1), A(5)))))
+    println(describe(Group((A(6), A(1)))))
+    println(describe(Group((B, A(2)))))
+    println(describe(Group((B, B))))
+    println(tuple_match((0, (true, "a"))))
+    println(tuple_match((9, (false, "x"))))
+    println(tuple_match((2, (true, "b"))))
+    println(tuple_match((9, (true, "c"))))
+}

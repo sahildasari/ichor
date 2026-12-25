@@ -1,0 +1,5 @@
+//! error: E0307 @3
+fn f() -> i64 {
+    return "text"
+}
+fn main() {}

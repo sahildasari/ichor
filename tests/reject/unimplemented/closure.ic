@@ -1,0 +1,4 @@
+//! error: E0999 @3
+fn main() {
+    let double = (x: i64) => x * 2
+}

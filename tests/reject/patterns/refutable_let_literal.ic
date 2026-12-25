@@ -1,0 +1,5 @@
+//! error: E0322 @3
+fn main() {
+    let (0, x) = (1, 2)
+    println(x)
+}

@@ -1,0 +1,4 @@
+//! error: E0301 @3
+fn main() {
+    let x = "a" - "b"
+}

@@ -1,0 +1,50 @@
+enum Maybe { Just(i64), Nothing }
+enum Cmd { Push(i64), Pop, Stop }
+
+fn step(n: i64) -> Maybe {
+    if n > 0 { Just(n - 1) } else { Nothing }
+}
+
+fn next(i: i64) -> Cmd {
+    match i {
+        0 | 1 => Push(i * 10),
+        2 => Pop,
+        _ => Stop,
+    }
+}
+
+fn main() {
+    let m = Just(5)
+    if let Just(n) = m { println("got {n}") } else { println("nothing") }
+    if let Nothing = m { println("was nothing") } else { println("was something") }
+    if let Just(3) = m { println("three") }
+    if let Just(n) = step(1) {
+        println("stepped to {n}")
+    } else if let Nothing = step(0) {
+        println("unreachable here")
+    }
+    let v = if let Just(n) = step(0) { n } else { -1 }
+    println(v)
+    // while let
+    var cur = Just(3)
+    while let Just(n) = cur {
+        print("{n} ")
+        cur = step(n)
+    }
+    println("")
+    var i = 0
+    var depth = 0
+    while let Push(_) | Pop = next(i) {
+        i += 1
+        if let Push(x) = next(i - 1) { depth += x } else { depth -= 1 }
+    }
+    println("{i} {depth}")
+    // irrefutable patterns are allowed
+    if let (a, b) = (1, 2) { println(a + b) }
+    var count = 0
+    while let k = count {
+        if k >= 3 { break }
+        count += 1
+    }
+    println(count)
+}

@@ -1,0 +1,70 @@
+struct Point { x: f64, y: f64 } deriving Show, Copy
+
+impl Point {
+    fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
+    fn new(x: f64, y: f64) -> Point { Point { x, y } }
+    fn norm(self) -> f64 { (self.x * self.x + self.y * self.y).sqrt() }
+    fn shift(inout self, dx: f64) { self.x += dx }
+    fn scaled(self, k: f64) -> Point { Point { x: self.x * k, y: self.y * k } }
+    fn dist(self, other: Point) -> f64 { Point.new(self.x - other.x, self.y - other.y).norm() }
+    fn into_pair(own self) -> (f64, f64) { (self.x, self.y) }
+    fn twice(inout self) {
+        self.shift(1.0)
+        self.shift(1.0)
+    }
+    fn make() -> Self { Self { x: 1.0, y: 1.0 } }
+}
+
+struct Stack { items: str, depth: u32 }
+
+impl Stack {
+    fn new() -> Stack { Stack { items: "", depth: 0 } }
+    fn push(inout self, c: char) -> u32 {
+        self.items.push_char(c)
+        self.depth += 1
+        self.depth
+    }
+    fn len(self) -> u32 { self.depth }
+    fn is_empty(self) -> bool { self.len() == 0 }
+}
+
+enum Light { On(u8), Off }
+
+impl Light {
+    fn toggled(self) -> Light {
+        match self { On(_) => Off, Off => On(100) }
+    }
+    fn level(self) -> u8 {
+        match self { On(n) => n, Off => 0 }
+    }
+    fn dim(inout self) {
+        self = match self { On(n) => On(n / 2), Off => Off }
+    }
+    fn default_on() -> Light { Light.On(50) }
+}
+
+fn main() {
+    var p = Point.origin()
+    println(p)
+    p.shift(3.0)
+    p.y = 4.0
+    println(p.norm())
+    println(p.scaled(2.0))
+    println(p.scaled(2.0).scaled(0.5).norm())
+    println(p.dist(Point.new(3.0, 0.0)))
+    p.twice()
+    println(p)
+    println(p.into_pair())
+    println(Point.make())
+    var s = Stack.new()
+    println(s.is_empty())
+    s.push('a')
+    println(s.push('b'))
+    println("{s.items} {s.len()} {s.is_empty()}")
+    var l = Light.default_on()
+    println(l.level())
+    l.dim()
+    println(l.level())
+    println(l.toggled().level())
+    println(l.toggled().toggled().level())
+}

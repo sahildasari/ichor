@@ -1,0 +1,7 @@
+//! error: E0321 @4
+enum Maybe { Just(i64), Nothing }
+fn f(m: Maybe) -> i64 {
+    let Just(n) = m else { 0 }
+    n
+}
+fn main() {}

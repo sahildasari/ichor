@@ -1,0 +1,8 @@
+//! error: E0320 @4
+fn main() {
+    let x: u8 = 9
+    match x {
+        0..=99 => println("low"),
+        101..=255 => println("high"),
+    }
+}

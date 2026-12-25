@@ -1,0 +1,4 @@
+//! error: E0310 @3
+fn main() {
+    let n = i64(2.5)
+}

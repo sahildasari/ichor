@@ -1,0 +1,18 @@
+struct Config { host: str, port: u16, debug: bool, retries: u8 } deriving Show
+
+fn defaults() -> Config {
+    Config { host: "localhost", port: 80, debug: false, retries: 3 }
+}
+
+fn main() {
+    let base = defaults()
+    let a = Config { port: 8080, ..base }
+    println(a)
+    let b = Config { debug: true, host: "example.org", ..defaults() }
+    println(b)
+    // every field given: the base is still evaluated but nothing is taken from it
+    let c = Config { host: "h", port: 1, debug: true, retries: 0, ..a }
+    println(c)
+    let d = Config { ..c }
+    println(d)
+}

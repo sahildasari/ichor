@@ -1,0 +1,4 @@
+//! error: E0999 @3
+fn main() {
+    let xs = [1, 2, 3]
+}

@@ -1,0 +1,7 @@
+//! error: E0301 @5
+enum E { A(i64), B }
+fn main() {
+    match A(1) {
+        A(n) | B => println("x"),
+    }
+}

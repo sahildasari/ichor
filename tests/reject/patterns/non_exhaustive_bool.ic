@@ -1,0 +1,6 @@
+//! error: E0320 @3
+fn main() {
+    match true {
+        true => println("yes"),
+    }
+}

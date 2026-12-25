@@ -1,0 +1,7 @@
+//! error: E0303 @5
+enum E { Pair(i64, i64) }
+fn main() {
+    match Pair(1, 2) {
+        Pair(a) => println(a),
+    }
+}

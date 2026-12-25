@@ -1,0 +1,6 @@
+//! error: E0301 @5
+fn bump(inout n: i64) { n += 1 }
+fn main() {
+    var x: i32 = 1
+    bump(&x)
+}

@@ -1,0 +1,4 @@
+//! error: E0408 @3
+struct Inner { text: str }
+enum Outer { A(i64), B(Inner) } deriving Copy
+fn main() {}

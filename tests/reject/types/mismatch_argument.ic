@@ -1,0 +1,5 @@
+//! error: E0301 @4
+fn f(n: u8) -> u8 { n }
+fn main() {
+    f("no")
+}

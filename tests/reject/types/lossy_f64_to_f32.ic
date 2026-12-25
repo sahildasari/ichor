@@ -1,0 +1,5 @@
+//! error: E0310 @4
+fn main() {
+    let x = 0.1
+    let y = f32(x)
+}

@@ -1,0 +1,4 @@
+//! error: E0202 @3
+struct A { x: i64 }
+enum A { B }
+fn main() {}

@@ -1,0 +1,7 @@
+//! error: E0201 @6
+fn main() {
+    {
+        let inner = 1
+    }
+    println(inner)
+}

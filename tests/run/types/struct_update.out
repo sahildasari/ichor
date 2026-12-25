@@ -1,0 +1,4 @@
+Config { host: localhost, port: 8080, debug: false, retries: 3 }
+Config { host: example.org, port: 80, debug: true, retries: 3 }
+Config { host: h, port: 1, debug: true, retries: 0 }
+Config { host: h, port: 1, debug: true, retries: 0 }

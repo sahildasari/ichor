@@ -1,0 +1,27 @@
+struct Version { major: u32, minor: u32, tag: str } deriving Eq, Ord, Show
+enum Level { Low, Mid(u8), High { boost: f64 } } deriving Eq, Ord, Show
+struct Wrapper { inner: (Version, Level) } deriving Eq, Show
+
+fn v(major: u32, minor: u32, tag: str) -> Version { Version { major, minor, tag: tag.clone() } }
+
+fn main() {
+    // Ord follows field order, then variant order
+    println(v(1, 2, "a") < v(1, 3, "a"))
+    println(v(2, 0, "a") > v(1, 9, "z"))
+    println(v(1, 2, "a") < v(1, 2, "b"))
+    println(v(1, 2, "a") <= v(1, 2, "a"))
+    println(v(1, 2, "a") == v(1, 2, "a"))
+    println(v(1, 2, "a") != v(1, 2, "b"))
+    println(Low < Mid(0))
+    println(Mid(9) < High { boost: 0.0 })
+    println(Mid(1) < Mid(2))
+    println(High { boost: 1.5 } > High { boost: 1.0 })
+    println(Mid(3) == Mid(3))
+    println(max(Mid(3), Low))
+    println(min(v(3, 0, ""), v(2, 9, "x")))
+    let w = Wrapper { inner: (v(1, 0, "rc"), High { boost: 2.0 }) }
+    println(w)
+    println(w == Wrapper { inner: (v(1, 0, "rc"), High { boost: 2.0 }) })
+    println(w.clone() == w)
+    println(w.show().len())
+}
