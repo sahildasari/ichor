@@ -1,0 +1,4 @@
+node_modules/
+.ichor-cache/
+*.o
+/build/

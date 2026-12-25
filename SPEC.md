@@ -1,0 +1,736 @@
+# The Ichor Language — Specification (v1)
+
+Ichor is a statically typed, compiled, memory-safe systems language with no garbage
+collector and no lifetime annotations. Source files end in `.ic`. The compiler (`ichor`)
+translates Ichor to C11 and uses the system C compiler (gcc or clang) to produce native code.
+
+This document is the contract. If the compiler and this document disagree, one of them has
+a bug; fix whichever is wrong and keep them in step. Sections marked **(stretch)** are not
+required for 1.0.
+
+Design pillars:
+
+1. **Sound by construction.** References are second-class: they exist only as parameter
+   passing modes and lexically scoped bindings. They are never stored in a field, a
+   collection, a closure that escapes, or a return value. So there is nothing that can
+   dangle, and no runtime ownership check is ever needed.
+2. **Capabilities, not ambient authority.** A function that touches the outside world says
+   so with `uses`. Tests swap implementations with `with`.
+3. **Errors are values with sets.** `-> T ! A | B` lists exactly what can go wrong.
+4. **No silent data loss.** Arithmetic overflow panics; lossy conversions must be named.
+5. **Testing is part of the language.** `test` and `prop` (property tests with shrinking).
+6. **Structured concurrency.** Tasks never outlive the block that started them.
+
+---
+
+## 1. Lexical structure
+
+- Source is UTF-8. Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
+- **Case rule (enforced, `E0105`):** type names, trait names, interface names, enum variants,
+  generic parameters and constants start with an uppercase letter. Functions, variables,
+  parameters, fields and modules start with a lowercase letter or `_`.
+- Comments: `// line`, `/// doc line`, `/* block */` (block comments nest).
+- Keywords: `fn let var if else match for in while loop break continue return struct enum
+  trait impl interface uses with raise catch import pub as const test prop assert defer
+  own inout self Self true false deriving type group spawn gather first where`.
+- Integer literals: `42`, `1_000`, `0xff`, `0b1010`, `0o17`. Float literals: `1.0`, `2.5e-3`
+  (a float literal always has a digit on both sides of the `.`, or an exponent).
+- Char literals: `'a'`, `'\n'`, `'\''`, `'\\'`, `'\u{1F600}'`.
+- String literals: `"..."` with escapes `\n \t \r \0 \\ \" \{ \} \u{HEX}`. Strings may span lines.
+  **Interpolation:** `{expr}` inside a string literal evaluates `expr` and inserts its `Show`
+  text: `"hi {name}, you are {age + 1}"`. Use `\{` for a literal brace.
+  Raw strings: `r"..."` (no escapes, no interpolation).
+
+### Statement termination
+
+A statement ends at a newline, a `;`, or before a closing `}`. Newlines are ignored:
+
+- inside `( ... )` and `[ ... ]`;
+- after a token that cannot end an expression: a binary operator, `=`, `,`, `.`, `=>`, `->`,
+  `:`, `!` in a signature, an opening bracket, or a keyword that needs more (`else`, `in`, ...);
+- before a line whose first token is `.` (method chain), `else`, or `catch`.
+
+So a binary operator that continues an expression goes at the **end** of the line.
+Inside `{ ... }` lists (struct fields, enum variants, struct literals, match arms), items are
+separated by `,` or by newlines; a trailing comma is allowed.
+
+A struct literal `Name { ... }` may not appear unparenthesised in the header of `if`,
+`while`, `for` or `match` (the `{` would be read as the body).
+
+`f<T>(x)`: after a name, `<` starts a generic argument list if what follows parses as a
+comma-separated type list, a `>`, and then one of `(`, `{`, `.`. Otherwise it is "less than".
+
+---
+
+## 2. Types
+
+| Type | Meaning |
+|---|---|
+| `i8 i16 i32 i64 u8 u16 u32 u64` | fixed-width integers |
+| `f32 f64` | IEEE floats |
+| `bool`, `char` | `char` is one Unicode scalar value |
+| `str` | owned, growable UTF-8 text |
+| `()` | unit |
+| `Never` | the type of expressions that do not return (`return`, `raise`, `panic(..)`, `break`) |
+| `(A, B, ...)` | tuple; fields `.0`, `.1` |
+| `List<T>` | owned growable array. Literal: `[a, b, c]` |
+| `Map<K, V>`, `Set<T>` | hash map / set, **iterates in insertion order**; `K: Hash + Eq` |
+| `Option<T>` or `T?` | `Some(x)` / `None` |
+| `Result<T, E>` | `Ok(x)` / `Err(e)` |
+| `Box<T>` | one heap-allocated owned `T` (needed for recursive types) |
+| `fn(A, B) -> R` | function / closure type. May carry `! E` and `uses C` |
+| user `struct`, `enum` | nominal |
+
+There are no null values, no implicit conversions, and no untyped values.
+
+### Literals and inference
+
+Local types are inferred. An integer literal takes its type from context (annotation,
+parameter type, the other operand); with no constraint it is `i64`. A float literal is `f64`
+unless context says `f32`. A literal that does not fit its type is `E0311`.
+Function signatures (parameter and return types) are always written out.
+
+### Conversions (no `as`)
+
+- `T(x)` — **lossless only.** Allowed when every value of the source type is representable in
+  `T`: widening ints (`u8`→`u32`, `u32`→`i64`), any int → `f64`, int ≤ 16 bits → `f32`,
+  `f32`→`f64`, `char`→`u32`, `u8`→`char`. Anything else is `E0310`.
+- `T.wrap(x)` — int → int, two's-complement truncation.
+- `T.sat(x)` — int or float → int, clamps to `T`'s range (NaN → 0).
+- `T.try(x)` — int or float → `T?`; `None` if `x` is not exactly representable.
+- `f32.from(x)`/`f64.from(x)` — nearest float for any numeric.
+- `str` ↔ numbers: `x.show()`, `i64.parse(s) -> i64 ! ParseError`, likewise for all numeric types.
+- Each integer type has `T.MIN`, `T.MAX`.
+
+---
+
+## 3. Expressions and operators
+
+Precedence, lowest to highest (all binary operators are left-associative unless noted):
+
+| Level | Operators |
+|---|---|
+| 1 | `else` (default), `catch { ... }` — postfix forms, see §8 |
+| 2 | `\|\|` |
+| 3 | `&&` |
+| 4 | `== != < <= > >=` (non-associative) |
+| 5 | `..` `..=` (ranges, non-associative) |
+| 6 | `\|` |
+| 7 | `^` |
+| 8 | `&` |
+| 9 | `<< >>` |
+| 10 | `+ - +% -%` |
+| 11 | `* / % *%` |
+| 12 | unary `-` `!` `~` |
+| 13 | postfix: `?`, `.name`, `.0`, call `()`, index `[]` |
+
+- `+ - *` and unary `-` on integers **panic on overflow** in every build mode.
+  `+% -% *%` wrap. `/` and `%` panic on division by zero (and `MIN / -1`).
+  `<<`/`>>` panic if the count is ≥ the bit width.
+- Both operands of an arithmetic or comparison operator must have the same type.
+- `+` on `str` concatenates (produces a new `str`).
+- `==`/`!=` need `Eq`; `< <= > >=` need `Ord`. They work on all built-in types, and on user
+  types that implement or derive the trait.
+- `&&`, `||` short-circuit. `!` is boolean not; `~` is bitwise not.
+- Assignment `=`, `+= -= *= /= %= &= |= ^= <<= >>=` are statements, not expressions.
+
+**Everything block-like is an expression.** A block `{ ... }` evaluates to its last
+expression statement, or `()` if it ends with a non-expression statement.
+`if c { a } else { b }`, `match`, and `loop { ... break v ... }` are expressions.
+`if` without `else` has type `()`.
+
+---
+
+## 4. Declarations
+
+```ichor
+import std.text
+import shapes.geometry as geo
+import shapes.geometry.{Shape, area}
+
+const MAX_ROWS: u64 = 25
+
+struct Point { x: f64, y: f64 } deriving Eq, Show, Copy
+
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+    Empty,
+} deriving Show
+
+type Grid = List<List<i64>>
+
+pub fn area(s: Shape) -> f64 {
+    match s {
+        Circle(r) => 3.14159 * r * r,
+        Rect { w, h } => w * h,
+        Empty => 0.0,
+    }
+}
+
+impl Point {
+    fn origin() -> Point { Point { x: 0.0, y: 0.0 } }     // static: Point.origin()
+    fn norm(self) -> f64 { (self.x * self.x + self.y * self.y).sqrt() }
+    fn shift(inout self, dx: f64) { self.x += dx }
+}
+```
+
+- `let x = e` binds immutably; `var x = e` binds mutably. `let x: T = e` annotates.
+  Shadowing is allowed. Assigning to a `let` binding or through it is `E0302`.
+- Struct literal: `Point { x: 1.0, y: 2.0 }`; shorthand `Point { x, y }`;
+  update `Point { x: 9.0, ..p }` (takes the remaining fields from `p`, consuming `p` if it is not `Copy`).
+- Enum variants are constructors in the enclosing module's scope, ML-style: write `Circle(1.0)`
+  and `Empty`. The qualified form `Shape.Circle(1.0)` is always allowed and is required when
+  two enums in scope share a variant name (`E0204` if a bare use is ambiguous).
+- A function body is a block; the value of the block is the return value. `return e` exits early.
+- `fn f()` with no `->` returns `()`.
+- Items are private to their module unless marked `pub`. Struct fields are public whenever
+  the struct is.
+- Generics: `fn first<T>(xs: List<T>) -> T?`, `struct Pair<A, B> { a: A, b: B }`,
+  `enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) }`. Bounds: `<T: Ord + Show>`.
+  Generic arguments are inferred at call sites; explicit form `f<i64>(x)`, `List<str>.new()`.
+  Generics are monomorphised.
+- A recursive type without indirection (`Box`, `List`, `Map`, `Option<Box<..>>`) is `E0330`.
+- `const` initialisers are compile-time constant expressions (literals, operators, other consts).
+  There are no mutable globals.
+
+### Modules
+
+One file is one module. `import a.b` loads `a/b.ic` relative to the project root (the directory
+holding `ichor.toml`, else the directory of the entry file). After `import a.b`, refer to
+items as `b.item`. `import a.b as c` renames; `import a.b.{X, f}` brings names in bare.
+`std.*` modules ship with the compiler. The prelude is always in scope (§12).
+Import cycles are allowed between modules for types and functions.
+
+---
+
+## 5. Control flow and patterns
+
+```ichor
+if x > 0 { a() } else if x < 0 { b() } else { c() }
+while cond { ... }
+loop { ... if done { break } }          // `break value` makes loop an expression
+for i in 0..n { ... }                   // also 0..=n
+for x in xs { ... }                     // List: x borrows each element
+for (k, v) in map { ... }               // Map, insertion order
+for c in s.chars() { ... }
+for (i, x) in xs.enumerate() { ... }
+for x in &xs { x += 1 }                 // mutable iteration, see §6
+```
+
+`break` and `continue` apply to the innermost loop. Labels: **(stretch)**.
+
+### Patterns
+
+Used in `match`, `if let`, `while let`, `let`, `let ... else`, `for`, closure parameters.
+
+| Pattern | Example |
+|---|---|
+| wildcard | `_` |
+| binding (lowercase) | `x` |
+| literal | `0`, `"a"`, `'c'`, `true`, `-1` |
+| range (ints, chars) | `1..=9`, `'a'..='z'` |
+| variant | `Some(x)`, `Circle(r)`, `Rect { w, h }`, `Rect { w, .. }`, `Empty`, `Shape.Empty` |
+| tuple | `(a, _)` |
+| struct | `Point { x, y }`, `Point { x: 0.0, .. }` |
+| constant (uppercase name) | `MAX_ROWS` |
+| or | `A \| B` (both sides bind the same names with the same types) |
+| guard (match arms only) | `Some(x) if x > 3 => ...` |
+
+- `match` must be exhaustive (`E0320`). An unreachable arm is a warning.
+- `if let Some(x) = e { ... } else { ... }`; `while let Some(x) = stack.pop() { ... }`.
+- `let Some(x) = e else { return }` — the `else` block must diverge (`E0321`).
+- `let` with a pattern that can fail and no `else` is `E0322`.
+
+---
+
+## 6. Ownership
+
+Every value has exactly one owner. When the owner goes out of scope the value is destroyed,
+deterministically, in reverse order of declaration. There is no garbage collector and no
+reference counting of ordinary data.
+
+### Copy and move
+
+- `Copy` types: all integers, floats, `bool`, `char`, `()`, tuples of `Copy` types,
+  non-capturing `fn` values, and structs/enums that say `deriving Copy` (all their fields
+  must be `Copy`, else `E0408`).
+- Everything else (`str`, `List`, `Map`, `Set`, `Box`, closures with captures, other structs
+  and enums) is a **move** type.
+- Using a move-type variable *as a value* moves it: `let b = a`, passing it to an `own`
+  parameter, returning it, putting it in a struct/collection, capturing it in an owned closure.
+  After a move the variable is dead; using it is `E0401`. Assigning to a `var` revives it.
+- A variable moved on some paths and not others is "maybe moved"; using it is `E0401`.
+  Moving a variable declared outside a loop inside the loop body is `E0401` unless every
+  path reassigns it before the next iteration.
+- `x.clone()` makes a deep copy. It is built in for every type except tasks and closures.
+
+### Parameter modes
+
+| Declaration | Call site | Meaning |
+|---|---|---|
+| `x: T` | `f(e)` | **read.** The callee may read `x`, not modify or move it (`E0402`, `E0403`). If `e` is a place, nothing is copied. |
+| `inout x: T` | `f(&place)` | **exclusive.** The callee may read, modify and replace `x`. The argument must be a mutable place marked with `&` (`E0404` if the `&` is missing or the place is immutable). |
+| `own x: T` | `f(e)` | **take.** The callee owns `x`. A move-type place argument is moved. |
+
+Method receivers are `self` (read), `inout self`, or `own self`. Calling an `inout self`
+method needs a mutable place receiver; no `&` is written (`xs.push(1)`).
+
+A **place** is a variable, a field of a place (`p.x`), an index of a place (`xs[i]`, `m[k]`),
+or the contents of a box (`*b`).
+
+Rules:
+
+1. **Returns are owned.** A function cannot return a borrow. There is no syntax for it.
+2. **No moving out of a borrow or an element.** Moving a move-type value out of a read
+   parameter, out of `xs[i]`/`m[k]`, or out of a field is `E0403`. Use `.clone()`,
+   `xs.remove(i)`, `xs.pop()`, destructuring (`let Point { name, .. } = p` consumes `p`),
+   `swap(&a, &b)` or `replace(&place, new) -> old`.
+3. **Exclusivity.** Within one call, an `&place` argument (or an `inout self` receiver) must
+   not overlap any other argument that is passed by reference (`E0410`). Two places overlap
+   if one is a prefix of the other; `a[i]` and `a[j]` always count as overlapping;
+   distinct fields `p.x`/`p.y` do not overlap. `Copy` arguments are evaluated to values
+   first and never conflict: `xs.push(xs.len())` is fine.
+4. **Lexical borrows freeze their source.**
+   - `for x in xs { ... }` — `xs` is read-only inside the body (`E0411` on mutation).
+   - `for x in &xs { ... }` — `x` is a mutable element; `xs` itself is inaccessible in the body (`E0411`).
+   - `match place { ... }` / `if let P = place` — see below.
+5. **Match modes.** When the scrutinee is a place:
+   - *borrowing match* (default): move-type bindings borrow from the scrutinee, which is
+     read-only inside the arm.
+   - *consuming match*: if any arm moves a move-type binding (returns it, stores it, passes
+     it to `own`), the whole match consumes the scrutinee, which must be an owned movable
+     variable (else `E0403`). The scrutinee is dead afterwards.
+   - *mutable match*: `match &place { Some(v) => v += 1, None => {} }` — bindings are mutable
+     borrows; the scrutinee is inaccessible inside the arms.
+   When the scrutinee is not a place (a call result, a literal), bindings own their parts.
+   `let` destructuring always consumes (or copies, for `Copy` parts).
+6. **Closures** (§10): a closure passed directly to a non-escaping parameter borrows what it
+   uses. A closure that is stored, returned, or passed to an `own` parameter takes its
+   captures by move (by copy for `Copy` types) and holds no borrows.
+7. **`defer expr`** runs `expr` when the enclosing block exits by any path (fallthrough,
+   `return`, `break`, `continue`, `?`, `raise`), in reverse order of registration. Panics
+   abort the process and do not run defers.
+
+`Box<T>`: `Box.new(v)`; `*b` is the place of the contents; field access and method calls
+auto-dereference. Boxes are move types.
+
+Helpers in the prelude: `swap(&a, &b)`, `replace(&place, v) -> T`, `take(&place) -> T`
+(for `T: Default`, leaves the default behind).
+
+---
+
+## 7. Traits
+
+```ichor
+trait Shape {
+    fn area(self) -> f64
+    fn describe(self) -> str { "shape with area {self.area()}" }   // default method
+}
+
+impl Shape for Circle {
+    fn area(self) -> f64 { 3.14159 * self.r * self.r }
+}
+
+fn total<T: Shape>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()) }
+```
+
+- Traits may have methods (with any receiver mode), static functions (no `self`), default
+  bodies, generic methods (`fn map<U>(self, f: fn(Self.Item) -> U) -> List<U>`), and
+  associated types (`type Item`), referred to as `Self.Item` or `T.Item`.
+- `Self` is the implementing type. Dispatch is static (monomorphised).
+- Coherence: an `impl Trait for Type` must be in the module that declares the trait or the
+  type (`E0603`). At most one impl per (trait, type) (`E0604`).
+- Missing or mistyped methods in an impl: `E0601`. Calling a trait method on a type that does
+  not implement the trait, or failing a bound: `E0602`.
+
+### Built-in traits
+
+| Trait | Methods | Used by | Derivable |
+|---|---|---|---|
+| `Eq` | `eq(self, other: Self) -> bool` | `==`, `!=` | yes |
+| `Ord` | `cmp(self, other: Self) -> Ordering` | `< <= > >=`, `sort`, `min`, `max` | yes (field order) |
+| `Hash` | `hash(self, inout h: Hasher)` | `Map`, `Set` keys | yes |
+| `Show` | `show(self) -> str` | interpolation, `println`, `assert` output | yes |
+| `Copy` | marker | implicit copies | yes |
+| `Default` | `default() -> Self` | `take`, `T.default()` | yes |
+| `Add Sub Mul Div Rem` | `add(self, rhs: Self) -> Self` etc. | `+ - * / %` | no |
+| `Neg` | `neg(self) -> Self` | unary `-` | no |
+| `Iterator` | `type Item`; `next(inout self) -> Self.Item?` | `for` | no |
+| `Arbitrary` | (compiler-provided) | `prop` | yes |
+
+`deriving A, B` follows the closing `}` of a struct or enum.
+
+Derived / built-in `Show` formats: integers in decimal; floats in the shortest form that
+round-trips, always with a `.` or exponent (`1.0`, `0.1`, `1e21`); `true`/`false`; `str` and
+`char` as themselves (no quotes, also inside containers); `()` as `()`;
+`Some(3)`, `None`, `Ok(1)`, `Err(x)`; lists `[1, 2, 3]`; tuples `(1, a)`; maps `{k: v, k2: v2}`;
+sets `{a, b}`; structs `Point { x: 1.0, y: 2.0 }`; enum variants `Circle(1.5)`,
+`Rect { w: 1.0, h: 2.0 }`, `Empty`; `Box<T>` as its contents.
+
+`dyn` trait objects (`Box<any Shape>`): **(stretch)**.
+
+---
+
+## 8. Errors
+
+A function that can fail lists its error types after `!`:
+
+```ichor
+enum ParseError { Empty, BadDigit(char) } deriving Show
+struct TooBig { limit: u64 } deriving Show
+
+fn parse_digit(c: char) -> u64 ! ParseError {
+    if c < '0' || c > '9' { raise BadDigit(c) }
+    u64(u32(c) - u32('0'))
+}
+
+fn parse_small(s: str) -> u64 ! ParseError | TooBig {
+    if s.is_empty() { raise Empty }
+    var n: u64 = 0
+    for c in s.chars() { n = n * 10 + parse_digit(c)? }
+    if n > 100 { raise TooBig { limit: 100 } }
+    n
+}
+
+fn show_or_zero(s: str) -> u64 {
+    parse_small(s) catch {
+        Empty => 0,
+        BadDigit(c) => 0,
+        e: TooBig => e.limit,
+    }
+}
+
+fn lenient(s: str) -> u64 { parse_small(s) else 0 }
+```
+
+- `T ! E1 | E2` is a *fallible result*; it appears only as a function return type or inside
+  a `fn` type. `fn f() ! E` returns `()` or fails. The error set is a set of nominal types
+  (order and duplicates do not matter).
+- `raise e` — `e`'s type must be in the enclosing function's error set (`E0501`). Type `Never`.
+- `e?` — if `e` failed, return its error from the enclosing function; otherwise yield the
+  value. Every error type of `e` must be in the enclosing function's set (`E0501`).
+- A fallible call whose result is neither propagated nor handled is `E0502`. You may not
+  bind a fallible result to a variable directly; handle it or convert it with `try`.
+- `e else fallback` — the value of `e`, or `fallback` (evaluated lazily) if it failed.
+  `fallback` may diverge (`else return`, `else { continue }`).
+- `e catch { arms }` — arms match on the error value. An arm is either a pattern of one of
+  the error types (`BadDigit(c)`, `TooBig { limit }`), or a typed binding `name: Type`, or `_`.
+  Arms must cover the whole error set (`E0320`). Arm bodies may `raise` or `return`.
+- `try e` — converts a fallible `T ! E` into a first-class `Result<T, E>` (the set must have
+  exactly one type, else `E0503`). `?` also works on a `Result<T, E>` (propagates `Err`) and on
+  an `Option<T>` inside a function returning an `Option` (propagates `None`).
+  `else` also works on `Option`: `map.get(k) else 0`.
+- `fn main() ! E` is allowed. An error escaping `main` prints `error: {e.show()}` to stderr and
+  exits with status 1 (error types reaching `main` must implement `Show`).
+- In `test` and `prop` bodies `?` is allowed for any error type; an error fails the test.
+- Closures infer their error set from their body; see §10.
+
+**Panics** are for bugs, not errors: overflow, out-of-bounds index, missing `Map` key via
+`m[k]`, division by zero, `panic("msg")`, failed `assert` outside tests, `unreachable()`.
+A panic prints `panic: <message>` and the source location (`file:line`) to stderr and exits
+with status **70**. Panics cannot be caught.
+
+---
+
+## 9. Capabilities
+
+An `interface` describes a service. A function that calls it must say so with `uses`.
+
+```ichor
+interface Store {
+    fn load(key: str) -> str ! NotFound
+    fn save(key: str, value: str)
+}
+
+struct NotFound { key: str } deriving Show
+
+fn bump(key: str) -> i64 uses Store {
+    let n = i64.parse(Store.load(key) else "0") else 0
+    Store.save(key, "{n + 1}")
+    n + 1
+}
+
+struct MemStore { data: Map<str, str> }
+
+impl Store for MemStore {
+    fn load(self, key: str) -> str ! NotFound {
+        self.data.get(key) else raise NotFound { key: key.clone() }
+    }
+    fn save(inout self, key: str, value: str) { self.data[key.clone()] = value.clone() }
+}
+
+test "bump counts up" {
+    var store = MemStore { data: Map.new() }
+    with Store = &store {
+        assert bump("hits") == 1
+        assert bump("hits") == 2
+    }
+    assert store.data["hits"] == "2"
+}
+```
+
+- Interface methods have no receiver in the `interface`; each method in an
+  `impl Interface for Type` adds a receiver (`self` or `inout self`).
+- Calls are written `Interface.method(args)`.
+- `uses A, B` goes after the return type and error set: `fn f() -> T ! E uses A, B`.
+- **Checking (`E0510`):** calling `I.method` or any function that `uses I` is allowed only if
+  the current function declares `uses I`, or the call is lexically inside `with I = ...`.
+- `with I = expr { body }` — evaluates `expr` (its type must implement `I`, else `E0511`),
+  keeps it alive for the block, and makes it the handler for `I` inside `body`. The `with`
+  expression's value is the value of `body`.
+- `with I = &place { body }` — borrows a mutable variable as the handler; `place` is
+  inaccessible inside `body` (`E0411`) and usable again afterwards.
+- Several at once: `with A = a, B = &b { ... }`.
+- **Scoping is lexical.** A closure uses the handlers that were in scope where the closure was
+  written. An impl method may itself declare `uses`; it sees the handlers in scope at the
+  `with` that installed it (so `with Store = Logged { ... }` can wrap an outer `Store`).
+- Owned (escaping) closures may not use capabilities (`E0512`), because a handler must not
+  outlive its `with` block. Task bodies in `group`/`gather`/`first` may (they are scoped).
+  Handler calls from several tasks are serialised per handler.
+- Interfaces may not be generic in v1.
+
+### Host capabilities
+
+`main` implicitly `uses` every host interface; the runtime supplies real implementations.
+`test`/`prop` bodies implicitly use only `Console` (captured by the test runner and shown for
+failing tests). Everything else must be installed with `with`.
+
+| Interface | Methods | Test doubles in `std` |
+|---|---|---|
+| `Console` | `print(s: str)`, `println(s: str)`, `eprintln(s: str)`, `read_line() -> str?` | `BufferConsole` |
+| `Fs` | `read(path: str) -> str ! IoError`, `write(path: str, data: str) ! IoError`, `append(path, data) ! IoError`, `exists(path) -> bool`, `remove(path) ! IoError`, `list(path) -> List<str> ! IoError` | `MemFs` |
+| `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` | `FakeClock` (sleep advances virtual time at once) |
+| `Env` | `args() -> List<str>`, `get(name: str) -> str?` | `FakeEnv` |
+| `Random` | `next_u64() -> u64` | `SeededRandom` |
+
+The prelude functions `print`, `println`, `eprintln` are shorthands for the `Console` methods
+(and so need `uses Console` outside `main` and tests). `dbg(x)` prints `[file:line] x = <show>`
+to stderr, returns nothing, needs no capability, and is meant for debugging only.
+`exit(code: i32) -> Never` needs `uses Env`.
+
+---
+
+## 10. Closures and function values
+
+```ichor
+let add = (a: i64, b: i64) => a + b      // parameter types needed when not inferable
+xs.map(x => x * 2)
+xs.each(x => { total += x })             // may mutate captured `var`s (non-escaping)
+fn apply(f: fn(i64) -> i64, x: i64) -> i64 { f(x) }
+fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
+```
+
+- Syntax: `x => expr`, `(a, b) => expr`, `() => expr`, with optional types `(a: T) => expr`.
+  The body is an expression (often a block).
+- A named function can be used as a value: `xs.map(double)`.
+- **Non-escaping:** a parameter of type `fn(..) -> R` (no `own`) can only be called or passed
+  on to another non-escaping parameter. A closure literal passed to it borrows its captures
+  (mutably if it assigns to them). The captured variables that are mutated may not be passed
+  as another argument of the same call (`E0410`).
+- **Escaping:** a closure literal that is bound with `let`/`var`, stored in a field, returned,
+  or passed to an `own f: fn(..)` parameter takes its captures by move/copy. It may modify
+  its own captured copies. Storing a non-escaping parameter is `E0420`.
+- **Effects of non-escaping closures are charged to the enclosing function:** inside a closure
+  literal passed to a non-escaping parameter, capabilities are checked against the enclosing
+  function, so `xs.each(x => println(x))` works in any function that `uses Console`.
+- **Errors:** a `fn` type may declare errors: `fn(str) -> i64 ! ParseError`. A generic error
+  parameter lets failures flow through: `fn map<U, E>(self, f: fn(T) -> U ! E) -> List<U> ! E`.
+  When the closure cannot fail, `E` is `Never` and `T ! Never` is just `T`.
+  Inside a closure literal, `?` and `raise` refer to the closure's own error set.
+- `return` inside a closure returns from the closure.
+
+---
+
+## 11. Tests, properties, concurrency
+
+### Tests
+
+```ichor
+test "area of a rectangle" {
+    assert area(Rect { w: 2.0, h: 3.0 }) == 6.0
+    assert parse_small("7")? == 7, "seven parses"
+}
+```
+
+- `test "name" { body }` at module top level. Tests are compiled only by `ichor test`.
+- `assert cond` / `assert cond, "message"`. In a test, a failed assert fails that test and the
+  runner continues with the next. When `cond` is a comparison `a OP b` whose operands implement
+  `Show`, the failure message shows both values. Outside tests a failed assert panics.
+- A panic inside a test fails that test (the runner survives it).
+
+### Property tests
+
+```ichor
+prop "reversing twice is the identity" (xs: List<i64>) {
+    var ys = xs.clone()
+    ys.reverse(); ys.reverse()
+    assert ys == xs
+}
+
+prop "split then join round-trips" (n: u64 in 0..=500, s: str) { ... }
+```
+
+- Each parameter is generated from its type via `Arbitrary` (built in for all numeric types,
+  `bool`, `char`, `str`, tuples, `List`, `Map`, `Set`, `Option`, `Result`, `Box`; derivable for
+  structs and enums). `name: T in a..b` / `a..=b` restricts an integer parameter.
+- `assume(cond)` inside the body discards the current case when `cond` is false.
+- The runner tries 100 cases by default (`--cases N`), with a seed derived from the property
+  name unless `--seed N` is given. On failure it **shrinks** to a smaller counterexample and
+  prints the shrunk arguments (via `Show`), the failing assertion and the seed to replay.
+
+### Structured concurrency
+
+```ichor
+group {
+    spawn worker(1, results)
+    spawn { let x = crunch(); results.send(x) else {} }
+}                                              // returns when every spawned task is done
+
+let (a, b) = gather { fetch(url1), fetch(url2) }    // run all; tuple of results
+let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest are cancelled
+```
+
+- Tasks are OS threads. A task never outlives the `group`/`gather`/`first` that started it.
+- `spawn expr` is allowed only lexically inside a `group` block (`E0520`).
+- Task bodies capture `Copy` variables by copy and other variables by **read borrow**; all
+  variables captured by borrow are read-only for the whole block (`E0411`). A task body may
+  not mutate captured variables (`E0421`). Tasks exchange data through `Channel<T>`,
+  `Mutex<T>` and `Atomic` values.
+- `gather { e1, e2, ... }` evaluates each expression in its own task and yields a tuple.
+  If the expressions are fallible, the `gather` expression is fallible with the union of
+  their error sets; on the first failure the others are cancelled, all are awaited, and that
+  error is the result.
+- `first { e1, e2, ... }` — all expressions have the same type. Yields the first result;
+  cancels and awaits the others.
+- **Cancellation is cooperative.** `cancelled() -> bool` reports whether the current task was
+  cancelled. `Clock.sleep` returns early when cancelled. Blocking `Channel` operations
+  raise `Closed` when cancelled.
+- `Channel<T>`: `Channel.new(capacity: u64)` (0 = unbounded); `send(self, own v: T) ! Closed`;
+  `recv(self) -> T ! Closed`; `try_recv(self) -> T?`; `close(self)`. `clone()` gives another
+  handle to the same channel. `for x in ch` receives until closed.
+- `Mutex<T>`: `Mutex.new(own v: T)`; `m.lock(f: fn(inout T) -> R) -> R`.
+- `Atomic`: `Atomic.new(v: i64)`, `load()`, `store(v)`, `add(v) -> i64` (returns the new value).
+
+---
+
+## 12. Standard library (v1 surface)
+
+**Prelude** (always in scope): `Option Some None`, `Result Ok Err`, `Ordering Less Equal Greater`,
+`List Map Set Box`, `Channel Mutex Atomic`, the built-in traits (§7), the host interfaces (§9),
+`print println eprintln dbg`, `panic(msg: str) -> Never`, `unreachable() -> Never`,
+`assume`, `swap replace take`, `min(a, b)`, `max(a, b)`, `cancelled`, `exit`,
+`ParseError`, `IoError`, `Closed`.
+
+`IoError { path: str, reason: str }` and `ParseError { text: str }` derive `Show` and `Eq`.
+`Closed` is a unit struct.
+
+**Numbers:** `abs`, `pow(exp)`, `min`, `max`, `clamp(lo, hi)`, `show()`; floats add `sqrt floor
+ceil round trunc sin cos tan ln exp is_nan`. `T.parse(s: str) -> T ! ParseError`.
+`std.math`: `PI`, `E`.
+
+**`str`** (byte-indexed, always valid UTF-8): `len() -> u64` (bytes), `is_empty()`,
+`chars() -> List<char>`, `bytes() -> List<u8>`, `byte(i) -> u8`, `contains(s)`,
+`starts_with(s)`, `ends_with(s)`, `find(s) -> u64?`, `split(sep) -> List<str>`,
+`lines() -> List<str>`, `trim()`, `to_upper()`, `to_lower()`, `replace(from, to) -> str`,
+`slice(a, b) -> str` (panics off a char boundary), `repeat(n)`, `push(inout self, s: str)`,
+`push_char(inout self, c: char)`, `clear()`, `str.from_chars(cs: List<char>) -> str`,
+`str.from_utf8(bs: List<u8>) -> str ! ParseError`. `+` concatenates. `==`, `<` compare bytes.
+
+**`List<T>`:** `List.new()`, `List.with_capacity(n)`, `List.filled(n, v)`, `len()`, `is_empty()`,
+`push(own v)`, `pop() -> T?`, `insert(i, own v)`, `remove(i) -> T`, `clear()`, `truncate(n)`,
+`get(i) -> T?` (clone), `first() -> T?`, `last() -> T?`, `xs[i]` (place; panics out of range),
+`contains(v)`, `index_of(v) -> u64?`, `reverse()`, `sort()` (`T: Ord`),
+`sort_by(f: fn(T, T) -> Ordering)`, `swap(i, j)`, `extend(own other)`, `slice(a, b) -> List<T>`,
+`map`, `filter`, `fold(init, f)`, `each`, `any`, `all`, `find(f) -> T?`, `count(f)`,
+`enumerate()` (in `for`), `join(sep) -> str` (`List<str>`), `sum()` (numeric), `into_iter()`.
+
+**`Map<K, V>`:** `Map.new()`, `len()`, `is_empty()`, `insert(own k, own v) -> V?`,
+`get(k) -> V?` (clone), `has(k)`, `remove(k) -> V?`, `clear()`, `keys() -> List<K>`,
+`values() -> List<V>`, `m[k]` (read: panics if missing; assignment `m[k] = v` inserts or
+overwrites; `m[k] += 1` requires the key to exist). Hashing is SipHash with a per-process
+random seed. Iteration order is insertion order (removal preserves the order of the rest).
+
+**`Set<T>`:** `Set.new()`, `insert(own v) -> bool`, `has(v)`, `remove(v) -> bool`, `len()`,
+`is_empty()`, `clear()`, `for x in set`.
+
+**`Option<T>`:** `is_some()`, `is_none()`, `unwrap()` (panics on `None`), `unwrap_or(d)`,
+`map(f)`. **`Result<T, E>`:** `is_ok()`, `is_err()`, `unwrap()`.
+
+**Iterators:** ranges and `into_iter()` values implement `Iterator`; adapters `map`, `filter`,
+`take`, `skip`, `zip`, `enumerate`, `collect() -> List<Item>`, `fold`, `count` are provided
+for owning iterators. (Borrowing traversal of collections is done with `for` and the eager
+`List` methods above; iterators own what they yield.)
+
+**`std.json` (stretch):** `Json` enum, `parse`, `encode`, `deriving Json`.
+
+---
+
+## 13. Program entry and the CLI
+
+- A program has one `fn main()` (or `fn main() ! E`) in its entry module.
+- `ichor run FILE [-- ARGS]` — compile and run. `ichor build FILE [-o OUT] [--release]` —
+  produce an executable (`--release` uses `-O2`; default is a fast debug build).
+  `ichor check FILE` — type and ownership check only. `ichor test [FILE|DIR] [-k TEXT]
+  [--seed N] [--cases N]` — run `test`/`prop` items. `ichor emit-c FILE` — print generated C.
+- Exit status: 0 on success; 1 for compile errors, failing tests, or an error escaping `main`;
+  70 for a panic.
+
+### Diagnostics
+
+Every compile error has a code. Format (one per error, on stderr):
+
+```
+error[E0401]: use of moved value `name`
+  --> path/file.ic:12:9
+   |
+12 |     println(name)
+   |             ^^^^ moved on line 11
+```
+
+| Code | Meaning |
+|---|---|
+| `E0101` | unexpected token / malformed syntax |
+| `E0102` | unterminated string, char or block comment |
+| `E0103` | invalid literal (bad digit, bad escape) |
+| `E0105` | identifier breaks the case rule |
+| `E0201` | unknown name (variable, function, type, module, field, method, variant) |
+| `E0202` | duplicate definition |
+| `E0203` | import not found / import of private item |
+| `E0204` | ambiguous name |
+| `E0301` | type mismatch |
+| `E0302` | assignment to an immutable binding or through a read borrow |
+| `E0303` | wrong number of arguments or generic arguments |
+| `E0304` | cannot infer type |
+| `E0305` | not callable / no such field or method on this type |
+| `E0306` | missing or unknown field in struct literal |
+| `E0307` | `break`/`continue` outside a loop, `return` type mismatch, or missing `main` |
+| `E0310` | lossy conversion written as `T(x)` |
+| `E0311` | literal out of range for its type |
+| `E0320` | non-exhaustive `match`/`catch` |
+| `E0321` | `let ... else` block does not diverge |
+| `E0322` | refutable pattern in plain `let` |
+| `E0330` | recursive type has infinite size |
+| `E0401` | use of a moved (or maybe-moved) value |
+| `E0402` | mutation of a read-only parameter or frozen place |
+| `E0403` | cannot move out of a borrow, element, or field |
+| `E0404` | `inout` argument is not a mutable place marked `&` (or `&` used on a non-`inout` parameter) |
+| `E0408` | `deriving Copy` on a type with non-`Copy` fields |
+| `E0410` | overlapping exclusive access in one call |
+| `E0411` | access to a place frozen by a `for`, `match`, `with` or task block |
+| `E0420` | non-escaping closure escapes |
+| `E0421` | task body mutates a captured variable |
+| `E0501` | `raise`/`?` of an error type not in the function's error set |
+| `E0502` | unhandled fallible result |
+| `E0503` | `try` on a multi-type error set |
+| `E0510` | capability used without `uses` or an enclosing `with` |
+| `E0511` | `with` handler does not implement the interface |
+| `E0512` | escaping closure uses a capability |
+| `E0520` | `spawn` outside a `group` |
+| `E0601` | impl is missing methods or has mismatched signatures |
+| `E0602` | trait bound not satisfied / no impl for this type |
+| `E0603` | orphan impl |
+| `E0604` | duplicate impl |
+| `E0701` | invalid `test`/`prop` item (e.g. non-`Arbitrary` property parameter) |
+
+Warnings use `warning[W....]` and never fail the build.
