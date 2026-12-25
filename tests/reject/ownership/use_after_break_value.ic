@@ -1,0 +1,6 @@
+//! error: E0401 @5
+fn main() {
+    let s = "abc" + ""
+    let t = loop { break s }
+    println("{s} {t}")    // E0401: `break s` moved it
+}

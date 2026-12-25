@@ -1,0 +1,13 @@
+//! error: E0401 @8
+fn eat(own s: str) -> u64 { s.len() }
+
+fn main() {
+    var s = "abc"
+    var total: u64 = 0
+    for i in 0..3 {
+        total += eat(s)    // E0401: `continue` skips the assignment below
+        if i == 1 { continue }
+        s = "next"
+    }
+    println(total)
+}

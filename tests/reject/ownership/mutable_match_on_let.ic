@@ -1,0 +1,6 @@
+//! error: E0404 @4
+fn main() {
+    let slot: Option<i64> = Some(1)
+    match &slot { Some(n) => n += 1, None => {} }    // E0404: slot is not mutable
+    println(slot)
+}

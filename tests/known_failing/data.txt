@@ -1,3 +1,0 @@
-tests/spec/reject/data/move_field_out_of_read_self.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/data/use_after_own_self.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/data/use_after_struct_update.ic # not implemented yet: move checking (E0401/E0403), planned with drops

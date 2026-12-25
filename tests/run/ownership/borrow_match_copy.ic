@@ -1,0 +1,45 @@
+// A borrowing match leaves the scrutinee whole; when the bindings are all `Copy`, nothing is
+// borrowed and the arm may change the scrutinee.
+struct Counter { name: str, hits: i64, last: Option<i64> }
+
+fn bump(inout c: Counter) {
+    match c.last {
+        Some(n) => { c.last = Some(n + 1) },
+        None => { c.last = Some(0) },
+    }
+    if let Some(n) = c.last { c.hits += n }
+}
+
+fn describe(c: Counter) -> str {
+    match c {
+        Counter { name, hits: 0, .. } => "{name}: idle",
+        Counter { name, hits, last: Some(n) } => "{name}: {hits} ({n})",
+        Counter { name, .. } => name.clone(),
+    }
+}
+
+fn main() {
+    var c = Counter { name: "clicks" + "", hits: 0, last: None }
+    println(describe(c))
+    bump(&c)
+    bump(&c)
+    bump(&c)
+    println(describe(c))
+    var state: Option<i64> = Some(3)
+    while let Some(n) = state {
+        state = if n > 0 { Some(n - 1) } else { None }
+    }
+    println(state)
+    let words = ["alpha" + "", "beta" + ""]
+    let lens: u64 = match words[1] {
+        w if w.len() > 10 => 0,
+        w => w.len(),
+    }
+    println("{lens} {words}")
+    let pair = ("key" + "", 7)
+    let (k, v) = pair
+    println("{k} {v}")
+    let point = (1, 2)
+    let (x, y) = point
+    println("{x + y} {point.0}")
+}

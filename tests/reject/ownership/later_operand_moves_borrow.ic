@@ -1,0 +1,9 @@
+//! error: E0410 @7
+fn eat(own s: str) -> u64 { s.len() }
+fn count(s: str, n: u64) -> u64 { s.len() + n }
+
+fn main() {
+    let s = "abc"
+    let n = count(s, eat(s))    // E0410: s is borrowed by the first argument
+    println(n)
+}

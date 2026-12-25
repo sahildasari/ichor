@@ -2,14 +2,10 @@ tests/spec/itest/stdlib/list_api_asserts.ic # not implemented yet: the `List` ty
 tests/spec/itest/stdlib/parse_with_question_mark.ic # not implemented yet: error propagation (`?`)
 tests/spec/panic/stdlib/result_err_forced.ic # not implemented yet: `try` expressions
 tests/spec/reject/stdlib/from_utf8_result_ignored.ic # not implemented yet: the `List` type
-tests/spec/reject/stdlib/move_out_of_list_element.ic # not implemented yet: list literals and the `List` type
-tests/spec/reject/stdlib/move_out_of_map_entry.ic # not implemented yet: the `Map` type
 tests/spec/reject/stdlib/parse_question_mark_in_plain_main.ic # not implemented yet: error propagation (`?`)
 tests/spec/reject/stdlib/parse_result_bound_unhandled.ic # not implemented yet: `T.parse(s)` (needs error sets)
 tests/spec/reject/stdlib/sort_by_closure_returns_bool.ic # not implemented yet: list literals and the `List` type
-tests/spec/reject/stdlib/use_after_extend.ic # not implemented yet: list literals and the `List` type
 tests/spec/reject/stdlib/use_after_into_iter.ic # not implemented yet: list literals and the `List` type
-tests/spec/reject/stdlib/use_after_push.ic # not implemented yet: the `List` type
 tests/spec/run/stdlib/iter_count_items.ic # not implemented yet: range values outside `for` headers and patterns
 tests/spec/run/stdlib/iter_for_moves_items.ic # not implemented yet: list literals and the `List` type
 tests/spec/run/stdlib/iter_into_iter_adapters.ic # not implemented yet: list literals and the `List` type

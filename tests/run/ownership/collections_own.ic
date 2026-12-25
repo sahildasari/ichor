@@ -1,0 +1,63 @@
+// Collections own their elements: they are destroyed with the collection, or when they leave it
+// without being handed to anyone.
+struct Item { name: str, parts: List<str> }
+
+fn item(n: str) -> Item { Item { name: n.clone(), parts: [n + "1", n + "2"] } }
+
+fn main() {
+    var xs = [item("a"), item("b"), item("c"), item("d"), item("e")]
+    xs.truncate(4)
+    let taken = xs.remove(1)
+    let last = xs.pop()
+    xs[0] = item("z")
+    xs[1].name = "renamed" + ""
+    xs[1].parts.push("extra" + "")
+    xs.insert(0, item("front"))
+    println("{taken.name} {last.is_some()} {xs.len()} {xs[0].name} {xs[1].name} {xs[2].parts}")
+    var more = [item("m"), item("n")]
+    more.extend([item("o")])
+    xs.extend(more)
+    xs.swap(0, 1)
+    xs.reverse()
+    println(xs.len())
+    xs.clear()
+    println(xs.is_empty())
+
+    var m: Map<str, Item> = Map.new()
+    m["k1"] = item("v1")
+    m["k1" + ""] = item("v1b")
+    m["k2" + ""] = item("v2")
+    let old = m.insert("k2" + "", item("v2b"))
+    let none = m.insert("k3" + "", item("v3"))
+    println("{m.len()} {old.is_some()} {none.is_none()} {m["k1"].name}")
+    let gone = m.remove("k1")
+    let missing = m.remove("nope")
+    println("{gone.is_some()} {missing.is_none()} {m.len()} {m.keys()}")
+    m["k2"].parts.push("p" + "")
+    m["k2"] = item("again")
+    m.clear()
+    m["after" + ""] = item("clear")
+
+    var s: Set<str> = Set.new()
+    println("{s.insert("a" + "")} {s.insert("a" + "")} {s.insert("b" + "")} {s.remove("a")} {s.remove("zz")} {s.len()}")
+    s.clear()
+    s.insert("c" + "")
+
+    var nested: Map<str, List<List<str>>> = Map.new()
+    nested["x" + ""] = [["1" + "", "2" + ""], []]
+    nested["x"].push(["3" + ""])
+    let copy = nested.clone()
+    nested["x"][0].push("more" + "")
+    println("{nested} {copy}")
+
+    var grid: List<List<str>> = List.filled(2, ["g" + ""])
+    grid[1].push("h" + "")
+    let total = grid.len() + grid[1].len()
+    println("{grid} {total}")
+    var b = Box.new(item("boxed"))
+    b.parts.push("q" + "")
+    *b = item("reboxed")
+    println((*b).name)
+    let o: Option<Box<Item>> = Some(Box.new(item("deep")))
+    println(o.is_some())
+}

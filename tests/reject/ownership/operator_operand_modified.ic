@@ -1,0 +1,6 @@
+//! error: E0410 @4
+fn main() {
+    var s = "abc"
+    let t = s + { s.push("d"); "e" }    // E0410: `+` still borrows s
+    println(t)
+}

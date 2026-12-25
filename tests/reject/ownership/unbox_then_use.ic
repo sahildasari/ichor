@@ -1,0 +1,6 @@
+//! error: E0401 @5
+fn main() {
+    let b = Box.new("x" + "y")
+    let s = *b
+    println("{s} {b}")    // E0401: taking the contents consumed the box
+}

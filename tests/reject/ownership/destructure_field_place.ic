@@ -1,0 +1,9 @@
+//! error: E0403 @7
+struct Inner { name: str }
+struct Outer { inner: Inner, n: i64 }
+
+fn main() {
+    let o = Outer { inner: Inner { name: "x" }, n: 1 }
+    let Inner { name } = o.inner    // E0403: o.inner is a field
+    println("{name} {o.n}")
+}

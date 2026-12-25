@@ -1,0 +1,69 @@
+// A recursive type owns its children through boxes; moving out of an owned box takes the contents.
+enum Tree {
+    Leaf,
+    Node(Box<Tree>, str, Box<Tree>),
+}
+
+fn insert(own t: Tree, own key: str) -> Tree {
+    match t {
+        Leaf => Node(Box.new(Leaf), key, Box.new(Leaf)),
+        Node(l, k, r) => {
+            if key < k { Node(Box.new(insert(*l, key)), k, r) }
+            else if key > k { Node(l, k, Box.new(insert(*r, key))) }
+            else { Node(l, k, r) }
+        },
+    }
+}
+
+fn walk(t: Tree, inout out: List<str>) {
+    match t {
+        Leaf => {},
+        Node(l, k, r) => {
+            walk(*l, &out)
+            out.push(k.clone())
+            walk(*r, &out)
+        },
+    }
+}
+
+fn depth(t: Tree) -> u64 {
+    match t {
+        Leaf => 0,
+        Node(l, _, r) => 1 + max(depth(*l), depth(*r)),
+    }
+}
+
+enum Chain { End, Link(str, Box<Chain>) }
+
+fn chain(n: u64) -> Chain {
+    var c = End
+    for i in 0..n { c = Link("link{i}", Box.new(c)) }
+    c
+}
+
+fn length(c: Chain) -> u64 {
+    match c {
+        End => 0,
+        Link(_, rest) => 1 + length(*rest),
+    }
+}
+
+fn main() {
+    var t = Leaf
+    for k in ["m", "c", "x", "a", "d", "m", "z"] { t = insert(t, k.clone()) }
+    var keys: List<str> = List.new()
+    walk(t, &keys)
+    println("{keys} {depth(t)}")
+    let copy = t.clone()
+    t = insert(t, "b" + "")
+    println("{depth(t)} {depth(copy)}")
+    let c = chain(1000)
+    println(length(c))
+    var cur = chain(5)
+    var names: List<str> = List.new()
+    while let Link(name, rest) = cur {
+        names.push(name)
+        cur = *rest
+    }
+    println(names)
+}
