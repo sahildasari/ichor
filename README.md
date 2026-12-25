@@ -1,94 +1,77 @@
 # Ichor
 
-Ichor is a statically typed, compiled, memory-safe systems language with no garbage collector
-and no lifetime annotations. Source files end in `.ic`. The compiler translates Ichor to C11
-and uses the system C compiler to produce a native executable.
+A compiled, memory-safe systems language without a garbage collector or lifetime annotations,
+where a function's signature says what can go wrong and what it may touch.
 
-The language is defined by [`SPEC.md`](SPEC.md). This README and the pages under
-[`docs/`](docs/) describe the language **as specified**. The compiler is still being built, so
-not everything described here runs yet: the [Status](#status) section says what does.
+**Inspired by Blood.** Ichor was inspired by the
+[Blood language](https://github.com/anomalyco/blood). See [Origins](#origins).
 
-The design rests on six ideas:
+[![Ichor demo video](media/out/ichor-demo-preview.webp)](media/out/ichor-demo.mp4)
 
-1. **Sound by construction.** References exist only as parameter passing modes and as
-   lexically scoped bindings. They are never stored in a field, a collection, an escaping
-   closure or a return value, so there is nothing that can dangle.
-2. **Capabilities, not ambient authority.** A function that touches the outside world says
-   so with `uses`. Tests swap in their own implementation with `with`.
-3. **Errors are values with sets.** `-> T ! A | B` lists exactly what can go wrong.
-4. **No silent data loss.** Integer overflow panics; lossy conversions must be named.
-5. **Testing is part of the language.** `test` blocks and `prop` property tests with shrinking.
-6. **Structured concurrency.** A task never outlives the block that started it.
+Source files end in `.ic`. The compiler translates them to C11 and uses the system C compiler
+to build a native executable. The language is defined in [SPEC.md](SPEC.md). This page
+describes the language as specified; [Status](#status) says what runs today.
 
-## Status
+## Features
 
-<!-- STATUS:BEGIN -->
-**Status: v0.0.3.** What the test suite (`node tests/run.mjs`, 1363 passing tests) verifies today:
+- **Ownership without lifetimes.** A parameter reads, modifies (`inout`) or takes (`own`) its
+  argument. References are never stored in fields or returned, so none can dangle.
+- **Error sets.** `-> T ! A | B` lists the ways a function can fail. Callers must deal with
+  them.
+- **Capabilities.** A function that reaches outside says so with `uses`. The caller decides
+  what it reaches, and a test can substitute its own implementation with `with`.
+- **Checked arithmetic.** Integer overflow panics. Lossy conversions are written out.
+- **Tests in the language.** `test` blocks, and `prop` blocks for property tests with
+  shrinking.
+- **Structured concurrency.** A task cannot outlive the block that started it.
 
-- the core language, generics, patterns, modules, collections and the prelude;
-- ownership (§6): move and borrow checking, and destruction on every way out of a scope.
-  The run, panic and `ichor test` tests also pass under AddressSanitizer and
-  UndefinedBehaviorSanitizer (`node tests/run.mjs --asan`), with leak detection on for the
-  programs that end normally;
-- traits, closures, function values and iterators (§7, §10);
-- error sets with `raise`, `?`, `else`, `catch`, `try` (§8), and capabilities with
-  `interface`, `uses` and `with` handlers, including the std test doubles (§9).
+## Get started
 
-Specified but not implemented yet (the compiler answers `E0999`, or rejects the program
-with another error; it never accepts and miscompiles them): property tests (`prop`),
-structured concurrency (`group`, `spawn`, `gather`, `first`, `Channel`, `Mutex`, `Atomic`),
-function types that carry an error set (`fn(T) -> U ! E`) or a `uses` clause, `?`/`raise`
-inside a closure, fallible functions and methods as function values, generic traits and
-supertraits, generic interface impls.
-<!-- STATUS:END -->
+You need Node 26 or newer and gcc (tested with gcc 13). There is nothing to install: the
+compiler has no runtime dependencies and runs from a checkout.
 
-## A 60-second tour
-
-### Values, loops, string interpolation
+Save this as `hello.ic`:
 
 ```ichor
 fn main() {
-    let planets = ["Mercury", "Venus", "Earth"]
-    var letters: u64 = 0
-    for p in planets {
-        println("{p} has {p.len()} letters")
-        letters += p.len()
-    }
-    println("{letters} letters in all")
+    println("Hello from Ichor")
 }
 ```
 
-`let` binds immutably, `var` mutably. Local types are inferred; function signatures are
-written out. `{expr}` inside a string inserts the value's `Show` text.
+Then, from the root of the checkout:
 
-### Ownership: three parameter modes
+```sh
+bin/ichor run hello.ic
+```
+
+To call it as `ichor` from anywhere, add the checkout's `bin/` directory to your `PATH`.
+
+## Examples
+
+### Ownership
 
 ```ichor
-struct Account { owner: str, cents: i64 } deriving Show
+struct Account { owner: str, cents: i64 }
 
 fn describe(a: Account) -> str { "{a.owner} holds {a.cents} cents" }   // read
-fn deposit(inout a: Account, cents: i64) { a.cents += cents }          // exclusive
+fn deposit(inout a: Account, cents: i64) { a.cents += cents }          // modify
 fn close(own a: Account) -> i64 { a.cents }                            // take
 
 fn main() {
     var acct = Account { owner: "mira", cents: 500 }
-    deposit(&acct, 250)              // `&` marks the argument that may be modified
-    println(describe(acct))          // read: nothing is copied, `acct` stays usable
-    let paid_out = close(acct)       // `acct` is moved into `close` and destroyed there
-    println("paid out {paid_out}")
+    deposit(&acct, 250)              // `&` marks an argument that may be modified
+    println(describe(acct))          // nothing is copied, `acct` stays usable
+    let paid = close(acct)           // `acct` is moved into `close`
+    println("paid out {paid}")
     // println(describe(acct))       // error[E0401]: use of moved value `acct`
 }
 ```
 
-A plain parameter reads, `inout` gets exclusive access, `own` takes the value. A function
-never returns a borrow and a struct never holds one. See [docs/ownership.md](docs/ownership.md)
-for what that buys and what it costs.
-
 ### Error sets
 
 ```ichor
-enum ConfigError { Missing(str), NotANumber(str) } deriving Show
-struct OutOfRange { value: i64 } deriving Show
+enum ConfigError { Missing(str), NotANumber(str) }
+struct OutOfRange { value: i64 }
 
 fn lookup(cfg: Map<str, str>, key: str) -> i64 ! ConfigError {
     let text = cfg.get(key) else raise Missing(key.clone())
@@ -113,23 +96,21 @@ fn main() {
 }
 ```
 
-The types after `!` are the whole list of failures. `?` passes a failure up, `else` supplies
-a fallback, `catch` handles each case and must cover the set. Ignoring a fallible result is a
-compile error.
+`?` passes a failure up, `else` supplies a fallback, and `catch` must cover the whole set.
 
-### Capabilities, and a test double
+### Capabilities
 
 ```ichor
 interface Mailer {
-    fn deliver(to: str, body: str) ! Bounced
+    fn deliver(to: str) ! Bounced
 }
 
-struct Bounced { to: str } deriving Show
+struct Bounced { to: str }
 
 fn welcome(users: List<str>) -> u64 uses Mailer {
     var sent: u64 = 0
     for u in users {
-        Mailer.deliver(u, "welcome aboard, {u}") else { continue }
+        Mailer.deliver(u) else { continue }
         sent += 1
     }
     sent
@@ -138,7 +119,7 @@ fn welcome(users: List<str>) -> u64 uses Mailer {
 struct Outbox { sent: List<str>, blocked: str }
 
 impl Mailer for Outbox {
-    fn deliver(inout self, to: str, body: str) ! Bounced {
+    fn deliver(inout self, to: str) ! Bounced {
         if to == self.blocked { raise Bounced { to: to.clone() } }
         self.sent.push(to.clone())
     }
@@ -147,19 +128,18 @@ impl Mailer for Outbox {
 test "welcome skips an address that bounces" {
     var outbox = Outbox { sent: List.new(), blocked: "ghost@example.test" }
     with Mailer = &outbox {
-        assert welcome(["ann@example.test", "ghost@example.test", "raj@example.test"]) == 2
+        assert welcome(["ann@example.test", "ghost@example.test"]) == 1
     }
-    assert outbox.sent == ["ann@example.test", "raj@example.test"]
+    assert outbox.sent == ["ann@example.test"]
 }
 ```
 
-`welcome` cannot send mail unless its signature says `uses Mailer`, and it cannot run unless
-some caller installed a `Mailer` with `with`. The test installs an in-memory one and then
-inspects it. The same mechanism covers the console, the file system, the clock, the
-environment and randomness.
+Run it with `bin/ichor test`. The console, files, clock, environment and randomness are
+reached the same way.
 
 ### Property tests
 
+<!-- VERIFY -->
 ```ichor
 fn dedup(xs: List<i64>) -> List<i64> {
     var out: List<i64> = List.new()
@@ -169,130 +149,130 @@ fn dedup(xs: List<i64>) -> List<i64> {
     out
 }
 
-prop "dedup twice is the same as dedup once" (xs: List<i64>) {
-    let once = dedup(xs)
-    assert dedup(once) == once
-}
-
 prop "dedup keeps every distinct value" (xs: List<i64>) {
     let kept = dedup(xs)
     for x in xs { assert kept.contains(x) }
 }
 ```
 
-`ichor test` generates the arguments, and when a property fails it shrinks the input to a
-smaller counterexample and prints the seed that replays it.
+`ichor test` generates the arguments. When a property fails, it shrinks the input and prints
+the seed that replays it.
 
-### Structured concurrency
+### Concurrency
 
+<!-- VERIFY -->
 ```ichor
-fn is_prime(k: u64) -> bool {
-    if k < 2 { return false }
-    var d: u64 = 2
-    while d * d <= k {
-        if k % d == 0 { return false }
-        d += 1
-    }
-    true
-}
-
-fn count_primes(lo: u64, hi: u64) -> u64 {
+fn sum(lo: u64, hi: u64) -> u64 {
     var n: u64 = 0
-    for k in lo..hi {
-        if is_prime(k) { n += 1 }
-    }
+    for k in lo..hi { n += k }
     n
 }
 
-fn collect(found: Mutex<List<u64>>, lo: u64, hi: u64) {
-    for k in lo..hi {
-        if is_prime(k) { found.lock(xs => xs.push(k)) }
-    }
-}
-
 fn main() {
-    // Two tasks; the tuple is ready when both are done.
-    let (low, high) = gather { count_primes(0, 5_000), count_primes(5_000, 10_000) }
-    println("{low + high} primes below 10000")
-
-    // Any number of tasks; the block ends when every one of them has finished.
-    let found: Mutex<List<u64>> = Mutex.new(List.new())
-    group {
-        spawn collect(found, 0, 20)
-        spawn collect(found, 20, 40)
-    }
-    var primes = found.lock(xs => xs.clone())
-    primes.sort()
-    println("{primes}")
+    let (low, high) = gather { sum(0, 500), sum(500, 1000) }
+    println("{low + high}")
 }
 ```
 
-Tasks are started only inside `group`, `gather` and `first`, and those blocks do not finish
-until their tasks have. Tasks borrow the surrounding variables read-only and share mutable
-state through `Channel`, `Mutex` and `Atomic`.
+`gather` runs both calls as tasks and continues when both have finished.
 
-## Install and use
+### Larger programs
 
-Ichor is used from a git checkout. There is no installer and no package to download.
+[`examples/`](examples/) holds longer programs, with their expected output in
+`examples/expected/`. Some use features that are not implemented yet; see
+[Status](#status).
 
-Requirements:
+| Program | Subject |
+|---|---|
+| [hello.ic](examples/hello.ic) | first program |
+| [word_freq.ic](examples/word_freq.ic) | maps, strings, a file system capability |
+| [ledger.ic](examples/ledger.ic) | parameter modes and ownership |
+| [json.ic](examples/json.ic) | a parser with error sets |
+| [config.ic](examples/config.ic) | layered configuration with two capabilities |
+| [rate_limiter.ic](examples/rate_limiter.ic) | a clock that tests control |
+| [inventory.ic](examples/inventory.ic) | traits and generics |
+| [priority_queue.ic](examples/priority_queue.ic) | a generic heap with property tests |
+| [stack_vm.ic](examples/stack_vm.ic) | an assembler and interpreter |
+| [adventure.ic](examples/adventure.ic) | enums and pattern matching |
+| [parallel_wc.ic](examples/parallel_wc.ic) | tasks and channels |
+| [matrix/](examples/matrix/) | a program split into modules |
 
-- **Node 26 or newer.** The compiler is TypeScript that Node runs directly; it has no runtime
-  dependencies, so no `npm install` is needed to use it.
-- **gcc or clang** on the `PATH`, to compile the generated C.
+## Status
 
-From the root of the checkout:
+<!-- STATUS:BEGIN -->
+**Version 0.0.3.** The test suite (`node tests/run.mjs`, 1363 passing tests) covers:
 
-```sh
-bin/ichor run hello.ic
-```
+- the core language, generics, patterns, modules, collections and the prelude;
+- ownership: move and borrow checking, and destruction on every way out of a scope. The run,
+  panic and `ichor test` tests also pass under AddressSanitizer and
+  UndefinedBehaviorSanitizer (`node tests/run.mjs --asan`);
+- traits, closures, function values and iterators;
+- error sets and capabilities, including the standard test doubles.
 
-`bin/ichor` is a small shell launcher. To call it as `ichor` from anywhere, put a symbolic
-link to it in a directory on your `PATH`, or add the checkout's `bin/` directory to `PATH`.
+Not implemented yet: property tests (`prop`), structured concurrency (`group`, `spawn`,
+`gather`, `first`, `Channel`, `Mutex`, `Atomic`), function types that carry an error set or a
+`uses` clause, `?` and `raise` inside a closure, fallible functions and methods as function
+values, generic traits, supertraits and generic interface impls. The compiler rejects these;
+it does not accept and miscompile them.
 
-### Commands
+Of the programs in `examples/`, `hello.ic` and `word_freq.ic` run on this version. The others
+contain `prop` blocks or use channels and do not compile yet.
+<!-- STATUS:END -->
+
+## Benchmarks
+
+<!-- BENCH:BEGIN -->
+Benchmark programs, each in Ichor and C, are in [`bench/`](bench/) and are run with
+`node bench/run.mjs`. No results are published here.
+<!-- BENCH:END -->
+
+## Tools
 
 | Command | What it does |
 |---|---|
-| `ichor run FILE [-- ARGS]` | compile and run a program; arguments after `--` go to the program |
-| `ichor build FILE [-o OUT] [--release]` | produce an executable (`--release` optimises; the default is a fast debug build) |
-| `ichor check FILE` | type and ownership check only, no executable |
-| `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` items; `-k` filters by name |
+| `ichor run FILE [-- ARGS]` | compile and run a program |
+| `ichor build FILE [-o OUT] [--release]` | produce an executable |
+| `ichor check FILE` | type and ownership checks only |
+| `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` items |
 | `ichor emit-c FILE` | print the generated C |
 
-Exit status: `0` on success; `1` for compile errors, failing tests, or an error escaping
-`main`; `70` for a panic.
+Compile errors carry a code. [docs/diagnostics.md](docs/diagnostics.md) lists each with an
+example and a fix. Syntax highlighting for VS Code and Vim is in [`editors/`](editors/).
 
-Compile errors carry a code, listed with an example and a fix for each in
-[docs/diagnostics.md](docs/diagnostics.md):
-
-```
-error[E0401]: use of moved value `name`
-  --> path/file.ic:12:9
-   |
-12 |     println(name)
-   |             ^^^^ moved on line 11
-```
-
-### Working on the compiler
+To work on the compiler:
 
 ```sh
-npm install                 # development dependency: TypeScript, for type-checking only
-npx tsc --noEmit            # type-check the compiler
-node tests/run.mjs          # run the test suite (an optional argument filters by path)
+npm install                 # TypeScript, used only for type-checking
+npx tsc --noEmit
+node tests/run.mjs          # an optional argument filters by path
 ```
 
 ## Documentation
 
-- [docs/tour.md](docs/tour.md) — a guided tour of the whole language
-- [docs/ownership.md](docs/ownership.md) — the ownership model, why it is the way it is, and its trade-offs
-- [docs/errors.md](docs/errors.md) — error sets, `raise`, `?`, `else`, `catch`, `try`, panics
-- [docs/capabilities.md](docs/capabilities.md) — interfaces, `uses`, `with`, host capabilities
-- [docs/testing.md](docs/testing.md) — `test`, `assert`, `prop`, shrinking, the test runner
-- [docs/concurrency.md](docs/concurrency.md) — `group`, `gather`, `first`, channels, cancellation
-- [docs/stdlib.md](docs/stdlib.md) — standard library reference
-- [docs/diagnostics.md](docs/diagnostics.md) — every error code
-- [SPEC.md](SPEC.md) — the specification; where it and these pages disagree, the specification wins
+- [Tour](docs/tour.md)
+- [Ownership](docs/ownership.md), including its trade-offs
+- [Errors](docs/errors.md)
+- [Capabilities](docs/capabilities.md)
+- [Testing](docs/testing.md)
+- [Concurrency](docs/concurrency.md)
+- [Standard library](docs/stdlib.md)
+- [Diagnostics](docs/diagnostics.md)
+- [Specification](SPEC.md), which wins where it and the other pages disagree
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| [`bin/`](bin/) | the `ichor` launcher |
+| [`src/`](src/) | the compiler, in TypeScript |
+| [`runtime/`](runtime/) | the C runtime linked into every program |
+| [`std/`](std/) | the standard library, in Ichor |
+| [`tests/`](tests/) | the test suite |
+| [`examples/`](examples/) | example programs |
+| [`bench/`](bench/) | benchmark programs |
+| [`docs/`](docs/) | documentation |
+| [`editors/`](editors/) | editor support |
+| [`media/`](media/) | the demo video and the scripts that render it |
 
 ## Origins
 
@@ -303,14 +283,13 @@ on a memory model that is sound by construction.
 
 Ichor also draws on:
 
-- **Koka** and **Effekt** — capability passing
-- **Hylo** — mutable value semantics
-- **Zig** — error sets and test blocks
-- **Trio** — structured concurrency
+- Koka and Effekt, for capability passing
+- Hylo, for mutable value semantics
+- Zig, for error sets and test blocks
+- Trio, for structured concurrency
 
-Ichor is original work: it shares no code, text or examples with Blood or with the other
-languages named here. No benchmarks have been run, and this project makes no performance
-claims and no claims of comparison with any other language.
+Ichor is original work. It shares no code, text or examples with Blood or with the other
+languages named here.
 
 ## License
 
