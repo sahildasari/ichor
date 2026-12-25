@@ -1,0 +1,29 @@
+// `place[i] op= v` must evaluate the index expression once (SPEC §3: assignments are
+// statements; nothing permits evaluating an operand twice).
+struct Counter { n: u64 }
+
+fn tick(inout c: Counter) -> u64 {
+    c.n += 1
+    c.n
+}
+
+struct Cell { hits: i64 }
+
+fn main() {
+    var c = Counter { n: 0 }
+    var xs = [10, 20, 30, 40]
+    xs[tick(&c)] += 5
+    println("{xs} {c.n}")
+
+    var m: Map<u64, i64> = Map.new()
+    m[1] = 100
+    m[2] = 200
+    c.n = 0
+    m[tick(&c)] -= 1
+    println("{m} {c.n}")
+
+    var cells = [Cell { hits: 0 }, Cell { hits: 0 }, Cell { hits: 0 }]
+    c.n = 0
+    cells[tick(&c)].hits += 7
+    println("{cells[0].hits} {cells[1].hits} {cells[2].hits} {c.n}")
+}

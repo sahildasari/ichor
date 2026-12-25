@@ -1,0 +1,73 @@
+// bank ledger
+struct Account { id: u32, owner: str, balance: i64, history: List<Txn> } deriving Show
+enum Txn { Deposit(i64), Withdraw(i64), TransferIn { from: u32, amount: i64 }, TransferOut { to: u32, amount: i64 } } deriving Show, Eq
+
+struct Bank { accounts: Map<u32, Account>, next_id: u32, failed: List<str> }
+
+impl Bank {
+    fn new() -> Bank { Bank { accounts: Map.new(), next_id: 1, failed: [] } }
+    fn open(inout self, own owner: str) -> u32 {
+        let id = self.next_id
+        self.next_id += 1
+        self.accounts.insert(id, Account { id, owner, balance: 0, history: [] })
+        id
+    }
+    fn deposit(inout self, id: u32, amount: i64) -> Result<i64, str> {
+        if amount <= 0 { return Err("bad amount {amount}") }
+        if !self.accounts.has(id) { return Err("no account {id}") }
+        self.accounts[id].balance += amount
+        self.accounts[id].history.push(Deposit(amount))
+        Ok(self.accounts[id].balance)
+    }
+    fn withdraw(inout self, id: u32, amount: i64) -> Result<i64, str> {
+        if !self.accounts.has(id) { return Err("no account {id}") }
+        if self.accounts[id].balance < amount { return Err("insufficient funds in {id}: {self.accounts[id].balance} < {amount}") }
+        self.accounts[id].balance -= amount
+        self.accounts[id].history.push(Withdraw(amount))
+        Ok(self.accounts[id].balance)
+    }
+    fn transfer(inout self, from: u32, to: u32, amount: i64) -> bool {
+        if !self.accounts.has(from) || !self.accounts.has(to) || from == to {
+            self.failed.push("transfer {from}->{to}")
+            return false
+        }
+        if self.accounts[from].balance < amount {
+            self.failed.push("transfer {from}->{to} short by {amount - self.accounts[from].balance}")
+            return false
+        }
+        self.accounts[from].balance -= amount
+        self.accounts[to].balance += amount
+        self.accounts[from].history.push(TransferOut { to, amount })
+        self.accounts[to].history.push(TransferIn { from, amount })
+        true
+    }
+    fn total(self) -> i64 {
+        var t = 0
+        for (_, a) in self.accounts { t += a.balance }
+        t
+    }
+}
+
+fn main() {
+    var bank = Bank.new()
+    let a = bank.open("ada")
+    let b = bank.open("bob")
+    let c = bank.open("cy")
+    println("{bank.deposit(a, 500)} {bank.deposit(b, 120)} {bank.deposit(c, -4)} {bank.deposit(9, 1)}")
+    println("{bank.withdraw(a, 75)} {bank.withdraw(b, 121)}")
+    println("{bank.transfer(a, b, 200)} {bank.transfer(b, c, 1000)} {bank.transfer(b, b, 1)} {bank.transfer(c, a, 0)}")
+    println("{bank.total()} {bank.failed}")
+    for (id, acct) in bank.accounts {
+        println("{id} {acct.owner}: {acct.balance} {acct.history.len()}")
+    }
+    println("{bank.accounts[a]}")
+    match bank.withdraw(c, 1) {
+        Ok(left) => println("left {left}"),
+        Err(e) => println("error: {e}"),
+    }
+    let removed = bank.accounts.remove(b)
+    if let Some(acct) = removed {
+        println("closed {acct.owner} with {acct.balance}; last={acct.history.last()}")
+    }
+    println("{bank.accounts.keys()} {bank.accounts.len()} {bank.total()}")
+}

@@ -1,0 +1,115 @@
+// tokenizer + recursive descent evaluator
+enum Tok { Num(i64), Plus, Minus, Star, Slash, LParen, RParen, Ident(str), End } deriving Show, Eq
+
+struct Lexer { chars: List<char>, pos: u64 }
+
+impl Lexer {
+    fn new(s: str) -> Lexer { Lexer { chars: s.chars(), pos: 0 } }
+    fn peek(self) -> char? {
+        if self.pos < self.chars.len() { Some(self.chars[self.pos]) } else { None }
+    }
+    fn next(inout self) -> Tok {
+        while let Some(' ') = self.peek() { self.pos += 1 }
+        let Some(c) = self.peek() else { return End }
+        self.pos += 1
+        match c {
+            '+' => Plus,
+            '-' => Minus,
+            '*' => Star,
+            '/' => Slash,
+            '(' => LParen,
+            ')' => RParen,
+            '0'..='9' => {
+                var n = i64(u32(c)) - 48
+                while let Some(d) = self.peek() {
+                    if d < '0' || d > '9' { break }
+                    n = n * 10 + i64(u32(d)) - 48
+                    self.pos += 1
+                }
+                Num(n)
+            }
+            _ => {
+                var name = ""
+                name.push_char(c)
+                while let Some(d) = self.peek() {
+                    if !(d >= 'a' && d <= 'z') { break }
+                    name.push_char(d)
+                    self.pos += 1
+                }
+                Ident(name)
+            }
+        }
+    }
+}
+
+fn tokenize(s: str) -> List<Tok> {
+    var lx = Lexer.new(s)
+    var out: List<Tok> = []
+    loop {
+        let t = lx.next()
+        if t == End { break }
+        out.push(t)
+    }
+    out
+}
+
+struct Parser { toks: List<Tok>, pos: u64, vars: Map<str, i64> }
+
+impl Parser {
+    fn cur(self) -> Tok { if self.pos < self.toks.len() { self.toks[self.pos].clone() } else { End } }
+    fn expr(inout self) -> i64 {
+        var v = self.term()
+        loop {
+            match self.cur() {
+                Plus => { self.pos += 1; v += self.term() }
+                Minus => { self.pos += 1; v -= self.term() }
+                _ => break,
+            }
+        }
+        v
+    }
+    fn term(inout self) -> i64 {
+        var v = self.atom()
+        loop {
+            match self.cur() {
+                Star => { self.pos += 1; v *= self.atom() }
+                Slash => { self.pos += 1; v /= self.atom() }
+                _ => break,
+            }
+        }
+        v
+    }
+    fn atom(inout self) -> i64 {
+        let t = self.cur()
+        self.pos += 1
+        match t {
+            Num(n) => n,
+            Minus => -self.atom(),
+            Ident(name) => self.vars.get(name).unwrap_or(0),
+            LParen => {
+                let v = self.expr()
+                self.pos += 1
+                v
+            }
+            _ => panic("unexpected {t}"),
+        }
+    }
+}
+
+fn calc(s: str) -> i64 {
+    var vars: Map<str, i64> = Map.new()
+    vars.insert("x", 7)
+    vars.insert("yy", -3)
+    var p = Parser { toks: tokenize(s), pos: 0, vars }
+    p.expr()
+}
+
+fn main() {
+    println("{tokenize("12 + x*(3 - 4)")}")
+    println("{calc("1 + 2 * 3")}")
+    println("{calc("(1 + 2) * 3")}")
+    println("{calc("100 / 7 / 2 - -4")}")
+    println("{calc("x * x - yy * (2 + x)")}")
+    println("{calc("2 * (3 + (4 - (5 * 6))) / 3")}")
+    println("{calc("unknown + 1")}")
+}

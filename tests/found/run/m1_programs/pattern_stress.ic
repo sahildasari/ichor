@@ -1,0 +1,77 @@
+enum E { A(i64, str), B { n: i64, tag: str }, C(Option<Box<E>>), D(List<i64>, (i64, bool)), F } deriving Show, Eq
+enum R { Val(Result<Option<i64>, str>), Pair(E, E) } deriving Show
+struct S { e: E, k: i64 } deriving Show
+const TEN: i64 = 10
+const NAME: str = "const-name"
+fn f(e: E) -> str {
+    match e {
+        A(n, s) | B { n, tag: s } if n > 100 => "big {n} {s}",
+        A(0, _) | B { n: 0, .. } => "zero",
+        A(TEN, "ten") => "ten-ten",
+        A(TEN, s) => "ten-{s}",
+        A(1..=5, NAME) => "small-const",
+        A(n, "x") | A(n, "y") => "xy{n}",
+        A(-3..=-1, s) => "neg {s}",
+        A(_, _) => "other A",
+        B { tag: "t", n } => "t{n}",
+        B { .. } => "other B",
+        C(None) => "c-none",
+        C(Some(inner)) => "c[{f(*inner)}]",
+        D(_, (0, true)) => "d0t",
+        D(xs, (k, false)) if xs.len() > 1 => "d-list {xs[1]} {k}",
+        D(xs, (_, flag)) => "d {xs.len()} {flag}",
+        F => "f",
+    }
+}
+fn g(r: R) -> str {
+    match r {
+        Val(Ok(Some(0))) => "ok0",
+        Val(Ok(Some(n))) if n < 0 => "neg",
+        Val(Ok(Some(_))) => "pos",
+        Val(Ok(None)) => "none",
+        Val(Err("fatal")) => "FATAL",
+        Val(Err(m)) => "err:{m}",
+        Pair(F, F) => "ff",
+        Pair(A(a, _), A(b, _)) | Pair(B { n: a, .. }, B { n: b, .. }) => "same {a + b}",
+        Pair(F, other) | Pair(other, F) => "one f + {f(other)}",
+        Pair(_, _) => "mixed",
+    }
+}
+fn h(s: S) -> i64 {
+    match s {
+        S { e: A(n, _), k } | S { e: B { n, .. }, k } => n * k,
+        S { e: C(Some(b)), k: 1 } => match *b { F => -1, _ => -2 },
+        S { k, .. } => k,
+    }
+}
+fn bools(a: bool, b: bool, u: ()) -> i64 { match (a, b, u) { (true, true, ()) => 3, (true, false, _) => 2, (false, true, ()) => 1, (false, false, ()) => 0 } }
+fn fl(x: f64) -> str { match x { 1.5 => "1.5", -2.0 => "-2", _ => "?" } }
+fn u(x: u64) -> str { match x { 0 => "0", 18446744073709551615 => "max", 9223372036854775808..=18446744073709551614 => "high", _ => "low" } }
+fn i(x: i8) -> str { match x { -128..=-100 => "vlow", -99..=-1 => "neg", 0 => "0", 1..=126 => "pos", 127 => "max" } }
+fn main() {
+    let es = [A(500, "p"), B { n: 101, tag: "q" }, A(0, "z"), B { n: 0, tag: "t" }, A(10, "ten"), A(10, "eleven"), A(3, "const-name"), A(3, "x"), A(7, "y"),
+        A(-2, "m"), A(-9, "m"), B { n: 4, tag: "t" }, B { n: 4, tag: "u" }, C(None), C(Some(Box.new(C(Some(Box.new(A(10, "ten"))))))),
+        D([], (0, true)), D([1, 2], (5, false)), D([1], (5, false)), D([1, 2, 3], (5, true)), F]
+    for e in es { print("{f(e)}; ") }
+    println("")
+    let rs = [Val(Ok(Some(0))), Val(Ok(Some(-4))), Val(Ok(Some(4))), Val(Ok(None)), Val(Err("fatal")), Val(Err("meh")), Pair(F, F), Pair(A(1, ""), A(2, "")),
+        Pair(B { n: 5, tag: "" }, B { n: 6, tag: "" }), Pair(F, A(10, "ten")), Pair(C(None), F), Pair(A(1, ""), B { n: 1, tag: "" })]
+    for r in rs { print("{g(r)}; ") }
+    println("")
+    println("{h(S { e: A(3, ""), k: 4 })} {h(S { e: B { n: 5, tag: "" }, k: 6 })} {h(S { e: C(Some(Box.new(F))), k: 1 })} {h(S { e: C(Some(Box.new(D([], (0, false))))), k: 1 })} {h(S { e: C(None), k: 1 })} {h(S { e: F, k: 9 })}")
+    println("{bools(true, true, ())}{bools(true, false, ())}{bools(false, true, ())}{bools(false, false, ())} {fl(1.5)} {fl(-2.0)} {fl(0.0)} {u(0)} {u(u64.MAX)} {u(u64.MAX - 1)} {u(1 << 63)} {u((1 << 63) - 1)} {i(-128)} {i(-100)} {i(-99)} {i(0)} {i(126)} {i(127)}")
+    let b = Box.new(A(1, "boxed"))
+    let viaBox = 0
+    let inbox = match *b { A(n, s) => "{n}{s}", _ => "no" }
+    let lst = [Some("a"), None]
+    let from_elem = match lst[0] { Some(s) => s.len(), None => 0 }
+    let tup = (lst[1], lst[0], 5)
+    let from_tup = match tup { (None, Some(s), n) if n > 4 => s + "!", _ => "no" }
+    println("{inbox} {from_elem} {from_tup} {viaBox}")
+    if let A(n, _) | B { n, .. } = es[1] { println("iflet {n}") }
+    if let C(Some(bx)) = es[14] { if let C(Some(bx2)) = *bx { println("deep {bx2}") } } else if let F = es[0] { println("no") } else { println("else") }
+    var work = [F, A(1, "w"), C(None), B { n: 2, tag: "w" }]
+    var seen = 0
+    while let Some(A(n, _)) | Some(B { n, .. }) = work.pop() { seen += n }
+    println("{seen}")
+}

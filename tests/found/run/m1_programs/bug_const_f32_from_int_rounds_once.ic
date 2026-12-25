@@ -1,0 +1,12 @@
+// `f32.from(x)` is the nearest f32 (SPEC §2). 2^60 + 2^36 + 1 lies just above the midpoint of
+// two neighbouring f32 values, so it rounds up; going through f64 first lands exactly on the
+// midpoint and then rounds down. A `const` must agree with the same expression at run time.
+const N: i64 = 1152921573326323713
+const C: f32 = f32.from(N)
+
+fn id(x: i64) -> i64 { x }
+
+fn main() {
+    let r: f32 = f32.from(id(N))
+    println("{C} {r} {C == r}")
+}

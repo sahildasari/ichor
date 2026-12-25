@@ -1,0 +1,11 @@
+Some(-3) None negative zero! positive!
+Some((1, 2)) None 111 0 3
+-101 [9, 0, 2, 1, 0] [0]
+Ok(35) Err(underflow at +) Err(div0) Err(leftover 2) Err(bad op %) Ok(8)
+shadow 21
+15
+10 abczabcza
+54
+side
+fifteen () 43
+5 1515

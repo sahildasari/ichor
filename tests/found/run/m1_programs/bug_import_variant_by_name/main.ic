@@ -1,0 +1,11 @@
+// SPEC §4: enum variants are constructors in the enclosing module's scope, and
+// `import a.b.{X, f}` brings names of that module in bare. `kinds.Tool` already works, so
+// importing the variant by name must work too.
+import lib.kinds
+import lib.kinds.{Tool, Part}
+
+fn main() {
+    let a = Tool
+    let b = Part(3)
+    println("{a} {b} {kinds.rank(a)} {kinds.rank(b)} {kinds.rank(kinds.Tool)}")
+}

@@ -1,0 +1,24 @@
+//! panic: index out of range
+// Multiplying matrices of incompatible shapes walks off a row and must panic, not read junk.
+type Matrix = List<List<i64>>
+
+fn mul(a: Matrix, b: Matrix) -> Matrix {
+    var out: Matrix = []
+    for i in 0..a.len() {
+        var row: List<i64> = []
+        for j in 0..b[0].len() {
+            var acc = 0
+            for k in 0..a[i].len() { acc += a[i][k] * b[k][j] }
+            row.push(acc)
+        }
+        out.push(row)
+    }
+    out
+}
+
+fn main() {
+    let a: Matrix = [[1, 2, 3], [4, 5, 6]]
+    let b: Matrix = [[1, 2], [3, 4]]
+    println("{mul(b, a)}")
+    println("{mul(a, b)}")
+}

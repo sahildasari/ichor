@@ -1,0 +1,9 @@
+[a, b, c, f, d, e, g] 7
+[a, b, c, f, d, e] [g, a, b, c, f, d, e] [e]
+{a: 0, b: 7, c: 9, f: 11, d: 20, e: 20}
+21
+false true 11
+true false 10
+{bolt: 42, gear: 3, nut: 1} 46 None Some(3)
+21 false 6 (1, 1)
+{0, 2, 4, 6, 8} {0, 3, 6, 9} [0, 6] false

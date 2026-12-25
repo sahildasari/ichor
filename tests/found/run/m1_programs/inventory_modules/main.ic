@@ -1,0 +1,31 @@
+// multi-module inventory program
+import inv.item
+import inv.store as st
+import inv.item.{Item, Kind, describe}
+import util.fmt.{pad_left, pad_right, WIDTH}
+import util.fmt
+
+const WIDTH2: u64 = WIDTH * 2
+
+fn describe_all(s: st.Store) -> List<str> {
+    var out: List<str> = []
+    for it in s.items { out.push(describe(it)) }
+    out
+}
+
+fn main() {
+    var s = st.Store.new("depot")
+    s.add(Item { name: "hammer", kind: Tool, qty: 3, cents: 1299 })
+    s.add(item.make("apple", Kind.Food { days: 5 }, 40, 35))
+    s.add(item.make("widget", item.Part(7), 1000, 2))
+    s.add(item.make("hammer", Tool, 2, 1299))
+    println("{s.name} {s.items.len()} {WIDTH} {WIDTH2} {fmt.WIDTH}")
+    for line in describe_all(s) { println(line) }
+    println("{pad_left("7", 4, '0')}|{pad_right("ab", 5, '.')}|{fmt.pad_left("toolong", 3, ' ')}|")
+    println("{s.total_cents()} {fmt.money(s.total_cents())} {fmt.money(5)} {fmt.money(-250)}")
+    println("{s.find("apple")} {s.find("pear")}")
+    println("{s.take("hammer", 4)} {s.take("hammer", 4)} {s.take("ghost", 1)}")
+    println("{s.count_kind(Tool)} {s.count_kind(item.Part(0))} {st.merge_names(s, s)}")
+    let k: Kind = item.Food { days: 0 }
+    println("{k} {item.is_perishable(k)} {item.is_perishable(Tool)} {item.default_kind()}")
+}

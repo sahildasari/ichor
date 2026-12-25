@@ -1,0 +1,111 @@
+// generic binary heap, event simulation, LRU cache
+struct Heap<T> { data: List<T> } deriving Show
+impl<T: Ord + Copy> Heap<T> {
+    fn new() -> Heap<T> { Heap { data: [] } }
+    fn len(self) -> u64 { self.data.len() }
+    fn push(inout self, v: T) {
+        self.data.push(v)
+        var i = self.data.len() - 1
+        while i > 0 {
+            let parent = (i - 1) / 2
+            if self.data[i] < self.data[parent] { self.data.swap(i, parent); i = parent } else { break }
+        }
+    }
+    fn pop(inout self) -> T? {
+        if self.data.is_empty() { return None }
+        let last = self.data.len() - 1
+        self.data.swap(0, last)
+        let top = self.data.pop()
+        var i: u64 = 0
+        loop {
+            let l = 2 * i + 1
+            let r = l + 1
+            var small = i
+            if l < self.data.len() && self.data[l] < self.data[small] { small = l }
+            if r < self.data.len() && self.data[r] < self.data[small] { small = r }
+            if small == i { break }
+            self.data.swap(i, small)
+            i = small
+        }
+        top
+    }
+    fn peek(self) -> T? { self.data.first() }
+}
+
+enum Kind { Arrive, Start, Finish } deriving Show, Eq, Ord, Copy, Hash
+struct Event { time: u64, seq: u64, kind: Kind, job: u32 } deriving Show, Eq, Ord, Copy
+
+struct Lru { cap: u64, order: List<str>, vals: Map<str, i64>, hits: u64, misses: u64 }
+impl Lru {
+    fn new(cap: u64) -> Lru { Lru { cap, order: [], vals: Map.new(), hits: 0, misses: 0 } }
+    fn touch(inout self, k: str) {
+        if let Some(i) = self.order.index_of(k) { self.order.remove(i) }
+        self.order.push(k.clone())
+    }
+    fn get(inout self, k: str) -> i64? {
+        match self.vals.get(k) {
+            Some(v) => { self.hits += 1; self.touch(k); Some(v) }
+            None => { self.misses += 1; None }
+        }
+    }
+    fn put(inout self, k: str, v: i64) {
+        if !self.vals.has(k) && self.vals.len() == self.cap {
+            let victim = self.order.remove(0)
+            self.vals.remove(victim)
+        }
+        self.vals[k.clone()] = v
+        self.touch(k)
+    }
+}
+
+fn heap_sort<T: Ord + Copy>(xs: List<T>) -> List<T> {
+    var h: Heap<T> = Heap.new()
+    for x in xs { h.push(x) }
+    var out: List<T> = []
+    while let Some(x) = h.pop() { out.push(x) }
+    out
+}
+
+fn main() {
+    println("{heap_sort([5, 3, 9, 1, 4, 1, 8])} {heap_sort(['q', 'a', 'z'])} {heap_sort([(2, 'b'), (1, 'z'), (2, 'a')])} {heap_sort<f64>([])} {heap_sort([2.5, -1.0, 0.0])}")
+    var q: Heap<Event> = Heap.new()
+    var seq: u64 = 0
+    let arrivals: List<(u32, u64)> = [(1, 0), (2, 3), (3, 3), (4, 10)]
+    for (job, t) in arrivals {
+        q.push(Event { time: t, seq, kind: Arrive, job })
+        seq += 1
+    }
+    var busy_until: u64 = 0
+    var waiting: List<u32> = []
+    var log: List<str> = []
+    var counts: Map<Kind, u64> = Map.new()
+    while let Some(ev) = q.pop() {
+        counts[ev.kind] = counts.get(ev.kind).unwrap_or(0) + 1
+        match ev.kind {
+            Arrive => {
+                let start = max(ev.time, busy_until)
+                busy_until = start + 4
+                waiting.push(ev.job)
+                q.push(Event { time: start, seq, kind: Start, job: ev.job }); seq += 1
+            }
+            Start => {
+                log.push("t{ev.time} start j{ev.job} (queue {waiting.len()})")
+                q.push(Event { time: ev.time + 4, seq, kind: Finish, job: ev.job }); seq += 1
+            }
+            Finish => {
+                let i = waiting.index_of(ev.job).unwrap()
+                waiting.remove(i)
+                log.push("t{ev.time} done j{ev.job}")
+            }
+        }
+    }
+    for l in log { println(l) }
+    println("{counts} {q.len()} {q.peek()} {busy_until}")
+    var c = Lru.new(2)
+    c.put("a", 1); c.put("b", 2)
+    println("{c.get("a")} {c.get("z")}")
+    c.put("c", 3)
+    println("{c.get("b")} {c.get("a")} {c.get("c")} {c.order} {c.vals} hits={c.hits} misses={c.misses}")
+    c.put("a", 10); c.put("d", 4)
+    println("{c.order} {c.vals}")
+}

@@ -1,0 +1,136 @@
+// JSON-like value: build, pretty-print, query, structural ops
+enum Json {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(str),
+    Arr(List<Json>),
+    Obj(Map<str, Json>),
+} deriving Show, Eq
+
+fn escape(s: str) -> str {
+    var out = "\""
+    for c in s.chars() {
+        match c {
+            '"' => out.push("\\\""),
+            '\\' => out.push("\\\\"),
+            '\n' => out.push("\\n"),
+            '\t' => out.push("\\t"),
+            _ => out.push_char(c),
+        }
+    }
+    out.push("\"")
+    out
+}
+
+fn num_text(n: f64) -> str {
+    if n == n.floor() && n.abs() < 1e15 { i64.sat(n).show() } else { n.show() }
+}
+
+fn encode(j: Json) -> str {
+    match j {
+        Null => "null",
+        Bool(b) => b.show(),
+        Num(n) => num_text(n),
+        Str(s) => escape(s),
+        Arr(items) => {
+            var parts: List<str> = []
+            for it in items { parts.push(encode(it)) }
+            "[" + parts.join(",") + "]"
+        }
+        Obj(fields) => {
+            var parts: List<str> = []
+            for (k, v) in fields { parts.push(escape(k) + ":" + encode(v)) }
+            "\{" + parts.join(",") + "\}"
+        }
+    }
+}
+
+fn pretty(j: Json, depth: u64, inout out: str) {
+    let pad = "  ".repeat(depth + 1)
+    match j {
+        Arr(items) if !items.is_empty() => {
+            out.push("[\n")
+            for (i, it) in items.enumerate() {
+                out.push(pad)
+                pretty(it, depth + 1, &out)
+                if i + 1 < items.len() { out.push(",") }
+                out.push("\n")
+            }
+            out.push("  ".repeat(depth) + "]")
+        }
+        Obj(fields) if !fields.is_empty() => {
+            out.push("\{\n")
+            var i: u64 = 0
+            for (k, v) in fields {
+                out.push(pad + escape(k) + ": ")
+                pretty(v, depth + 1, &out)
+                i += 1
+                if i < fields.len() { out.push(",") }
+                out.push("\n")
+            }
+            out.push("  ".repeat(depth) + "\}")
+        }
+        other => out.push(encode(other)),
+    }
+}
+
+fn depth(j: Json) -> u64 {
+    match j {
+        Arr(items) => { var d: u64 = 0; for it in items { d = max(d, depth(it)) }; d + 1 }
+        Obj(fields) => { var d: u64 = 0; for (_, v) in fields { d = max(d, depth(v)) }; d + 1 }
+        _ => 0,
+    }
+}
+
+fn get_path(j: Json, path: List<str>) -> Json? {
+    if path.is_empty() { return Some(j.clone()) }
+    let rest = path.slice(1, path.len())
+    match j {
+        Obj(fields) => match fields.get(path[0]) {
+            Some(child) => get_path(child, rest),
+            None => None,
+        },
+        Arr(items) => {
+            var idx: u64 = 0
+            for c in path[0].chars() {
+                if c < '0' || c > '9' { return None }
+                idx = idx * 10 + u64(u32(c) - 48)
+            }
+            if idx < items.len() { get_path(items[idx], rest) } else { None }
+        }
+        _ => None,
+    }
+}
+
+fn sum_nums(j: Json) -> f64 {
+    match j {
+        Num(n) => n,
+        Arr(items) => { var t = 0.0; for it in items { t += sum_nums(it) }; t }
+        Obj(fields) => { var t = 0.0; for (_, v) in fields { t += sum_nums(v) }; t }
+        _ => 0.0,
+    }
+}
+
+fn obj(pairs: List<(str, Json)>) -> Json {
+    var m: Map<str, Json> = Map.new()
+    for (k, v) in pairs { m.insert(k.clone(), v.clone()) }
+    Obj(m)
+}
+
+fn main() {
+    let doc = obj([
+        ("name", Str("Ichor \"lang\"")),
+        ("version", Num(0.2)),
+        ("tags", Arr([Str("a\tb"), Null, Bool(true), Num(-3.0), Arr([])])),
+        ("nested", obj([("depth", Num(2.0)), ("empty", obj([])), ("list", Arr([Num(1.5), Num(2.5), obj([("k", Str("v\\"))])]))])),
+    ])
+    println(encode(doc))
+    var text = ""
+    pretty(doc, 0, &text)
+    println(text)
+    println("{depth(doc)} {depth(Null)} {sum_nums(doc)}")
+    println("{get_path(doc, ["nested", "list", "2", "k"])} {get_path(doc, ["tags", "3"])} {get_path(doc, ["tags", "9"])} {get_path(doc, ["name", "x"])} {get_path(doc, ["tags", "x1"])}")
+    println("{obj([("a", Num(1.0)), ("b", Null)]) == obj([("b", Null), ("a", Num(1.0))])} {Arr([Null, Bool(false)]) == Arr([Bool(false), Null])} {doc == doc.clone()}")
+    println("{Arr([Num(1.0), Str("s")])} {obj([("k", Arr([]))])}")
+}

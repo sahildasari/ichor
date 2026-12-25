@@ -1,0 +1,8 @@
+//! error: E0101 @6
+// SPEC §1: only *newlines* are ignored after a token that cannot end an expression. A `;`
+// always ends the statement, so `1 +; 2` is malformed (it is accepted and evaluates to 3).
+// The same leak lets `;` separate struct fields, enum variants and match arms.
+fn main() {
+    let x = 1 +; 2
+    println("{x}")
+}

@@ -1,0 +1,108 @@
+// tiny interpreter over an enum AST with statements and environment
+enum Expr {
+    Lit(i64),
+    Var(str),
+    Bin(Box<Expr>, Op, Box<Expr>),
+    Neg(Box<Expr>),
+    IfZ { cond: Box<Expr>, then: Box<Expr>, other: Box<Expr> },
+} deriving Show, Eq
+
+enum Op { Add, Sub, Mul, Div, Lt } deriving Show, Eq, Copy
+
+enum Stmt {
+    Assign(str, Expr),
+    Print(Expr),
+    While(Expr, List<Stmt>),
+} deriving Show
+
+enum Value { Int(i64), Fail(str) } deriving Show, Eq
+
+fn eval(e: Expr, env: Map<str, i64>) -> Value {
+    match e {
+        Lit(n) => Int(n),
+        Var(name) => match env.get(name) {
+            Some(v) => Int(v),
+            None => Fail("unbound {name}"),
+        },
+        Neg(inner) => match eval(*inner, env) {
+            Int(v) => Int(-v),
+            f => f,
+        },
+        Bin(l, op, r) => {
+            let a = match eval(*l, env) { Int(v) => v, Fail(m) => return Fail(m) }
+            let b = match eval(*r, env) { Int(v) => v, Fail(m) => return Fail(m) }
+            match op {
+                Add => Int(a + b),
+                Sub => Int(a - b),
+                Mul => Int(a * b),
+                Div => if b == 0 { Fail("div by zero") } else { Int(a / b) },
+                Lt => Int(if a < b { 1 } else { 0 }),
+            }
+        }
+        IfZ { cond, then, other } => match eval(*cond, env) {
+            Int(0) => eval(*then, env),
+            Int(_) => eval(*other, env),
+            Fail(m) => Fail(m),
+        },
+    }
+}
+
+fn run(prog: List<Stmt>, inout env: Map<str, i64>, inout out: List<str>) -> bool {
+    for s in prog {
+        match s {
+            Assign(name, e) => match eval(e, env) {
+                Int(v) => { env[name.clone()] = v }
+                Fail(m) => { out.push("error: {m}"); return false }
+            },
+            Print(e) => match eval(e, env) {
+                Int(v) => out.push(v.show()),
+                Fail(m) => { out.push("error: {m}"); return false }
+            },
+            While(c, body) => {
+                var guard = 0
+                loop {
+                    match eval(c, env) {
+                        Int(0) => break,
+                        Int(_) => {}
+                        Fail(m) => { out.push("error: {m}"); return false }
+                    }
+                    if !run(body, &env, &out) { return false }
+                    guard += 1
+                    if guard > 1000 { out.push("too many iterations"); return false }
+                }
+            }
+        }
+    }
+    true
+}
+
+fn bin(l: Expr, op: Op, r: Expr) -> Expr { Bin(Box.new(l), op, Box.new(r)) }
+fn v(name: str) -> Expr { Var(name) }
+
+fn main() {
+    // factorial of 10, and sum 1..10
+    let prog = [
+        Assign("n", Lit(10)),
+        Assign("acc", Lit(1)),
+        Assign("sum", Lit(0)),
+        While(bin(Lit(0), Lt, v("n")), [
+            Assign("acc", bin(v("acc"), Mul, v("n"))),
+            Assign("sum", bin(v("sum"), Add, v("n"))),
+            Assign("n", bin(v("n"), Sub, Lit(1))),
+        ]),
+        Print(v("acc")),
+        Print(v("sum")),
+        Print(IfZ { cond: Box.new(v("n")), then: Box.new(Lit(111)), other: Box.new(Lit(222)) }),
+        Print(Neg(Box.new(bin(v("acc"), Div, Lit(7))))),
+        Print(bin(Lit(1), Div, bin(v("n"), Mul, Lit(5)))),
+        Print(Lit(999)),
+    ]
+    var env: Map<str, i64> = Map.new()
+    var out: List<str> = []
+    let ok = run(prog, &env, &out)
+    println("{ok} {out}")
+    println("{env}")
+    println("{eval(v("zz"), env)} {eval(Neg(Box.new(v("q"))), env)}")
+    println("{prog[3]}")
+    println("{bin(Lit(1), Add, Lit(2)) == bin(Lit(1), Add, Lit(2))} {bin(Lit(1), Add, Lit(2)) == bin(Lit(1), Sub, Lit(2))}")
+}

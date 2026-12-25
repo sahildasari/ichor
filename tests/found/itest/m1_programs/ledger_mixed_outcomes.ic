@@ -1,0 +1,43 @@
+//! tests: 3 passed, 9 failed
+// Mixed outcomes: failed asserts (with and without messages, in helpers and loops) and
+// panics (overflow, index, unwrap, division) each fail only their own test.
+struct Money { cents: i64 } deriving Show, Eq, Ord
+enum Tx { In(Money), Out(Money) } deriving Show, Eq
+fn apply(bal: Money, t: Tx) -> Money? {
+    match t {
+        In(m) => Some(Money { cents: bal.cents + m.cents }),
+        Out(m) => if m > bal { None } else { Some(Money { cents: bal.cents - m.cents }) },
+    }
+}
+fn helper_check(xs: List<i64>) { assert xs.len() == 2, "helper len" }
+test "deposit" {
+    assert apply(Money { cents: 5 }, In(Money { cents: 6 })) == Some(Money { cents: 11 })
+}
+test "overdraw gives none" {
+    assert apply(Money { cents: 5 }, Out(Money { cents: 6 })) == None
+    assert apply(Money { cents: 5 }, Out(Money { cents: 5 })) == Some(Money { cents: 1 }), "exact"
+    println("not reached")
+}
+test "panic overflow" {
+    var x: u8 = 250
+    for _ in 0..10 { x += 1 }
+    assert x == 0
+}
+test "index panic" {
+    let xs = [1]
+    assert xs[3] == 1
+}
+test "lists" {
+    var xs = [3, 1, 2]
+    xs.sort()
+    assert xs == [1, 2, 3]
+    assert xs != [1, 2, 3], "expected failure"
+}
+test "helper assert in fn" { helper_check([1]) }
+test "plain bool" { let ok = false; assert ok }
+test "early return" { if true { return }; assert false }
+test "loop with assert" { for i in 0..5 { assert i < 3, "i too big {i}" } }
+test "unwrap none" { let o: i64? = None; assert o.unwrap() == 1 }
+test "div zero" { let z = 0; assert 1 / z == 0 }
+test "last ok" { assert "a" < "b" }
+fn main() { println("main not run") }

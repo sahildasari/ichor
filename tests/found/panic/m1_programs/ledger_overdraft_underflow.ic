@@ -1,0 +1,20 @@
+//! panic: integer overflow
+// An unsigned balance must not wrap below zero: the withdrawal that overdraws panics.
+struct Account { owner: str, cents: u32 } deriving Show
+
+impl Account {
+    fn withdraw(inout self, amount: u32) -> u32 {
+        self.cents -= amount
+        self.cents
+    }
+}
+
+fn main() {
+    var acct = Account { owner: "ada", cents: 500 }
+    var left: List<u32> = []
+    let amounts: List<u32> = [200, 250, 100]
+    for amount in amounts {
+        left.push(acct.withdraw(amount))
+    }
+    println("{left} {acct}")
+}

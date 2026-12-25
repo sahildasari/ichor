@@ -1,0 +1,33 @@
+import util.fmt
+
+pub enum Kind { Tool, Food { days: i64 }, Part(u32) } deriving Show, Eq
+
+pub struct Item { name: str, kind: Kind, qty: i64, cents: i64 } deriving Show, Eq
+
+pub fn make(own name: str, own kind: Kind, qty: i64, cents: i64) -> Item {
+    Item { name, kind, qty, cents }
+}
+
+pub fn describe(it: Item) -> str {
+    let tag = match it.kind {
+        Tool => "T",
+        Food { days } if days < 3 => "F!",
+        Food { .. } => "F",
+        Part(n) => "P{n}",
+    }
+    "{fmt.pad_right(it.name, fmt.WIDTH, ' ')}{fmt.pad_left(tag, 3, ' ')} x{it.qty} @ {fmt.money(it.cents)}"
+}
+
+pub fn is_perishable(k: Kind) -> bool {
+    match k { Food { .. } => true, _ => false }
+}
+
+pub fn default_kind() -> Kind { helper() }
+fn helper() -> Kind { Part(1) }
+
+pub fn same_kind(a: Kind, b: Kind) -> bool {
+    match (a, b) {
+        (Tool, Tool) | (Food { .. }, Food { .. }) | (Part(_), Part(_)) => true,
+        _ => false,
+    }
+}

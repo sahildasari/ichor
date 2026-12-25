@@ -1,0 +1,5 @@
+false [3628800, 55, 111, -518400, error: div by zero]
+{n: 0, acc: 3628800, sum: 55}
+Fail(unbound zz) Fail(unbound q)
+While(Bin(Lit(0), Lt, Var(n)), [Assign(acc, Bin(Var(acc), Mul, Var(n))), Assign(sum, Bin(Var(sum), Add, Var(n))), Assign(n, Bin(Var(n), Sub, Lit(1)))])
+true false

@@ -1,0 +1,8 @@
+pub enum Kind { Tool, Part(i64) } deriving Show
+
+pub fn rank(k: Kind) -> i64 {
+    match k {
+        Tool => 0,
+        Part(n) => n,
+    }
+}

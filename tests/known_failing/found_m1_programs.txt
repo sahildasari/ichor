@@ -1,0 +1,7 @@
+tests/found/run/m1_programs/bug_compound_assign_index_once.ic # BUG: `place[i] op= v` (and `m[k] op= v`, `xs[i].f op= v`) evaluates the index expression twice, reading one element and writing another
+tests/found/run/m1_programs/bug_option_default_any_payload.ic # BUG: `Option<T>` is `Default` only when `T` is; SPEC §7 says its default is `None` (so `take(&opt)` is rejected with E0602)
+tests/found/run/m1_programs/bug_const_f32_from_int_rounds_once.ic # BUG: `f32.from(int)` in a `const` rounds through f64 first and differs from the run-time result
+tests/found/run/m1_programs/bug_f32_literal_nearest.ic # BUG: an f32 literal is rounded to f64 and then to f32, not to the nearest f32
+tests/found/run/m1_programs/bug_guard_or_pattern_many_alternatives.ic # BUG: a guarded arm whose or-patterns expand to more than 32 combinations stops retrying the guard per alternative
+tests/found/run/m1_programs/bug_import_variant_by_name # BUG: `import m.{Variant}` is E0203 although variants are in the module's scope and `m.Variant` works
+tests/found/reject/m1_programs/bug_semicolon_is_not_a_newline.ic # BUG: `;` is skipped like a newline after an operator, `.`, `,` and inside `{}` lists, so `1 +; 2` compiles

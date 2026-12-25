@@ -1,0 +1,61 @@
+// hashing / equality / ordering of structural types
+enum Key { Name(str), Id(u32), Pair(i64, i64), Nested(List<Option<str>>), Unit } deriving Show, Eq, Hash, Ord
+struct Rec { tags: Set<str>, attrs: Map<str, i64> } deriving Show, Eq, Hash
+
+fn set_of(xs: List<i64>) -> Set<i64> {
+    var s: Set<i64> = Set.new()
+    for x in xs { s.insert(x) }
+    s
+}
+fn map_of(ks: List<str>, vs: List<i64>) -> Map<str, i64> {
+    var m: Map<str, i64> = Map.new()
+    for (i, k) in ks.enumerate() { m[k.clone()] = vs[i] }
+    m
+}
+fn tags(xs: List<str>) -> Set<str> {
+    var s: Set<str> = Set.new()
+    for x in xs { s.insert(x.clone()) }
+    s
+}
+fn ord_name(o: Ordering) -> str { match o { Less => "<", Equal => "=", Greater => ">" } }
+
+fn main() {
+    var m: Map<Key, i64> = Map.new()
+    let keys = [Name("a"), Id(1), Pair(1, 2), Nested([Some("x"), None]), Unit, Name("a"), Pair(2, 1), Nested([None, Some("x")]), Id(1), Nested([])]
+    for (i, k) in keys.enumerate() { m[k.clone()] = i64.try(i).unwrap() }
+    println("{m.len()} {m}")
+    println("{m[Name("a")]} {m[Id(1)]} {m.get(Name("b"))} {m.has(Nested([]))} {m.has(Nested([None]))}")
+    var sorted = keys.clone()
+    sorted.sort()
+    println("{sorted}")
+    println("{set_of([1, 2, 3]) == set_of([3, 2, 1])} {set_of([1, 2]) == set_of([1, 2, 3])} {set_of([]) == set_of([])}")
+    println("{map_of(["a", "b"], [1, 2]) == map_of(["b", "a"], [2, 1])} {map_of(["a", "b"], [1, 2]) == map_of(["b", "a"], [1, 2])}")
+    var ss: Set<Set<i64>> = Set.new()
+    println("{ss.insert(set_of([1, 2]))} {ss.insert(set_of([2, 1]))} {ss.insert(set_of([]))} {ss.insert(set_of([2]))} {ss.len()} {ss}")
+    var mm: Map<Map<str, i64>, str> = Map.new()
+    mm[map_of(["x", "y"], [1, 2])] = "first"
+    mm[map_of(["y", "x"], [2, 1])] = "second"
+    mm[map_of(["y", "x"], [1, 2])] = "third"
+    println("{mm.len()} {mm}")
+    let r1 = Rec { tags: tags(["a", "b"]), attrs: map_of(["k"], [1]) }
+    let r2 = Rec { tags: tags(["b", "a"]), attrs: map_of(["k"], [1]) }
+    var rs: Set<Rec> = Set.new()
+    println("{r1 == r2} {rs.insert(r1.clone())} {rs.insert(r2.clone())} {rs.has(r1)} {rs.len()}")
+    var lk: Map<List<i64>, str> = Map.new()
+    lk[[1, 2]] = "a"; lk[[2, 1]] = "b"; lk[[]] = "c"; lk[[1, 2]] = "d"
+    println("{lk} {lk[[]]}")
+    var ok: Map<Option<(str, bool)>, i64> = Map.new()
+    ok[None] = 0; ok[Some(("t", true))] = 1; ok[Some(("t", false))] = 2; ok[None] += 10
+    println("{ok}")
+    var bk: Set<Box<str>> = Set.new()
+    println("{bk.insert(Box.new("q"))} {bk.insert(Box.new("q"))} {bk}")
+    var fk: Set<(char, u8, bool, ())> = Set.new()
+    println("{fk.insert(('a', 1, true, ()))} {fk.insert(('a', 1, true, ()))} {fk.insert(('a', 1, false, ()))} {fk}")
+    println("{ord_name([1, 2].cmp([1, 2, 0]))} {ord_name(Some(1).cmp(None))} {ord_name((1, "b").cmp((1, "a")))} {ord_name("".cmp(""))} {ord_name(Box.new(3).cmp(Box.new(4)))}")
+    println("{[1, 2] < [1, 3]} {[2] > [1, 9, 9]} {None < Some(0)} {Some(2) > Some(1)} {(1, 2) <= (1, 2)} {[[1], [2]] == [[1], [2]]} {Unit > Name("zzz")}")
+    let res: List<Result<i64, str>> = [Err("b"), Ok(2), Err("a"), Ok(1)]
+    var rsorted = res.clone()
+    rsorted.sort()
+    println("{rsorted} {Ok(1) == res[3]} {res.contains(Err("a"))} {res.index_of(Ok(2))}")
+    println("{max([1, 2], [1, 1, 5])} {min(Some("b"), Some("a"))} {max(1.5, 2.5)} {min('a', 'B')} {max(true, false)}")
+}

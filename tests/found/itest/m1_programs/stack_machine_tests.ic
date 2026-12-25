@@ -1,0 +1,99 @@
+//! tests: 6 passed, 0 failed
+// A small stack machine with its tests next to it.
+enum Op { Push(i64), Add, Mul, Dup, Swap, Drop, Jz(u64), Jmp(u64), Halt } deriving Show, Eq, Copy
+
+struct Vm { stack: List<i64>, pc: u64, steps: u64 } deriving Show, Eq
+
+enum Stop { Halted(i64?), Underflow(u64), BadJump(u64), OutOfFuel } deriving Show, Eq
+
+impl Vm {
+    fn new() -> Vm { Vm { stack: [], pc: 0, steps: 0 } }
+
+    fn pop2(inout self) -> (i64, i64)? {
+        if self.stack.len() < 2 { return None }
+        let b = self.stack.pop().unwrap()
+        let a = self.stack.pop().unwrap()
+        Some((a, b))
+    }
+
+    fn run(inout self, prog: List<Op>, fuel: u64) -> Stop {
+        loop {
+            if self.steps == fuel { return OutOfFuel }
+            if self.pc >= prog.len() { return BadJump(self.pc) }
+            let at = self.pc
+            self.steps += 1
+            self.pc += 1
+            match prog[at] {
+                Push(v) => self.stack.push(v),
+                Add | Mul => {
+                    let Some((a, b)) = self.pop2() else { return Underflow(at) }
+                    self.stack.push(if prog[at] == Add { a + b } else { a * b })
+                }
+                Dup => match self.stack.last() {
+                    Some(v) => self.stack.push(v),
+                    None => return Underflow(at),
+                },
+                Swap => {
+                    let Some((a, b)) = self.pop2() else { return Underflow(at) }
+                    self.stack.push(b)
+                    self.stack.push(a)
+                }
+                Drop => { if self.stack.pop().is_none() { return Underflow(at) } }
+                Jz(target) => match self.stack.pop() {
+                    Some(0) => { self.pc = target }
+                    Some(_) => {}
+                    None => return Underflow(at),
+                },
+                Jmp(target) => { self.pc = target }
+                Halt => return Halted(self.stack.last()),
+            }
+        }
+    }
+}
+
+fn run(prog: List<Op>) -> Stop {
+    var vm = Vm.new()
+    vm.run(prog, 1000)
+}
+
+test "arithmetic" {
+    assert run([Push(2), Push(3), Add, Push(4), Mul, Halt]) == Halted(Some(20))
+    assert run([Halt]) == Halted(None)
+}
+
+test "stack shuffling" {
+    assert run([Push(1), Push(2), Swap, Drop, Dup, Add, Halt]) == Halted(Some(4))
+}
+
+test "underflow reports the instruction" {
+    assert run([Push(1), Add, Halt]) == Underflow(1)
+    assert run([Drop]) == Underflow(0)
+    assert run([Dup]) == Underflow(0)
+    assert run([Jz(0)]) == Underflow(0)
+}
+
+test "countdown loop" {
+    // n = 5; while n != 0 { n = n + -1 }
+    let prog = [Push(5), Dup, Jz(7), Push(-1), Add, Jmp(1), Halt, Halt]
+    var vm = Vm.new()
+    assert vm.run(prog, 1000) == Halted(Some(0))
+    assert vm.steps == 29, "steps were {vm.steps}"
+    assert vm.stack == [0]
+}
+
+test "runaway programs stop" {
+    var vm = Vm.new()
+    assert vm.run([Jmp(0)], 50) == OutOfFuel
+    assert vm.steps == 50
+    assert run([Jmp(9)]) == BadJump(9)
+    assert run([Push(1)]) == BadJump(1)
+}
+
+test "machines compare structurally" {
+    var a = Vm.new()
+    var b = Vm.new()
+    a.run([Push(1), Halt], 10)
+    assert a != b
+    b.run([Push(1), Halt], 10)
+    assert a == b
+}

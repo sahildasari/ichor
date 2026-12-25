@@ -1,0 +1,27 @@
+{"name":"Ichor \"lang\"","version":0.2,"tags":["a\tb",null,true,-3,[]],"nested":{"depth":2,"empty":{},"list":[1.5,2.5,{"k":"v\\"}]}}
+{
+  "name": "Ichor \"lang\"",
+  "version": 0.2,
+  "tags": [
+    "a\tb",
+    null,
+    true,
+    -3,
+    []
+  ],
+  "nested": {
+    "depth": 2,
+    "empty": {},
+    "list": [
+      1.5,
+      2.5,
+      {
+        "k": "v\\"
+      }
+    ]
+  }
+}
+4 0 3.2
+Some(Str(v\)) Some(Num(-3.0)) None None None
+true false true
+Arr([Num(1.0), Str(s)]) Obj({k: Arr([])})

@@ -1,0 +1,115 @@
+// control-flow-as-expression stress
+enum Tok { N(i64), Op(char), End } deriving Show, Eq, Copy
+
+fn first_neg(xs: List<i64>) -> i64? {
+    for x in xs { if x < 0 { return Some(x) } }
+    None
+}
+fn classify(x: i64) -> str {
+    let label = if x < 0 { return "negative" } else if x == 0 { "zero" } else { "positive" }
+    label + "!"
+}
+fn find_pair(xs: List<i64>, target: i64) -> (u64, u64)? {
+    for i in 0..xs.len() {
+        for j in i + 1..xs.len() {
+            if xs[i] + xs[j] == target { return Some((i, j)) }
+        }
+    }
+    None
+}
+fn collatz(n: u64) -> u64 {
+    var steps: u64 = 0
+    var x = n
+    loop {
+        if x == 1 { break steps }
+        x = if x % 2 == 0 { x / 2 } else { 3 * x + 1 }
+        steps += 1
+    }
+}
+fn must(o: i64?) -> i64 {
+    match o { Some(v) => v, None => panic("missing") }
+}
+fn sign(x: i64) -> i64 { if x > 0 { 1 } else if x < 0 { -1 } else { 0 } }
+fn digits(n: u64) -> List<u8> {
+    if n == 0 { return [0] }
+    var out: List<u8> = []
+    var x = n
+    while x > 0 { out.push(u8.wrap(x % 10)); x /= 10 }
+    out.reverse()
+    out
+}
+fn rpn(toks: List<Tok>) -> Result<i64, str> {
+    var st: List<i64> = []
+    for t in toks {
+        match t {
+            N(v) => st.push(v),
+            Op(c) => {
+                let b = match st.pop() { Some(v) => v, None => return Err("underflow at {c}") }
+                let Some(a) = st.pop() else { return Err("underflow at {c}") }
+                st.push(match c {
+                    '+' => a + b,
+                    '-' => a - b,
+                    '*' => a * b,
+                    '/' => { if b == 0 { return Err("div0") }; a / b }
+                    _ => return Err("bad op {c}"),
+                })
+            }
+            End => break,
+        }
+    }
+    if st.len() == 1 { Ok(st[0]) } else { Err("leftover {st.len()}") }
+}
+
+fn main() {
+    println("{first_neg([1, 2, -3, -4])} {first_neg([])} {classify(-1)} {classify(0)} {classify(5)}")
+    println("{find_pair([1, 5, 9, 14], 14)} {find_pair([1, 2], 99)} {collatz(27)} {collatz(1)} {must(Some(3))}")
+    println("{sign(-9)}{sign(0)}{sign(4)} {digits(90210)} {digits(0)}")
+    println("{rpn([N(3), N(4), Op('+'), N(5), Op('*')])} {rpn([N(1), Op('+')])} {rpn([N(1), N(0), Op('/')])} {rpn([N(1), N(2)])} {rpn([N(1), N(2), Op('%')])} {rpn([N(8), End, Op('?')])}")
+    var x = 10
+    let y = {
+        let x = x * 2
+        let x = x + 1
+        x
+    }
+    { let x = "shadow"; println("{x} {y}") }
+    x += if y > 20 { let x = 5; x } else { 0 }
+    println("{x}")
+    var acc: List<str> = []
+    var i = 0
+    let found = loop {
+        i += 1
+        let r = match i % 4 {
+            0 => { acc.push("z"); continue }
+            1 => "a",
+            2 => { if i > 9 { break i }; "b" }
+            _ => "c",
+        }
+        acc.push(r)
+        if i > 100 { break -1 }
+    }
+    println("{found} {acc.join("")}")
+    var outer = 0
+    for a in 0..5 {
+        for b in 0..5 {
+            if b > a { break }
+            if (a + b) % 2 == 1 { continue }
+            outer += a * b
+        }
+        while true { outer += 1; if outer % 3 == 0 { break } }
+    }
+    println("{outer}")
+    let nested = if x > 0 { if x > 100 { "huge" } else { match x { 15 => "fifteen", _ => "some" } } } else { "neg" }
+    let unit: () = if x > 0 { println("side") }
+    let n = [1, 2, 3][if x > 10 { 2 } else { 0 }] + { let t = 4; t } * match nested { "fifteen" => 10, _ => 0 }
+    println("{nested} {unit} {n}")
+    var w = 0
+    while { w += 1; w < 5 } { if w == 3 { continue } }
+    let empty: List<i64> = []
+    for _ in empty { panic("never") }
+    for _ in 5..5 { panic("never") }
+    for _ in 5..=4 { panic("never") }
+    var cnt = 0
+    let lo: u8 = 250
+    for k in lo..=255 { cnt += i64(k) }
+    println("{w} {cnt}")
+}

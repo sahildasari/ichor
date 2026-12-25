@@ -1,0 +1,78 @@
+// game of life on a torus
+const W: u64 = 8
+const H: u64 = 6
+const GENS: i64 = 4
+
+struct Grid { cells: List<List<bool>> } deriving Eq, Show
+
+impl Grid {
+    fn empty() -> Grid {
+        var cells: List<List<bool>> = []
+        for _ in 0..H { cells.push(List.filled(W, false)) }
+        Grid { cells }
+    }
+    fn set(inout self, r: u64, c: u64) { self.cells[r][c] = true }
+    fn neighbours(self, r: u64, c: u64) -> u8 {
+        var n: u8 = 0
+        for dr in [H - 1, 0, 1] {
+            for dc in [W - 1, 0, 1] {
+                if dr == 0 && dc == 0 { continue }
+                if self.cells[(r + dr) % H][(c + dc) % W] { n += 1 }
+            }
+        }
+        n
+    }
+    fn step(self) -> Grid {
+        var next = Grid.empty()
+        for r in 0..H {
+            for c in 0..W {
+                let alive = self.cells[r][c]
+                let n = self.neighbours(r, c)
+                next.cells[r][c] = match (alive, n) {
+                    (true, 2) | (true, 3) => true,
+                    (false, 3) => true,
+                    _ => false,
+                }
+            }
+        }
+        next
+    }
+    fn render(self) -> str {
+        var s = ""
+        for row in self.cells {
+            for cell in row { s.push(if cell { "#" } else { "." }) }
+            s.push("\n")
+        }
+        s
+    }
+    fn population(self) -> u64 {
+        var n: u64 = 0
+        for row in self.cells { for cell in row { if cell { n += 1 } } }
+        n
+    }
+}
+
+fn main() {
+    var g = Grid.empty()
+    // glider
+    g.set(0, 1); g.set(1, 2); g.set(2, 0); g.set(2, 1); g.set(2, 2)
+    // blinker
+    g.set(4, 5); g.set(4, 6); g.set(4, 7)
+    print(g.render())
+    for gen in 1..=GENS {
+        g = g.step()
+        println("gen {gen} pop {g.population()}")
+        print(g.render())
+    }
+    var seen: List<Grid> = []
+    var cur = g.clone()
+    var period = 0
+    loop {
+        if seen.contains(cur) { break }
+        seen.push(cur.clone())
+        cur = cur.step()
+        period += 1
+        if period > 200 { break }
+    }
+    println("cycle detected after {period} steps, index {seen.index_of(cur)}")
+}

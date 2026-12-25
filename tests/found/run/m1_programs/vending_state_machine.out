@@ -1,0 +1,14 @@
+Green Yellow Red Green Red Green Yellow Red Green 
+{Green: 4, Yellow: 2, Red: 3}
+true true Yellow Green
+Coin(100) -> HasMoney(100)
+Select(cola) -> HasMoney(100)
+Coin(100) -> HasMoney(200)
+Select(cola) -> Dispensing { item: cola, change: 50 }
+Coin(5) -> Dispensing { item: cola, change: 50 }
+Take -> HasMoney(50)
+Select(gum) -> Dispensing { item: gum, change: 0 }
+Take -> Idle
+Kick -> Broken(kicked while idle)
+Coin(1) -> Broken(kicked while idle)
+false false

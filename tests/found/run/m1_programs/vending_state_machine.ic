@@ -1,0 +1,78 @@
+// state machine: traffic light + vending machine
+enum Light { Red, Green, Yellow } deriving Show, Eq, Copy, Hash, Ord
+enum Event { Tick, Emergency, Reset } deriving Show, Eq, Copy
+
+fn step(l: Light, e: Event) -> Light {
+    match (l, e) {
+        (_, Emergency) => Red,
+        (_, Reset) => Red,
+        (Red, Tick) => Green,
+        (Green, Tick) => Yellow,
+        (Yellow, Tick) => Red,
+    }
+}
+
+enum Vend {
+    Idle,
+    HasMoney(u32),
+    Dispensing { item: str, change: u32 },
+    Broken(str),
+} deriving Show, Eq
+
+enum Input { Coin(u32), Select(str), Kick, Take } deriving Show
+
+fn price(item: str) -> u32? {
+    match item {
+        "cola" => Some(150),
+        "gum" => Some(50),
+        _ => None,
+    }
+}
+
+fn vend(own s: Vend, own i: Input) -> Vend {
+    match s {
+        Broken(why) => Broken(why),
+        Idle => match i {
+            Coin(c) => HasMoney(c),
+            Kick => Broken("kicked while idle"),
+            _ => Idle,
+        },
+        HasMoney(m) => match i {
+            Coin(c) => HasMoney(m + c),
+            Select(name) => match price(name) {
+                Some(p) if p <= m => Dispensing { item: name, change: m - p },
+                Some(_) => HasMoney(m),
+                None => HasMoney(m),
+            },
+            Kick => Broken("kicked with {m} inside"),
+            Take => Idle,
+        },
+        Dispensing { item, change } => match i {
+            Take => if change > 0 { HasMoney(change) } else { Idle },
+            _ => Dispensing { item, change },
+        },
+    }
+}
+
+fn main() {
+    var l = Red
+    var seen: Map<Light, i64> = Map.new()
+    let events = [Tick, Tick, Tick, Tick, Emergency, Tick, Tick, Reset, Tick]
+    for e in events {
+        l = step(l, e)
+        let n = seen.get(l).unwrap_or(0)
+        seen[l] = n + 1
+        print("{l} ")
+    }
+    println("")
+    println("{seen}")
+    println("{Red < Green} {Yellow > Green} {max(Red, Yellow)} {min(Green, Yellow)}")
+
+    var s = Idle
+    let inputs = [Coin(100), Select("cola"), Coin(100), Select("cola"), Coin(5), Take, Select("gum"), Take, Kick, Coin(1)]
+    for i in inputs {
+        s = vend(s, i.clone())
+        println("{i} -> {s}")
+    }
+    println("{s == Broken("kicked with 0 inside")} {s == Idle}")
+}

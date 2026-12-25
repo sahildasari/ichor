@@ -1,0 +1,16 @@
+8 {Name(a): 5, Id(1): 8, Pair(1, 2): 2, Nested([Some(x), None]): 3, Unit: 4, Pair(2, 1): 6, Nested([None, Some(x)]): 7, Nested([]): 9}
+5 8 None true false
+[Name(a), Name(a), Id(1), Id(1), Pair(1, 2), Pair(2, 1), Nested([]), Nested([None, Some(x)]), Nested([Some(x), None]), Unit]
+true false true
+true false
+true false true true 3 {{1, 2}, {}, {2}}
+2 {{x: 1, y: 2}: second, {y: 1, x: 2}: third}
+true true false true 1
+{[1, 2]: d, [2, 1]: b, []: c} c
+{None: 10, Some((t, true)): 1, Some((t, false)): 2}
+true false {q}
+true false true {(a, 1, true, ()), (a, 1, false, ())}
+< > > = <
+true true true true true true true
+[Ok(1), Ok(2), Err(a), Err(b)] true true Some(1)
+[1, 2] Some(a) 2.5 B true

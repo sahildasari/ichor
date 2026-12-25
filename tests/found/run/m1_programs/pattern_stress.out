@@ -1,0 +1,8 @@
+big 500 p; big 101 q; zero; zero; ten-ten; ten-eleven; small-const; xy3; xy7; neg m; other A; t4; other B; c-none; c[c[ten-ten]]; d0t; d-list 2 5; d 1 false; d 3 true; f; 
+ok0; neg; pos; none; FATAL; err:meh; ff; same 3; same 11; one f + ten-ten; one f + c-none; mixed; 
+12 30 -1 -2 1 9
+3210 1.5 -2 ? 0 max high high low vlow vlow neg 0 pos max
+1boxed 1 a! 0
+iflet 101
+deep A(10, ten)
+2

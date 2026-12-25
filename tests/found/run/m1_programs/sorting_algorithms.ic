@@ -1,0 +1,108 @@
+// sorting algorithms
+fn bubble(xs: List<i64>) -> List<i64> {
+    var a = xs.clone()
+    let n = a.len()
+    if n < 2 { return a }
+    for i in 0..n - 1 {
+        var swapped = false
+        for j in 0..n - 1 - i {
+            if a[j] > a[j + 1] { a.swap(j, j + 1); swapped = true }
+        }
+        if !swapped { break }
+    }
+    a
+}
+
+fn insertion(xs: List<i64>) -> List<i64> {
+    var a = xs.clone()
+    var i: u64 = 1
+    while i < a.len() {
+        let key = a[i]
+        var j = i
+        while j > 0 && a[j - 1] > key {
+            a[j] = a[j - 1]
+            j -= 1
+        }
+        a[j] = key
+        i += 1
+    }
+    a
+}
+
+fn merge(l: List<i64>, r: List<i64>) -> List<i64> {
+    var out: List<i64> = List.with_capacity(l.len() + r.len())
+    var i: u64 = 0
+    var j: u64 = 0
+    while i < l.len() && j < r.len() {
+        if l[i] <= r[j] { out.push(l[i]); i += 1 } else { out.push(r[j]); j += 1 }
+    }
+    while i < l.len() { out.push(l[i]); i += 1 }
+    while j < r.len() { out.push(r[j]); j += 1 }
+    out
+}
+
+fn merge_sort(xs: List<i64>) -> List<i64> {
+    if xs.len() <= 1 { return xs.clone() }
+    let mid = xs.len() / 2
+    merge(merge_sort(xs.slice(0, mid)), merge_sort(xs.slice(mid, xs.len())))
+}
+
+fn quick(inout a: List<i64>, lo: i64, hi: i64) {
+    if lo >= hi { return }
+    let pivot = a[u64.wrap(hi)]
+    var i = lo
+    for j in lo..hi {
+        if a[u64.wrap(j)] < pivot {
+            a.swap(u64.wrap(i), u64.wrap(j))
+            i += 1
+        }
+    }
+    a.swap(u64.wrap(i), u64.wrap(hi))
+    quick(&a, lo, i - 1)
+    quick(&a, i + 1, hi)
+}
+
+fn generic_max<T: Ord + Copy>(xs: List<T>) -> T? {
+    if xs.is_empty() { return None }
+    var best = xs[0]
+    for x in xs { if x > best { best = x } }
+    Some(best)
+}
+
+fn is_sorted<T: Ord>(xs: List<T>) -> bool {
+    var i: u64 = 1
+    while i < xs.len() {
+        if xs[i - 1] > xs[i] { return false }
+        i += 1
+    }
+    true
+}
+
+fn lcg(seed: u64) -> u64 { (seed *% 6364136223846793005 +% 1442695040888963407) }
+
+fn main() {
+    var data: List<i64> = []
+    var s: u64 = 42
+    for _ in 0..25 {
+        s = lcg(s)
+        data.push(i64.wrap(s >> 33) % 1000 - 500)
+    }
+    println("{data}")
+    let b = bubble(data)
+    let ins = insertion(data)
+    let m = merge_sort(data)
+    var q = data.clone()
+    quick(&q, 0, i64.try(q.len()).unwrap() - 1)
+    var builtin = data.clone()
+    builtin.sort()
+    println("{b}")
+    println("{b == ins} {ins == m} {m == q} {q == builtin} {is_sorted(b)} {is_sorted(data)}")
+    println("{generic_max(data)} {generic_max<char>([])} {generic_max(['x', 'b'])} {generic_max([1.5, -2.0])}")
+    println("{bubble([])} {merge_sort([3])} {insertion([2, 1])}")
+    var words = ["pear", "Apple", "fig", "apple", "", "banana"]
+    words.sort()
+    println("{words} {is_sorted(words)}")
+    var pairs = [(2, "b"), (1, "z"), (2, "a"), (1, "a")]
+    pairs.sort()
+    println("{pairs}")
+}

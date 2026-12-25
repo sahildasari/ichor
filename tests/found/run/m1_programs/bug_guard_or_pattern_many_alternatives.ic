@@ -1,0 +1,21 @@
+// A guard is tried for each alternative of an or-pattern: `(x, _) | (_, x) if x > 5` matches
+// (1, 9) through its second alternative. That must not depend on how many other or-patterns
+// sit next to it in the same arm.
+fn small(t: (i64, i64)) -> str {
+    match t {
+        (x, _) | (_, x) if x > 5 => "hit {x}",
+        _ => "miss",
+    }
+}
+
+fn big(t: ((i64, i64), bool, bool, bool, bool, bool)) -> str {
+    match t {
+        ((x, _) | (_, x), true | false, true | false, true | false, true | false, true | false) if x > 5 => "hit {x}",
+        _ => "miss",
+    }
+}
+
+fn main() {
+    println("{small((9, 1))} {small((1, 9))} {small((1, 2))}")
+    println("{big(((9, 1), true, false, true, false, true))} {big(((1, 9), true, false, true, false, true))} {big(((1, 2), true, true, true, true, true))}")
+}

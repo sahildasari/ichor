@@ -1,0 +1,20 @@
+pub const WIDTH: u64 = 8
+
+pub fn pad_left(s: str, n: u64, c: char) -> str {
+    var out = ""
+    var k = s.len()
+    while k < n { out.push_char(c); k += 1 }
+    out + s
+}
+
+pub fn pad_right(s: str, n: u64, c: char) -> str {
+    var out = s.clone()
+    while out.len() < n { out.push_char(c) }
+    out
+}
+
+pub fn money(cents: i64) -> str {
+    let sign = if cents < 0 { "-" } else { "" }
+    let a = cents.abs()
+    "{sign}${a / 100}.{pad_left((a % 100).show(), 2, '0')}"
+}

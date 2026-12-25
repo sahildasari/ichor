@@ -1,0 +1,45 @@
+import inv.item.{Item, Kind}
+import inv.item
+
+pub struct Store { name: str, items: List<Item> }
+
+impl Store {
+    pub fn new(own name: str) -> Store { Store { name, items: [] } }
+    pub fn add(inout self, own it: Item) {
+        for existing in &self.items {
+            if existing.name == it.name {
+                existing.qty += it.qty
+                return
+            }
+        }
+        self.items.push(it)
+    }
+    pub fn total_cents(self) -> i64 {
+        var t = 0
+        for it in self.items { t += it.qty * it.cents }
+        t
+    }
+    pub fn find(self, name: str) -> Item? {
+        for it in self.items { if it.name == name { return Some(it.clone()) } }
+        None
+    }
+    pub fn take(inout self, name: str, n: i64) -> Result<i64, str> {
+        var i: u64 = 0
+        while i < self.items.len() {
+            if self.items[i].name == name {
+                if self.items[i].qty < n { return Err("only {self.items[i].qty} {name}") }
+                self.items[i].qty -= n
+                return Ok(self.items[i].qty)
+            }
+            i += 1
+        }
+        Err("no {name}")
+    }
+    pub fn count_kind(self, k: Kind) -> u64 {
+        var n: u64 = 0
+        for it in self.items { if item.same_kind(it.kind, k) { n += 1 } }
+        n
+    }
+}
+
+pub fn merge_names(a: Store, b: Store) -> str { a.name + "+" + b.name }

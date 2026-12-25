@@ -1,0 +1,90 @@
+// map/set heavy bookkeeping: graph algorithms and inventory
+struct Edge { from: str, to: str, w: i64 } deriving Show, Eq, Hash
+
+fn build(edges: List<Edge>) -> Map<str, List<(str, i64)>> {
+    var g: Map<str, List<(str, i64)>> = Map.new()
+    for e in edges {
+        if !g.has(e.from) { g.insert(e.from.clone(), []) }
+        if !g.has(e.to) { g.insert(e.to.clone(), []) }
+        g[e.from].push((e.to.clone(), e.w))
+    }
+    g
+}
+
+fn bfs(g: Map<str, List<(str, i64)>>, start: str) -> List<str> {
+    var seen: Set<str> = Set.new()
+    var order: List<str> = []
+    var queue = [start.clone()]
+    seen.insert(start.clone())
+    var head: u64 = 0
+    while head < queue.len() {
+        let cur = queue[head].clone()
+        head += 1
+        order.push(cur.clone())
+        for (next, _) in g[cur] {
+            if seen.insert(next.clone()) { queue.push(next.clone()) }
+        }
+    }
+    order
+}
+
+fn dijkstra(g: Map<str, List<(str, i64)>>, start: str) -> Map<str, i64> {
+    var dist: Map<str, i64> = Map.new()
+    var done: Set<str> = Set.new()
+    dist[start.clone()] = 0
+    loop {
+        var best: Option<(str, i64)> = None
+        for (k, d) in dist {
+            if done.has(k) { continue }
+            match best {
+                Some((_, bd)) if bd <= d => {}
+                _ => { best = Some((k.clone(), d)) }
+            }
+        }
+        let Some((node, d)) = best else { break }
+        done.insert(node.clone())
+        for (next, w) in g[node] {
+            let nd = d + w
+            if !dist.has(next) || dist[next] > nd { dist[next.clone()] = nd }
+        }
+    }
+    dist
+}
+
+fn main() {
+    let edges = [
+        Edge { from: "a", to: "b", w: 7 }, Edge { from: "a", to: "c", w: 9 },
+        Edge { from: "a", to: "f", w: 14 }, Edge { from: "b", to: "c", w: 10 },
+        Edge { from: "b", to: "d", w: 15 }, Edge { from: "c", to: "d", w: 11 },
+        Edge { from: "c", to: "f", w: 2 }, Edge { from: "d", to: "e", w: 6 },
+        Edge { from: "f", to: "e", w: 9 }, Edge { from: "g", to: "a", w: 1 },
+    ]
+    let g = build(edges)
+    println("{g.keys()} {g.len()}")
+    println("{bfs(g, "a")} {bfs(g, "g")} {bfs(g, "e")}")
+    println("{dijkstra(g, "a")}")
+    println("{dijkstra(g, "g")["e"]}")
+
+    var uniq: Set<Edge> = Set.new()
+    for e in edges { uniq.insert(e.clone()) }
+    println("{uniq.insert(Edge { from: "a", to: "b", w: 7 })} {uniq.insert(Edge { from: "a", to: "b", w: 8 })} {uniq.len()}")
+    println("{uniq.remove(Edge { from: "g", to: "a", w: 1 })} {uniq.remove(Edge { from: "g", to: "a", w: 1 })} {uniq.len()}")
+
+    var stock: Map<str, i64> = Map.new()
+    for (item, n) in [("bolt", 40), ("nut", 100), ("gear", 3), ("bolt", 2)] {
+        let old = stock.insert(item.clone(), n)
+        if let Some(o) = old { stock[item] += o }
+    }
+    stock.remove("nut")
+    stock["nut"] = 1
+    println("{stock} {stock.values().sum()} {stock.get("cog")} {stock.get("gear")}")
+    var pairs: Map<(i64, i64), str> = Map.new()
+    for i in 0..3 { for j in 0..2 { pairs[(i, j)] = "{i}{j}" } }
+    println("{pairs[(2, 1)]} {pairs.has((3, 0))} {pairs.len()} {pairs.keys()[3]}")
+    var a: Set<i64> = Set.new()
+    var b: Set<i64> = Set.new()
+    for i in 0..10 { if i % 2 == 0 { a.insert(i) }; if i % 3 == 0 { b.insert(i) } }
+    var both: List<i64> = []
+    for x in a { if b.has(x) { both.push(x) } }
+    println("{a} {b} {both} {a == b}")
+}

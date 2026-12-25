@@ -1,0 +1,14 @@
+// SPEC §7: the `Default` of an option is `None`, whatever the payload type is (just as the
+// default of a `List<T>` is the empty list for any `T`). So `take(&opt)` works for any `T`.
+struct Token { id: i64 }
+
+fn main() {
+    var slot: Option<Token> = Some(Token { id: 7 })
+    let old = take(&slot)
+    println("{old.is_some()} {slot.is_none()}")
+    var items: List<Token> = [Token { id: 1 }]
+    let moved = take(&items)
+    println("{moved.len()} {items.len()}")
+    let fresh: Option<Token> = Option.default()
+    println("{fresh.is_none()}")
+}

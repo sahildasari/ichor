@@ -1,0 +1,10 @@
+depot 3 8 16 8
+hammer    T x5 @ $12.99
+apple     F x40 @ $0.35
+widget   P7 x1000 @ $0.02
+0007|ab...|toolong|
+9895 $98.95 $0.05 -$2.50
+Some(Item { name: apple, kind: Food { days: 5 }, qty: 40, cents: 35 }) None
+Ok(1) Err(only 1 hammer) Err(no ghost)
+1 1 depot+depot
+Food { days: 0 } true false Part(1)

@@ -1,0 +1,122 @@
+// big integers on List<u32>, base64, RLE, roman numerals
+struct Big { limbs: List<u32> } deriving Eq, Show
+
+impl Big {
+    fn from(n: u64) -> Big {
+        var limbs: List<u32> = []
+        var x = n
+        while x > 0 { limbs.push(u32.wrap(x % 1000000000)); x /= 1000000000 }
+        Big { limbs }
+    }
+    fn mul_small(self, k: u32) -> Big {
+        var out: List<u32> = []
+        var carry: u64 = 0
+        for l in self.limbs {
+            let cur = u64(l) * u64(k) + carry
+            out.push(u32.wrap(cur % 1000000000))
+            carry = cur / 1000000000
+        }
+        while carry > 0 { out.push(u32.wrap(carry % 1000000000)); carry /= 1000000000 }
+        Big { limbs: out }
+    }
+    fn add(self, other: Big) -> Big {
+        var out: List<u32> = []
+        var carry: u32 = 0
+        let n = max(self.limbs.len(), other.limbs.len())
+        for i in 0..n {
+            let a = self.limbs.get(i).unwrap_or(0)
+            let b = other.limbs.get(i).unwrap_or(0)
+            let s = a + b + carry
+            out.push(s % 1000000000)
+            carry = s / 1000000000
+        }
+        if carry > 0 { out.push(carry) }
+        Big { limbs: out }
+    }
+    fn text(self) -> str {
+        if self.limbs.is_empty() { return "0" }
+        var s = ""
+        var i = self.limbs.len()
+        while i > 0 {
+            i -= 1
+            let part = self.limbs[i].show()
+            if i + 1 < self.limbs.len() { s.push("0".repeat(9 - part.len())) }
+            s.push(part)
+        }
+        s
+    }
+    fn digit_sum(self) -> u64 {
+        var t: u64 = 0
+        for c in self.text().chars() { t += u64(u32(c) - 48) }
+        t
+    }
+}
+
+fn factorial(n: u32) -> Big {
+    var b = Big.from(1)
+    for k in 2..=n { b = b.mul_small(k) }
+    b
+}
+
+fn fib(n: u64) -> Big {
+    var a = Big.from(0)
+    var b = Big.from(1)
+    for _ in 0..n {
+        let c = a.add(b)
+        a = b
+        b = c
+    }
+    a
+}
+
+const ALPHABET: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+fn base64(data: List<u8>) -> str {
+    let table = ALPHABET.chars()
+    var out = ""
+    var i: u64 = 0
+    while i < data.len() {
+        let b0 = u32(data[i])
+        let b1 = if i + 1 < data.len() { u32(data[i + 1]) } else { 0 }
+        let b2 = if i + 2 < data.len() { u32(data[i + 2]) } else { 0 }
+        let triple = b0 << 16 | b1 << 8 | b2
+        out.push_char(table[u64(triple >> 18 & 63)])
+        out.push_char(table[u64(triple >> 12 & 63)])
+        if i + 1 < data.len() { out.push_char(table[u64(triple >> 6 & 63)]) } else { out.push_char('=') }
+        if i + 2 < data.len() { out.push_char(table[u64(triple & 63)]) } else { out.push_char('=') }
+        i += 3
+    }
+    out
+}
+
+fn rle(s: str) -> List<(char, u32)> {
+    var out: List<(char, u32)> = []
+    for c in s.chars() {
+        let n = out.len()
+        if n > 0 && out[n - 1].0 == c { out[n - 1].1 += 1 } else { out.push((c, 1)) }
+    }
+    out
+}
+
+fn unrle(runs: List<(char, u32)>) -> str {
+    var s = ""
+    for (c, n) in runs { for _ in 0..n { s.push_char(c) } }
+    s
+}
+
+fn roman(n: u32) -> str {
+    let table: List<(u32, str)> = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+    var x = n
+    var out = ""
+    for (v, s) in table { while x >= v { out.push(s); x -= v } }
+    out
+}
+
+fn main() {
+    println("{factorial(25).text()} {factorial(30).limbs} {factorial(100).digit_sum()} {factorial(0).text()} {Big.from(0).text()}")
+    println("{fib(100).text()} {fib(300).text()} {Big.from(1000000000).text()} {Big.from(u64.MAX).text()} {fib(90) == Big.from(2880067194370816120)}")
+    println("{base64("Many hands make light work.".bytes())} {base64("a".bytes())} {base64("ab".bytes())} {base64("héllo ✓".bytes())} <{base64([])}> {base64([255, 254, 253, 0])}")
+    let runs = rle("aaabccddddé✓✓")
+    println("{runs} {unrle(runs)} {rle("").len()} {unrle(rle("xyz")) == "xyz"}")
+    println("{roman(1994)} {roman(3999)} {roman(4)} {roman(2024)} <{roman(0)}>")
+}

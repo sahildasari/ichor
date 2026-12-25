@@ -1,0 +1,8 @@
+// A float literal in an f32 context is the f32 nearest to the decimal text (SPEC §2).
+// 1.00000005960464478 is just above the midpoint between 1.0 and the next f32 (1.0000001),
+// so it must round up; rounding to f64 first lands exactly on the midpoint and rounds down.
+fn main() {
+    let a: f32 = 1.00000005960464478
+    let one: f32 = 1.0
+    println("{a} {a > one}")
+}
