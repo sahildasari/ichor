@@ -1,0 +1,14 @@
+//! error: E0501
+struct Full {}
+
+fn add(m: Mutex<List<i64>>, v: i64) ! Full {
+    m.lock((xs) => {
+        if xs.len() >= 2 { raise Full {} }
+        xs.push(v)
+    })
+}
+
+fn main() {
+    let m: Mutex<List<i64>> = Mutex.new(List.new())
+    add(m, 1) else ()
+}

@@ -1,0 +1,23 @@
+struct E1 { m: str } deriving Show
+fn boom(s: str) -> str ! E1 { raise E1 { m: s.clone() + "!" } }
+fn run(f: fn()) { f() }
+struct S { n: u64 }
+interface I { fn get() -> u64 }
+impl I for S { fn get(self) -> u64 { self.n } }
+fn main() uses Console {
+    var acc = "" + ""
+    run(() => {
+        let v = boom("q") catch { E1 { m } => m }
+        acc += v
+    })
+    let g = () => boom("z") catch { e => e.m.clone() }
+    println(g())
+    var s = S { n: 3 }
+    var t: u64 = 0
+    run(() => { with I = &s { t += I.get() } })
+    run(() => { with I = S { n: 4 } { t += I.get() } })
+    var o = Some("a" + "b")
+    run(() => { match &o { Some(x) => x.push("!"), None => {} } })
+    println(o.unwrap_or("" + ""))
+    println("{acc} {t}")
+}

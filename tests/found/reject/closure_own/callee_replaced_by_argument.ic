@@ -1,0 +1,9 @@
+//! error: E0410 @7
+struct H { f: fn(i64) -> u64 }
+fn make(s: str) -> fn(i64) -> u64 { let t = s.clone(); x => t.len() + 1 }
+fn main() uses Console {
+    var h = H { f: make("hello world") }
+    // replacing `h` would destroy the environment about to be called
+    let r = (h.f)({ h = H { f: make("other") }; 1 })
+    println("{r}")
+}

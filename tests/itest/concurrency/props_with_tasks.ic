@@ -1,0 +1,23 @@
+//! tests: 3 passed, 2 failed
+prop "gather_in_a_property"(a: i32, b: i32) {
+    let (x, y) = gather { a, b }
+    assert(x == a)
+    assert(y == b)
+}
+
+prop "fails_after_the_group_ended"(n: u8) {
+    let total = Atomic.new(0)
+    group { spawn total.add(1) }
+    assert(n < 10)
+}
+
+prop "fails_on_a_task"(n: u8) {
+    group { spawn { assert(n < 10) } }
+}
+
+test "still runs" { assert(true) }
+
+prop "also_passes"(n: u8) {
+    let (m,) = gather { n }
+    assert(m == n)
+}

@@ -1,0 +1,10 @@
+struct E1 {} deriving Show
+fn main() uses Console {
+    var seen: List<str> = []
+    let note = (n: u64) => {
+        if n > 1 { raise E1 {} }
+        seen.push("n{n}")
+        seen.len()
+    }
+    println("{note(0) else 9} {note(5) else 9} {note(1) else 9}")
+}

@@ -1,0 +1,30 @@
+struct H { name: str, f: fn(str) -> str }
+fn mk(own pre: str) -> H { H { name: pre.clone(), f: x => pre + x } }
+fn cap<T: Show>(own x: T) -> fn() -> str { () => "{x}" }
+fn main() uses Console {
+    var a = mk("a" + "a")
+    var b = mk("b" + "b")
+    swap(&a, &b)
+    println((a.f)("1"))
+    let old = replace(&a, mk("c" + "c"))
+    println((old.f)("2"))
+    var fs = [mk("d" + "d"), mk("e" + "e")]
+    let g = fs.remove(0)
+    println((g.f)("3"))
+    let gs = fs.clone()
+    fs.clear()
+    println((gs[0].f)("4"))
+    var m: Map<str, H> = Map.new()
+    m.insert("k" + "1", mk("h" + "h"))
+    m.insert("k" + "1", mk("i" + "i"))
+    println((m["k1"].f)("8"))
+    match m.remove("k1") { Some(x) => println((x.f)("9")), None => {} }
+    let c = cap("s" + "s")
+    let d = cap(5)
+    println("{c()}{d()}")
+    var v = ["b" + "b", "a" + "a"]
+    var calls = 0
+    v.sort_by((x, y) => { calls += 1
+        x.cmp(y) })
+    println("{v}")
+}

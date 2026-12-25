@@ -462,11 +462,15 @@ bool ic_str_from_utf8(ic_list bytes, ic_str *out);
 /* Handler evidence (SPEC.md section 9): what `with I = h { .. }` installs and what a function
  * that `uses I` receives as a hidden parameter. `self` points at the handler value, `vt` at
  * the table of the impl's methods for the interface (a generated `ic_vt_<Interface>`), and
- * `env` at the evidence the impl's own methods use: the handlers in scope at the `with`. */
+ * `env` at the evidence the impl's own methods use: the handlers in scope at the `with`.
+ * `busy` (interfaces with a method that takes a function value, else null) counts the calls of
+ * such methods that are running: a closure handed to one can call back into the handler, which
+ * must not modify itself under the running method's feet. */
 typedef struct ic_ev {
   void *self;
   const void *vt;
   const struct ic_ev *const *env;
+  uint32_t *busy;
 } ic_ev;
 
 /* An error that escaped `main`: prints `error: <shown>` on stderr and exits with status 1. */

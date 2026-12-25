@@ -28,6 +28,7 @@
 //   Own.expr(e, "own")                    "this expression moves the place `e`"
 
 import type { Span, Diagnostics } from "./diag.ts";
+import { ice } from "./diag.ts";
 import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, PlacePath, TTask } from "./tast.ts";
 import { isPlace, placePath, pathsOverlap, childExprs } from "./tast.ts";
 import type { Type } from "./types.ts";
@@ -547,9 +548,7 @@ export class Own {
       case "FnRef":
         return;
       case "CallValue":
-        // the callee is borrowed for the call; the arguments follow their parameter modes
-        this.expr(e.callee, "read");
-        this.operands(e.args);
+        this.callValue(e);
         return;
       case "Closure":
         this.closure(e);
@@ -634,10 +633,33 @@ export class Own {
         return;
       }
       default:
-        // a node kind this pass does not know yet (added by another part of the compiler):
-        // its operands are read
-        for (const c of childExprs(e)) this.expr(c, "read");
+        // every node kind must say how it uses its operands: a new one that moves or modifies
+        // something must not be walked as if it only read (`e` is `never` here)
+        ice(`the ownership pass does not know the node kind ${(e as TExpr).kind}`, (e as TExpr).span);
     }
+  }
+
+  /**
+   * A call of a function value. The callee is borrowed until the call returns (the code that
+   * runs is the value's own, with its environment), so no argument may move, replace or
+   * modify it: `(h.f)({ h = other; 1 })` would call into a destroyed environment.
+   */
+  private callValue(e: Extract<TExpr, { kind: "CallValue" }>): void {
+    this.expr(e.callee, "read");
+    const path = placePath(e.callee);
+    if (path === null || (e.callee.kind === "Local" && this.plainFn.has(e.callee.local))) {
+      this.operands(e.args);
+      return;
+    }
+    const mark = this.frozen.length;
+    this.frozen.push({
+      path,
+      mode: "read",
+      code: "E0410",
+      why: `\`${text(e.callee)}\` is being called: it is borrowed until the call returns`,
+    });
+    this.operands(e.args);
+    this.frozen.length = mark;
   }
 
   /**
@@ -688,6 +710,8 @@ export class Own {
   private operands(args: TArg[]): void {
     const mark = this.frozen.length;
     const refs: TExpr[] = [];
+    /** what the borrowing closures among the operands point at until the call returns */
+    const loans: { local: LocalVar; span: Span }[] = [];
     /** a place passed by reference, unless it was dead already (reported where it is used) */
     const borrow = (e: TExpr): void => {
       const root = placePath(e)?.root;
@@ -707,6 +731,11 @@ export class Own {
         continue;
       }
       this.expr(e, "read");
+      if (e.kind === "Closure" && !e.escaping) {
+        for (const c of e.captures) {
+          if (!copies(c.local.type) && !this.st.moved.has(c.local)) loans.push({ local: c.local, span: e.span });
+        }
+      }
       const path = placePath(e);
       if (path !== null && !copies(e.type)) {
         borrow(e);
@@ -719,6 +748,17 @@ export class Own {
       }
     }
     this.frozen.length = mark;
+    for (const { local, span } of loans) {
+      const info = this.st.moved.get(local);
+      if (info && this.st.reachable) {
+        this.err(
+          "E0401",
+          `use of moved value \`${local.name}\`: this closure borrows it, and a later operand of the call moves it`,
+          span,
+          `moved on line ${line(info.span)}`,
+        );
+      }
+    }
     for (const e of refs) {
       const root = placePath(e)!.root;
       const info = this.st.moved.get(root);

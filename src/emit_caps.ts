@@ -121,6 +121,15 @@ function vtableType(g: CGen, iface: InterfaceInfo): string {
   return name;
 }
 
+/** Does the method take a function value (which may use capabilities: a borrowed closure)? */
+function takesFn(m: FnInfo): boolean {
+  return m.params.some((p) => prune(p.type).k === "fn");
+}
+
+function hasCallback(iface: InterfaceInfo): boolean {
+  return [...iface.methods.values()].some(takesFn);
+}
+
 /**
  * The method table of one `impl Interface for Type` (generated on first use). Each entry is
  * a thunk that unpacks the evidence: the receiver from `ev->self`, and from `ev->env` the
@@ -172,13 +181,36 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
         body.push("  }", "  return r;");
       }
     }
+    // a method that takes a function value can be re-entered through it (see `ic_ev.busy`)
+    const calls = takesFn(want);
+    const writes = m.self === "inout" && hasCallback(iface);
+    const names = ["ev", ...want.params.map((_p, i) => `a${i}`)];
+    const define = (fn: string, lines: string[]): void => {
+      out.push(`static ${ret} ${fn}(${ps.join(", ")}) {\n${lines.join("\n")}\n}`);
+    };
+    /** the body of a function that runs `inner` between `before` and `after`, returning its value */
+    const around = (inner: string, before: string[], after: string[]): string[] => {
+      const run = `${inner}(${names.join(", ")})`;
+      if (ret === "void") return [...before, `  ${run};`, ...after];
+      return [...before, `  ${ret} r_run = ${run};`, ...after, "  return r_run;"];
+    };
+    let lines = body;
+    if (calls || writes) {
+      define(`${thunk}_run`, body);
+      const before: string[] = [];
+      if (writes) {
+        const msg = cStrZ(`<${iface.name}.${want.name}>`);
+        before.push(`  if (ev->busy && *ev->busy) ic_panic("a handler method that modifies its handler was called while the handler was running a callback", ${msg});`);
+      }
+      if (calls) before.push("  if (ev->busy) ++*ev->busy;");
+      lines = around(`${thunk}_run`, before, calls ? ["  if (ev->busy) --*ev->busy;"] : []);
+    }
     if (locked) {
-      out.push(`static ${ret} ${thunk}_unlocked(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
-      const pass = ["ev", ...want.params.map((_p, i) => `a${i}`)].join(", ");
-      const call = `${thunk}_unlocked(${pass})`;
-      const inner = isUnitLike(want.ret) && want.errors.length === 0 ? [`  ${call};`, "  ic_handler_unlock(ev->self);"] : [`  ${ret} v = ${call};`, "  ic_handler_unlock(ev->self);", "  return v;"];
-      out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n  ic_handler_lock(ev->self);\n${inner.join("\n")}\n}`);
-    } else out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
+      // the `busy` count is read and written under the handler's lock
+      define(`${thunk}_unlocked`, lines);
+      lines = around(`${thunk}_unlocked`, ["  ic_handler_lock(ev->self);"], ["  ic_handler_unlock(ev->self);"]);
+    }
+    define(thunk, lines);
   }
   out.push(`static const ${VT} ${name} = {${thunks.length ? thunks.join(", ") : "0"}};`);
   g.bodies.push(out.join("\n"));
@@ -203,7 +235,7 @@ export function hostEvidence(f: FnGen, ifaces: InterfaceInfo[]): string[] {
     const h = f.fresh("host");
     const ev = f.fresh("ev");
     f.line(`${f.g.ctype(nominalType(host, []))} ${h} = {0};`);
-    f.line(`const ic_ev ${ev} = {(void *)&${h}, &${vtableFor(f.g, impl)}, 0};`);
+    f.line(`const ic_ev ${ev} = {(void *)&${h}, &${vtableFor(f.g, impl)}, 0, 0};`);
     f.line(`(void)${ev};`); // the body may not use the interface
     env(f).set(iface, `(&${ev})`);
     return `(&${ev})`;
@@ -253,7 +285,13 @@ function withInto(f: FnGen, e: Extract<TExpr, { kind: "With" }>, dest: string | 
       f.line(`const ic_ev *const ${captured}[] = {${b.impl.uses.map((u) => evidence(f, u)).join(", ")}};`);
     }
     const ev = f.fresh("ev");
-    f.line(`const ic_ev ${ev} = {(void *)${self}, &${vtableFor(f.g, b.impl)}, ${captured}};`);
+    let busy = "0";
+    if (hasCallback(b.iface)) {
+      const n = f.fresh("busy");
+      f.line(`uint32_t ${n} = 0;`);
+      busy = `&${n}`;
+    }
+    f.line(`const ic_ev ${ev} = {(void *)${self}, &${vtableFor(f.g, b.impl)}, ${captured}, ${busy}};`);
     f.line(`(void)${ev};`); // the body may not use the interface
     inner.set(b.iface, `(&${ev})`);
   }

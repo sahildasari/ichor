@@ -1,0 +1,18 @@
+struct E1 { m: str } deriving Show
+fn boom(s: str) -> str ! E1 { raise E1 { m: s.clone() + "!" } }
+fn main() uses Console {
+    let k = "k" + "k"
+    for i in 0..3 {
+        let a = "aaaa" + "a"
+        let r = boom(a) catch { e: E1 => { if i == 1 { continue }
+            e.m.clone() } }
+        println(r)
+        let t = try boom(k)
+        println("{t}")
+        let v = boom(k) else "fallback" + k
+        println(v)
+        let x = boom("q" + "q") catch { E1 { m } if m.len() > 100 => m, _ => { if i == 2 { break }
+            "n" + "o" } }
+        println(x)
+    }
+}
