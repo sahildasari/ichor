@@ -564,7 +564,8 @@ export function hasTrait(t0: Type, trait: BuiltinTrait, assumeParams = false): b
       if (t.decl.derives.has(trait)) return t.args.every((a) => hasTrait(a, trait, assumeParams));
       return typeHooks.hand !== null && typeHooks.hand(t, trait, assumeParams);
     case "app":
-      if (trait === "Copy" || trait === "Num" || trait === "Arbitrary") return false;
+      if (trait === "Copy" || trait === "Num") return false;
+      if (trait === "Arbitrary" && t.name !== "List" && t.name !== "Map" && t.name !== "Set" && t.name !== "Box") return false;
       if (trait === "Default") return t.name !== "Box" || hasTrait(t.args[0]!, trait, assumeParams);
       // maps and sets compare without regard to order, so they have no ordering
       if (trait === "Ord" && (t.name === "Map" || t.name === "Set")) return false;
@@ -702,13 +703,22 @@ export interface ConstInfo {
   ast: Extract<A.Item, { kind: "Const" }>;
 }
 
+/** A parameter of a `prop` (check_prop.ts). */
+export interface PropParam {
+  local: LocalVar;
+  type: Type;
+  range: { lo: TExpr; hi: TExpr; inclusive: boolean; span: Span } | null;
+}
+
 export interface TestInfo {
   kind: "test";
   name: string;
   module: ModuleInfo;
   span: Span;
-  ast: Extract<A.Item, { kind: "Test" }>;
+  ast: Extract<A.Item, { kind: "Test" | "Prop" }>;
   body: TExpr | null;
+  /** present for a `prop` */
+  prop?: { params: PropParam[] };
 }
 
 /** `type Name = T` */

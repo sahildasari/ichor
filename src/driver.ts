@@ -22,8 +22,8 @@ const RUNTIME_DIR = join(ROOT, "runtime");
  * Runtime translation units linked into every program, and the headers they share.
  * Add new units here (e.g. "ic_map", "ic_task") as the runtime grows.
  */
-const RUNTIME_UNITS = ["ic_rt", "ic_map"];
-const RUNTIME_HEADERS = ["ic_rt.h", "ic_map.h"];
+const RUNTIME_UNITS = ["ic_rt", "ic_map", "ic_tape", "ic_proptest"];
+const RUNTIME_HEADERS = ["ic_rt.h", "ic_map.h", "ic_tape.h", "ic_proptest.h"];
 const LINK_FLAGS = ["-lm", "-pthread"];
 /** ic_map.c takes its allocator from ic_rt.h (see the note at the top of that header). */
 const UNIT_FLAGS: Record<string, string[]> = { ic_map: ['-DIC_MAP_CONFIG_H="ic_rt.h"'] };

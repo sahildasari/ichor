@@ -721,11 +721,40 @@ prop "split then join round-trips" (n: u64 in 0..=500, s: str) { ... }
 
 - Each parameter is generated from its type via `Arbitrary` (built in for all numeric types,
   `bool`, `char`, `str`, tuples, `List`, `Map`, `Set`, `Option`, `Result`, `Box`; derivable for
-  structs and enums). `name: T in a..b` / `a..=b` restricts an integer parameter.
-- `assume(cond)` inside the body discards the current case when `cond` is false.
+  structs and enums). The type must also implement `Show`, to print a counterexample (`E0602`).
+  A type without `Arbitrary`, or without any finite value (`struct S { next: Box<S> }`), is
+  `E0701`.
+- A derived generator for an enum numbers first the variants that do not contain the type
+  itself, in declaration order, then the recursive ones; failing cases shrink toward the
+  first. Recursive values always terminate.
+- `name: T in a..b` / `a..=b` restricts an integer parameter (`E0701` for another type). The
+  bounds are expressions of type `T` that cannot mention the parameters; an empty range fails
+  the property.
+- `assume(cond)` discards the current case when `cond` is false. It may appear only directly
+  in the body of a `prop`, not in a closure or another function (`E0701`), nor in a `defer`.
 - The runner tries 100 cases by default (`--cases N`), with a seed derived from the property
-  name unless `--seed N` is given. On failure it **shrinks** to a smaller counterexample and
-  prints the shrunk arguments (via `Show`), the failing assertion and the seed to replay.
+  name unless `--seed N` is given. A property that discards more than 10 cases for each case
+  it was asked to run gives up, which is a failure.
+- A failed `assert`, a panic or an error escaping the body fails the case. The runner then
+  **shrinks** it to a smaller counterexample. Shrinking finds a local minimum, not
+  necessarily the smallest input there is.
+- A property counts as one test. A failing one prints, after its `FAIL <name>` line:
+
+  ```
+      property failed after 2 passing cases (shrunk in 19 steps)
+        xs = [1, 0]
+      assertion failed: ys == xs
+        left:  [0, 1]
+        right: [1, 0]
+        at shop.ic:14
+      seed: 9362778263384726131 (replay with `--seed 9362778263384726131`)
+  ```
+
+  One `name = value` line per parameter (the `Show` text, with `str` and `char` values quoted
+  and escaped), then what failed (`assertion failed:`, `panic:` or `error:`), then the seed
+  (with `--cases N` if one was given: a replay needs the same number of cases). Console
+  output of the minimal case follows under `output:`. A property that gave up prints
+  ``gave up: `assume` discarded D cases while only P passed`` and the seed.
 
 ### Structured concurrency
 

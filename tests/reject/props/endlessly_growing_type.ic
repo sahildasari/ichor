@@ -1,0 +1,3 @@
+//! error: E0331
+enum N<T> { D(Box<N<List<T>>>), E } deriving Show, Arbitrary
+prop "p" (n: N<u8>) { assert true }

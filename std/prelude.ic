@@ -10,19 +10,19 @@
 pub enum Option<T> {
     None,
     Some(T),
-} deriving Eq, Ord, Hash, Show, Copy, Default
+} deriving Eq, Ord, Hash, Show, Copy, Default, Arbitrary
 
 pub enum Result<T, E> {
     Ok(T),
     Err(E),
-} deriving Eq, Ord, Hash, Show, Copy
+} deriving Eq, Ord, Hash, Show, Copy, Arbitrary
 
 // The variant order is fixed: `cmp` relies on Less = 0, Equal = 1, Greater = 2.
 pub enum Ordering {
     Less,
     Equal,
     Greater,
-} deriving Eq, Ord, Hash, Show, Copy
+} deriving Eq, Ord, Hash, Show, Copy, Arbitrary
 
 pub struct ParseError { text: str } deriving Show, Eq
 pub struct IoError { path: str, reason: str } deriving Show, Eq

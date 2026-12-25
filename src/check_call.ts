@@ -3,6 +3,7 @@
 // that the receiver, the explicit arguments, the expected type and the arguments decide.
 // Conversions (`T(x)`, `T.wrap(x)`, ...) are in check_conv.ts.
 
+import { checkAssume } from "./check_prop.ts";
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
@@ -618,6 +619,7 @@ export const exprHandlers: ExprHandlers = {
           const targs = callee.typeArgs ? explicitArgs(cx, v.owner, callee.typeArgs, callee.span) : null;
           return variantCall(cx, v, e.args, e.span, targs, expected);
         }
+        if (name === "assume" && callee.typeArgs === null) return checkAssume(cx, e.args, e.span);
         const def = BUILTIN_FNS.get(name);
         if (def && callee.typeArgs === null && (!def.hidden || cx.mod.isPrelude)) {
           const call = callBuiltin(cx, def, null, e.args, e.span, e);
