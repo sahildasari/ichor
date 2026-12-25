@@ -1,0 +1,180 @@
+// priority_queue.ic -- a generic binary min-heap, checked with property tests.
+//
+// Demonstrates: a generic struct `Heap<T>` whose methods need `T: Ord`, `deriving Ord`
+// on a struct (fields compare in declaration order), moving values in with `own` and
+// out as `T?`, and `prop` blocks. A property is run on many generated inputs; when one
+// fails, the runner shrinks it to a small counterexample and prints the seed to replay.
+//
+// The heap is stored in a list: the children of index i are 2i+1 and 2i+2, and every
+// parent is less than or equal to its children.
+//
+//   ichor run examples/priority_queue.ic     expected output: examples/expected/priority_queue.out
+//   ichor test examples/priority_queue.ic    8 tests
+
+struct Heap<T> { items: List<T> }
+
+impl<T: Ord> Heap<T> {
+    fn new() -> Heap<T> {
+        Heap { items: [] }
+    }
+
+    fn len(self) -> u64 { self.items.len() }
+
+    fn is_empty(self) -> bool { self.items.is_empty() }
+
+    // A copy of the smallest element, if there is one.
+    fn peek(self) -> T? { self.items.first() }
+
+    fn push(inout self, own value: T) {
+        self.items.push(value)
+        // Sift the new element up until its parent is not larger.
+        var i = self.items.len() - 1
+        while i > 0 {
+            let parent = (i - 1) / 2
+            if self.items[i] >= self.items[parent] { break }
+            self.items.swap(i, parent)
+            i = parent
+        }
+    }
+
+    // Removes and returns the smallest element.
+    fn pop(inout self) -> T? {
+        let n = self.items.len()
+        if n == 0 { return None }
+        // Move the smallest to the end, take it off, then repair the heap from the top.
+        self.items.swap(0, n - 1)
+        let smallest = self.items.pop()
+        self.sift_down(0)
+        smallest
+    }
+
+    fn sift_down(inout self, start: u64) {
+        let n = self.items.len()
+        var i = start
+        loop {
+            let left = 2 * i + 1
+            let right = 2 * i + 2
+            var least = i
+            if left < n && self.items[left] < self.items[least] { least = left }
+            if right < n && self.items[right] < self.items[least] { least = right }
+            if least == i { break }
+            self.items.swap(i, least)
+            i = least
+        }
+    }
+
+    // Whether every parent is <= its children. Used by the properties below.
+    fn is_valid(self) -> bool {
+        for i in 1..self.items.len() {
+            if self.items[i] < self.items[(i - 1) / 2] { return false }
+        }
+        true
+    }
+}
+
+// Builds a heap from a list and empties it again: the elements come out sorted.
+fn heap_sort<T: Ord>(xs: List<T>) -> List<T> {
+    var heap: Heap<T> = Heap.new()
+    for x in xs { heap.push(x.clone()) }
+    var out: List<T> = List.new()
+    while let Some(x) = heap.pop() { out.push(x) }
+    out
+}
+
+// Jobs order by urgency first (1 is most urgent), then by name.
+struct Job { urgency: u8, name: str } deriving Eq, Ord, Show, Arbitrary
+
+fn main() {
+    var queue: Heap<Job> = Heap.new()
+    queue.push(Job { urgency: 3, name: "water the plants" })
+    queue.push(Job { urgency: 1, name: "put out the fire" })
+    queue.push(Job { urgency: 2, name: "call the plumber" })
+    queue.push(Job { urgency: 3, name: "alphabetise the spices" })
+    queue.push(Job { urgency: 1, name: "find the cat" })
+
+    println("{queue.len()} jobs queued")
+    if let Some(job) = queue.peek() {
+        println("most urgent: {job.name}")
+    }
+    while let Some(job) = queue.pop() {
+        println("  [{job.urgency}] {job.name}")
+    }
+    println("queue empty: {queue.is_empty()}")
+
+    println(heap_sort([31, 4, 15, 9, 26, 5, 3, 5]))
+    println(heap_sort(["pear", "fig", "apple", "kiwi"]))
+}
+
+test "an empty heap has nothing to give" {
+    var heap: Heap<i64> = Heap.new()
+    assert heap.is_empty()
+    assert heap.peek() == None
+    assert heap.pop() == None
+}
+
+test "pop returns the smallest first" {
+    var heap: Heap<i64> = Heap.new()
+    heap.push(5)
+    heap.push(-2)
+    heap.push(9)
+    assert heap.peek() == Some(-2)
+    assert heap.pop() == Some(-2)
+    assert heap.pop() == Some(5)
+    assert heap.pop() == Some(9)
+    assert heap.pop() == None
+}
+
+test "derived Ord compares fields in order" {
+    let fire = Job { urgency: 1, name: "put out the fire" }
+    let cat = Job { urgency: 1, name: "find the cat" }
+    let plants = Job { urgency: 3, name: "a" }
+    assert cat < fire
+    assert fire < plants
+}
+
+prop "heap sort agrees with the built-in sort" (xs: List<i64>) {
+    var expected = xs.clone()
+    expected.sort()
+    assert heap_sort(xs) == expected
+}
+
+prop "the heap invariant holds after every push" (xs: List<i32>) {
+    var heap: Heap<i32> = Heap.new()
+    for x in xs {
+        heap.push(x)
+        assert heap.is_valid()
+    }
+    assert heap.len() == xs.len()
+}
+
+prop "the heap invariant holds after every pop" (xs: List<i32>) {
+    var heap: Heap<i32> = Heap.new()
+    for x in xs { heap.push(x) }
+    var left = xs.len()
+    while let Some(_) = heap.pop() {
+        left -= 1
+        assert heap.is_valid()
+        assert heap.len() == left
+    }
+    assert left == 0
+}
+
+prop "peek is the minimum" (xs: List<u16>) {
+    assume(!xs.is_empty())
+    var heap: Heap<u16> = Heap.new()
+    var smallest = xs[0]
+    for x in xs {
+        heap.push(x)
+        smallest = min(smallest, x)
+    }
+    assert heap.peek() == Some(smallest)
+}
+
+// Works for any `Ord` type, including a struct with a derived ordering.
+prop "jobs come out in non-decreasing order" (jobs: List<Job>) {
+    let sorted = heap_sort(jobs)
+    assert sorted.len() == jobs.len()
+    for i in 1..sorted.len() {
+        assert sorted[i - 1] <= sorted[i]
+    }
+}

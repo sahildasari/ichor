@@ -1,0 +1,222 @@
+// inventory.ic -- a stock room written once, used for two kinds of goods.
+//
+// Demonstrates: a `trait` with required and default methods, two unrelated structs that
+// implement it, a generic container `Shelf<T>` whose methods need `T: Stocked`, generic
+// functions with trait bounds, closures passed to `List` methods (`filter`, `map`,
+// `fold`, `any`), and an error enum. Dispatch is static: `Shelf<Tool>` and
+// `Shelf<Produce>` are compiled as two separate types.
+//
+//   ichor run examples/inventory.ic     expected output: examples/expected/inventory.out
+//   ichor test examples/inventory.ic    6 tests
+
+trait Stocked {
+    fn sku(self) -> str
+    fn name(self) -> str
+    fn unit_cents(self) -> u64
+
+    // Default methods are written in terms of the required ones.
+    fn label(self) -> str { "{self.sku()} {self.name()}" }
+    fn reorder_below(self) -> u64 { 5 }
+}
+
+struct Tool { code: str, title: str, cents: u64 } deriving Show, Eq
+
+struct Produce { code: str, variety: str, cents_per_crate: u64, days_fresh: u8 } deriving Show, Eq
+
+impl Stocked for Tool {
+    fn sku(self) -> str { "T-{self.code}" }
+    fn name(self) -> str { self.title.clone() }
+    fn unit_cents(self) -> u64 { self.cents }
+}
+
+impl Stocked for Produce {
+    fn sku(self) -> str { "P-{self.code}" }
+    fn name(self) -> str { "{self.variety} (keeps {self.days_fresh} days)" }
+    fn unit_cents(self) -> u64 { self.cents_per_crate }
+    // Fresh goods sell quickly, so they are reordered sooner than the default.
+    fn reorder_below(self) -> u64 { 20 }
+}
+
+enum StockError {
+    UnknownSku(str),
+    NotEnough { sku: str, have: u64, want: u64 },
+} deriving Show, Eq
+
+struct Line<T> { item: T, quantity: u64 }
+
+struct Shelf<T> { lines: List<Line<T>> }
+
+impl<T: Stocked> Shelf<T> {
+    fn new() -> Shelf<T> {
+        Shelf { lines: [] }
+    }
+
+    fn find(self, sku: str) -> u64? {
+        for (i, line) in self.lines.enumerate() {
+            if line.item.sku() == sku { return Some(i) }
+        }
+        None
+    }
+
+    // Adds stock. A new item is moved onto the shelf; for a known SKU only the quantity
+    // grows and the duplicate item is dropped.
+    fn receive(inout self, own item: T, quantity: u64) {
+        match self.find(item.sku()) {
+            Some(i) => { self.lines[i].quantity += quantity }
+            None => self.lines.push(Line { item, quantity }),
+        }
+    }
+
+    fn ship(inout self, sku: str, quantity: u64) ! StockError {
+        let i = self.find(sku) else raise UnknownSku(sku.clone())
+        let have = self.lines[i].quantity
+        if have < quantity {
+            raise NotEnough { sku: sku.clone(), have, want: quantity }
+        }
+        self.lines[i].quantity = have - quantity
+    }
+
+    fn on_hand(self, sku: str) -> u64 {
+        match self.find(sku) {
+            Some(i) => self.lines[i].quantity,
+            None => 0,
+        }
+    }
+
+    fn value_cents(self) -> u64 {
+        let nothing: u64 = 0
+        self.lines.fold(nothing, (sum, line) => sum + line.quantity * line.item.unit_cents())
+    }
+
+    // Labels of everything below its own reorder level.
+    fn to_reorder(self) -> List<str> {
+        self.lines
+            .filter(line => line.quantity < line.item.reorder_below())
+            .map(line => line.item.label())
+    }
+}
+
+// Generic over anything `Stocked`: the most valuable single line on a shelf.
+fn priciest<T: Stocked>(shelf: Shelf<T>) -> str? {
+    var best: str? = None
+    var best_cents: u64 = 0
+    for line in shelf.lines {
+        let cents = line.quantity * line.item.unit_cents()
+        if cents > best_cents {
+            best_cents = cents
+            best = Some(line.item.label())
+        }
+    }
+    best
+}
+
+fn money(cents: u64) -> str {
+    let part = cents % 100
+    let zero = if part < 10 { "0" } else { "" }
+    "${cents / 100}.{zero}{part}"
+}
+
+fn summary<T: Stocked>(title: str, shelf: Shelf<T>) uses Console {
+    println("{title}: {shelf.lines.len()} lines worth {money(shelf.value_cents())}")
+    for line in shelf.lines {
+        println("  {line.quantity} x {line.item.label()} at {money(line.item.unit_cents())}")
+    }
+    let low = shelf.to_reorder()
+    if low.is_empty() {
+        println("  nothing to reorder")
+    } else {
+        let labels = low.join(", ")
+        println("  reorder: {labels}")
+    }
+    let top = priciest(shelf) else "none"
+    println("  most valuable line: {top}")
+}
+
+fn main() {
+    var tools: Shelf<Tool> = Shelf.new()
+    tools.receive(Tool { code: "HAM", title: "claw hammer", cents: 18_50 }, 12)
+    tools.receive(Tool { code: "SAW", title: "tenon saw", cents: 32_00 }, 3)
+    tools.receive(Tool { code: "HAM", title: "claw hammer", cents: 18_50 }, 4)
+
+    var produce: Shelf<Produce> = Shelf.new()
+    produce.receive(Produce { code: "APL", variety: "apples", cents_per_crate: 24_00, days_fresh: 30 }, 40)
+    produce.receive(Produce { code: "RSP", variety: "raspberries", cents_per_crate: 61_25, days_fresh: 4 }, 12)
+
+    summary("tools", tools)
+    summary("produce", produce)
+
+    println("shipping")
+    tools.ship("T-HAM", 10) catch {
+        e: StockError => println("  refused: {e}"),
+    }
+    tools.ship("T-SAW", 5) catch {
+        e: StockError => println("  refused: {e}"),
+    }
+    produce.ship("P-FIG", 1) catch {
+        e: StockError => println("  refused: {e}"),
+    }
+    let hammers = tools.on_hand("T-HAM")
+    println("  hammers left: {hammers}")
+
+    summary("tools", tools)
+}
+
+test "default methods build on required ones" {
+    let saw = Tool { code: "SAW", title: "tenon saw", cents: 3200 }
+    assert saw.sku() == "T-SAW"
+    assert saw.label() == "T-SAW tenon saw"
+    assert saw.reorder_below() == 5
+    let figs = Produce { code: "FIG", variety: "figs", cents_per_crate: 900, days_fresh: 3 }
+    assert figs.label() == "P-FIG figs (keeps 3 days)"
+    assert figs.reorder_below() == 20
+}
+
+test "receiving the same SKU twice merges the quantities" {
+    var shelf: Shelf<Tool> = Shelf.new()
+    shelf.receive(Tool { code: "A", title: "awl", cents: 500 }, 2)
+    shelf.receive(Tool { code: "A", title: "awl", cents: 500 }, 3)
+    assert shelf.lines.len() == 1
+    assert shelf.on_hand("T-A") == 5
+    assert shelf.value_cents() == 2500
+}
+
+test "shipping takes stock off the shelf" {
+    var shelf: Shelf<Tool> = Shelf.new()
+    shelf.receive(Tool { code: "A", title: "awl", cents: 500 }, 8)
+    shelf.ship("T-A", 3)?
+    assert shelf.on_hand("T-A") == 5
+}
+
+test "shipping more than there is fails and changes nothing" {
+    var shelf: Shelf<Tool> = Shelf.new()
+    shelf.receive(Tool { code: "A", title: "awl", cents: 500 }, 2)
+    let outcome = try shelf.ship("T-A", 3)
+    assert outcome == Err(NotEnough { sku: "T-A", have: 2, want: 3 })
+    assert shelf.on_hand("T-A") == 2
+    let unknown = try shelf.ship("T-Z", 1)
+    assert unknown == Err(UnknownSku("T-Z"))
+}
+
+test "each kind has its own reorder level" {
+    var tools: Shelf<Tool> = Shelf.new()
+    tools.receive(Tool { code: "A", title: "awl", cents: 500 }, 4)
+    tools.receive(Tool { code: "B", title: "brace", cents: 900 }, 5)
+    assert tools.to_reorder() == ["T-A awl"]
+
+    var produce: Shelf<Produce> = Shelf.new()
+    produce.receive(Produce { code: "FIG", variety: "figs", cents_per_crate: 900, days_fresh: 3 }, 19)
+    assert produce.to_reorder() == ["P-FIG figs (keeps 3 days)"]
+}
+
+prop "stock never goes negative and shipping is exact" (start: u16, want: u16) {
+    var shelf: Shelf<Tool> = Shelf.new()
+    shelf.receive(Tool { code: "A", title: "awl", cents: 1 }, u64(start))
+    let shipped = try shelf.ship("T-A", u64(want))
+    if want <= start {
+        assert shipped.is_ok()
+        assert shelf.on_hand("T-A") == u64(start - want)
+    } else {
+        assert shipped.is_err()
+        assert shelf.on_hand("T-A") == u64(start)
+    }
+}

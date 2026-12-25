@@ -1,0 +1,14 @@
+a burst of 6 requests, 50 ms apart
+  t=0ms request 1: allowed
+  t=50ms request 2: allowed
+  t=100ms request 3: allowed
+  t=150ms request 4: refused, retry in 50ms
+  t=200ms request 5: allowed
+  t=250ms request 6: refused, retry in 150ms
+a patient client
+  request 1: slept 100ms
+  request 2: slept 200ms
+  request 3: slept 200ms
+  the three took 500ms
+after a long pause the bucket is full again, and no fuller
+  tokens: 3

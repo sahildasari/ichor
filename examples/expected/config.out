@@ -1,0 +1,7 @@
+no file: localhost:8080, 4 workers, verbose false
+file: example.org:9000, 4 workers, verbose true
+typo: typo.conf: unknown setting `prot`
+broken: broken.conf:2: expected `key = value`, found `port 9000`
+range: range.conf: `70000` is not a valid value for `port`
+file + env: example.org:443, 16 workers, verbose true
+bad env: app.conf: `maybe` is not a valid value for `verbose`

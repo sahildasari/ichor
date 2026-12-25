@@ -1,0 +1,146 @@
+// word_freq.ic -- a word-frequency counter.
+//
+// Demonstrates: `Map<str, u64>`, the `str` methods (`to_lower`, `chars`, `push_char`,
+// `repeat`), `sort_by` with a named comparison function, the `Fs` and `Env` capabilities
+// (`uses Fs`), propagating `IoError` with `?`, and tests that swap the real file system
+// for the in-memory `MemFs` with `with Fs = &fs`.
+//
+// With the environment variable WORDS_FILE set, `main` counts the words of that file;
+// otherwise it counts a built-in sample, which is what the expected output shows.
+//
+//   ichor run examples/word_freq.ic     expected output: examples/expected/word_freq.out
+//   ichor test examples/word_freq.ic    5 tests
+
+struct Entry { word: str, count: u64 } deriving Show, Eq
+
+fn is_letter(c: char) -> bool {
+    (c >= 'a' && c <= 'z') || c == '\''
+}
+
+// Splits text into lowercase words. Anything that is not a letter or an apostrophe
+// separates words.
+fn tokenize(text: str) -> List<str> {
+    var words: List<str> = List.new()
+    var current = ""
+    for c in text.to_lower().chars() {
+        if is_letter(c) {
+            current.push_char(c)
+        } else if !current.is_empty() {
+            // `replace` moves the finished word out and leaves a fresh buffer behind.
+            words.push(replace(&current, ""))
+        }
+    }
+    if !current.is_empty() { words.push(current) }
+    words
+}
+
+fn count_words(text: str) -> Map<str, u64> {
+    var counts: Map<str, u64> = Map.new()
+    for word in tokenize(text) {
+        if counts.has(word) {
+            counts[word] += 1           // `m[k] += 1` needs the key to exist
+        } else {
+            counts.insert(word.clone(), 1)
+        }
+    }
+    counts
+}
+
+// Most frequent first; ties in alphabetical order.
+fn by_count_then_word(a: Entry, b: Entry) -> Ordering {
+    if a.count > b.count {
+        Less
+    } else if a.count < b.count {
+        Greater
+    } else if a.word < b.word {
+        Less
+    } else if a.word > b.word {
+        Greater
+    } else {
+        Equal
+    }
+}
+
+fn top(counts: Map<str, u64>, n: u64) -> List<Entry> {
+    var entries: List<Entry> = List.new()
+    for (word, count) in counts {
+        entries.push(Entry { word: word.clone(), count })
+    }
+    entries.sort_by(by_count_then_word)
+    entries.truncate(n)
+    entries
+}
+
+// One line per entry: the word, its count, and a bar of that many `#`.
+fn render(entries: List<Entry>) -> str {
+    var width: u64 = 0
+    for e in entries { width = max(width, e.word.len()) }
+
+    var out = ""
+    for e in entries {
+        let pad = " ".repeat(width - e.word.len())
+        let bar = "#".repeat(e.count)
+        out.push("{e.word}{pad} {e.count} {bar}\n")
+    }
+    out
+}
+
+// The only function here that touches the outside world, and its signature says so.
+fn report(path: str, n: u64) -> str ! IoError uses Fs {
+    let text = Fs.read(path)?
+    render(top(count_words(text), n))
+}
+
+fn sample() -> str {
+    "The quick brown fox jumps over the lazy dog. The dog sleeps; the fox doesn't.
+A fox is quick, a dog is lazy, and the day is long."
+}
+
+fn main() ! IoError {
+    let text = match Env.get("WORDS_FILE") {
+        Some(path) => Fs.read(path)?,
+        None => sample(),
+    }
+    let counts = count_words(text)
+    println("{counts.len()} distinct words")
+    print(render(top(counts, 6)))
+}
+
+test "tokenize lowercases and drops punctuation" {
+    assert tokenize("Hello, hello... World!") == ["hello", "hello", "world"]
+    assert tokenize("don't stop") == ["don't", "stop"]
+    assert tokenize("  ?!  ").is_empty()
+}
+
+test "counts keep first-seen order" {
+    let counts = count_words("b a b c b a")
+    assert counts.keys() == ["b", "a", "c"]
+    assert counts["b"] == 3
+    assert counts["a"] == 2
+    assert counts["c"] == 1
+}
+
+test "top sorts by count, then alphabetically" {
+    let best = top(count_words("pear fig apple fig pear kiwi"), 3)
+    assert best == [
+        Entry { word: "fig", count: 2 },
+        Entry { word: "pear", count: 2 },
+        Entry { word: "apple", count: 1 },
+    ]
+}
+
+test "report reads through the Fs capability" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("notes.txt", "tea, coffee, tea")?
+        assert report("notes.txt", 5)? == "tea    2 ##\ncoffee 1 #\n"
+    }
+}
+
+test "a missing file is an IoError, not a crash" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        let text = report("nowhere.txt", 5) else "no report"
+        assert text == "no report"
+    }
+}

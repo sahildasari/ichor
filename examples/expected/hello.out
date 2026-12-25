@@ -1,0 +1,6 @@
+Hello, world!
+Earth has 1 moon
+Mars has 2 moons
+Venus has 0 moons
+3 planets, 3 moons
+Planet { name: Mars, moons: 2 }

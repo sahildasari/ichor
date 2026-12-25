@@ -1,0 +1,49 @@
+// hello.ic -- the first program.
+//
+// Demonstrates: `fn main`, `println`, string interpolation, `let`/`var`, a `for` loop over
+// a list, a struct with `deriving Show`, `if` as an expression, and a `test` block.
+//
+//   ichor run examples/hello.ic       expected output: examples/expected/hello.out
+//   ichor test examples/hello.ic      2 tests
+
+struct Planet { name: str, moons: u64 } deriving Show
+
+// A function body is a block; its last expression is the return value.
+fn greeting(name: str) -> str {
+    "Hello, {name}!"
+}
+
+fn moon_phrase(p: Planet) -> str {
+    // `if` is an expression, so it can be the right-hand side of a `let`.
+    let noun = if p.moons == 1 { "moon" } else { "moons" }
+    "{p.name} has {p.moons} {noun}"
+}
+
+fn main() {
+    println(greeting("world"))
+
+    let planets = [
+        Planet { name: "Earth", moons: 1 },
+        Planet { name: "Mars", moons: 2 },
+        Planet { name: "Venus", moons: 0 },
+    ]
+
+    var total: u64 = 0                  // `var` is mutable, `let` is not
+    for p in planets {
+        println(moon_phrase(p))
+        total += p.moons
+    }
+    println("{planets.len()} planets, {total} moons")
+
+    // A derived `Show` prints the value the way it is written in source.
+    println(planets[1])
+}
+
+test "greeting interpolates the name" {
+    assert greeting("Ichor") == "Hello, Ichor!"
+}
+
+test "one moon is singular" {
+    assert moon_phrase(Planet { name: "Earth", moons: 1 }) == "Earth has 1 moon"
+    assert moon_phrase(Planet { name: "Mars", moons: 2 }) == "Mars has 2 moons"
+}

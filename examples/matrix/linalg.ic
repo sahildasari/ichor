@@ -1,0 +1,86 @@
+// linalg.ic -- 2-D vectors and 2x2 matrices with operator traits.
+//
+// A module is one file; `pub` items are visible to importers. Implementing the built-in
+// traits `Add`, `Sub`, `Mul` and `Neg` for a type makes `+`, `-`, `*` and unary `-` work
+// on it. Each operator takes two values of the same type, so scaling a vector by a number
+// is an ordinary method (`scale`), not `*`.
+
+pub struct Vec2 { x: f64, y: f64 } deriving Copy, Eq, Show
+
+impl Add for Vec2 {
+    fn add(self, rhs: Vec2) -> Vec2 { Vec2 { x: self.x + rhs.x, y: self.y + rhs.y } }
+}
+
+impl Sub for Vec2 {
+    fn sub(self, rhs: Vec2) -> Vec2 { Vec2 { x: self.x - rhs.x, y: self.y - rhs.y } }
+}
+
+impl Neg for Vec2 {
+    fn neg(self) -> Vec2 { Vec2 { x: -self.x, y: -self.y } }
+}
+
+impl Vec2 {
+    fn zero() -> Vec2 { Vec2 { x: 0.0, y: 0.0 } }
+    fn scale(self, k: f64) -> Vec2 { Vec2 { x: self.x * k, y: self.y * k } }
+    fn dot(self, other: Vec2) -> f64 { self.x * other.x + self.y * other.y }
+    fn length(self) -> f64 { self.dot(self).sqrt() }
+}
+
+// The matrix   | a  b |
+//              | c  d |
+pub struct Mat2 { a: f64, b: f64, c: f64, d: f64 } deriving Copy, Eq, Show
+
+impl Add for Mat2 {
+    fn add(self, rhs: Mat2) -> Mat2 {
+        Mat2 { a: self.a + rhs.a, b: self.b + rhs.b, c: self.c + rhs.c, d: self.d + rhs.d }
+    }
+}
+
+// `*` on matrices is the matrix product.
+impl Mul for Mat2 {
+    fn mul(self, rhs: Mat2) -> Mat2 {
+        Mat2 {
+            a: self.a * rhs.a + self.b * rhs.c,
+            b: self.a * rhs.b + self.b * rhs.d,
+            c: self.c * rhs.a + self.d * rhs.c,
+            d: self.c * rhs.b + self.d * rhs.d,
+        }
+    }
+}
+
+impl Mat2 {
+    fn identity() -> Mat2 { Mat2 { a: 1.0, b: 0.0, c: 0.0, d: 1.0 } }
+
+    fn scaling(k: f64) -> Mat2 { Mat2 { a: k, b: 0.0, c: 0.0, d: k } }
+
+    // A quarter turn anticlockwise. Written out so that every entry is exact.
+    fn quarter_turn() -> Mat2 { Mat2 { a: 0.0, b: -1.0, c: 1.0, d: 0.0 } }
+
+    fn det(self) -> f64 { self.a * self.d - self.b * self.c }
+
+    fn transpose(self) -> Mat2 { Mat2 { a: self.a, b: self.c, c: self.b, d: self.d } }
+
+    fn apply(self, v: Vec2) -> Vec2 {
+        Vec2 { x: self.a * v.x + self.b * v.y, y: self.c * v.x + self.d * v.y }
+    }
+
+    // self to the n-th power by repeated squaring: O(log n) multiplications.
+    fn pow(self, n: u64) -> Mat2 {
+        var result = Mat2.identity()
+        var base = self
+        var left = n
+        while left > 0 {
+            if left % 2 == 1 { result = result * base }
+            base = base * base
+            left /= 2
+        }
+        result
+    }
+}
+
+// Works for any type that implements `Add`: here, vectors and matrices.
+pub fn sum_of<T: Add>(xs: List<T>, own zero: T) -> T {
+    var total = zero
+    for x in xs { total = total + x }
+    total
+}

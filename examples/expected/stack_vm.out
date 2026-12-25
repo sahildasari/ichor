@@ -1,0 +1,8 @@
+output [42]
+output [5, 4, 3, 2, 1]
+output [3628800]
+division by zero at instruction 2
+stack underflow at instruction 1
+stopped after 50 steps
+line 2: cannot assemble `square`
+output [-9223372036854775808]

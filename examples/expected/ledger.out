@@ -1,0 +1,18 @@
+opening balances
+  #1 Ada: $120.00
+  #2 Grace: $45.50
+  #3 Linus: $0.00
+transfers
+  posted  (rent share): $30.00
+  refused (bike): account #2 is $4.75 short
+  posted  (bike, second try): $75.50
+  refused (round trip): cannot transfer to the same account
+  refused (to nobody): there is no account #99
+  refused (negative): -500 cents is not a valid amount
+after swap: last, first
+renamed Linus
+closed #2 Grace: $0.00
+closing balances
+  #1 Ada: $90.00
+  #3 Linus T.: $75.50
+2 transfers on file, $165.50 held

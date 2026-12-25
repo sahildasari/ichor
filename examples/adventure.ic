@@ -1,0 +1,272 @@
+// adventure.ic -- a text adventure as a state machine.
+//
+// Demonstrates: enums for rooms, items and commands; `match` on a tuple of (state, input)
+// with literal, variant, wildcard and or-patterns plus guards; exhaustiveness (add a room
+// and the compiler points at every `match` that must learn about it); `Copy` enums;
+// `Set` for the inventory; `if let` / `let ... else`; and `Console.read_line` for input.
+//
+// The whole game is the function `step(state, command) -> (state', outcome)` written
+// as an `inout` update. `main` plays a fixed script so that its output is always the
+// same; call `play()` instead to type commands yourself.
+//
+//   ichor run examples/adventure.ic      expected output: examples/expected/adventure.out
+//   ichor test examples/adventure.ic     7 tests
+
+enum Room { Cellar, Hallway, Library, Garden } deriving Eq, Show, Copy
+
+enum Item { Lamp, Key, Book } deriving Eq, Hash, Show, Copy, Arbitrary
+
+enum Dir { North, South, East, West } deriving Eq, Show, Copy, Arbitrary
+
+enum Command {
+    Go(Dir),
+    Take(Item),
+    Use(Item),
+    Look,
+    Inventory,
+    Quit,
+} deriving Eq, Show, Copy, Arbitrary
+
+// What a single step produced.
+enum Outcome {
+    Say(str),           // the game goes on
+    Won(str),
+    GaveUp,
+} deriving Eq, Show
+
+struct Game {
+    room: Room,
+    carrying: Set<Item>,
+    lamp_lit: bool,
+    door_unlocked: bool,
+    moves: u64,
+}
+
+fn new_game() -> Game {
+    Game { room: Cellar, carrying: Set.new(), lamp_lit: false, door_unlocked: false, moves: 0 }
+}
+
+// Where each item starts out.
+fn home_of(item: Item) -> Room {
+    match item {
+        Lamp => Cellar,
+        Key => Library,
+        Book => Library,
+    }
+}
+
+fn describe(game: Game) -> str {
+    match game.room {
+        Cellar if !game.lamp_lit => "It is pitch dark. You feel a lamp at your feet.",
+        Cellar => "A damp cellar. Stairs lead north.",
+        Hallway => "A long hallway. Cellar stairs south, a library east, a heavy door north.",
+        Library => "Shelves to the ceiling. The hallway is west.",
+        Garden => "Sunlight and birdsong.",
+    }
+}
+
+// The map: where you end up going `dir` from `room`, if there is a way.
+fn exit_from(room: Room, dir: Dir) -> Room? {
+    match (room, dir) {
+        (Cellar, North) => Some(Hallway),
+        (Hallway, South) => Some(Cellar),
+        (Hallway, East) => Some(Library),
+        (Hallway, North) => Some(Garden),
+        (Library, West) => Some(Hallway),
+        _ => None,
+    }
+}
+
+fn step(inout game: Game, command: Command) -> Outcome {
+    game.moves += 1
+    match (game.room, command) {
+        (_, Quit) => GaveUp,
+        (_, Look) => Say(describe(game)),
+        (_, Inventory) => {
+            var names: List<str> = List.new()
+            for item in game.carrying { names.push(item.show()) }
+            if names.is_empty() { Say("You carry nothing.") } else { Say("You carry: " + names.join(", ")) }
+        }
+
+        // Moving around. Two exits have conditions; the rest follow the map.
+        (Cellar, Go(_)) if !game.lamp_lit => Say("You stumble about in the dark."),
+        (Hallway, Go(North)) if !game.door_unlocked => Say("The door is locked."),
+        (room, Go(dir)) => {
+            let Some(next) = exit_from(room, dir) else {
+                return Say("You cannot go that way.")
+            }
+            game.room = next
+            if next == Garden {
+                Won("You step out into the garden. Free, in {game.moves} moves!")
+            } else {
+                Say(describe(game))
+            }
+        }
+
+        // Picking things up.
+        (_, Take(item)) if game.carrying.has(item) => Say("You already have it."),
+        (room, Take(item)) => {
+            if home_of(item) == room {
+                game.carrying.insert(item)
+                Say("Taken.")
+            } else {
+                Say("There is no such thing here.")
+            }
+        }
+
+        // Using things.
+        (_, Use(item)) if !game.carrying.has(item) => Say("You do not have that."),
+        (_, Use(Lamp)) => {
+            game.lamp_lit = true
+            Say("The lamp flickers on.")
+        }
+        (Hallway, Use(Key)) => {
+            game.door_unlocked = true
+            Say("The key turns. The door is unlocked.")
+        }
+        (_, Use(Key)) => Say("There is nothing to unlock here."),
+        (_, Use(Book)) => Say("A history of doors. Chapter one: keys."),
+    }
+}
+
+fn item_named(word: str) -> Item? {
+    match word {
+        "lamp" => Some(Lamp),
+        "key" => Some(Key),
+        "book" => Some(Book),
+        _ => None,
+    }
+}
+
+// Turns a typed line into a command; `None` if it makes no sense.
+fn parse(line: str) -> Command? {
+    let words = line.trim().to_lower().split(" ")
+    let verb = words.first() else ""
+    let object = if words.len() > 1 { words[1].clone() } else { "" }
+    match verb {
+        "n" | "north" => Some(Go(North)),
+        "s" | "south" => Some(Go(South)),
+        "e" | "east" => Some(Go(East)),
+        "w" | "west" => Some(Go(West)),
+        "look" | "l" => Some(Look),
+        "inventory" | "i" => Some(Inventory),
+        "quit" | "q" => Some(Quit),
+        "take" => Some(Take(item_named(object)?)),     // `?` passes a `None` straight up
+        "use" => Some(Use(item_named(object)?)),
+        _ => None,
+    }
+}
+
+// Feeds one line to the game. Returns false when the game is over.
+fn turn(inout game: Game, line: str) -> bool uses Console {
+    println("> {line}")
+    let Some(command) = parse(line) else {
+        println("I do not understand.")
+        return true
+    }
+    match step(&game, command) {
+        Say(text) => {
+            println(text)
+            true
+        }
+        Won(text) => {
+            println(text)
+            false
+        }
+        GaveUp => {
+            println("You sit down and wait for rescue.")
+            false
+        }
+    }
+}
+
+// Interactive play: reads commands until the game ends or the input runs out.
+fn play() uses Console {
+    var game = new_game()
+    println(describe(game))
+    while let Some(line) = Console.read_line() {
+        if !turn(&game, line) { break }
+    }
+}
+
+fn main() {
+    let script = [
+        "look", "north", "take lamp", "use lamp", "look", "north", "north",
+        "dance", "east", "take key", "take key", "take sword", "inventory",
+        "west", "use key", "north",
+    ]
+    var game = new_game()
+    println(describe(game))
+    for line in script {
+        if !turn(&game, line) { break }
+    }
+}
+
+// Runs commands in order and returns the last outcome.
+fn run(inout game: Game, commands: List<Command>) -> Outcome {
+    var last = Say("")
+    for command in commands { last = step(&game, command) }
+    last
+}
+
+test "the cellar is dark until the lamp is lit" {
+    var game = new_game()
+    assert step(&game, Go(North)) == Say("You stumble about in the dark.")
+    assert game.room == Cellar
+    assert run(&game, [Take(Lamp), Use(Lamp), Go(North)]) != Say("You stumble about in the dark.")
+    assert game.room == Hallway
+}
+
+test "the door needs the key" {
+    var game = new_game()
+    let outcome = run(&game, [Take(Lamp), Use(Lamp), Go(North), Go(North)])
+    assert outcome == Say("The door is locked.")
+    assert game.room == Hallway
+}
+
+test "the shortest winning game takes eight moves" {
+    var game = new_game()
+    let outcome = run(&game, [
+        Take(Lamp), Use(Lamp), Go(North), Go(East), Take(Key), Go(West), Use(Key), Go(North),
+    ])
+    assert outcome == Won("You step out into the garden. Free, in 8 moves!")
+    assert game.room == Garden
+}
+
+test "items can only be taken where they are, and only once" {
+    var game = new_game()
+    assert step(&game, Take(Key)) == Say("There is no such thing here.")
+    assert step(&game, Take(Lamp)) == Say("Taken.")
+    assert step(&game, Take(Lamp)) == Say("You already have it.")
+}
+
+test "using what you do not have" {
+    var game = new_game()
+    assert step(&game, Use(Key)) == Say("You do not have that.")
+}
+
+test "commands are parsed from words" {
+    assert parse("north") == Some(Go(North))
+    assert parse("  TAKE Lamp ") == Some(Take(Lamp))
+    assert parse("use key") == Some(Use(Key))
+    assert parse("take") == None
+    assert parse("take sword") == None
+    assert parse("xyzzy") == None
+}
+
+// Whatever is typed, the game never panics, the move counter counts every command, and
+// the garden is only reachable with the door unlocked.
+prop "no command sequence breaks the rules" (commands: List<Command>) {
+    var game = new_game()
+    var taken: u64 = 0
+    for command in commands {
+        let outcome = step(&game, command)
+        taken += 1
+        assert game.moves == taken
+        if game.room == Garden { assert game.door_unlocked }
+        match outcome {
+            Won(_) => { assert game.room == Garden }
+            _ => {}
+        }
+    }
+}

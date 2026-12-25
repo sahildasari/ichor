@@ -1,0 +1,198 @@
+// rate_limiter.ic -- a token-bucket rate limiter that never looks at a real clock.
+//
+// Demonstrates: the `Clock` capability. Every function that reads the time or sleeps says
+// `uses Clock`, and whoever calls it decides which clock that is. The tests install
+// `FakeClock`, whose `sleep` advances virtual time at once, so minutes of waiting are
+// tested in no time and with exact numbers. `main` does the same, which keeps its output
+// identical on every run; delete the `with` line in `main` and the same code runs
+// against the real clock.
+//
+// The bucket holds up to `capacity` tokens and earns one every `refill_ms` milliseconds.
+// A request spends one token, or is refused and told how long to wait.
+//
+//   ichor run examples/rate_limiter.ic     expected output: examples/expected/rate_limiter.out
+//   ichor test examples/rate_limiter.ic    6 tests
+
+struct Throttled { retry_in_ms: u64 } deriving Show, Eq
+
+struct Bucket {
+    capacity: u64,
+    refill_ms: u64,
+    tokens: u64,
+    last_refill: u64,       // the time up to which earned tokens have been credited
+}
+
+impl Bucket {
+    // A full bucket. Static functions can use capabilities too.
+    fn full(capacity: u64, refill_ms: u64) -> Bucket uses Clock {
+        Bucket { capacity, refill_ms, tokens: capacity, last_refill: Clock.now_ms() }
+    }
+
+    // Credits the tokens earned since the last refill.
+    fn refill(inout self) uses Clock {
+        let now = Clock.now_ms()
+        let earned = (now - self.last_refill) / self.refill_ms
+        if earned == 0 { return }
+        if self.tokens + earned >= self.capacity {
+            // Full: time spent full earns nothing, so the refill timer restarts now.
+            self.tokens = self.capacity
+            self.last_refill = now
+        } else {
+            self.tokens += earned
+            self.last_refill += earned * self.refill_ms
+        }
+    }
+
+    // Spends one token, or fails with the time until the next one arrives.
+    fn spend(inout self) ! Throttled uses Clock {
+        self.refill()
+        if self.tokens == 0 {
+            let waited = Clock.now_ms() - self.last_refill
+            raise Throttled { retry_in_ms: self.refill_ms - waited }
+        }
+        self.tokens -= 1
+    }
+
+    // Spends one token, sleeping first if it has to. Returns the time slept.
+    fn spend_blocking(inout self) -> u64 uses Clock {
+        var slept: u64 = 0
+        loop {
+            // `try` turns the fallible call into a Result that can be matched on.
+            let outcome = try self.spend()
+            match outcome {
+                Ok(_) => break,
+                Err(e) => {
+                    Clock.sleep(e.retry_in_ms)
+                    slept += e.retry_in_ms
+                }
+            }
+        }
+        slept
+    }
+}
+
+// Sends `count` requests `gap_ms` apart and reports what happened to each.
+fn burst(inout bucket: Bucket, count: u64, gap_ms: u64) -> List<str> uses Clock {
+    var log: List<str> = List.new()
+    let start = Clock.now_ms()
+    for n in 1..=count {
+        let at = Clock.now_ms() - start
+        let outcome = try bucket.spend()
+        let verdict = match outcome {
+            Ok(_) => "allowed",
+            Err(e) => "refused, retry in {e.retry_in_ms}ms",
+        }
+        log.push("t={at}ms request {n}: {verdict}")
+        Clock.sleep(gap_ms)
+    }
+    log
+}
+
+fn demo() uses Clock, Console {
+    // Three requests may go at once; after that, one every 200 ms.
+    var bucket = Bucket.full(3, 200)
+
+    println("a burst of 6 requests, 50 ms apart")
+    for line in burst(&bucket, 6, 50) { println("  {line}") }
+
+    println("a patient client")
+    let before = Clock.now_ms()
+    for n in 1..=3 {
+        let slept = bucket.spend_blocking()
+        println("  request {n}: slept {slept}ms")
+    }
+    let took = Clock.now_ms() - before
+    println("  the three took {took}ms")
+
+    println("after a long pause the bucket is full again, and no fuller")
+    Clock.sleep(60_000)
+    bucket.refill()
+    println("  tokens: {bucket.tokens}")
+}
+
+fn main() {
+    var clock = FakeClock.new()
+    with Clock = &clock { demo() }
+}
+
+test "a full bucket allows a burst of its capacity" {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        var bucket = Bucket.full(3, 100)
+        bucket.spend()?
+        bucket.spend()?
+        bucket.spend()?
+        let fourth = try bucket.spend()
+        assert fourth == Err(Throttled { retry_in_ms: 100 })
+    }
+}
+
+test "tokens come back one per refill period" {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        var bucket = Bucket.full(1, 100)
+        bucket.spend()?
+        Clock.sleep(99)
+        let early = try bucket.spend()
+        assert early == Err(Throttled { retry_in_ms: 1 })
+        Clock.sleep(1)
+        bucket.spend()?
+    }
+}
+
+test "the retry hint is exact" {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        var bucket = Bucket.full(1, 250)
+        bucket.spend()?
+        Clock.sleep(40)
+        let early = try bucket.spend()
+        assert early == Err(Throttled { retry_in_ms: 210 })
+        Clock.sleep(210)
+        bucket.spend()?
+    }
+}
+
+test "the bucket never holds more than its capacity" {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        var bucket = Bucket.full(2, 10)
+        Clock.sleep(1_000_000)
+        bucket.refill()
+        assert bucket.tokens == 2
+    }
+}
+
+test "blocking waits exactly as long as needed" {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        var bucket = Bucket.full(1, 300)
+        let start = Clock.now_ms()
+        assert bucket.spend_blocking() == 0
+        assert bucket.spend_blocking() == 300
+        assert bucket.spend_blocking() == 300
+        assert Clock.now_ms() - start == 600
+    }
+}
+
+// Over any schedule of requests, the number allowed is bounded by the capacity plus the
+// tokens that could have been earned in the time that passed.
+prop "never more than capacity plus elapsed refills" (
+    capacity: u64 in 1..=5,
+    refill_ms: u64 in 1..=50,
+    gaps: List<u8>
+) {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        var bucket = Bucket.full(capacity, refill_ms)
+        let start = Clock.now_ms()
+        var allowed: u64 = 0
+        for gap in gaps {
+            Clock.sleep(u64(gap))
+            let outcome = try bucket.spend()
+            if outcome.is_ok() { allowed += 1 }
+        }
+        let elapsed = Clock.now_ms() - start
+        assert allowed <= capacity + elapsed / refill_ms
+    }
+}

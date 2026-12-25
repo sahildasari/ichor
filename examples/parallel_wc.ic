@@ -1,0 +1,150 @@
+// parallel_wc.ic -- counting words on several threads, two ways.
+//
+// Demonstrates structured concurrency. Tasks are OS threads, and none of them can
+// outlive the block that started it:
+//   1. `gather { a, b, c }` runs its expressions in parallel and yields a tuple of
+//      their results. The tasks only read the shared text, so nothing is copied.
+//   2. `group { spawn ... }` starts a pool of workers that pull lines from one
+//      `Channel` and push partial counts into another; the block ends when every
+//      worker has finished.
+// Tasks may read what they capture but not modify it, so results travel through
+// channels and there is nothing to lock in this program.
+//
+// Which worker handles which line differs from run to run; the merged totals do not,
+// and the report is sorted, so the output is always the same.
+//
+//   ichor run examples/parallel_wc.ic     expected output: examples/expected/parallel_wc.out
+//   ichor test examples/parallel_wc.ic    4 tests
+
+fn words_of(line: str) -> List<str> {
+    var words: List<str> = List.new()
+    for piece in line.to_lower().split(" ") {
+        let word = piece.trim()
+        if !word.is_empty() { words.push(word) }
+    }
+    words
+}
+
+fn count_words(text: str) -> u64 {
+    var total: u64 = 0
+    for line in text.lines() { total += words_of(line).len() }
+    total
+}
+
+fn tally(inout counts: Map<str, u64>, word: str, n: u64) {
+    if counts.has(word) {
+        counts[word] += n
+    } else {
+        counts.insert(word.clone(), n)
+    }
+}
+
+// The plain, single-threaded answer that the parallel versions must agree with.
+fn frequencies(lines: List<str>) -> Map<str, u64> {
+    var counts: Map<str, u64> = Map.new()
+    for line in lines {
+        for word in words_of(line) { tally(&counts, word, 1) }
+    }
+    counts
+}
+
+// A worker: takes lines until the channel is closed and empty, counts them privately,
+// and sends back one map. `for x in channel` receives until the channel is closed.
+fn worker(jobs: Channel<str>, results: Channel<Map<str, u64>>) {
+    var counts: Map<str, u64> = Map.new()
+    for line in jobs {
+        for word in words_of(line) { tally(&counts, word, 1) }
+    }
+    results.send(counts) else {}        // `counts` moves into the channel
+}
+
+fn parallel_frequencies(lines: List<str>) -> Map<str, u64> {
+    let jobs: Channel<str> = Channel.new(0)             // 0 = unbounded
+    let results: Channel<Map<str, u64>> = Channel.new(0)
+
+    for line in lines { jobs.send(line.clone()) else {} }
+    jobs.close()                        // no more work: lets the workers' loops end
+
+    group {
+        spawn worker(jobs, results)
+        spawn worker(jobs, results)
+        spawn worker(jobs, results)
+        spawn worker(jobs, results)
+    }                                   // all four workers are done here
+    results.close()
+
+    var merged: Map<str, u64> = Map.new()
+    for partial in results {
+        for (word, n) in partial { tally(&merged, word, n) }
+    }
+    merged
+}
+
+// The keys in alphabetical order, so that reports do not depend on arrival order.
+fn sorted_words(counts: Map<str, u64>) -> List<str> {
+    var words = counts.keys()
+    words.sort()
+    words
+}
+
+fn same_counts(a: Map<str, u64>, b: Map<str, u64>) -> bool {
+    if a.len() != b.len() { return false }
+    for (word, n) in a {
+        if !b.has(word) { return false }
+        if b[word] != n { return false }
+    }
+    true
+}
+
+fn chapters() -> List<str> {
+    [
+        "the tide comes in and the tide goes out\nthe gulls follow the tide",
+        "a boat waits on the sand\nthe sand waits for the tide",
+        "when the tide comes in the boat goes out\nand the gulls follow the boat",
+    ]
+}
+
+fn main() {
+    let texts = chapters()
+
+    // 1. One task per chapter; each borrows its chapter for the length of the block.
+    let (a, b, c) = gather { count_words(texts[0]), count_words(texts[1]), count_words(texts[2]) }
+    println("words per chapter: {a}, {b}, {c}")
+    println("total: {a + b + c}")
+
+    // 2. A pool of workers over all the lines.
+    var lines: List<str> = List.new()
+    for text in texts { lines.extend(text.lines()) }
+    let counts = parallel_frequencies(lines)
+
+    println("{counts.len()} distinct words; those seen more than twice:")
+    for word in sorted_words(counts) {
+        let n = counts[word]
+        if n > 2 { println("  {word}: {n}") }
+    }
+    println("agrees with the sequential count: {same_counts(counts, frequencies(lines))}")
+}
+
+test "words_of splits on spaces and lowercases" {
+    assert words_of("The  Tide comes IN") == ["the", "tide", "comes", "in"]
+    assert words_of("   ").is_empty()
+}
+
+test "gather returns results in the order written" {
+    let (short, long) = gather { count_words("one two"), count_words("a b c\nd e") }
+    assert short == 2
+    assert long == 5
+}
+
+test "the pool agrees with the sequential count" {
+    var lines: List<str> = List.new()
+    for text in chapters() { lines.extend(text.lines()) }
+    let par = parallel_frequencies(lines)
+    let seq = frequencies(lines)
+    assert same_counts(par, seq)
+    assert par["tide"] == 5
+}
+
+prop "parallel and sequential counts agree on any input" (lines: List<str>) {
+    assert same_counts(parallel_frequencies(lines), frequencies(lines))
+}

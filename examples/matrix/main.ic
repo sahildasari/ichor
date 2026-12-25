@@ -1,0 +1,101 @@
+// matrix -- a small linear-algebra module and a program that uses it.
+//
+// Demonstrates: a two-file program (`import linalg.{...}` loads linalg.ic from the
+// directory of this file), operator traits (`Add`, `Sub`, `Mul`, `Neg`) on `Copy`
+// structs, static functions (`Mat2.identity()`), a generic function bounded by a trait
+// (`sum_of<T: Add>`), and property tests of algebraic laws. The properties use small
+// integer-valued entries so that the f64 arithmetic is exact.
+//
+//   ichor run examples/matrix/main.ic     expected output: examples/expected/matrix.out
+//   ichor test examples/matrix/main.ic    7 tests
+
+import linalg.{Vec2, Mat2, sum_of}
+
+// Builds a matrix with whole-number entries from four small integers.
+fn whole(a: i8, b: i8, c: i8, d: i8) -> Mat2 {
+    Mat2 { a: f64(a), b: f64(b), c: f64(c), d: f64(d) }
+}
+
+fn main() {
+    let v = Vec2 { x: 3.0, y: 4.0 }
+    let w = Vec2 { x: 1.0, y: -2.0 }
+    println("v + w = {v + w}")
+    println("v - w = {v - w}")
+    println("-v = {-v}")
+    println("v . w = {v.dot(w)}")
+    println("|v| = {v.length()}")
+    println("2.5 v = {v.scale(2.5)}")
+
+    let turn = Mat2.quarter_turn()
+    println("quarter turn of v = {turn.apply(v)}")
+    println("four quarter turns are the identity: {turn.pow(4) == Mat2.identity()}")
+
+    // Powers of this matrix hold consecutive Fibonacci numbers.
+    let step = Mat2 { a: 1.0, b: 1.0, c: 1.0, d: 0.0 }
+    let fib = step.pow(30)
+    println("fib(30) = {fib.b}")
+    println("det of step^30 = {fib.det()}")
+
+    let path = [v, w, Vec2 { x: -4.0, y: -2.0 }]
+    println("sum of path = {sum_of(path, Vec2.zero())}")
+    let total = sum_of([Mat2.identity(), turn, turn], Mat2.scaling(0.0))
+    println("sum of matrices = {total}")
+}
+
+test "vector arithmetic" {
+    let v = Vec2 { x: 3.0, y: 4.0 }
+    assert v + Vec2.zero() == v
+    assert v - v == Vec2.zero()
+    assert -(-v) == v
+    assert v.length() == 5.0
+}
+
+test "matrix product is not commutative" {
+    let m = whole(1, 2, 3, 4)
+    let n = whole(0, 1, 1, 0)
+    assert m * n == whole(2, 1, 4, 3)
+    assert n * m == whole(3, 4, 1, 2)
+}
+
+test "pow by squaring agrees with repeated multiplication" {
+    let m = whole(1, 1, 1, 0)
+    var slow = Mat2.identity()
+    for _ in 0..10 { slow = slow * m }
+    assert m.pow(10) == slow
+    assert m.pow(0) == Mat2.identity()
+}
+
+prop "vector addition commutes" (a: i16, b: i16, c: i16, d: i16) {
+    let v = Vec2 { x: f64(a), y: f64(b) }
+    let w = Vec2 { x: f64(c), y: f64(d) }
+    assert v + w == w + v
+}
+
+prop "matrix product is associative" (
+    a: i8, b: i8, c: i8, d: i8,
+    e: i8, f: i8, g: i8, h: i8,
+    i: i8, j: i8, k: i8, l: i8
+) {
+    let m = whole(a, b, c, d)
+    let n = whole(e, f, g, h)
+    let p = whole(i, j, k, l)
+    assert (m * n) * p == m * (n * p)
+}
+
+prop "the determinant of a product is the product of the determinants" (
+    a: i8, b: i8, c: i8, d: i8,
+    e: i8, f: i8, g: i8, h: i8
+) {
+    let m = whole(a, b, c, d)
+    let n = whole(e, f, g, h)
+    assert (m * n).det() == m.det() * n.det()
+}
+
+prop "transposing a product reverses it" (
+    a: i8, b: i8, c: i8, d: i8,
+    e: i8, f: i8, g: i8, h: i8
+) {
+    let m = whole(a, b, c, d)
+    let n = whole(e, f, g, h)
+    assert (m * n).transpose() == n.transpose() * m.transpose()
+}

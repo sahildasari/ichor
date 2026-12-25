@@ -1,0 +1,19 @@
+tools: 2 lines worth $392.00
+  16 x T-HAM claw hammer at $18.50
+  3 x T-SAW tenon saw at $32.00
+  reorder: T-SAW tenon saw
+  most valuable line: T-HAM claw hammer
+produce: 2 lines worth $1695.00
+  40 x P-APL apples (keeps 30 days) at $24.00
+  12 x P-RSP raspberries (keeps 4 days) at $61.25
+  reorder: P-RSP raspberries (keeps 4 days)
+  most valuable line: P-APL apples (keeps 30 days)
+shipping
+  refused: NotEnough { sku: T-SAW, have: 3, want: 5 }
+  refused: UnknownSku(P-FIG)
+  hammers left: 6
+tools: 2 lines worth $207.00
+  6 x T-HAM claw hammer at $18.50
+  3 x T-SAW tenon saw at $32.00
+  reorder: T-SAW tenon saw
+  most valuable line: T-HAM claw hammer

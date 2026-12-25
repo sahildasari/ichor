@@ -1,0 +1,289 @@
+// stack_vm.ic -- a tiny stack machine: an assembler and an interpreter.
+//
+// Demonstrates: an `enum` of instructions with payloads, `match` on a list element,
+// string handling (`lines`, `trim`, `split`, `i64.parse`), two error types kept apart by
+// error sets (assembling can only fail with AsmError, running only with VmError),
+// `inout` parameters, and wrapping arithmetic (`+%`, `-%`, `*%`) chosen on purpose so
+// that a guest program can never make the host panic with an overflow.
+//
+//   ichor run examples/stack_vm.ic      expected output: examples/expected/stack_vm.out
+//   ichor test examples/stack_vm.ic     7 tests
+
+enum Op {
+    Push(i64),
+    Plus,
+    Minus,
+    Times,
+    Divide,
+    Dup,                // duplicate the top of the stack
+    Swap,               // exchange the top two
+    Drop,               // discard the top
+    Load(u64),          // push the value of a numbered slot
+    Store(u64),         // pop into a numbered slot
+    Jump(u64),          // continue at the given instruction
+    JumpIfZero(u64),    // pop; jump if it was zero
+    Emit,               // pop and append to the output
+    Halt,
+} deriving Show, Eq, Copy
+
+struct AsmError { line: u64, text: str } deriving Show, Eq
+
+enum VmError {
+    StackUnderflow { pc: u64 },
+    DivideByZero { pc: u64 },
+    BadJump { pc: u64, target: u64 },
+    BadSlot { pc: u64, slot: u64 },
+    StepLimit(u64),
+} deriving Show, Eq
+
+const SLOTS: u64 = 8
+
+// ---------------------------------------------------------------- assembler
+
+fn number(text: str, line: u64) -> i64 ! AsmError {
+    i64.parse(text) else raise AsmError { line, text: text.clone() }
+}
+
+fn address(text: str, line: u64) -> u64 ! AsmError {
+    u64.parse(text) else raise AsmError { line, text: text.clone() }
+}
+
+// One instruction per line: a mnemonic and at most one operand. Blank lines and lines
+// starting with `;` are skipped. Line numbers in errors start at 1.
+fn assemble(source: str) -> List<Op> ! AsmError {
+    var program: List<Op> = List.new()
+    let lines = source.lines()
+    for (i, raw) in lines.enumerate() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with(";") { continue }
+        let parts = line.split(" ")
+        let operand = if parts.len() > 1 { parts[1].clone() } else { "" }
+        let op = match parts[0] {
+            "push" => Push(number(operand, i + 1)?),
+            "add" => Plus,
+            "sub" => Minus,
+            "mul" => Times,
+            "div" => Divide,
+            "dup" => Dup,
+            "swap" => Swap,
+            "drop" => Drop,
+            "load" => Load(address(operand, i + 1)?),
+            "store" => Store(address(operand, i + 1)?),
+            "jump" => Jump(address(operand, i + 1)?),
+            "jz" => JumpIfZero(address(operand, i + 1)?),
+            "emit" => Emit,
+            "halt" => Halt,
+            _ => raise AsmError { line: i + 1, text: line.clone() },
+        }
+        program.push(op)
+    }
+    program
+}
+
+// ---------------------------------------------------------------- interpreter
+
+fn pop(inout stack: List<i64>, pc: u64) -> i64 ! VmError {
+    stack.pop() else raise StackUnderflow { pc }
+}
+
+// Runs a program and returns everything it emitted. `max_steps` bounds the work, so a
+// program that loops forever ends with StepLimit instead of hanging the host.
+fn run(program: List<Op>, max_steps: u64) -> List<i64> ! VmError {
+    var stack: List<i64> = List.new()
+    var slots: List<i64> = List.filled(SLOTS, 0)
+    var output: List<i64> = List.new()
+    var pc: u64 = 0
+    var steps: u64 = 0
+
+    while pc < program.len() {
+        if steps == max_steps { raise StepLimit(max_steps) }
+        steps += 1
+        var next = pc + 1
+
+        match program[pc] {
+            Push(n) => stack.push(n),
+            Plus => {
+                let b = pop(&stack, pc)?
+                let a = pop(&stack, pc)?
+                stack.push(a +% b)
+            }
+            Minus => {
+                let b = pop(&stack, pc)?
+                let a = pop(&stack, pc)?
+                stack.push(a -% b)
+            }
+            Times => {
+                let b = pop(&stack, pc)?
+                let a = pop(&stack, pc)?
+                stack.push(a *% b)
+            }
+            Divide => {
+                let b = pop(&stack, pc)?
+                let a = pop(&stack, pc)?
+                if b == 0 { raise DivideByZero { pc } }
+                // i64.MIN / -1 does not fit; negate with wrapping instead of dividing.
+                stack.push(if b == -1 { 0 -% a } else { a / b })
+            }
+            Dup => {
+                let a = pop(&stack, pc)?
+                stack.push(a)
+                stack.push(a)
+            }
+            Swap => {
+                let b = pop(&stack, pc)?
+                let a = pop(&stack, pc)?
+                stack.push(b)
+                stack.push(a)
+            }
+            Drop => {
+                let _ = pop(&stack, pc)?
+            }
+            Load(slot) => {
+                if slot >= SLOTS { raise BadSlot { pc, slot } }
+                stack.push(slots[slot])
+            }
+            Store(slot) => {
+                if slot >= SLOTS { raise BadSlot { pc, slot } }
+                slots[slot] = pop(&stack, pc)?
+            }
+            Jump(target) => {
+                if target > program.len() { raise BadJump { pc, target } }
+                next = target
+            }
+            JumpIfZero(target) => {
+                if target > program.len() { raise BadJump { pc, target } }
+                if pop(&stack, pc)? == 0 { next = target }
+            }
+            Emit => {
+                let a = pop(&stack, pc)?
+                output.push(a)
+            }
+            Halt => break,
+        }
+        pc = next
+    }
+    output
+}
+
+// ---------------------------------------------------------------- programs
+
+// Emits n, n-1, ..., 1.
+const COUNTDOWN: str = "
+    push 5
+    store 0
+    ; loop: instruction 2
+    load 0
+    jz 11
+    load 0
+    emit
+    load 0
+    push 1
+    sub
+    store 0
+    jump 2
+    halt
+"
+
+// Emits 10! computed with a loop: slot 0 counts down, slot 1 holds the product.
+const FACTORIAL: str = "
+    push 10
+    store 0
+    push 1
+    store 1
+    ; loop: instruction 4
+    load 0
+    jz 15
+    load 1
+    load 0
+    mul
+    store 1
+    load 0
+    push 1
+    sub
+    store 0
+    jump 4
+    load 1
+    emit
+"
+
+// Assembles and runs, describing the result either way. Both error types are handled
+// here, each by its own `catch`.
+fn execute(source: str, max_steps: u64) -> str {
+    let program = assemble(source) catch {
+        e: AsmError => return "line {e.line}: cannot assemble `{e.text}`",
+    }
+    let output = run(program, max_steps) catch {
+        StackUnderflow { pc } => return "stack underflow at instruction {pc}",
+        DivideByZero { pc } => return "division by zero at instruction {pc}",
+        BadJump { pc, target } => return "instruction {pc} jumps to {target}, outside the program",
+        BadSlot { pc, slot } => return "instruction {pc} uses slot {slot}, but there are only {SLOTS}",
+        StepLimit(n) => return "stopped after {n} steps",
+    }
+    "output {output}"
+}
+
+fn main() {
+    println(execute("push 6\npush 7\nmul\nemit", 100))
+    println(execute(COUNTDOWN, 1000))
+    println(execute(FACTORIAL, 1000))
+    println(execute("push 1\npush 0\ndiv\nemit", 100))
+    println(execute("push 1\nadd", 100))
+    println(execute("push 1\njump 0", 50))
+    println(execute("push 2\nsquare\nemit", 100))
+    println(execute("push 9223372036854775807\npush 1\nadd\nemit", 100))
+}
+
+test "arithmetic follows stack order" {
+    assert run([Push(10), Push(4), Minus, Emit], 100)? == [6]
+    assert run([Push(20), Push(5), Divide, Emit], 100)? == [4]
+    assert run([Push(3), Dup, Times, Emit], 100)? == [9]
+    assert run([Push(1), Push(2), Swap, Emit, Emit], 100)? == [1, 2]
+}
+
+test "the assembler understands every mnemonic" {
+    let program = assemble("push -3\nadd\nsub\nmul\ndiv\ndup\nswap\ndrop\nload 1\nstore 2\njump 3\njz 4\nemit\nhalt")?
+    assert program == [
+        Push(-3), Plus, Minus, Times, Divide, Dup, Swap, Drop,
+        Load(1), Store(2), Jump(3), JumpIfZero(4), Emit, Halt,
+    ]
+}
+
+test "assembler errors name the line" {
+    let unknown = try assemble("push 1\n\nfrobnicate\n")
+    assert unknown == Err(AsmError { line: 3, text: "frobnicate" })
+    let bad_operand = try assemble("push one")
+    assert bad_operand == Err(AsmError { line: 1, text: "one" })
+}
+
+test "runtime errors name the instruction" {
+    let underflow = try run([Push(1), Plus], 100)
+    assert underflow == Err(StackUnderflow { pc: 1 })
+    let wild = try run([Jump(7)], 100)
+    assert wild == Err(BadJump { pc: 0, target: 7 })
+    let slot = try run([Load(8)], 100)
+    assert slot == Err(BadSlot { pc: 0, slot: 8 })
+}
+
+test "an endless loop hits the step limit" {
+    let outcome = try run([Jump(0)], 1000)
+    assert outcome == Err(StepLimit(1000))
+}
+
+test "the sample programs" {
+    assert execute(COUNTDOWN, 1000) == "output [5, 4, 3, 2, 1]"
+    assert execute(FACTORIAL, 1000) == "output [3628800]"
+}
+
+// Guest arithmetic wraps; it never panics the host, whatever the operands.
+prop "arithmetic never panics" (a: i64, b: i64) {
+    let sums = run([Push(a), Push(b), Plus, Emit], 10)?
+    assert sums == [a +% b]
+    let products = run([Push(a), Push(b), Times, Emit], 10)?
+    assert products == [a *% b]
+    let quotient = try run([Push(a), Push(b), Divide, Emit], 10)
+    if b == 0 {
+        assert quotient == Err(DivideByZero { pc: 2 })
+    } else {
+        assert quotient.is_ok()
+    }
+}

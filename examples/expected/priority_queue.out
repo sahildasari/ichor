@@ -1,0 +1,10 @@
+5 jobs queued
+most urgent: find the cat
+  [1] find the cat
+  [1] put out the fire
+  [2] call the plumber
+  [3] alphabetise the spices
+  [3] water the plants
+queue empty: true
+[3, 4, 5, 5, 9, 15, 26, 31]
+[apple, fig, kiwi, pear]

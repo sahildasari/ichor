@@ -1,0 +1,33 @@
+It is pitch dark. You feel a lamp at your feet.
+> look
+It is pitch dark. You feel a lamp at your feet.
+> north
+You stumble about in the dark.
+> take lamp
+Taken.
+> use lamp
+The lamp flickers on.
+> look
+A damp cellar. Stairs lead north.
+> north
+A long hallway. Cellar stairs south, a library east, a heavy door north.
+> north
+The door is locked.
+> dance
+I do not understand.
+> east
+Shelves to the ceiling. The hallway is west.
+> take key
+Taken.
+> take key
+You already have it.
+> take sword
+I do not understand.
+> inventory
+You carry: Lamp, Key
+> west
+A long hallway. Cellar stairs south, a library east, a heavy door north.
+> use key
+The key turns. The door is unlocked.
+> north
+You step out into the garden. Free, in 14 moves!

@@ -1,0 +1,9 @@
+[1.0,2.5,-300.0,true,null]  (depth 1)
+{"name":"Ada","tags":["x","y"],"address":{"zip":2600.0}}  (depth 2)
+"tab\there"  (depth 0)
+error: the input ends too early
+error: unexpected ';' at offset 2
+error: malformed number at offset 6
+error: unexpected text after the value, at offset 5
+error: nested more than 32 levels deep
+width 80.0, height 25.0

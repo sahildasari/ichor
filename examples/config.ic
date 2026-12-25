@@ -1,0 +1,242 @@
+// config.ic -- a layered configuration loader: defaults, then a file, then the environment.
+//
+// Demonstrates: two capabilities in one signature (`uses Fs, Env`), an error set with two
+// members (`! IoError | ConfigError`), `catch` that handles each member separately, a
+// hand-written handler for a host interface (`impl Env for MapEnv`), and installing
+// several handlers at once with `with Fs = &fs, Env = &env { ... }`.
+//
+// The file format is `key = value` lines; `#` starts a comment. Environment variables
+// named APP_HOST, APP_PORT, APP_WORKERS and APP_VERBOSE override the file.
+//
+// `main` runs the loader against an in-memory file system and environment, so that its
+// output does not depend on the machine it runs on. Nothing in `load` knows or cares:
+// called from a `main` without the `with`, the same function reads real files and the
+// real environment.
+//
+//   ichor run examples/config.ic      expected output: examples/expected/config.out
+//   ichor test examples/config.ic     8 tests
+
+struct Config {
+    host: str,
+    port: u16,
+    workers: u8,
+    verbose: bool,
+} deriving Show, Eq
+
+enum ConfigError {
+    BadLine { line: u64, text: str },
+    UnknownKey(str),
+    BadValue { key: str, value: str },
+} deriving Show, Eq
+
+fn defaults() -> Config {
+    Config { host: "localhost", port: 8080, workers: 4, verbose: false }
+}
+
+fn flag(key: str, value: str) -> bool ! ConfigError {
+    match value.to_lower() {
+        "true" | "yes" | "on" | "1" => true,
+        "false" | "no" | "off" | "0" => false,
+        _ => raise BadValue { key: key.clone(), value: value.clone() },
+    }
+}
+
+// Applies one setting. Parse failures from the numeric types are ParseError; here they
+// are replaced by a ConfigError that says which key was wrong.
+fn apply(inout config: Config, key: str, value: str) ! ConfigError {
+    match key {
+        "host" => {
+            if value.is_empty() { raise BadValue { key: key.clone(), value: value.clone() } }
+            config.host = value.clone()
+        }
+        "port" => {
+            config.port = u16.parse(value) else raise BadValue { key: key.clone(), value: value.clone() }
+        }
+        "workers" => {
+            let n = u8.parse(value) else raise BadValue { key: key.clone(), value: value.clone() }
+            if n == 0 { raise BadValue { key: key.clone(), value: value.clone() } }
+            config.workers = n
+        }
+        "verbose" => {
+            config.verbose = flag(key, value)?
+        }
+        _ => raise UnknownKey(key.clone()),
+    }
+}
+
+// Reads `key = value` lines into pairs, in file order.
+fn parse_pairs(text: str) -> List<(str, str)> ! ConfigError {
+    var pairs: List<(str, str)> = List.new()
+    let lines = text.lines()
+    for (i, raw) in lines.enumerate() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let eq = line.find("=") else raise BadLine { line: i + 1, text: line.clone() }
+        let key = line.slice(0, eq).trim()
+        let value = line.slice(eq + 1, line.len()).trim()
+        if key.is_empty() { raise BadLine { line: i + 1, text: line.clone() } }
+        pairs.push((key, value))
+    }
+    pairs
+}
+
+// Defaults, overridden by the file at `path` if it exists, overridden by APP_* variables.
+// A missing file is not an error; an unreadable or malformed one is.
+fn load(path: str) -> Config ! IoError | ConfigError uses Fs, Env {
+    var config = defaults()
+
+    if Fs.exists(path) {
+        let text = Fs.read(path)?
+        for pair in parse_pairs(text)? {
+            apply(&config, pair.0, pair.1)?
+        }
+    }
+
+    for key in ["host", "port", "workers", "verbose"] {
+        let name = "APP_" + key.to_upper()
+        if let Some(value) = Env.get(name) {
+            apply(&config, key, value)?
+        }
+    }
+    config
+}
+
+// Loads and reports, turning each kind of failure into a message for a person.
+fn report(path: str) -> str uses Fs, Env {
+    let config = load(path) catch {
+        e: IoError => return "cannot read {e.path}: {e.reason}",
+        BadLine { line, text } => return "{path}:{line}: expected `key = value`, found `{text}`",
+        UnknownKey(key) => return "{path}: unknown setting `{key}`",
+        BadValue { key, value } => return "{path}: `{value}` is not a valid value for `{key}`",
+    }
+    "{config.host}:{config.port}, {config.workers} workers, verbose {config.verbose}"
+}
+
+// ---------------------------------------------------------------- a handler for Env
+
+// Any type can serve as a capability by implementing the interface. The interface
+// declares its methods without a receiver; the impl adds one.
+struct MapEnv { vars: Map<str, str> }
+
+impl Env for MapEnv {
+    fn args(self) -> List<str> { List.new() }
+    fn get(self, name: str) -> str? { self.vars.get(name) }
+}
+
+fn env_of(pairs: List<(str, str)>) -> MapEnv {
+    var vars: Map<str, str> = Map.new()
+    for pair in pairs { vars.insert(pair.0.clone(), pair.1.clone()) }
+    MapEnv { vars }
+}
+
+const SAMPLE: str = "# server settings
+host = example.org
+port = 9000
+
+verbose = yes
+"
+
+fn show(label: str, path: str) uses Fs, Env, Console {
+    println("{label}: {report(path)}")
+}
+
+fn main() ! IoError {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("app.conf", SAMPLE)?
+        Fs.write("typo.conf", "host = example.org\nprot = 9000\n")?
+        Fs.write("broken.conf", "host = example.org\nport 9000\n")?
+        Fs.write("range.conf", "port = 70000\n")?
+
+        // The environment is empty here.
+        with Env = env_of([]) {
+            show("no file", "missing.conf")
+            show("file", "app.conf")
+            show("typo", "typo.conf")
+            show("broken", "broken.conf")
+            show("range", "range.conf")
+        }
+
+        // The same file under a different environment.
+        with Env = env_of([("APP_PORT", "443"), ("APP_WORKERS", "16")]) {
+            show("file + env", "app.conf")
+        }
+        with Env = env_of([("APP_VERBOSE", "maybe")]) {
+            show("bad env", "app.conf")
+        }
+    }
+}
+
+test "pairs are read in order, comments and blanks skipped" {
+    let pairs = parse_pairs("# a comment\n\n  a = 1\nb=two words  \n")?
+    assert pairs == [("a", "1"), ("b", "two words")]
+}
+
+test "a line without `=` is reported with its number" {
+    let outcome = try parse_pairs("a = 1\n\nnonsense\n")
+    assert outcome == Err(BadLine { line: 3, text: "nonsense" })
+}
+
+test "values are checked against their types" {
+    var config = defaults()
+    apply(&config, "port", "65535")?
+    assert config.port == 65535
+    let too_big = try apply(&config, "port", "65536")
+    assert too_big == Err(BadValue { key: "port", value: "65536" })
+    let zero = try apply(&config, "workers", "0")
+    assert zero == Err(BadValue { key: "workers", value: "0" })
+    let unknown = try apply(&config, "colour", "blue")
+    assert unknown == Err(UnknownKey("colour"))
+    assert config.port == 65535
+}
+
+test "with neither file nor variables, the defaults apply" {
+    var fs = MemFs.new()
+    with Fs = &fs, Env = env_of([]) {
+        let config = load("app.conf") catch {
+            e: IoError => panic("unexpected I/O error: {e}"),
+            e: ConfigError => panic("unexpected config error: {e}"),
+        }
+        assert config == defaults()
+    }
+}
+
+test "the file overrides the defaults" {
+    var fs = MemFs.new()
+    with Fs = &fs, Env = env_of([]) {
+        Fs.write("app.conf", SAMPLE)?
+        assert report("app.conf") == "example.org:9000, 4 workers, verbose true"
+    }
+}
+
+test "the environment overrides the file" {
+    var fs = MemFs.new()
+    with Fs = &fs, Env = env_of([("APP_HOST", "10.0.0.7"), ("APP_VERBOSE", "off")]) {
+        Fs.write("app.conf", SAMPLE)?
+        assert report("app.conf") == "10.0.0.7:9000, 4 workers, verbose false"
+    }
+}
+
+test "problems are reported for people" {
+    var fs = MemFs.new()
+    with Fs = &fs, Env = env_of([]) {
+        Fs.write("a.conf", "workers = many")?
+        assert report("a.conf") == "a.conf: `many` is not a valid value for `workers`"
+        Fs.write("b.conf", "= 3")?
+        assert report("b.conf") == "b.conf:1: expected `key = value`, found `= 3`"
+    }
+}
+
+// Any port and worker count that fit their types survive a trip through a file.
+prop "numeric settings round-trip through a file" (port: u16, workers: u8 in 1..=255) {
+    var fs = MemFs.new()
+    with Fs = &fs, Env = env_of([]) {
+        Fs.write("p.conf", "port = {port}\nworkers = {workers}\n")?
+        let config = load("p.conf") catch {
+            e: IoError => panic("unexpected I/O error: {e}"),
+            e: ConfigError => panic("unexpected config error: {e}"),
+        }
+        assert config.port == port
+        assert config.workers == workers
+    }
+}

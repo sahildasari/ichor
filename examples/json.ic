@@ -1,0 +1,352 @@
+// json.ic -- a JSON-like value type and a recursive-descent parser.
+//
+// Demonstrates: a recursive `enum` (through `List` and `Map`), a parser written as a
+// struct with `inout self` methods, and error sets: every function lists exactly what can
+// go wrong after `!`. Failures are produced with `raise`, passed up with `?`, replaced
+// with `else`, taken apart with `catch`, and turned into a `Result` with `try`.
+//
+// The dialect: null, true, false, numbers (all f64), strings with the escapes
+// \" \\ \/ \n \t, arrays and objects. Objects keep their keys in insertion order because
+// `Map` does.
+//
+//   ichor run examples/json.ic      expected output: examples/expected/json.out
+//   ichor test examples/json.ic     8 tests
+
+const MAX_DEPTH: u64 = 32
+
+enum Value {
+    Null,
+    Flag(bool),
+    Number(f64),
+    Text(str),
+    Array(List<Value>),
+    Object(Map<str, Value>),
+}
+
+// Three separate error types, so that signatures can say precisely which ones apply.
+enum SyntaxError {
+    UnexpectedEnd,
+    UnexpectedChar { at: u64, found: char },
+    BadNumber { at: u64 },
+} deriving Show, Eq
+
+struct TooDeep { limit: u64 } deriving Show, Eq
+struct TrailingText { at: u64 } deriving Show, Eq
+struct Missing { key: str } deriving Show, Eq
+
+// ---------------------------------------------------------------- parser
+
+struct Parser { chars: List<char>, pos: u64 }
+
+impl Parser {
+    fn new(text: str) -> Parser {
+        Parser { chars: text.chars(), pos: 0 }
+    }
+
+    fn peek(self) -> char? {
+        self.chars.get(self.pos)
+    }
+
+    // Consumes and returns the next character.
+    fn next(inout self) -> char ! SyntaxError {
+        let c = self.peek() else raise UnexpectedEnd
+        self.pos += 1
+        c
+    }
+
+    fn expect(inout self, want: char) ! SyntaxError {
+        let c = self.next()?
+        if c != want { raise UnexpectedChar { at: self.pos - 1, found: c } }
+    }
+
+    fn skip_space(inout self) {
+        while self.pos < self.chars.len() {
+            let c = self.chars[self.pos]
+            if c == ' ' || c == '\n' || c == '\t' || c == '\r' {
+                self.pos += 1
+            } else {
+                break
+            }
+        }
+    }
+
+    // One of the bare words `null`, `true`, `false`.
+    fn word(inout self, text: str) ! SyntaxError {
+        for c in text.chars() { self.expect(c)? }
+    }
+
+    fn string(inout self) -> str ! SyntaxError {
+        self.expect('"')?
+        var out = ""
+        loop {
+            let c = self.next()?
+            match c {
+                '"' => break,
+                '\\' => {
+                    let escaped = self.next()?
+                    match escaped {
+                        'n' => out.push_char('\n'),
+                        't' => out.push_char('\t'),
+                        '"' | '\\' | '/' => out.push_char(escaped),
+                        _ => raise UnexpectedChar { at: self.pos - 1, found: escaped },
+                    }
+                }
+                _ => out.push_char(c),
+            }
+        }
+        out
+    }
+
+    fn number(inout self) -> f64 ! SyntaxError {
+        let start = self.pos
+        var digits = ""
+        while self.pos < self.chars.len() {
+            let c = self.chars[self.pos]
+            let part_of_number = match c {
+                '0'..='9' | '-' | '+' | '.' | 'e' | 'E' => true,
+                _ => false,
+            }
+            if !part_of_number { break }
+            digits.push_char(c)
+            self.pos += 1
+        }
+        // `f64.parse` fails with a ParseError; this function promises SyntaxError only,
+        // so the failure is replaced on the spot.
+        f64.parse(digits) else raise BadNumber { at: start }
+    }
+
+    // `depth` is the number of arrays and objects this one is inside.
+    fn array(inout self, depth: u64) -> Value ! SyntaxError | TooDeep {
+        if depth >= MAX_DEPTH { raise TooDeep { limit: MAX_DEPTH } }
+        self.expect('[')?
+        var items: List<Value> = List.new()
+        self.skip_space()
+        if self.peek() == Some(']') {
+            self.pos += 1
+            return Array(items)
+        }
+        loop {
+            items.push(self.value(depth + 1)?)
+            self.skip_space()
+            let c = self.next()?
+            match c {
+                ',' => {}
+                ']' => break,
+                _ => raise UnexpectedChar { at: self.pos - 1, found: c },
+            }
+        }
+        Array(items)
+    }
+
+    fn object(inout self, depth: u64) -> Value ! SyntaxError | TooDeep {
+        if depth >= MAX_DEPTH { raise TooDeep { limit: MAX_DEPTH } }
+        self.expect('{')?
+        var fields: Map<str, Value> = Map.new()
+        self.skip_space()
+        if self.peek() == Some('}') {
+            self.pos += 1
+            return Object(fields)
+        }
+        loop {
+            self.skip_space()
+            let key = self.string()?
+            self.skip_space()
+            self.expect(':')?
+            let value = self.value(depth + 1)?
+            fields.insert(key, value)   // both are moved into the map
+            self.skip_space()
+            let c = self.next()?
+            match c {
+                ',' => {}
+                '}' => break,
+                _ => raise UnexpectedChar { at: self.pos - 1, found: c },
+            }
+        }
+        Object(fields)
+    }
+
+    fn value(inout self, depth: u64) -> Value ! SyntaxError | TooDeep {
+        self.skip_space()
+        let c = self.peek() else raise UnexpectedEnd
+        match c {
+            'n' => {
+                self.word("null")?
+                Null
+            }
+            't' => {
+                self.word("true")?
+                Flag(true)
+            }
+            'f' => {
+                self.word("false")?
+                Flag(false)
+            }
+            '"' => Text(self.string()?),
+            '[' => self.array(depth)?,
+            '{' => self.object(depth)?,
+            '-' | '0'..='9' => Number(self.number()?),
+            _ => raise UnexpectedChar { at: self.pos, found: c },
+        }
+    }
+}
+
+// Parses a whole document. The error set is the union of everything below it.
+fn parse(text: str) -> Value ! SyntaxError | TooDeep | TrailingText {
+    var parser = Parser.new(text)
+    let value = parser.value(0)?
+    parser.skip_space()
+    if parser.pos < parser.chars.len() { raise TrailingText { at: parser.pos } }
+    value
+}
+
+// ---------------------------------------------------------------- output
+
+fn quote(s: str) -> str {
+    var out = "\""
+    for c in s.chars() {
+        match c {
+            '"' => out.push("\\\""),
+            '\\' => out.push("\\\\"),
+            '\n' => out.push("\\n"),
+            '\t' => out.push("\\t"),
+            _ => out.push_char(c),
+        }
+    }
+    out.push_char('"')
+    out
+}
+
+// Compact text form. Numbers print the way f64 always does (`1.0`, `2.5`).
+fn encode(v: Value) -> str {
+    match v {
+        Null => "null",
+        Flag(b) => b.show(),
+        Number(n) => n.show(),
+        Text(s) => quote(s),
+        Array(items) => {
+            var parts: List<str> = List.new()
+            for item in items { parts.push(encode(item)) }
+            "[" + parts.join(",") + "]"
+        }
+        Object(fields) => {
+            var parts: List<str> = List.new()
+            for (key, value) in fields {
+                parts.push(quote(key) + ":" + encode(value))
+            }
+            "\{" + parts.join(",") + "\}"
+        }
+    }
+}
+
+// How deeply arrays and objects are nested: 0 for a scalar.
+fn depth(v: Value) -> u64 {
+    match v {
+        Array(items) => {
+            var deepest: u64 = 0
+            for item in items { deepest = max(deepest, depth(item)) }
+            deepest + 1
+        }
+        Object(fields) => {
+            var deepest: u64 = 0
+            for (_, value) in fields { deepest = max(deepest, depth(value)) }
+            deepest + 1
+        }
+        _ => 0,
+    }
+}
+
+// Looks up a number in an object. A single-type error set, so callers can use `try`.
+fn number_at(v: Value, key: str) -> f64 ! Missing {
+    match v {
+        Object(fields) => {
+            if fields.has(key) {
+                match fields[key] {
+                    Number(n) => return n,
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+    raise Missing { key: key.clone() }
+}
+
+// `catch` must cover the whole error set; the compiler checks it like a `match`.
+fn describe(text: str) -> str {
+    let value = parse(text) catch {
+        UnexpectedEnd => return "error: the input ends too early",
+        UnexpectedChar { at, found } => return "error: unexpected '{found}' at offset {at}",
+        BadNumber { at } => return "error: malformed number at offset {at}",
+        e: TooDeep => return "error: nested more than {e.limit} levels deep",
+        e: TrailingText => return "error: unexpected text after the value, at offset {e.at}",
+    }
+    "{encode(value)}  (depth {depth(value)})"
+}
+
+fn main() {
+    println(describe("  [1, 2.5, -3e2, true, null]  "))
+    println(describe("\{\"name\": \"Ada\", \"tags\": [\"x\", \"y\"], \"address\": \{\"zip\": 2600\}\}"))
+    println(describe("\"tab\\there\""))
+    println(describe("[1, 2"))
+    println(describe("[1; 2]"))
+    println(describe("\{\"n\": 1.2.3\}"))
+    println(describe("true false"))
+    println(describe("[".repeat(40)))
+
+    let doc = parse("\{\"width\": 80, \"title\": \"report\"\}") else Null
+    let width = number_at(doc, "width") else 0.0
+    let height = number_at(doc, "height") else 25.0      // missing: use the default
+    println("width {width}, height {height}")
+}
+
+// In a test, `?` is allowed for any error type: a failure fails the test.
+
+test "scalars" {
+    assert encode(parse("null")?) == "null"
+    assert encode(parse(" true ")?) == "true"
+    assert encode(parse("false")?) == "false"
+    assert encode(parse("-12.5")?) == "-12.5"
+    assert encode(parse("\"hi\"")?) == "\"hi\""
+}
+
+test "arrays and objects nest" {
+    let v = parse("\{\"a\": [1, [2, []]], \"b\": \{\}\}")?
+    assert encode(v) == "\{\"a\":[1.0,[2.0,[]]],\"b\":\{\}\}"
+    assert depth(v) == 4
+}
+
+test "object keys keep their order" {
+    let v = parse("\{\"zebra\": 1, \"apple\": 2, \"mango\": 3\}")?
+    assert encode(v) == "\{\"zebra\":1.0,\"apple\":2.0,\"mango\":3.0\}"
+}
+
+test "string escapes round-trip" {
+    let source = "\"a\\\"b\\\\c\\nd\""
+    assert encode(parse(source)?) == source
+}
+
+test "errors carry their position" {
+    assert describe("") == "error: the input ends too early"
+    assert describe("[1, x]") == "error: unexpected 'x' at offset 4"
+    assert describe("-") == "error: malformed number at offset 0"
+    assert describe("[] []") == "error: unexpected text after the value, at offset 3"
+}
+
+test "nesting is limited" {
+    assert describe("[".repeat(33) + "]".repeat(33)) == "error: nested more than 32 levels deep"
+    assert describe("[".repeat(32) + "]".repeat(32)) != "error: nested more than 32 levels deep"
+}
+
+test "try turns a failure into a Result" {
+    let doc = parse("\{\"x\": 4\}")?
+    let found = try number_at(doc, "x")
+    let absent = try number_at(doc, "y")
+    assert found == Ok(4.0)
+    assert absent == Err(Missing { key: "y" })
+}
+
+prop "any number survives encode then parse" (n: i32) {
+    let text = encode(Number(f64(n)))
+    let back = number_at(parse("\{\"n\": " + text + "\}")?, "n")?
+    assert back == f64(n)
+}
