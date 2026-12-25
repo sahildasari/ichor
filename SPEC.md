@@ -360,6 +360,15 @@ fn total<T: Shape>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()
   type (`E0603`). At most one impl per (trait, type) (`E0604`).
 - Missing or mistyped methods in an impl: `E0601`. Calling a trait method on a type that does
   not implement the trait, or failing a bound: `E0602`.
+- A trait method can be called with method syntax on any type that has an impl; the trait
+  itself need not be imported. If two traits give the type a method of the same name, the
+  call is ambiguous (`E0204`). A static trait function is called through the type:
+  `T.make()`, `Point.origin()`.
+- An impl may be generic: `impl<T: Show> Label for Wrapper<T>`. Two impls of one trait whose
+  target types can overlap are rejected (`E0604`), as is a hand-written impl of a trait the
+  type also derives.
+- Not in v1 (rejected with `E0999`): generic traits (`trait Into<T>`), supertraits, default
+  associated types, hand-written impls of `Copy` and `Arbitrary`.
 
 ### Built-in traits
 
@@ -564,7 +573,16 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
   parameter lets failures flow through: `fn map<U, E>(self, f: fn(T) -> U ! E) -> List<U> ! E`.
   When the closure cannot fail, `E` is `Never` and `T ! Never` is just `T`.
   Inside a closure literal, `?` and `raise` refer to the closure's own error set.
-- `return` inside a closure returns from the closure.
+- `return` inside a closure returns from the closure. `break` and `continue` cannot reach a
+  loop outside the closure (`E0305`).
+- A function value held in a field is called with the field access in parentheses:
+  `(self.f)(x)`; `self.f(x)` is always a method call.
+- A closure literal passed where the parameter type is a bare generic `T` (not a `fn` type)
+  is escaping. Function values are not `Copy` and have no `clone`, `Eq` or `Show`.
+- An escaping closure, and a named function used as a value in an escaping position, may not
+  use capabilities (`E0512`): its type has nowhere to record them.
+- Methods and built-in functions are not values in v1; wrap them in a closure
+  (`x => x.len()`).
 
 ---
 
@@ -689,7 +707,10 @@ random seed. Iteration order is insertion order (removal preserves the order of 
 **Iterators:** ranges and `into_iter()` values implement `Iterator`; adapters `map`, `filter`,
 `take`, `skip`, `zip`, `enumerate`, `collect() -> List<Item>`, `fold`, `count` are provided
 for owning iterators. (Borrowing traversal of collections is done with `for` and the eager
-`List` methods above; iterators own what they yield.)
+`List` methods above; iterators own what they yield.) A range expression used as a value is a
+`Range<T>` over an integer type `T` (char ranges are for `for` and patterns only). The lazy
+adapters (`map`, `filter`) take their closure with `own`, so it is escaping (§10); `fold` and
+the eager `List` methods borrow theirs.
 
 **`std.json` (stretch):** `Json` enum, `parse`, `encode`, `deriving Json`.
 

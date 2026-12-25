@@ -1,0 +1,8 @@
+//! error: E0601 @6
+trait Named { fn name(self) -> str }
+struct Cat {}
+impl Named for Cat {
+    fn name(self) -> str { "cat" }
+    fn purr(self) -> str { "prr" }
+}
+fn main() {}

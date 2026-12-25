@@ -1,0 +1,10 @@
+//! error: E0602 @9
+trait Describe { fn describe(self) -> str }
+struct Wrap<T> { v: T }
+struct Opaque {}
+impl<T: Show> Describe for Wrap<T> { fn describe(self) -> str { "{self.v}" } }
+fn tell<T: Describe>(x: T) -> str { x.describe() }
+fn main() {
+    let w = Wrap { v: Opaque {} }
+    println(tell(w))
+}

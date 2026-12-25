@@ -1,0 +1,26 @@
+// Operator traits and hand-written Eq / Show, also through derived impls and in generic code.
+struct Pt { x: i64, y: i64 } deriving Show, Copy
+impl Add for Pt { fn add(self, rhs: Pt) -> Pt { Pt { x: self.x + rhs.x, y: self.y + rhs.y } } }
+impl Neg for Pt { fn neg(self) -> Pt { Pt { x: -self.x, y: -self.y } } }
+impl Eq for Pt { fn eq(self, other: Pt) -> bool { self.x == other.x } }
+struct Line { a: Pt, b: Pt } deriving Eq, Show
+struct Gen<T> { v: T }
+impl<T: Show> Show for Gen<T> { fn show(self) -> str { "G<{self.v}>" } }
+fn sum<T: Add + Default>(xs: List<T>) -> T {
+    var acc = T.default()
+    for x in xs { acc += x.clone() }
+    acc
+}
+fn negate<T: Neg>(x: T) -> T { -x }
+fn dbl<T: Add>(x: T) -> T { x.add(x) }
+fn main() {
+    var p = Pt { x: 1, y: 2 }
+    p += Pt { x: 10, y: 10 }
+    println("{p} {-p} {negate(p)} {negate(4)} {dbl(2.5)} {dbl(p)}")
+    println("{sum([1, 2, 3])} {sum([1.5, 2.5])}")
+    println("{Pt { x: 1, y: 5 } == Pt { x: 1, y: 9 }} {[p].contains(Pt { x: 11, y: 0 })}")
+    let l1 = Line { a: p, b: p }
+    let l2 = Line { a: Pt { x: 11, y: 0 }, b: Pt { x: 11, y: 1 } }
+    println("{l1 == l2} {Gen { v: 3 }} {[Gen { v: "s" }]} {Some(Gen { v: 1 }).show()}")
+    println("{3.add(4)} {"a".add("b")}")
+}

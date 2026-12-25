@@ -1,0 +1,5 @@
+//! error: E0512 @4
+// The lazy adapters keep their closure, so it escapes and may not use a capability.
+fn main() {
+    let xs = (1..4).map(n => { println(n); n }).collect()
+}

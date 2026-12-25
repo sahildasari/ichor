@@ -1,0 +1,3 @@
+//! error: E0201 @2
+fn f<T: Sparkly>(x: T) {}
+fn main() {}

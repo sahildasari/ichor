@@ -1,0 +1,4 @@
+//! error: E0201 @3
+struct Cat {}
+impl Purring for Cat {}
+fn main() {}

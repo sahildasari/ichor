@@ -329,6 +329,11 @@ export function traitSignatures(d: Decls): void {
 
 // ---------------------------------------------------------------- E0601
 
+/** Does the type mention an already-reported error? */
+function hasError(t: Type): boolean {
+  return typeStr(t).includes("<error>");
+}
+
 const MODE_TEXT: Record<string, string> = { read: "self", inout: "inout self", own: "own self" };
 
 export function checkImpls(d: Decls): void {
@@ -373,12 +378,12 @@ function conforms(cx: Checker, trait: TraitInfo, tm: FnInfo, im: FnInfo): void {
     const ip = im.params[i]!;
     if (tp.mode !== ip.mode) return bad(`parameter \`${ip.name}\` is \`${ip.mode}\` here but \`${tp.mode}\` in the trait`, ip.span);
     const want = substType(tp.type, s);
-    if (prune(want).k !== "error" && prune(ip.type).k !== "error" && !typeEq(want, ip.type)) {
+    if (!hasError(want) && !hasError(ip.type) && !typeEq(want, ip.type)) {
       return bad(`parameter \`${ip.name}\` has type \`${typeStr(ip.type)}\`, the trait declares \`${typeStr(want)}\``, ip.span);
     }
   }
   const want = substType(tm.ret, s);
-  if (prune(want).k !== "error" && prune(im.ret).k !== "error" && !typeEq(want, im.ret)) {
+  if (!hasError(want) && !hasError(im.ret) && !typeEq(want, im.ret)) {
     return bad(`it returns \`${typeStr(im.ret)}\`, the trait declares \`${typeStr(want)}\``, im.ast.ret?.span ?? im.span);
   }
   if (tm.uses.join() !== im.uses.join()) return bad("the `uses` clauses differ");

@@ -44,9 +44,13 @@ export function fnTypeOf(cx: Checker, t: Extract<A.TypeExpr, { kind: "TFn" }>): 
 
 /** Closure literals passed directly to a non-`own` parameter of `fn` type: they do not escape. */
 const borrowed = new WeakSet<A.Expr>();
+/** The same for any argument expression in that position (a function name), by its span object. */
+const borrowedSpans = new WeakSet<Span>();
 
 export function noteBorrowedClosure(arg: A.Expr, mode: A.ParamMode, paramType: Type): void {
-  if (mode === "read" && arg.kind === "Closure" && prune(paramType).k === "fn") borrowed.add(arg);
+  if (mode !== "read" || prune(paramType).k !== "fn") return;
+  if (arg.kind === "Closure") borrowed.add(arg);
+  borrowedSpans.add(arg.span);
 }
 
 // ---------------------------------------------------------------- captures
@@ -224,8 +228,17 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
 /** `f` used without a call: a function value. Generic functions are instantiated from the expected type. */
 export function fnValue(cx: Checker, fn: FnInfo, span: Span, expected: Type | null): TExpr {
   if (fn.self !== null || fn.selfType !== null) return cx.unimpl("methods as function values (wrap the call in a closure)", span);
-  // the capabilities of the function are needed where its value is taken
-  for (const cap of fn.uses) cx.requireCap(cap, `\`${fn.name}\``, span);
+  // The capabilities of the function are needed where its value is taken, and (like a closure
+  // literal) the value may only use them if it cannot escape: passed directly to a non-`own`
+  // `fn` parameter.
+  if (fn.uses.length > 0 && !borrowedSpans.has(span)) {
+    cx.error(
+      "E0512",
+      `the function value \`${fn.name}\` uses the \`${fn.uses[0]}\` capability and may escape here`,
+      span,
+      "pass it directly to a non-`own` `fn` parameter, or call it inside a closure given to one",
+    );
+  } else for (const cap of fn.uses) cx.requireCap(cap, `\`${fn.name}\``, span);
   let s: Subst | null = null;
   let targs: Type[] = [];
   if (fn.generics.length > 0) {

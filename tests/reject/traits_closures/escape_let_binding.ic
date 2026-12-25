@@ -1,0 +1,6 @@
+//! error: E0420 @3
+fn run(f: fn() -> i64) -> i64 {
+    let g = f
+    g()
+}
+fn main() {}

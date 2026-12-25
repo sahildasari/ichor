@@ -1,0 +1,7 @@
+//! error: E0307 @5
+fn main() {
+    let xs = [1, 2]
+    for i in 0..3 {
+        xs.each(x => { break })
+    }
+}

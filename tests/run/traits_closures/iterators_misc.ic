@@ -1,0 +1,35 @@
+// User iterators, ranges and into_iter() with the adapters; ranges up to the largest value of a type.
+struct Fib { a: u64, b: u64 }
+impl Iterator for Fib {
+    type Item = u64
+    fn next(inout self) -> u64? {
+        let r = self.a
+        self.a = self.b
+        self.b = r + self.b
+        Some(r)
+    }
+}
+fn firsts<I: Iterator>(own it: I, n: u64) -> List<I.Item> { it.take(n).collect() }
+fn total<I: Iterator>(own it: I) -> u64 {
+    var n: u64 = 0
+    for _ in it { n += 1 }
+    n
+}
+fn main() {
+    println("{firsts(Fib { a: 0, b: 1 }, 10)}")
+    println("{firsts(0..100, 3)} {total(5..=9)} {total([1, 2].into_iter())}")
+    let pairs = Fib { a: 0, b: 1 }.zip("abc".chars().into_iter()).enumerate().collect()
+    println("{pairs}")
+    for (i, (f, c)) in (Fib { a: 0, b: 1 }).zip("xy".chars().into_iter()).enumerate() {
+        println("{i} {f} {c}")
+    }
+    let big: List<u8> = (250..=255).collect()
+    println("{big} {(0..0).count()} {(3..=3).collect()} {(4..=3).count()}")
+    var it = (1..4).map(x => x * 2)
+    println("{it.next()} {it.next()} {it.collect()}")
+    let lens = ["a", "bcd"].into_iter().map(s => s.len()).fold(0, (a, b) => a + b)
+    println("{lens}")
+    for x in (0..3).map(i => i * i).filter(i => i != 1) { println("{x}") }
+    let r: List<i8> = (-2..2).collect()
+    println("{r}")
+}

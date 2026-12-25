@@ -1,0 +1,10 @@
+//! error: E0204 @9
+trait Left { fn side(self) -> str }
+trait Right { fn side(self) -> str }
+struct Door {}
+impl Left for Door { fn side(self) -> str { "left" } }
+impl Right for Door { fn side(self) -> str { "right" } }
+fn main() {
+    let d = Door {}
+    println(d.side())
+}

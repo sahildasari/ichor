@@ -1,0 +1,53 @@
+//! tests: 4 passed, 1 failed
+trait Area {
+    fn area(self) -> i64
+    fn double(self) -> i64 { self.area() * 2 }
+}
+
+struct Sq { s: i64 } deriving Copy
+
+impl Area for Sq {
+    fn area(self) -> i64 { self.s * self.s }
+}
+
+struct Money { cents: i64 } deriving Copy
+
+impl Eq for Money {
+    fn eq(self, other: Money) -> bool { self.cents / 100 == other.cents / 100 }
+}
+
+impl Show for Money {
+    fn show(self) -> str { "${self.cents / 100}" }
+}
+
+fn compose(own f: fn(i64) -> i64, own g: fn(i64) -> i64) -> fn(i64) -> i64 {
+    x => g(f(x))
+}
+
+test "default methods use the impl" {
+    assert Sq { s: 3 }.area() == 9
+    assert Sq { s: 3 }.double() == 18
+}
+
+test "closures capture and compose" {
+    let k = 10
+    let h = compose(x => x + k, x => x * 2)
+    assert h(1) == 22
+    var total = 0
+    [1, 2, 3].each(x => { total += x })
+    assert total == 6
+}
+
+test "iterators" {
+    let evens = (0..10).filter(x => x % 2 == 0).map(x => x * x).collect()
+    assert evens == [0, 4, 16, 36, 64]
+    assert (1..=4).fold(1, (a, b) => a * b) == 24
+}
+
+test "assert compares with a hand written Eq" {
+    assert Money { cents: 150 } == Money { cents: 199 }
+}
+
+test "and reports with a hand written Show" {
+    assert Money { cents: 150 } == Money { cents: 250 }
+}
