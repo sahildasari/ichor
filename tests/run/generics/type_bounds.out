@@ -1,0 +1,4 @@
+Sorted { items: [4, 2, 9] } Some(2)
+Sorted { items: [Version { major: 1, minor: 2 }, Version { major: 3, minor: 0 }] } 3
+<a> <> Tagged([1.5])
+Sorted { items: [] }

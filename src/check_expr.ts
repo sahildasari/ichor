@@ -3,7 +3,7 @@
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
-import { typeRefOf } from "./check_types.ts";
+import { typeRefOf, requireBounds } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
 import { BUILTIN_FNS } from "./builtins.ts";
 import type { TExpr } from "./tast.ts";
@@ -63,6 +63,7 @@ export function instNominal(
     decl.generics.map((g) => cx.freshInfer(span, `the type argument \`${g.name}\` of \`${decl.name}\``)),
   );
   cx.hint(t, expected);
+  requireBounds(cx, decl, t.args, span);
   return t;
 }
 

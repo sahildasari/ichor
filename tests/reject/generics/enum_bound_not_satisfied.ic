@@ -1,0 +1,6 @@
+//! error: E0602 @5
+enum Labelled<T: Show> { Tagged(T), Bare }
+struct Opaque {}
+fn main() {
+    let e = Tagged(Opaque {}) // E0602
+}

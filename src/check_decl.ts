@@ -84,10 +84,11 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
     program.lang = { option: lang("Option"), result: lang("Result"), ordering: lang("Ordering") };
   }
   for (const d of decls) d.scopes();
-  for (const d of decls) d.signatures();
-  // every module records its derives before any is validated: types of different modules
+  // every module records its derives before any signature is resolved (bounds of generic
+  // types are checked there) and before any derive is validated: types of different modules
   // may refer to each other
   for (const d of decls) d.recordDerives();
+  for (const d of decls) d.signatures();
   for (const d of decls) d.derives();
   for (const d of decls) d.recursion();
   for (const d of decls) d.constants();

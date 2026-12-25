@@ -1,0 +1,5 @@
+//! error: E0602 @4
+struct Keyed<K: Hash + Eq> { key: K }
+struct Opaque {}
+fn peek(k: Keyed<Opaque>) {} // E0602
+fn main() {}

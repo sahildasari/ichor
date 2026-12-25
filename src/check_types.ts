@@ -3,7 +3,7 @@
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
-import type { Type, NominalInfo, AppName, TypeParam, ItemInfo, StructType, EnumType, AppType } from "./types.ts";
+import type { Type, BuiltinTrait, NominalInfo, AppName, TypeParam, ItemInfo, StructType, EnumType, AppType } from "./types.ts";
 import { PRIMITIVES, ERROR, UNIT, APP_ARITY, nominalType, optionOf, prune } from "./types.ts";
 
 /** Library types of SPEC.md §2/§12 that this compiler version does not have yet. */
@@ -25,6 +25,15 @@ export function requireKey(cx: Checker, t: AppType, span: Span): void {
   const what = t.name === "Map" ? "needed for the keys of a `Map`" : "needed for the elements of a `Set`";
   cx.requireTrait(t.args[0]!, "Hash", span, what);
   cx.requireTrait(t.args[0]!, "Eq", span, what);
+}
+
+/** The bounds a struct or enum declares on its generic parameters (E0602). */
+export function requireBounds(cx: Checker, decl: NominalInfo, args: Type[], span: Span): void {
+  decl.generics.forEach((g, i) => {
+    for (const b of g.bounds) {
+      cx.requireTrait(args[i]!, b as BuiltinTrait, span, `needed by \`${decl.name}\` (its parameter \`${g.name}\` is bounded by \`${b}\`)`);
+    }
+  });
 }
 
 /** Checks the number of generic arguments (E0303) and resolves them. Null when the count is wrong. */
@@ -49,7 +58,9 @@ function itemType(cx: Checker, item: ItemInfo, name: string, args: A.TypeExpr[],
     case "struct":
     case "enum": {
       const targs = typeArgs(cx, name, item.generics.length, args, span);
-      return targs === null ? ERROR : nominalType(item, targs);
+      if (targs === null) return ERROR;
+      requireBounds(cx, item, targs, span);
+      return nominalType(item, targs);
     }
     case "alias":
       if (item.ast.generics.length > 0) return ERROR; // reported at the declaration

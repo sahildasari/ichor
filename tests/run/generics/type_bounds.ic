@@ -1,0 +1,36 @@
+// Bounds declared on a generic struct or enum are checked wherever the type is used; a type
+// that derives the trait later in the file (or in the same declaration group) satisfies them.
+struct Sorted<T: Ord> { items: List<T> } deriving Show
+enum Labelled<T: Show> { Tagged(T), Bare } deriving Show
+struct Version { major: i64, minor: i64 } deriving Eq, Ord, Show
+
+fn smallest<T: Ord + Copy>(s: Sorted<T>) -> T? {
+    var best: T? = None
+    for x in s.items {
+        match best {
+            Some(b) if b <= x => {}
+            _ => { best = Some(x) }
+        }
+    }
+    best
+}
+
+fn label<T: Show>(l: Labelled<T>) -> str {
+    match l {
+        Tagged(v) => "<{v}>",
+        Bare => "<>",
+    }
+}
+
+fn newest(s: Sorted<Version>) -> i64 { s.items[s.items.len() - 1].major }
+
+fn main() {
+    let s = Sorted { items: [4, 2, 9] }
+    println("{s} {smallest(s)}")
+    let v = Sorted { items: [Version { major: 1, minor: 2 }, Version { major: 3, minor: 0 }] }
+    println("{v} {newest(v)}")
+    let none: Labelled<i64> = Bare
+    println("{label(Tagged("a"))} {label(none)} {Tagged([1.5])}")
+    let nested: Sorted<List<Version>> = Sorted { items: [] }
+    println(nested)
+}

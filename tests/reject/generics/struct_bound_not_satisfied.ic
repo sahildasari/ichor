@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Sorted<T: Ord> { items: List<T> }
+struct Opaque {}
+fn main() {
+    let s = Sorted { items: [Opaque {}] } // E0602
+}

@@ -1,0 +1,4 @@
+//! error: E0602 @3
+struct Sorted<T: Ord> { items: List<T> }
+fn size<T>(s: Sorted<T>) -> u64 { s.items.len() } // E0602
+fn main() {}
