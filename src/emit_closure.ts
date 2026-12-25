@@ -176,14 +176,14 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   if (!guarded) g.bodies.push(`${sig} { ${where}\n${cf.out.join("\n")}\n}`);
   else {
     // the body keeps its many ways out; the flag is set and cleared around it
-    const ret = g.retType(e.ret);
+    const ret = cReturn(g, e.ret, cf.errs);
     const inner = `static ${ret} ${code}_body(${decls.join(", ")})`;
     g.protos.push(`${inner};`);
     g.bodies.push(`${inner} { ${where}\n${cf.out.join("\n")}\n}`);
     const names = ["ic_env", ...e.params.map((_p, i) => `a${i}`)];
     const outerDecls = decls.map((d, i) => (i === 0 ? d : d.replace(/[A-Za-z_][A-Za-z0-9_]*$/, names[i]!)));
     const call = `${code}_body(${names.join(", ")})`;
-    const run = isUnitLike(e.ret) ? [`  ${call};`, "  e->busy = false;"] : [`  ${ret} r = ${call};`, "  e->busy = false;", "  return r;"];
+    const run = isUnitLike(e.ret) && cf.errs.length === 0 ? [`  ${call};`, "  e->busy = false;"] : [`  ${ret} r = ${call};`, "  e->busy = false;", "  return r;"];
     g.bodies.push(
       [
         `static ${ret} ${code}(${outerDecls.join(", ")}) {`,
