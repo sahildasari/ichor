@@ -1,0 +1,17 @@
+struct Counter { hits: i64 } deriving Copy
+struct Journal { entries: List<str> }
+
+fn main() {
+    let a = Counter { hits: 1 }
+    var b = a
+    b.hits += 10
+    println("{a.hits} {b.hits}")
+
+    let j1 = Journal { entries: ["mon"] }
+    var j2 = j1.clone()
+    var j3 = j1
+    j2.entries.push("tue")
+    j3.entries.push("wed")
+    println("{j2.entries}")
+    println("{j3.entries}")
+}

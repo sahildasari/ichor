@@ -1,0 +1,11 @@
+struct Album { title: str, tracks: List<str> } deriving Show
+
+fn main() {
+    let studio = Album { title: "Low Tide", tracks: ["Shore", "Drift"] }
+    var deluxe = studio.clone()
+    deluxe.title.push(" (Deluxe)")
+    deluxe.tracks.push("Undertow")
+    deluxe.tracks[0] = "Shoreline"
+    println("{studio}")
+    println("{deluxe}")
+}

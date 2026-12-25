@@ -1,0 +1,11 @@
+//! error: E0410 @9
+fn rotate_in(inout all: List<str>, inout head: str) {
+    all.push(head.clone())
+    head = "gone"
+}
+
+fn main() {
+    var names = ["Ayla", "Ben"]
+    rotate_in(&names, &names[0])    // E0410: names[0] lies inside names
+    println("{names.len()}")
+}

@@ -1,0 +1,12 @@
+//! error: E0411 @7
+fn main() {
+    var title: Option<str> = Some("draft")
+    match &title {
+        Some(t) => {
+            t.push("!")
+            println("{title.is_some()}")    // E0411: title is inaccessible while t borrows it mutably
+        },
+        None => {},
+    }
+    println("{title}")
+}

@@ -1,0 +1,8 @@
+//! error: E0401 @6
+fn main() {
+    var queue: List<str> = List.new()
+    let job = "resize images"
+    queue.push(job)
+    println("{job}")    // E0401: job was moved into the list
+    println("{queue.len()}")
+}

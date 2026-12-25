@@ -1,0 +1,11 @@
+//! error: E0401 @8
+fn mail(own flyer: str) -> u64 { flyer.len() }
+
+fn main() {
+    let flyer = "grand opening"
+    var sent: u64 = 0
+    for round in 0..3 {
+        sent += mail(flyer)    // E0401: flyer was moved in the previous iteration
+    }
+    println("{sent}")
+}

@@ -1,0 +1,9 @@
+//! error: E0401 @7
+struct Profile { name: str, theme: str, font: i64 }
+
+fn main() {
+    let base = Profile { name: "guest", theme: "dark", font: 12 }
+    let big = Profile { font: 18, ..base }
+    println("{base.name}")    // E0401: the update took name and theme out of base
+    println("{big.name} {big.theme} {big.font}")
+}

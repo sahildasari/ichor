@@ -1,0 +1,16 @@
+//! error: E0410 @14
+struct Pile { cards: List<i64> }
+
+impl Pile {
+    fn absorb(inout self, other: Pile) {
+        for c in other.cards {
+            self.cards.push(c)
+        }
+    }
+}
+
+fn main() {
+    var pile = Pile { cards: [4, 9] }
+    pile.absorb(pile)    // E0410: pile is both the exclusive receiver and a borrowed argument
+    println("{pile.cards.len()}")
+}

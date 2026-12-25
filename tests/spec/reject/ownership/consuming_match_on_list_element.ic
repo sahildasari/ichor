@@ -1,0 +1,7 @@
+//! error: E0403 @5
+fn main() {
+    let slots: List<Option<str>> = [Some("drill"), None]
+    var out: List<str> = List.new()
+    match slots[0] { Some(tool) => out.push(tool), None => {} }    // E0403: slots[0] is an element, not an owned variable
+    println("{out.len()} {slots.len()}")
+}

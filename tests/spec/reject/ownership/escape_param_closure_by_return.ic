@@ -1,0 +1,10 @@
+//! error: E0420 @3
+fn pass_through(f: fn(i64) -> i64) -> fn(i64) -> i64 {
+    f    // E0420: a non-escaping parameter cannot be returned
+}
+
+fn main() {
+    let offset = 3
+    let g = pass_through(x => x + offset)
+    println("{g(4)}")
+}

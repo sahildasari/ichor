@@ -1,0 +1,11 @@
+//! error: E0403 @3
+fn count_words(line: str) -> u64 {
+    let mine = line    // E0403: line is only lent to this function
+    mine.split(" ").len()
+}
+
+fn main() {
+    let line = "the quick brown fox"
+    println("{count_words(line)}")
+    println("{line}")
+}

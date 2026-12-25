@@ -1,0 +1,11 @@
+//! error: E0401 @10
+struct Parcel { label: str, grams: i64 }
+
+fn weigh(p: Parcel) -> i64 { p.grams }
+
+fn main() {
+    let parcel = Parcel { label: "books", grams: 900 }
+    let Parcel { label, grams } = parcel
+    println("{label} {grams}")
+    println("{weigh(parcel)}")    // E0401: destructuring consumed parcel
+}

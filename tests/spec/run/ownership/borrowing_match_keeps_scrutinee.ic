@@ -1,0 +1,26 @@
+enum Delivery { Pending(str), Done { signed_by: str, stops: i64 } }
+
+fn describe(d: Delivery) -> str {
+    match d {
+        Pending(note) => "pending: {note}",
+        Done { signed_by, stops } => "signed by {signed_by} after {stops} stops",
+    }
+}
+
+fn main() {
+    let memo: Option<str> = Some("call ahead")
+    match memo {
+        Some(text) => println("memo has {text.len()} bytes"),
+        None => println("no memo"),
+    }
+    println("{memo.is_some()}")
+    if let Some(text) = memo {
+        println("{text}")
+    }
+    println("{memo}")
+    let d = Done { signed_by: "Rao", stops: 3 }
+    println("{describe(d)}")
+    println("{describe(d)}")
+    let waiting = Pending("ring twice")
+    println("{describe(waiting)}")
+}

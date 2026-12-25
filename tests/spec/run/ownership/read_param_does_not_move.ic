@@ -1,0 +1,17 @@
+fn total(xs: List<i64>) -> i64 { xs.sum() }
+
+fn longest(words: List<str>) -> u64 {
+    var best: u64 = 0
+    for w in words {
+        if w.len() > best { best = w.len() }
+    }
+    best
+}
+
+fn main() {
+    let xs = [4, 5, 6]
+    let words = ["fig", "banana", "kiwi"]
+    println("{total(xs)} {total(xs)}")
+    println("{longest(words)}")
+    println("{xs.len()} {words[1]}")
+}

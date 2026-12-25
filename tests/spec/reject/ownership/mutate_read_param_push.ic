@@ -1,0 +1,10 @@
+//! error: E0402 @3
+fn log_visit(visits: List<str>, who: str) {
+    visits.push(who.clone())    // E0402: push needs exclusive access, visits is read-only here
+}
+
+fn main() {
+    let visits = ["Ada"]
+    log_visit(visits, "Grace")
+    println("{visits.len()}")
+}

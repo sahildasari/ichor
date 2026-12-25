@@ -1,0 +1,10 @@
+//! error: E0410 @8
+fn settle(inout balance: i64, fee: fn() -> i64) {
+    balance -= fee()
+}
+
+fn main() {
+    var balance = 100
+    settle(&balance, () => { balance += 1; 5 })    // E0410: balance is passed with & and also mutated by the closure
+    println("{balance}")
+}

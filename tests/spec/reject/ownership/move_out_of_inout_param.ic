@@ -1,0 +1,10 @@
+//! error: E0403 @3
+fn drain_all(inout pending: List<i64>) -> List<i64> {
+    pending    // E0403: the caller would be left holding a moved-out list
+}
+
+fn main() {
+    var pending = [3, 1, 2]
+    let got = drain_all(&pending)
+    println("{got.len()} {pending.len()}")
+}

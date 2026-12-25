@@ -1,0 +1,11 @@
+//! error: E0411 @6
+fn main() {
+    var draft: Option<str> = Some("dear team")
+    match draft {
+        Some(text) => {
+            draft = None    // E0411: text still borrows from draft
+            println("{text}")
+        },
+        None => {},
+    }
+}

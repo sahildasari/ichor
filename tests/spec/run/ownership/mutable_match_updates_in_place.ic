@@ -1,0 +1,17 @@
+fn main() {
+    var bonus: Option<i64> = Some(5)
+    match &bonus { Some(b) => b += 1, None => {} }
+    println("{bonus}")
+    var names: Option<List<str>> = Some(["ana"])
+    match &names {
+        Some(list) => { list.push("bo") },
+        None => {},
+    }
+    println("{names}")
+    var nothing: Option<i64> = None
+    match &nothing {
+        Some(b) => { b += 1 },
+        None => {},
+    }
+    println("{nothing}")
+}

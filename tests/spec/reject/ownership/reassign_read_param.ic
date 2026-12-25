@@ -1,0 +1,9 @@
+//! error: E0402 @3
+fn countdown(n: i64) -> i64 {
+    n = n - 1    // E0402: a read parameter cannot be modified
+    n
+}
+
+fn main() {
+    println("{countdown(3)}")
+}

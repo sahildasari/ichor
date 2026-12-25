@@ -1,0 +1,9 @@
+//! error: E0411 @6
+fn main() {
+    var seen = [1, 2]
+    group {
+        spawn { let n = seen.len() }
+        seen.push(3)    // E0411: seen is read-borrowed by the task for the whole block
+    }
+    println("{seen.len()}")
+}

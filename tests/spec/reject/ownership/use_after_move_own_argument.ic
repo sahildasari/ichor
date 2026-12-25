@@ -1,0 +1,9 @@
+//! error: E0401 @7
+fn shred(own page: str) -> u64 { page.len() }
+
+fn main() {
+    let memo = "burn after reading"
+    let size = shred(memo)
+    println("{memo}")    // E0401: memo was given away to shred
+    println("{size}")
+}

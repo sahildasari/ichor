@@ -1,0 +1,14 @@
+struct Score { home: i64, away: i64 } deriving Show
+
+fn transfer(inout from: i64, inout to: i64, amount: i64) {
+    from -= amount
+    to += amount
+}
+
+fn main() {
+    var s = Score { home: 5, away: 1 }
+    transfer(&s.home, &s.away, 1)
+    println("{s}")
+    swap(&s.home, &s.away)
+    println("{s}")
+}

@@ -1,0 +1,8 @@
+//! error: E0404 @6
+fn refill(inout tank: i64) { tank = 60 }
+
+fn main() {
+    var tank = 12
+    refill(tank)    // E0404: an inout argument is written &tank
+    println("{tank}")
+}

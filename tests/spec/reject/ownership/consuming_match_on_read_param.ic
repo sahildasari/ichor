@@ -1,0 +1,9 @@
+//! error: E0403 @3
+fn label_or_blank(tag: Option<str>) -> str {
+    match tag { Some(t) => t, None => "" }    // E0403: returning t would consume tag, which is only borrowed
+}
+
+fn main() {
+    let tag: Option<str> = Some("fragile")
+    println("{label_or_blank(tag)} {tag.is_some()}")
+}

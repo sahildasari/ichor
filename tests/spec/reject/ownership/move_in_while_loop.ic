@@ -1,0 +1,11 @@
+//! error: E0401 @8
+fn spend(own token: str) -> i64 { 1 }
+
+fn main() {
+    let token = "abc123"
+    var spent = 0
+    while spent < 2 {
+        spent += spend(token)    // E0401: token cannot be spent twice
+    }
+    println("{spent}")
+}

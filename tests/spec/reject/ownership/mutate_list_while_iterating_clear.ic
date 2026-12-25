@@ -1,0 +1,12 @@
+//! error: E0411 @8
+fn main() {
+    var chores = ["wash", "dry", "fold"]
+    var seen = 0
+    for chore in chores {
+        seen += 1
+        if chore == "dry" {
+            chores.clear()    // E0411: this would free the element chore refers to
+        }
+    }
+    println("{seen}")
+}

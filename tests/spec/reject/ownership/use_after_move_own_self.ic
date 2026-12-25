@@ -1,0 +1,14 @@
+//! error: E0401 @12
+struct Letter { body: str }
+
+impl Letter {
+    fn seal(own self) -> str { "sealed: {self.body}" }
+    fn size(self) -> u64 { self.body.len() }
+}
+
+fn main() {
+    let note = Letter { body: "see you at noon" }
+    let sealed = note.seal()
+    println("{note.size()}")    // E0401: seal consumed note
+    println("{sealed}")
+}

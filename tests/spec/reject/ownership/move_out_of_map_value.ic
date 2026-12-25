@@ -1,0 +1,7 @@
+//! error: E0403 @5
+fn main() {
+    var capitals: Map<str, str> = Map.new()
+    capitals["Peru"] = "Lima"
+    let city = capitals["Peru"]    // E0403: the map still owns the value
+    println("{city} {capitals.len()}")
+}

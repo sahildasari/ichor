@@ -1,0 +1,6 @@
+//! error: E0410 @4
+fn main() {
+    var heights = [170, 182]
+    swap(&heights[0], &heights[1])    // E0410: two elements of one list always count as overlapping
+    println("{heights}")
+}

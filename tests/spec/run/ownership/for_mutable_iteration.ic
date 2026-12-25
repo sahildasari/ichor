@@ -1,0 +1,12 @@
+fn main() {
+    var prices = [100, 250, 40]
+    for p in &prices {
+        p += p / 10
+    }
+    println("{prices}")
+    var tags = ["a", "b"]
+    for t in &tags {
+        t.push("!")
+    }
+    println("{tags}")
+}

@@ -1,0 +1,13 @@
+struct Cart { items: List<str> }
+
+impl Default for Cart {
+    fn default() -> Self { Cart { items: List.new() } }
+}
+
+fn main() {
+    var cart = Cart { items: ["pen", "ink"] }
+    let checked_out = take(&cart)
+    println("{checked_out.items.len()} {cart.items.len()}")
+    cart.items.push("paper")
+    println("{checked_out.items} {cart.items}")
+}

@@ -1,0 +1,12 @@
+//! error: E0403 @5
+fn forward(own msg: str) -> u64 { msg.len() }
+
+fn relay(pending: Option<str>) -> u64 {
+    if let Some(m) = pending { return forward(m) }    // E0403: m would be moved out of the borrowed pending
+    0
+}
+
+fn main() {
+    let pending: Option<str> = Some("hello")
+    println("{relay(pending)} {pending.is_some()}")
+}

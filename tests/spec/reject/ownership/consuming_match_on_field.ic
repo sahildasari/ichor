@@ -1,0 +1,9 @@
+//! error: E0403 @7
+struct Seat { rider: Option<str>, row: i64 }
+
+fn main() {
+    let seat = Seat { rider: Some("Tove"), row: 4 }
+    var boarded: List<str> = List.new()
+    match seat.rider { Some(r) => boarded.push(r), None => {} }    // E0403: seat.rider is a field, not an owned variable
+    println("{boarded.len()} {seat.row}")
+}

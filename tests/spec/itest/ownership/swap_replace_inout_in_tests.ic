@@ -1,0 +1,37 @@
+//! tests: 4 passed, 0 failed
+fn double_all(inout xs: List<i64>) {
+    for x in &xs {
+        x *= 2
+    }
+}
+
+fn main() {}
+
+test "swap exchanges two variables" {
+    var a = "left"
+    var b = "right"
+    swap(&a, &b)
+    assert a == "right"
+    assert b == "left"
+}
+
+test "replace hands back the old value" {
+    var level = 3
+    let old = replace(&level, 8)
+    assert old == 3
+    assert level == 8
+}
+
+test "inout changes are visible to the caller" {
+    var xs = [1, 2, 3]
+    double_all(&xs)
+    assert xs == [2, 4, 6]
+}
+
+test "a reassigned variable is live again" {
+    var crate_label = "glass"
+    let shipped = crate_label
+    crate_label = "steel"
+    assert shipped == "glass"
+    assert crate_label == "steel"
+}

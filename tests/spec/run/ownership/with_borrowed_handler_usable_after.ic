@@ -1,0 +1,30 @@
+interface Meter {
+    fn record(amount: i64)
+}
+
+struct Tally { total: i64, calls: i64 }
+
+impl Meter for Tally {
+    fn record(inout self, amount: i64) {
+        self.total += amount
+        self.calls += 1
+    }
+}
+
+fn charge(amount: i64) uses Meter {
+    Meter.record(amount)
+}
+
+fn main() {
+    var tally = Tally { total: 0, calls: 0 }
+    with Meter = &tally {
+        charge(5)
+        charge(7)
+    }
+    println("{tally.total} {tally.calls}")
+    tally.total = 0
+    with Meter = &tally {
+        charge(1)
+    }
+    println("{tally.total} {tally.calls}")
+}

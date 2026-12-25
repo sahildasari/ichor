@@ -1,0 +1,9 @@
+//! error: E0411 @5
+fn main() {
+    var cache: Option<List<i64>> = Some([1, 2])
+    if let Some(hits) = cache {
+        cache = None    // E0411: hits still borrows from cache
+        println("{hits.len()}")
+    }
+    println("{cache.is_some()}")
+}

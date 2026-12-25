@@ -1,0 +1,20 @@
+fn open(name: str) uses Console { println("open {name}") }
+fn close(name: str) uses Console { println("close {name}") }
+
+fn session() uses Console {
+    open("db")
+    defer close("db")
+    open("cache")
+    defer close("cache")
+    for shard in 0..2 {
+        open("shard {shard}")
+        defer close("shard {shard}")
+    }
+    open("journal")
+    defer close("journal")
+}
+
+fn main() {
+    session()
+    println("session over")
+}

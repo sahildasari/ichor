@@ -1,0 +1,11 @@
+fn ship(own label: str) -> u64 { label.len() }
+
+fn main() {
+    var label = "apples"
+    println("{ship(label)}")
+    label = "pears"
+    println("{label}")
+    println("{ship(label)}")
+    label = "kiwis and limes"
+    println("{label.len()}")
+}

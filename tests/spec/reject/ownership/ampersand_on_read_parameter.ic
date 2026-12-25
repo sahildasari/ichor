@@ -1,0 +1,9 @@
+//! error: E0404 @7
+fn total(prices: List<i64>) -> i64 { prices.sum() }
+
+fn main() {
+    var prices = [5, 7]
+    prices.push(9)
+    let t = total(&prices)    // E0404: total takes a read parameter, so no & is written
+    println("{t}")
+}

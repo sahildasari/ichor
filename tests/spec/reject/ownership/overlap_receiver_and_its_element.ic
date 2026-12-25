@@ -1,0 +1,14 @@
+//! error: E0410 @12
+struct Registry { names: List<str> }
+
+impl Registry {
+    fn add_alias_of(inout self, original: str) {
+        self.names.push("{original}-alias")
+    }
+}
+
+fn main() {
+    var reg = Registry { names: ["core"] }
+    reg.add_alias_of(reg.names[0])    // E0410: the argument borrows from inside the receiver
+    println("{reg.names.len()}")
+}

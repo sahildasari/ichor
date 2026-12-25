@@ -1,0 +1,11 @@
+fn main() {
+    let weights = [4, 9, 2]
+    var total = 0
+    var heaviest = 0
+    weights.each(w => { total += w; if w > heaviest { heaviest = w } })
+    println("{total} {heaviest}")
+    let unit = "kg"
+    let shown = weights.map(w => "{w}{unit}")
+    println("{shown}")
+    println("{unit} {weights.len()}")
+}

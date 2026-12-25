@@ -1,0 +1,10 @@
+//! error: E0402 @3
+fn zero_out(cells: List<i64>) {
+    cells[0] = 0    // E0402: cells is a read parameter
+}
+
+fn main() {
+    let cells = [7, 8]
+    zero_out(cells)
+    println("{cells}")
+}

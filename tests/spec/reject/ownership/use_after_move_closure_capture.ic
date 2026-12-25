@@ -1,0 +1,7 @@
+//! error: E0401 @5
+fn main() {
+    let motto = "measure twice"
+    let shout = () => motto.to_upper()
+    println("{motto}")    // E0401: the stored closure took motto by move
+    println("{shout()}")
+}

@@ -1,0 +1,20 @@
+enum Packet { Data(List<i64>), Ack(i64) }
+
+fn payload(own p: Packet) -> List<i64> {
+    match p {
+        Data(bytes) => bytes,
+        Ack(n) => [n],
+    }
+}
+
+fn main() {
+    let reply: Option<str> = Some("roger")
+    var log: List<str> = List.new()
+    match reply {
+        Some(text) => log.push(text),
+        None => log.push("silence"),
+    }
+    println("{log}")
+    println("{payload(Data([7, 8, 9]))}")
+    println("{payload(Ack(4))}")
+}

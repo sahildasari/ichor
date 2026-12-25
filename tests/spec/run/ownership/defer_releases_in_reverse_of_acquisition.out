@@ -1,0 +1,11 @@
+open db
+open cache
+open shard 0
+close shard 0
+open shard 1
+close shard 1
+open journal
+close journal
+close cache
+close db
+session over

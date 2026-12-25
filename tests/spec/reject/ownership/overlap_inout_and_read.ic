@@ -1,0 +1,12 @@
+//! error: E0410 @10
+fn append_all(inout dst: List<i64>, src: List<i64>) {
+    for x in src {
+        dst.push(x)
+    }
+}
+
+fn main() {
+    var xs = [1, 2, 3]
+    append_all(&xs, xs)    // E0410: xs would be read while it is being grown
+    println("{xs.len()}")
+}

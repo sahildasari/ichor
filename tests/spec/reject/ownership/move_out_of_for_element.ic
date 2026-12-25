@@ -1,0 +1,11 @@
+//! error: E0403 @8
+fn keep(own name: str) -> u64 { name.len() }
+
+fn main() {
+    let guests = ["Ana", "Bo"]
+    var total: u64 = 0
+    for g in guests {
+        total += keep(g)    // E0403: g borrows an element of guests
+    }
+    println("{total} {guests.len()}")
+}

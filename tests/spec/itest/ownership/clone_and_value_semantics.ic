@@ -1,0 +1,33 @@
+//! tests: 4 passed, 0 failed
+struct Roster { names: List<str> } deriving Eq, Show
+
+fn main() {}
+
+test "a clone starts out equal" {
+    let a = Roster { names: ["x", "y"] }
+    let b = a.clone()
+    assert a == b
+}
+
+test "changing the clone leaves the original alone" {
+    let a = Roster { names: ["x"] }
+    var b = a.clone()
+    b.names.push("z")
+    assert a.names.len() == 1
+    assert b.names.len() == 2
+    assert a != b
+}
+
+test "a moved value keeps its contents" {
+    let a = [1, 2, 3]
+    let b = a
+    assert b == [1, 2, 3]
+}
+
+test "copy types stay usable after assignment" {
+    let a = (1, true)
+    var b = a
+    b.0 = 7
+    assert a.0 == 1
+    assert b.0 == 7
+}

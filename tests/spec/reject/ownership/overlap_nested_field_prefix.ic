@@ -1,0 +1,14 @@
+//! error: E0410 @12
+struct Engine { rpm: i64 }
+struct Car { engine: Engine, miles: i64 }
+
+fn service(inout car: Car, inout engine: Engine) {
+    engine.rpm = 0
+    car.miles += 1
+}
+
+fn main() {
+    var car = Car { engine: Engine { rpm: 900 }, miles: 10 }
+    service(&car, &car.engine)    // E0410: car is a prefix of car.engine
+    println("{car.miles}")
+}

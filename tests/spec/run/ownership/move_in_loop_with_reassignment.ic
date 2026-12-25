@@ -1,0 +1,12 @@
+fn file_away(own page: str, inout cabinet: List<str>) { cabinet.push(page) }
+
+fn main() {
+    var cabinet: List<str> = List.new()
+    var page = "page 0"
+    for i in 1..4 {
+        file_away(page, &cabinet)
+        page = "page {i}"
+    }
+    println("{cabinet}")
+    println("{page}")
+}

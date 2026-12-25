@@ -1,0 +1,14 @@
+//! error: E0411 @8
+struct Inbox { unread: i64, pinned: Option<str> }
+
+fn main() {
+    var inbox = Inbox { unread: 2, pinned: Some("rent due") }
+    match inbox.pinned {
+        Some(note) => {
+            inbox.pinned = None    // E0411: note still borrows from inbox.pinned
+            println("{note}")
+        },
+        None => {},
+    }
+    println("{inbox.unread}")
+}

@@ -1,0 +1,16 @@
+fn classify(n: i64) -> str uses Console {
+    defer println("leaving classify({n})")
+    if n < 0 {
+        defer println("negative branch cleanup")
+        return "negative"
+    }
+    println("checked sign of {n}")
+    "non-negative"
+}
+
+fn main() {
+    let a = classify(-4)
+    println("{a}")
+    let b = classify(9)
+    println("{b}")
+}

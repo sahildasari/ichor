@@ -1,0 +1,12 @@
+//! error: E0402 @5
+struct Thermostat { target: i64 }
+
+fn nudge(t: Thermostat) {
+    t.target += 1    // E0402: t is a read parameter
+}
+
+fn main() {
+    let t = Thermostat { target: 20 }
+    nudge(t)
+    println("{t.target}")
+}

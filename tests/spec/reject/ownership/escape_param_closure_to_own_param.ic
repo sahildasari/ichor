@@ -1,0 +1,10 @@
+//! error: E0420 @5
+fn schedule(own job: fn() -> i64) -> i64 { job() }
+
+fn relay(job: fn() -> i64) -> i64 {
+    schedule(job)    // E0420: schedule takes ownership, but job is only borrowed
+}
+
+fn main() {
+    println("{relay(() => 7)}")
+}

@@ -1,0 +1,8 @@
+//! error: E0408 @3
+struct Span { start: i64, stop: i64 }
+struct Token { kind: i64, span: Span } deriving Copy    // E0408: Span itself does not derive Copy
+
+fn main() {
+    let t = Token { kind: 1, span: Span { start: 0, stop: 4 } }
+    println("{t.kind} {t.span.start} {t.span.stop}")
+}

@@ -1,0 +1,7 @@
+start
+inside inner block
+inner block exit
+end of main
+deferred 3
+deferred 2
+deferred 1

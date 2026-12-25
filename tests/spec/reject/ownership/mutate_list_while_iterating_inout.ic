@@ -1,0 +1,12 @@
+//! error: E0411 @8
+fn grow(inout batch: List<i64>) { batch.push(0) }
+
+fn main() {
+    var batch = [1, 2]
+    for n in batch {
+        if n > 1 {
+            grow(&batch)    // E0411: batch cannot be lent exclusively inside its own loop
+        }
+    }
+    println("{batch.len()}")
+}

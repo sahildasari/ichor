@@ -1,0 +1,9 @@
+//! error: E0420 @3
+fn run_later(job: fn() -> i64) -> i64 {
+    let saved = job    // E0420: a non-escaping parameter can only be called or passed on
+    saved()
+}
+
+fn main() {
+    println("{run_later(() => 7)}")
+}

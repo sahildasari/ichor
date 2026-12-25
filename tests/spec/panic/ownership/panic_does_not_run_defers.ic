@@ -1,0 +1,6 @@
+//! panic: reactor offline
+fn main() {
+    defer println("cleanup that must not run")
+    println("about to fail")
+    panic("reactor offline")
+}

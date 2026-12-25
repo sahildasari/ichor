@@ -1,0 +1,12 @@
+struct Parcel { label: str, contents: List<str>, grams: i64 }
+
+fn main() {
+    let parcel = Parcel { label: "gift", contents: ["scarf", "card"], grams: 340 }
+    let Parcel { label, contents, grams } = parcel
+    var items = contents
+    items.push("ribbon")
+    println("{label} {grams} {items}")
+    let pair = ("north", [1, 2])
+    let (direction, steps) = pair
+    println("{direction} {steps.len()}")
+}

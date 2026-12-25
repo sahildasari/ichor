@@ -1,0 +1,7 @@
+//! error: E0408 @2
+struct Link { value: i64, next: Option<Box<i64>> } deriving Copy    // E0408: Box is a move type
+
+fn main() {
+    let l = Link { value: 1, next: None }
+    println("{l.value} {l.next.is_none()}")
+}

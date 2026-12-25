@@ -1,0 +1,9 @@
+//! error: E0401 @7
+fn discard(own s: str) {}
+
+fn main() {
+    let secret = "hunter2"
+    discard(secret)
+    let reveal = () => secret.len()    // E0401: secret is already gone
+    println("{reveal()}")
+}

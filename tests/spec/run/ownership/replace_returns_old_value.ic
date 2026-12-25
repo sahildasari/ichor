@@ -1,0 +1,13 @@
+struct Stage { act: str, scene: i64 }
+
+fn main() {
+    var stage = Stage { act: "one", scene: 1 }
+    let previous = replace(&stage.act, "two")
+    println("{previous} -> {stage.act}, scene {stage.scene}")
+    var queue = ["a", "b"]
+    let old_head = replace(&queue[0], "z")
+    println("{old_head} {queue}")
+    var slot: Option<str> = Some("token")
+    let taken = replace(&slot, None)
+    println("{taken} {slot}")
+}

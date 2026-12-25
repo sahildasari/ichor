@@ -1,0 +1,10 @@
+//! error: E0403 @3
+fn same(s: str) -> str {
+    s    // E0403: this would hand the caller's string out again; s.clone() is the fix
+}
+
+fn main() {
+    let a = "echo"
+    let b = same(a)
+    println("{a} {b}")
+}

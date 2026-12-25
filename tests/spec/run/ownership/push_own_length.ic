@@ -1,0 +1,9 @@
+fn main() {
+    var xs: List<u64> = List.new()
+    xs.push(xs.len())
+    xs.push(xs.len())
+    xs.push(xs.len() * 10)
+    println("{xs}")
+    xs.insert(0, xs[2])
+    println("{xs}")
+}

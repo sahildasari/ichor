@@ -1,0 +1,9 @@
+//! error: E0401 @7
+struct Badge { holder: str, level: i64 }
+
+fn main() {
+    let name = "Okafor"
+    let badge = Badge { holder: name, level: 3 }
+    println("{name}")    // E0401: name now lives inside badge
+    println("{badge.holder} {badge.level}")
+}

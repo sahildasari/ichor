@@ -1,0 +1,25 @@
+struct Oven { target: i64, mode: str } deriving Show
+
+fn preheat(inout oven: Oven, degrees: i64) {
+    oven.target = degrees
+    oven.mode = "heating"
+}
+
+fn reset(inout oven: Oven) {
+    oven = Oven { target: 0, mode: "off" }
+}
+
+fn bump(inout n: i64) { n += 1 }
+
+fn main() {
+    var oven = Oven { target: 0, mode: "cold" }
+    preheat(&oven, 220)
+    println("{oven}")
+    bump(&oven.target)
+    println("{oven.target}")
+    reset(&oven)
+    println("{oven}")
+    var xs = [10, 20]
+    bump(&xs[1])
+    println("{xs}")
+}

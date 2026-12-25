@@ -1,0 +1,12 @@
+//! error: E0420 @5
+struct Button { on_click: fn(i64) -> i64 }
+
+fn make_button(handler: fn(i64) -> i64) -> Button {
+    Button { on_click: handler }    // E0420: handler may hold borrows of the caller's variables
+}
+
+fn main() {
+    var clicks = 0
+    let b = make_button(x => { clicks += x; clicks })
+    println("{clicks}")
+}

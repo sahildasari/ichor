@@ -1,0 +1,15 @@
+//! error: E0401 @14
+enum Verdict { Keep, Toss, Recycle }
+
+fn bin(own item: str) {}
+
+fn main() {
+    let item = "old receipt"
+    let verdict = Toss
+    match verdict {
+        Keep => {},
+        Toss => bin(item),
+        Recycle => {},
+    }
+    println("{item}")    // E0401: item is moved in the Toss arm
+}

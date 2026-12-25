@@ -1,0 +1,6 @@
+//! error: E0403 @4
+fn main() {
+    let planets = ["Mercury", "Venus"]
+    let innermost = planets[0]    // E0403: this would leave a hole in the list
+    println("{innermost} {planets.len()}")
+}

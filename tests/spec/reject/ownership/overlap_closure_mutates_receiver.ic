@@ -1,0 +1,6 @@
+//! error: E0410 @4
+fn main() {
+    var readings = [3, 5]
+    readings.each(r => { readings.push(r + 1) })    // E0410: the closure mutates the list that each is walking
+    println("{readings.len()}")
+}

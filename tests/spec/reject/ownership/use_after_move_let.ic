@@ -1,0 +1,7 @@
+//! error: E0401 @5
+fn main() {
+    let draft = "first version"
+    let final_copy = draft
+    println("{draft}")    // E0401: draft was moved into final_copy
+    println("{final_copy}")
+}

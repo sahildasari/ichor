@@ -1,0 +1,17 @@
+struct Wallet { coins: i64 }
+
+impl Wallet {
+    fn deposit(inout self, n: i64) { self.coins += n }
+}
+
+fn add_into(inout total: i64, amount: i64) { total += amount }
+
+fn main() {
+    var total = 21
+    add_into(&total, total)
+    println("{total}")
+    var w = Wallet { coins: 4 }
+    w.deposit(w.coins)
+    w.deposit(w.coins + 1)
+    println("{w.coins}")
+}

@@ -1,0 +1,9 @@
+//! error: E0401 @7
+fn publish(own post: str) -> u64 { post.len() }
+
+fn main() {
+    let post = "hello world"
+    let once = publish(post)
+    let twice = publish(post)    // E0401: post was moved by the previous call
+    println("{once} {twice}")
+}

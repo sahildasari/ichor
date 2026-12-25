@@ -1,0 +1,14 @@
+//! error: E0410 @12
+fn count_matching(items: List<i64>, pred: fn(i64) -> bool) -> i64 {
+    var n = 0
+    for it in items {
+        if pred(it) { n += 1 }
+    }
+    n
+}
+
+fn main() {
+    var items = [1, 2, 3]
+    let n = count_matching(items, x => { items.push(x); true })    // E0410: the closure mutates items while items is lent to the same call
+    println("{n}")
+}

@@ -1,0 +1,10 @@
+//! error: E0401 @8
+fn accept(own form: str) -> bool { form.len() > 3 }
+
+fn main() {
+    let form = "application"
+    let ready = form.len() > 20
+    let done = ready && accept(form)
+    println("{form}")    // E0401: form is moved whenever ready is true
+    println("{done}")
+}

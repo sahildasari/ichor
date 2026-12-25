@@ -1,0 +1,8 @@
+//! error: E0401 @6
+fn main() {
+    var slot = "empty"
+    let fresh = "full"
+    slot = fresh
+    println("{fresh}")    // E0401: fresh was moved into slot
+    println("{slot}")
+}

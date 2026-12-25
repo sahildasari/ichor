@@ -1,0 +1,10 @@
+fn main() {
+    var left = "port"
+    var right = "starboard"
+    swap(&left, &right)
+    println("{left} {right}")
+    var evens = [2, 4]
+    var odds = [1, 3, 5]
+    swap(&evens, &odds)
+    println("{evens} {odds}")
+}

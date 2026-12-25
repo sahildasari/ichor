@@ -1,0 +1,9 @@
+//! error: E0404 @7
+fn retire(own badge: str) -> u64 { badge.len() }
+
+fn main() {
+    var badge = "A-17"
+    badge.push("b")
+    let n = retire(&badge)    // E0404: & is only for inout parameters
+    println("{n}")
+}

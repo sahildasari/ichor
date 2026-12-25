@@ -1,0 +1,10 @@
+//! error: E0404 @8
+struct Gauge { reading: i64 }
+
+fn tick(inout n: i64) { n += 1 }
+
+fn main() {
+    let g = Gauge { reading: 9 }
+    tick(&g.reading)    // E0404: g is immutable, so g.reading is not a mutable place
+    println("{g.reading}")
+}

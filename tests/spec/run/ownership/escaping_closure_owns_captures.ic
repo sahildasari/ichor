@@ -1,0 +1,15 @@
+fn make_greeter(own greeting: str) -> fn(str) -> str {
+    name => "{greeting}, {name}!"
+}
+
+fn main() {
+    var step = 2
+    let scale = (x: i64) => x * step
+    step = 100
+    println("{scale(5)} {step}")
+    let hello = make_greeter("Good evening")
+    let a = hello("Ines")
+    let b = hello("Tomas")
+    println("{a}")
+    println("{b}")
+}

@@ -1,0 +1,24 @@
+struct Jam { tray: i64 }
+
+fn feed(tray: i64) -> i64 ! Jam uses Console {
+    defer println("feed {tray} done")
+    if tray == 2 { raise Jam { tray: tray } }
+    tray * 10
+}
+
+fn print_all() -> i64 ! Jam uses Console {
+    defer println("printer released")
+    var total = 0
+    for tray in 1..4 {
+        defer println("tray {tray} closed")
+        total += feed(tray)?
+    }
+    total
+}
+
+fn main() {
+    let n = print_all() catch {
+        Jam { tray } => 0 - tray,
+    }
+    println("{n}")
+}

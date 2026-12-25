@@ -1,0 +1,12 @@
+//! error: E0401 @7
+fn archive(own doc: str) -> u64 { doc.len() }
+
+fn file_report() -> str {
+    let report = "q3 numbers"
+    let stored = archive(report)
+    report    // E0401: report was moved into archive and cannot be returned
+}
+
+fn main() {
+    println("{file_report()}")
+}

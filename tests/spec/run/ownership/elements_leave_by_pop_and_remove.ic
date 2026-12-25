@@ -1,0 +1,12 @@
+fn main() {
+    var stack = ["plate", "bowl", "cup"]
+    let top = stack.pop() else "nothing"
+    let bottom = stack.remove(0)
+    println("{top} {bottom} {stack}")
+    var owned: List<str> = List.new()
+    owned.push(top)
+    owned.push(bottom)
+    println("{owned}")
+    let copy = stack[0].clone()
+    println("{copy} {stack.len()}")
+}

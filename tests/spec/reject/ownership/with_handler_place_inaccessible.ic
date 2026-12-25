@@ -1,0 +1,23 @@
+//! error: E0411 @20
+interface Meter {
+    fn record(amount: i64)
+}
+
+struct Tally { total: i64 }
+
+impl Meter for Tally {
+    fn record(inout self, amount: i64) { self.total += amount }
+}
+
+fn charge(amount: i64) uses Meter {
+    Meter.record(amount)
+}
+
+fn main() {
+    var tally = Tally { total: 0 }
+    with Meter = &tally {
+        charge(5)
+        println("{tally.total}")    // E0411: tally is lent to the handler for the whole block
+    }
+    println("{tally.total}")
+}

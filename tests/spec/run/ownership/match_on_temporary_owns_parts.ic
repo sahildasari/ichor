@@ -1,0 +1,14 @@
+fn next_job(n: i64) -> Option<str> {
+    if n > 0 { Some("job {n}") } else { None }
+}
+
+fn main() {
+    var done: List<str> = List.new()
+    for n in 0..3 {
+        match next_job(n) {
+            Some(job) => done.push(job),
+            None => done.push("idle"),
+        }
+    }
+    println("{done}")
+}

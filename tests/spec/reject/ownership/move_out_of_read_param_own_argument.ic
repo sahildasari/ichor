@@ -1,0 +1,11 @@
+//! error: E0403 @5
+fn stash(own item: str) -> u64 { item.len() }
+
+fn inspect(item: str) -> u64 {
+    stash(item)    // E0403: item is a read parameter and cannot be given away
+}
+
+fn main() {
+    let item = "compass"
+    println("{inspect(item)} {item}")
+}

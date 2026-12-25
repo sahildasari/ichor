@@ -1,0 +1,25 @@
+//! tests: 2 passed, 1 failed
+fn main() {}
+
+test "pushing to a clone changes only the clone" {
+    let a = [1]
+    var b = a.clone()
+    b.push(2)
+    assert b.len() == 2
+    assert a.len() == 1
+}
+
+test "expecting the original to follow its clone is wrong" {
+    let a = [1]
+    var b = a.clone()
+    b.push(2)
+    assert a.len() == 2
+}
+
+test "a tuple assigned by copy does not follow the original" {
+    var a = (3, 4)
+    let b = a
+    a.0 = 30
+    assert b.0 == 3
+    assert a.0 == 30
+}

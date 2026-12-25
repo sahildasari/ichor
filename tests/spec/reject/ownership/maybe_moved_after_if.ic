@@ -1,0 +1,11 @@
+//! error: E0401 @10
+fn send(own msg: str) -> u64 { msg.len() }
+
+fn main() {
+    let msg = "ping"
+    let urgent = msg.len() > 3
+    if urgent {
+        println("{send(msg)}")
+    }
+    println("{msg}")    // E0401: msg is moved when urgent is true
+}

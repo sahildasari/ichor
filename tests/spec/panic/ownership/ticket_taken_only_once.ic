@@ -1,0 +1,19 @@
+//! panic: ticket already used
+struct Gate { ticket: Option<str> }
+
+impl Gate {
+    fn admit(inout self) -> str {
+        match replace(&self.ticket, None) {
+            Some(t) => t,
+            None => panic("ticket already used"),
+        }
+    }
+}
+
+fn main() {
+    var gate = Gate { ticket: Some("A12") }
+    let entry = gate.admit()
+    println("{entry}")
+    let again = gate.admit()
+    println("{again}")
+}

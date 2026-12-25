@@ -1,0 +1,11 @@
+fn main() {
+    println("start")
+    defer println("deferred 1")
+    defer println("deferred 2")
+    {
+        defer println("inner block exit")
+        println("inside inner block")
+    }
+    defer println("deferred 3")
+    println("end of main")
+}

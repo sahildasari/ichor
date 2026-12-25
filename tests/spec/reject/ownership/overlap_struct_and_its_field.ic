@@ -1,0 +1,12 @@
+//! error: E0410 @10
+struct Player { name: str, alias: str }
+
+fn rename(inout p: Player, new_name: str) {
+    p.name = new_name.clone()
+}
+
+fn main() {
+    var p = Player { name: "Rook", alias: "R" }
+    rename(&p, p.alias)    // E0410: p.alias lies inside the exclusively borrowed p
+    println("{p.name}")
+}

@@ -1,0 +1,7 @@
+//! panic: index
+fn main() {
+    var queue = ["alpha", "beta"]
+    let drained = replace(&queue, List.new())
+    println("{drained.len()} {queue.len()}")
+    println("{queue[0]}")
+}

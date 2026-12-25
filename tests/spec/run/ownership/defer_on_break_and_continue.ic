@@ -1,0 +1,9 @@
+fn main() {
+    for i in 0..4 {
+        defer println("end of pass {i}")
+        if i == 1 { continue }
+        if i == 3 { break }
+        println("body {i}")
+    }
+    println("after loop")
+}

@@ -1,0 +1,11 @@
+//! error: E0403 @3
+fn enroll(inout roster: List<str>, student: str) {
+    roster.push(student)    // E0403: student still belongs to the caller
+}
+
+fn main() {
+    var roster: List<str> = List.new()
+    let student = "Mirela"
+    enroll(&roster, student)
+    println("{roster.len()} {student}")
+}

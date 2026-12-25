@@ -1,0 +1,8 @@
+//! error: E0403 @6
+struct Account { owner: str, cents: i64 }
+
+fn main() {
+    let acct = Account { owner: "Ines", cents: 250 }
+    let who = acct.owner    // E0403: this would leave acct half-initialised
+    println("{who} {acct.cents}")
+}

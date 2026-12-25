@@ -1,0 +1,8 @@
+//! error: E0421 @5
+fn main() {
+    var log = [1]
+    group {
+        spawn { log.push(2) }    // E0421: a task body may not mutate a captured variable
+    }
+    println("{log.len()}")
+}

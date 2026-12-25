@@ -1,0 +1,12 @@
+//! error: E0403 @5
+struct Pair { left: str, right: str }
+
+fn join(p: Pair) -> str {
+    let Pair { left, right } = p    // E0403: let destructuring consumes, and p is only borrowed
+    left + right
+}
+
+fn main() {
+    let p = Pair { left: "sun", right: "set" }
+    println("{join(p)} {p.left}")
+}

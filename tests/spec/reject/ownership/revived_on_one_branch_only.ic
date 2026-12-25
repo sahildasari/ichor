@@ -1,0 +1,12 @@
+//! error: E0401 @11
+fn dispatch(own order: str) {}
+
+fn main() {
+    var order = "2 espressos"
+    let rush = order.len() > 5
+    dispatch(order)
+    if rush {
+        order = "1 tea"
+    }
+    println("{order}")    // E0401: order is still moved when rush is false
+}

@@ -1,0 +1,4 @@
+Oven { target: 220, mode: heating }
+221
+Oven { target: 0, mode: off }
+[10, 21]
