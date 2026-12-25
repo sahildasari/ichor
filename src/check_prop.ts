@@ -117,8 +117,8 @@ export function checkAssume(cx: Checker, args: A.Expr[], span: Span): TExpr {
 
 type Nominal = StructType | EnumType;
 
-/** Past this many types something is instantiating without end (E0331 reports that). */
-const MAX_NODES = 4000;
+/** Past this nesting of type arguments something is instantiating without end (E0331 reports that). */
+const MAX_TYPE_DEPTH = 48;
 
 /** The types a generator for `t` calls generators for. */
 function parts(t: Type): Type[] {
@@ -130,11 +130,20 @@ function parts(t: Type): Type[] {
   return [];
 }
 
-function reachable(roots: Type[]): Map<string, Type> {
+/** Is `t` nested more than `left` type arguments deep? */
+function deeper(t: Type, left: number): boolean {
+  const p = prune(t);
+  const args = p.k === "tuple" ? p.elems : p.k === "app" || p.k === "struct" || p.k === "enum" ? p.args : [];
+  return args.length > 0 && (left === 0 || args.some((a) => deeper(a, left - 1)));
+}
+
+/** Every type a generator for the roots would need; null if there is no end to them. */
+function reachable(roots: Type[]): Map<string, Type> | null {
   const all = new Map<string, Type>();
   const work = [...roots];
-  while (work.length > 0 && all.size < MAX_NODES) {
+  while (work.length > 0) {
     const t = prune(work.pop()!);
+    if (deeper(t, MAX_TYPE_DEPTH)) return null;
     const key = typeKey(t);
     if (all.has(key)) continue;
     all.set(key, t);
@@ -171,7 +180,7 @@ function ranks(all: Map<string, Type>): (t: Type) => number {
 }
 
 export function isRecursive(t: Nominal): boolean {
-  return reachable(parts(t)).has(typeKey(t));
+  return reachable(parts(t))?.has(typeKey(t)) ?? false;
 }
 
 /**
@@ -182,10 +191,11 @@ export function isRecursive(t: Nominal): boolean {
  */
 export function variantOrder(t: EnumType): VariantInfo[] {
   const key = typeKey(t);
-  const rank = ranks(reachable([t]));
+  // only types that passed `whyNotArbitrary` are generated: they are finite
+  const rank = ranks(reachable([t])!);
   const weigh = (v: VariantInfo): [number, number] => {
     const fields = v.fields.map((f) => fieldTypeIn(t, f));
-    if (!reachable(fields).has(key)) return [0, 0];
+    if (!reachable(fields)!.has(key)) return [0, 0];
     return [1, fields.reduce((m, f) => Math.max(m, rank(f)), 0)];
   };
   return t.decl.variants
@@ -205,6 +215,7 @@ export function whyNotArbitrary(type: Type): { why: string; help: string } | nul
     };
   }
   const all = reachable([type]);
+  if (all === null) return null; // E0331, from the pass over instances
   const rank = ranks(all);
   for (const t of all.values()) {
     if (!hasTrait(t, "Arbitrary")) {
