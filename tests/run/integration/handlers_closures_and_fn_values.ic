@@ -1,0 +1,45 @@
+interface Log { fn log(msg: str) }
+interface Store { fn put(k: str, v: i64) ! Full
+                  fn get(k: str) -> i64? }
+struct Full { k: str } deriving Show
+struct Mem { items: Map<str, i64>, cap: u64 }
+impl Store for Mem {
+    fn put(inout self, k: str, v: i64) ! Full {
+        if self.items.len() >= self.cap { raise Full { k: k.clone() } }
+        self.items[k.clone()] = v
+    }
+    fn get(self, k: str) -> i64? { self.items.get(k) }
+}
+struct Lines { out: List<str>, prefix: str }
+impl Log for Lines {
+    fn log(inout self, msg: str) uses Console {
+        self.out.push(self.prefix + msg)
+        println("logged {msg}")
+    }
+}
+fn work(names: List<str>) -> i64 ! Full uses Store, Log {
+    var total = 0
+    for n in names {
+        Store.put(n, i64.sat(n.len()))?
+        Log.log("put " + n)
+    }
+    names.each(n => { Log.log("each " + n); total += Store.get(n) else 0 })
+    total
+}
+fn shout(s: str) -> str uses Log { Log.log(s); s + "!" }
+fn main() {
+    var lines = Lines { out: [], prefix: "> " }
+    let r = with Store = Mem { items: Map.new(), cap: 2 }, Log = &lines {
+        let a = work(["a", "bb"]) catch { f: Full => -1 }
+        let b = work(["ccc"]) catch { f: Full => { println("full at {f.k}"); -1 } }
+        println(["x", "y"].map(shout))
+        a + b
+    }
+    println(r)
+    println(lines.out)
+    let buf = BufferConsole.new()
+    with Console = buf {
+        println("hidden")
+        [1, 2].each(x => println("n{x}"))
+    }
+}

@@ -1,0 +1,9 @@
+//! error: E0999
+// INTEGRATION GAP (v0.0.3): fn types carry no error set yet, so a function that can fail has
+// no type as a value. Rejected rather than passed with the wrong C result type.
+struct E { m: str } deriving Show
+fn f(x: i64) -> i64 ! E { x }
+fn main() {
+    let xs = [1, 2].map(f)
+    println(xs)
+}

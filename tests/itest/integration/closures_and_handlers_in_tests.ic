@@ -1,0 +1,80 @@
+//! tests: 1 passed, 0 failed
+struct Oops { why: str } deriving Show
+interface Tally { fn add(n: i64) -> i64 }
+struct Unit2 { base: i64 } deriving Copy, Show
+impl Tally for Unit2 { fn add(self, n: i64) -> i64 { self.base + n } }
+interface Names { fn name(i: u64) -> str ! Oops }
+struct Book { names: List<str> }
+impl Names for Book {
+    fn name(self, i: u64) -> str ! Oops {
+        if i >= self.names.len() { raise Oops { why: "no {i}" } }
+        self.names[i].clone()
+    }
+}
+trait Describe {
+    fn tag(self) -> str uses Console
+    fn checked(self, limit: u64) -> str ! Oops uses Console {
+        let t = self.tag()
+        if t.len() > limit { raise Oops { why: "too long: " + t } }
+        t
+    }
+}
+struct P { label: str }
+impl Describe for P {
+    fn tag(self) -> str uses Console { println("tagging {self.label}"); "P:" + self.label }
+}
+fn show_all<T: Describe>(xs: List<T>) -> List<str> ! Oops uses Console {
+    var out: List<str> = []
+    for x in xs { out.push(x.checked(6)?) }
+    out
+}
+struct Acc { total: i64, log: List<str> }
+impl Acc {
+    fn feed(inout self, xs: List<i64>) {
+        xs.each(x => { self.total += x; self.log.push("+{x}") })
+    }
+    fn longest(self, names: List<str>) -> u64 {
+        names.fold(0, (m, n) => if n.len() + self.log.len() > m { n.len() + self.log.len() } else { m })
+    }
+}
+fn lookup() -> str ! Oops uses Names, Tally {
+    let a = Names.name(0)?
+    let b = Names.name(u64.sat(Tally.add(0)))?
+    a + "/" + b
+}
+fn table() -> Map<str, fn(i64) -> i64> {
+    var m: Map<str, fn(i64) -> i64> = Map.new()
+    let k = 3
+    m["triple"] = x => x * k
+    m["neg"] = x => -x
+    m
+}
+fn main() {
+    let r = with Tally = Unit2 { base: 1 }, Names = Book { names: ["ann", "bob"] } {
+        lookup() catch { o: Oops => o.why.clone() }
+    }
+    println(r)
+    let r2 = with Tally = Unit2 { base: 7 }, Names = Book { names: ["ann", "bob"] } {
+        lookup() catch { Oops { why } => why }
+    }
+    println(r2)
+    println(show_all([P { label: "ab" }, P { label: "cd" }]) catch { o: Oops => [o.why.clone()] })
+    println(show_all([P { label: "ab" }, P { label: "cdefgh" }, P { label: "z" }]) catch { o: Oops => [o.why.clone()] })
+    var acc = Acc { total: 0, log: [] }
+    acc.feed([1, 2, 3])
+    println("{acc.total} {acc.log} {acc.longest(["aa", "b"])}")
+    let t = table()
+    println((t["triple"])(5) + (t["neg"])(2))
+    var maybe: (fn(str) -> str)? = None
+    let suffix = "!"
+    maybe = Some(s => s + suffix)
+    match maybe { Some(f) => println(f("hi")), None => println("none") }
+}
+test "closures and handlers in tests" {
+    var seen: List<str> = []
+    ["a", "b"].each(s => { println(s); seen.push(s.clone()) })
+    assert seen.len() == 2
+    let buf = BufferConsole.new()
+    let n = with Console = buf { [1, 2, 3].map(x => { println(x); x * 2 }).len() }
+    assert n == 3
+}

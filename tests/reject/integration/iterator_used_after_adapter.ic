@@ -1,0 +1,9 @@
+//! error: E0401 @7
+// Adapters take the iterator by value.
+fn main() {
+    let xs = ["a", "b"]
+    let it = xs.into_iter()
+    let ys = it.map(s => s + "!")
+    println(it.count())
+    println(ys.collect())
+}

@@ -1,0 +1,6 @@
+//! error: E0403 @5
+// A closure parameter of a read fn-type parameter is only borrowed.
+fn run(own f: fn(str) -> str) -> str { f("a") }
+fn main() {
+    println(run(s => s))
+}

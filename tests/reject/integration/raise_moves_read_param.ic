@@ -1,0 +1,5 @@
+//! error: E0403 @4
+// The value of raise is moved into the result; a read parameter cannot be moved.
+struct E { m: str } deriving Show
+fn f(s: str) -> str ! E { raise E { m: s } }
+fn main() { println(f("a") else "x") }

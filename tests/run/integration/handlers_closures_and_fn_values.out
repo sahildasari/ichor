@@ -1,0 +1,10 @@
+logged put a
+logged put bb
+logged each a
+logged each bb
+full at ccc
+logged x
+logged y
+[x!, y!]
+2
+[> put a, > put bb, > each a, > each bb, > x, > y]

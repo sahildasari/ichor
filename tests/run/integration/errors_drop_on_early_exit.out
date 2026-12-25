@@ -1,0 +1,13 @@
+2:42
+ctx:x
+other 500
+nan zz
+2:14
+fallback
+Err(Bad { why: ctx:x })
+Ok(12)
+Some(a!)
+None
+Ok(3)
+Err(Bad { why: no })
+zz

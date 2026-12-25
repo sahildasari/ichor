@@ -276,11 +276,14 @@ enclosing block. Destruction happens on every way out of a scope: falling off it
 
 ### Copy and move
 
-- `Copy` types: all integers, floats, `bool`, `char`, `()`, tuples of `Copy` types,
-  non-capturing `fn` values, and structs/enums that say `deriving Copy` (all their fields
-  must be `Copy`, else `E0408`).
-- Everything else (`str`, `List`, `Map`, `Set`, `Box`, closures with captures, other structs
-  and enums) is a **move** type.
+- `Copy` types: all integers, floats, `bool`, `char`, `()`, tuples of `Copy` types, and
+  structs/enums that say `deriving Copy` (all their fields must be `Copy`, else `E0408`).
+- Everything else (`str`, `List`, `Map`, `Set`, `Box`, function values, other structs and
+  enums) is a **move** type.
+- Function values: the type `fn(..) -> R` does not say whether a value has captures, so it
+  is a move type and never satisfies a `Copy` bound. A non-capturing value owns nothing,
+  though: a `let` variable bound directly to a named function (`let f = double`), or to
+  another such variable, may be used as a value any number of times.
 - Using a move-type variable *as a value* moves it: `let b = a`, passing it to an `own`
   parameter, returning it, putting it in a struct/collection, capturing it in an owned closure.
   After a move the variable is dead; using it is `E0401`. Assigning to a `var` revives it.
@@ -394,6 +397,9 @@ fn total<T: Shape>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()
   type (`E0603`). At most one impl per (trait, type) (`E0604`).
 - Missing or mistyped methods in an impl: `E0601`. Calling a trait method on a type that does
   not implement the trait, or failing a bound: `E0602`.
+- A trait method may declare an error set and a `uses` clause like any function. An impl's
+  method must declare the same interfaces in `uses`, in the same order, and the same error
+  set (`E0601`): generic code calls the method knowing only the trait's declaration.
 - A trait method can be called with method syntax on any type that has an impl; the trait
   itself need not be imported. If two traits give the type a method of the same name, the
   call is ambiguous (`E0204`). A static trait function is called through the type:
@@ -637,6 +643,14 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
 - **Escaping:** a closure literal that is bound with `let`/`var`, stored in a field, returned,
   or passed to an `own f: fn(..)` parameter takes its captures by move/copy. It may modify
   its own captured copies. Storing a non-escaping parameter is `E0420`.
+- **Ownership of captures (§6):** an escaping closure moves each captured variable of a move
+  type into itself where the literal is written: the variable is dead afterwards (`E0401`),
+  and a variable that is only borrowed (a read or `inout` parameter, a loop variable) cannot
+  be captured this way (`E0403`; capture a `.clone()`). The closure owns those values and
+  destroys them when it is destroyed. A closure can be called more than once, so its body
+  may read and (escaping, or mutably borrowing) modify a captured variable but never move it
+  out (`E0403`). A function value with captures is a move type like any other: `let g = f`
+  moves `f`.
 - **Effects of non-escaping closures are charged to the enclosing function:** inside a closure
   literal passed to a non-escaping parameter, capabilities are checked against the enclosing
   function, so `xs.each(x => println(x))` works in any function that `uses Console`.

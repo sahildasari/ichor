@@ -1,0 +1,11 @@
+ann/bob
+no 7
+tagging ab
+tagging cd
+[P:ab, P:cd]
+tagging ab
+tagging cdefgh
+[too long: P:cdefgh]
+6 [+1, +2, +3] 5
+13
+hi!

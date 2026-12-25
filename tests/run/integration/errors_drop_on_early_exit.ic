@@ -1,0 +1,48 @@
+struct Bad { why: str } deriving Show
+struct Other { n: i64 } deriving Show
+
+fn parse(s: str) -> i64 ! Bad {
+    let label = "ctx:" + s
+    if s == "x" { raise Bad { why: label } }
+    let n = i64.parse(s) else { raise Bad { why: "nan " + s } }
+    n
+}
+
+fn twice(s: str) -> str ! Bad | Other {
+    let keep = [s.clone(), s.clone()]
+    let n = parse(s)?
+    if n > 100 { raise Other { n: n } }
+    "{keep.len()}:{n * 2}"
+}
+
+fn opt(xs: List<str>) -> str? {
+    let first = xs.first()?
+    Some(first + "!")
+}
+
+fn res(own r: Result<str, Bad>) -> Result<u64, Bad> {
+    let v = r?
+    Ok(v.len())
+}
+
+fn main() {
+    println(twice("21") catch { b: Bad => b.why.clone(), o: Other => "other {o.n}" })
+    println(twice("x") catch { b: Bad => b.why.clone(), o: Other => "other {o.n}" })
+    println(twice("500") catch { b: Bad => b.why.clone(), o: Other => "other {o.n}" })
+    println(twice("zz") catch { Bad { why } if why.len() > 3 => why, _ => "short" })
+    println(twice("7") else "fallback")
+    println(twice("x") else "fallback")
+    twice("x") catch { _ => {} }
+    twice("5") catch { _ => {} }
+    let t = try parse("x")
+    println(t)
+    let u = try parse("12")
+    println(u)
+    println(opt(["a", "b"]))
+    println(opt([]))
+    println(res(Ok("abc")))
+    println(res(Err(Bad { why: "no" })))
+    let o: str? = Some("zz")
+    let w = o else "none"
+    println(w)
+}

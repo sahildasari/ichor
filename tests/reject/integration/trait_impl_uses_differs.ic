@@ -1,0 +1,9 @@
+//! error: E0601
+// The hidden handler parameters are part of a method's signature: an impl may not add a
+// `uses` clause its trait does not declare.
+trait Speak { fn speak(self) -> str }
+struct Dog { name: str }
+impl Speak for Dog {
+    fn speak(self) -> str uses Console { println("woof"); self.name.clone() }
+}
+fn main() { println(Dog { name: "rex" }.speak()) }

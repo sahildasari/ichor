@@ -1,0 +1,8 @@
+//! error: E0403 @6
+// A non-escaping closure only borrows its captures.
+fn apply(f: fn() -> str) -> str { f() }
+fn main() {
+    let s = "abc"
+    println(apply(() => s))
+    println(s)
+}

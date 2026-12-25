@@ -1,0 +1,67 @@
+struct E { m: str } deriving Show
+interface Log { fn log(m: str) }
+struct H { n: List<str>, tag: str }
+impl Log for H { fn log(inout self, m: str) { self.n.push(self.tag + m) } }
+fn pick(s: str) -> str ! E {
+    if s.len() > 2 { raise E { m: "long " + s } }
+    s + "."
+}
+fn join(a: str, b: str) -> str { a + b }
+fn early(xs: List<str>) -> str ! E uses Log {
+    let pre = "pre".clone()
+    defer Log.log("leaving " + pre)
+    var out = ""
+    for x in xs {
+        let tmp = [x.clone()]
+        out = join(out + "-", pick(x)?)
+        if out.len() > 8 { return out }
+        Log.log(tmp[0])
+    }
+    out
+}
+fn counter() -> fn() -> i64 {
+    var n = 0
+    var seen: List<str> = []
+    () => { n += 1; seen.push("s{n}"); n + i64.sat(seen.len()) }
+}
+fn nest(own base: str) -> fn(List<i64>) -> List<str> {
+    xs => xs.map(x => base + "{x}")
+}
+fn gen<T: Show>(v: T, f: fn(T) -> str) -> str { f(v) + "|" + v.show() }
+fn find_first(xs: List<str>, p: fn(str) -> bool) -> str? {
+    for x in xs { if p(x) { return Some(x.clone()) } }
+    None
+}
+fn take_own(own f: fn(own str) -> u64, own s: str) -> u64 { f(s) }
+fn main() {
+    let r = with Log = H { n: [], tag: "#" } {
+        let a = early(["a", "bb"]) catch { e: E => e.m.clone() }
+        let b = early(["a", "bbb", "c"]) catch { E { m } => m }
+        let c = early(["aa", "bb", "cc", "dd"]) else "none"
+        [a, b, c]
+    }
+    println(r)
+    let c = counter()
+    println(c() + c() + c())
+    let n = nest("k")
+    println(n([1, 2]))
+    println(gen("abc", s => s + s))
+    println(gen(5, x => "{x * 2}"))
+    println(find_first(["a", "bcd", "ef"], s => s.len() > 1))
+    println(find_first(["a"], s => s.len() > 1))
+    println(take_own(s => s.len(), "four"))
+    var hits = 0
+    let words = ["x", "yy", "zzz"]
+    for w in words {
+        let v = pick(w) catch { _ => { hits += 1; continue } }
+        println(v)
+    }
+    println(hits)
+    var it = words.into_iter().map(w => w + w)
+    while let Some(w) = it.next() {
+        if w.len() > 3 { break }
+        println(w)
+    }
+    let t: Result<str, E> = try pick("zzzz")
+    match t { Ok(s) => println(s), Err(e) => println(e.m) }
+}

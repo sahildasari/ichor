@@ -1,0 +1,4 @@
+//! error: E0403 @3
+// An escaping closure would move a read parameter into its environment.
+fn keep(s: str) -> fn() -> u64 { () => s.len() }
+fn main() { println(keep("abc")()) }

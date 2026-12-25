@@ -1,0 +1,9 @@
+//! error: E0501
+// INTEGRATION GAP (v0.0.3): a closure has no error set of its own yet; `?` inside one is
+// rejected instead of leaving through the enclosing function.
+struct E { m: str } deriving Show
+fn f(x: i64) -> i64 ! E { x }
+fn g() -> List<i64> ! E {
+    [1, 2].map(x => f(x)?)
+}
+fn main() { println(g() else []) }

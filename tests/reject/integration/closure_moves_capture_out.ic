@@ -1,0 +1,8 @@
+//! error: E0403 @5
+// A closure may run again, so its body cannot move a captured variable out.
+fn main() {
+    let s = "abc"
+    let f = () => s
+    println(f())
+    println(f())
+}

@@ -1,0 +1,10 @@
+//! error: E0401 @9
+// A handler given by value is moved into the with block.
+struct H { n: List<str> }
+interface Log { fn log(m: str) }
+impl Log for H { fn log(inout self, m: str) { self.n.push(m.clone()) } }
+fn main() {
+    let h = H { n: [] }
+    with Log = h { Log.log("x") }
+    println(h.n)
+}

@@ -23,8 +23,23 @@ The design rests on six ideas:
 ## Status
 
 <!-- STATUS:BEGIN -->
-_This section is filled in by the release engineer with the features that the test suite
-verifies. Until it is, treat every feature below as specified but not confirmed._
+**Status: v0.0.3.** What the test suite (`node tests/run.mjs`, 1363 passing tests) verifies today:
+
+- the core language, generics, patterns, modules, collections and the prelude;
+- ownership (§6): move and borrow checking, and destruction on every way out of a scope.
+  The run, panic and `ichor test` tests also pass under AddressSanitizer and
+  UndefinedBehaviorSanitizer (`node tests/run.mjs --asan`), with leak detection on for the
+  programs that end normally;
+- traits, closures, function values and iterators (§7, §10);
+- error sets with `raise`, `?`, `else`, `catch`, `try` (§8), and capabilities with
+  `interface`, `uses` and `with` handlers, including the std test doubles (§9).
+
+Specified but not implemented yet (the compiler answers `E0999`, or rejects the program
+with another error; it never accepts and miscompiles them): property tests (`prop`),
+structured concurrency (`group`, `spawn`, `gather`, `first`, `Channel`, `Mutex`, `Atomic`),
+function types that carry an error set (`fn(T) -> U ! E`) or a `uses` clause, `?`/`raise`
+inside a closure, fallible functions and methods as function values, generic traits and
+supertraits, generic interface impls.
 <!-- STATUS:END -->
 
 ## A 60-second tour

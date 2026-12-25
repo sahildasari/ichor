@@ -1,0 +1,12 @@
+//! error: E0411 @9
+// A place installed with with I = &place is frozen for the body.
+struct H { n: List<str> }
+interface Log { fn log(m: str) }
+impl Log for H { fn log(inout self, m: str) { self.n.push(m.clone()) } }
+fn main() {
+    var h = H { n: [] }
+    with Log = &h {
+        let g = h
+        Log.log("x")
+    }
+}

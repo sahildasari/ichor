@@ -1,0 +1,51 @@
+trait Shape {
+    fn name(self) -> str
+    fn describe(self) -> str { "<" + self.name() + ">" }
+    fn area(self) -> f64 ! Degenerate
+}
+struct Degenerate { what: str } deriving Show
+struct Sq { side: f64, tag: str }
+impl Shape for Sq {
+    fn name(self) -> str { "sq " + self.tag }
+    fn area(self) -> f64 ! Degenerate {
+        if self.side <= 0.0 { raise Degenerate { what: self.tag.clone() } }
+        self.side * self.side
+    }
+}
+fn total<T: Shape>(xs: List<T>) -> f64 ! Degenerate {
+    var t = 0.0
+    for x in xs { t += x.area()? }
+    t
+}
+struct Counter { f: fn(i64) -> i64, label: str }
+fn make_adder(n: i64, label: str) -> fn(i64) -> str {
+    let l = label.clone()
+    x => "{l}{x + n}"
+}
+fn compose(own f: fn(i64) -> i64, own g: fn(i64) -> i64) -> fn(i64) -> i64 { x => g(f(x)) }
+fn double(x: i64) -> i64 { x * 2 }
+fn main() {
+    let xs = [Sq { side: 2.0, tag: "a" }, Sq { side: 3.0, tag: "b" }]
+    println(xs[0].describe())
+    println(total(xs) catch { d: Degenerate => -1.0 })
+    println(total([Sq { side: 0.0, tag: "z" }]) catch { d: Degenerate => { println(d.what); -1.0 } })
+    let add = make_adder(3, "v=")
+    println(add(4))
+    println(add(5))
+    let c = Counter { f: compose(double, x => x + 1), label: "c" }
+    println((c.f)(10))
+    var fs: List<fn(i64) -> i64> = []
+    let names = ["p", "q"]
+    for k in 0..3 { fs.push(x => x * k) }
+    println(fs.map(f => f(7)))
+    let words = ["bb", "a", "ccc"]
+    let lens = words.into_iter().map(w => w + "?").filter(w => w.len() > 2).collect()
+    println(lens)
+    println(names)
+    let f = double
+    let g = f
+    println(f(1) + g(2))
+    var acc = ""
+    ["x", "y"].each(s => { acc = acc + s })
+    println(acc)
+}

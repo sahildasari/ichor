@@ -1,0 +1,9 @@
+//! error: E0401 @7
+// A closure with captures is a move type: let g = f moves it.
+fn main() {
+    let s = "abc"
+    let f = () => s.len()
+    let g = f
+    println(f())
+    println(g())
+}
