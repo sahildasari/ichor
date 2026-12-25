@@ -17,8 +17,9 @@ import type { TExpr, LocalVar } from "./tast.ts";
 import type { Type, FnType } from "./types.ts";
 import { prune, makeSubst, substType } from "./types.ts";
 import type { CGen } from "./emit.ts";
-import { FnGen, localCName } from "./emit.ts";
+import { FnGen, localCName, passedByValue } from "./emit.ts";
 import { emitExpr, emitArgs, isUnitLike } from "./emit_expr.ts";
+import { ownLocal } from "./emit_own.ts";
 
 interface State {
   closures: number;
@@ -33,8 +34,13 @@ function state(g: CGen): State {
 
 /** The C type of the code behind a value of this `fn` type, as a cast: `R (*)(void *, A, B *)`. */
 function codeType(g: CGen, t: FnType): string {
-  const ps = t.params.map((p) => (p.mode === "inout" ? `${g.ctype(p.type)} *` : g.ctype(p.type)));
+  // the parameter ABI of emit.ts (isRefParam): a read parameter of a type that is not Copy is a pointer
+  const ps = t.params.map((p) => (byPointer(p.mode, p.type) ? `${g.ctype(p.type)} *` : g.ctype(p.type)));
   return `${g.retType(t.ret)} (*)(${["void *", ...ps].join(", ")})`;
+}
+
+function byPointer(mode: string | null, type: Type): boolean {
+  return mode === "inout" || ((mode === "read" || mode === null) && !passedByValue(type));
 }
 
 export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): string {
@@ -55,8 +61,9 @@ export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): strin
     const decls = ["void *ic_env"];
     const args: string[] = [];
     fn.params.forEach((p, i) => {
-      const ct = g.ctype(substType(p.type, s));
-      decls.push(p.mode === "inout" ? `${ct} *a${i}` : `${ct} a${i}`);
+      const pt = substType(p.type, s);
+      const ct = g.ctype(pt);
+      decls.push(byPointer(p.mode, pt) ? `${ct} *a${i}` : `${ct} a${i}`);
       args.push(`a${i}`);
     });
     if (prelude) args.push(loc);
@@ -78,7 +85,7 @@ export function emitCallValue(f: FnGen, e: Extract<TExpr, { kind: "CallValue" }>
     c = f.fresh("fnv");
     f.line(`ic_closure ${c} = ${c0};`);
   }
-  const args = emitArgs(f, e.args);
+  const args = emitArgs(f, e.args, true);
   const call = `((${codeType(f.g, t)})${c}.fn)(${[`${c}.env`, ...args].join(", ")})`;
   if (isUnitLike(e.type)) {
     f.line(`${call};`);
@@ -105,6 +112,8 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   for (const p of e.params) cf.scope.locals.push(p);
   cf.line(`${env} *ic_e = (${env} *)ic_env;`);
   cf.line("(void)ic_e;");
+  // an `own` parameter belongs to the closure's code, as in emitFn
+  for (const p of e.params) if (p.mode === "own") ownLocal(cf, p);
   for (const c of caps) cf.captured.set(c.local, e.escaping ? `ic_e->${slot(c.local)}` : `(*ic_e->${slot(c.local)})`);
   cf.emitBody(e.body);
   const sig = `static ${g.retType(e.ret)} ${code}(${decls.join(", ")})`;
@@ -136,9 +145,31 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   const ev = f.fresh("env");
   f.line(`${env} *${ev} = (${env} *)ic_alloc(sizeof(${env}));`);
   f.line(`${ev}->hdr.clone = ${cloneFn};`);
-  f.line(`${ev}->hdr.drop = 0;`);
-  // each capture is copied (Copy types) or moved (the variable is dead afterwards) into its slot
-  for (const c of caps) f.line(`${ev}->${slot(c.local)} = ${f.local(c.local)};`);
+  // the environment owns its slots: destroying the closure destroys them and frees the block
+  const dropFn = `ic_envdrop_${id}`;
+  const dropSig = `static void ${dropFn}(void *p)`;
+  g.protos.push(`${dropSig};`);
+  g.bodies.push(
+    [
+      `${dropSig} {`,
+      `  ${env} *e = (${env} *)p;`,
+      "  (void)e;",
+      ...caps.map((c) => g.derive.dropStmt(c.local.type, `e->${slot(c.local)}`)).filter((l) => l !== "").map((l) => "  " + l),
+      "  ic_free(e);",
+      "}",
+    ].join("\n"),
+  );
+  f.line(`${ev}->hdr.drop = ${dropFn};`);
+  // each capture is copied (Copy types) or moved (the variable is dead afterwards: the
+  // ownership pass, own.ts `Closure`, marks it moved) into its slot
+  for (const c of caps) {
+    f.line(`${ev}->${slot(c.local)} = ${f.local(c.local)};`);
+    if (g.derive.needsDrop(c.local.type)) {
+      const flag = f.flags.get(c.local);
+      if (flag === undefined) ice(`\`${c.local.name}\` is moved into a closure but does not own its value`, e.span);
+      f.line(`${flag} = false;`);
+    }
+  }
   f.line(`ic_closure ${v} = {(ic_fnptr)${code}, ${ev}};`);
   f.noteTemp(v, e.type);
   return v;

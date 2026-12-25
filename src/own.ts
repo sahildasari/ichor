@@ -132,6 +132,13 @@ export class Own {
   private watchHit = false;
   /** inside a `defer`: the variables declared inside it (others may not be moved there) */
   private deferInner: Set<LocalVar> | null = null;
+  /** inside a closure body: the variables it captures (they belong to the environment or to the enclosing function) */
+  private capturedVars = new Set<LocalVar>();
+  /**
+   * `let` variables bound directly to a named function (or to another such variable): the
+   * value has no environment, so using it as a value copies it (SPEC.md §6, §10).
+   */
+  private plainFn = new Set<LocalVar>();
   /** called for every access to a variable (capture analysis) */
   observer: ((l: LocalVar, access: Access, span: Span) => void) | null = null;
   /** every variable declared by the code walked so far */
@@ -268,6 +275,7 @@ export class Own {
 
   /** Why a variable cannot be moved, or null if it can. */
   private unmovable(l: LocalVar): string | null {
+    if (this.capturedVars.has(l)) return `\`${l.name}\` is captured by the closure, which may be called again`;
     switch (this.kindOf(l)) {
       case "owned":
         return null;
@@ -286,6 +294,11 @@ export class Own {
   private moveLocal(e: Extract<TExpr, { kind: "Local" }>, what = "move"): void {
     const l = e.local;
     this.checkLive(l, e.span);
+    if (this.plainFn.has(l)) {
+      // a named function as a value: nothing is owned, the bits are copied
+      this.observer?.(l, "read", e.span);
+      return;
+    }
     this.observer?.(l, "move", e.span);
     const why = this.unmovable(l);
     if (why !== null) {
@@ -531,11 +544,46 @@ export class Own {
       case "NeverTo":
         this.expr(e.inner, ctx);
         return;
+      case "FnRef":
+        return;
+      case "CallValue":
+        // the callee is borrowed for the call; the arguments follow their parameter modes
+        this.expr(e.callee, "read");
+        this.operands(e.args);
+        return;
+      case "Closure":
+        this.closure(e);
+        return;
       default:
         // a node kind this pass does not know yet (added by another part of the compiler):
         // its operands are read
         for (const c of childExprs(e)) this.expr(c, "read");
     }
+  }
+
+  /**
+   * A closure literal. Escaping: every captured variable of a move type is moved into the
+   * environment here (the emitter clears its drop flag in emitClosure). Non-escaping: the
+   * captures are borrowed (written, if the body modifies them). Either way the body may not
+   * move a captured variable out: the closure can run more than once.
+   */
+  private closure(e: Extract<TExpr, { kind: "Closure" }>): void {
+    for (const c of e.captures) {
+      const le: Extract<TExpr, { kind: "Local" }> = { kind: "Local", local: c.local, type: c.local.type, span: e.span };
+      if (e.escaping && !copies(c.local.type)) this.moveLocal(le, "capture (move)");
+      else this.use(le, c.mutated && !e.escaping ? "write" : "read");
+    }
+    const inner = new Own(this.diags);
+    inner.silent = this.silent;
+    inner.plainFn = this.plainFn;
+    inner.capturedVars = new Set(e.captures.map((c) => c.local));
+    if (!e.escaping) inner.frozen = [...this.frozen];
+    if (this.observer !== null) {
+      inner.observer = (l, access, span) => {
+        if (!inner.declared.has(l)) this.observer?.(l, access, span);
+      };
+    }
+    inner.body(e.body, e.params, "own");
   }
 
   /**
@@ -756,6 +804,8 @@ export class Own {
         if (s.pat.kind === "Bind" && s.else === null) {
           this.expr(s.init, "own");
           this.introduce(s.pat.local, "owned");
+          const plain = s.init.kind === "FnRef" || (s.init.kind === "Local" && this.plainFn.has(s.init.local));
+          if (plain && !s.pat.local.mutable) this.plainFn.add(s.pat.local);
           return;
         }
         const place = isPlace(s.init);

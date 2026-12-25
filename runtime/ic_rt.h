@@ -57,8 +57,7 @@ void ic_free(void *p);
  *
  * Every environment starts with an `ic_env_hdr`. The environment of an escaping closure is one
  * heap block (`ic_alloc`) that owns the captured values; `clone` makes a deep copy of it.
- * `drop` is reserved for the ownership pass (destroy the captures and free the block) and is
- * null for now. The environment of a non-escaping closure lives on the stack of the function
+ * `drop` destroys the captures and frees the block (ic_closure_drop). The environment of a non-escaping closure lives on the stack of the function
  * that wrote the closure and holds pointers to the captured variables; its header is zero.
  */
 typedef void (*ic_fnptr)(void);
@@ -72,6 +71,12 @@ typedef struct ic_closure {
   ic_fnptr fn;
   void *env;
 } ic_closure;
+
+/* Destroys a function value: an escaping environment destroys its captures and frees itself. */
+static inline void ic_closure_drop(ic_closure *c) {
+  if (c->env != 0 && ((ic_env_hdr *)c->env)->drop != 0) ((ic_env_hdr *)c->env)->drop(c->env);
+  c->env = 0;
+}
 
 static inline ic_closure ic_closure_clone(ic_closure c) {
   if (c.env != 0 && ((ic_env_hdr *)c.env)->clone != 0) c.env = ((ic_env_hdr *)c.env)->clone(c.env);

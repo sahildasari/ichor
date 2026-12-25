@@ -206,7 +206,7 @@ export function emitArgs(f: FnGen, args: TArg[], byRef = false): string[] {
 // ---------------------------------------------------------------- entry points
 
 /** Node kinds whose result is a freshly made value (as opposed to a read of a place). */
-const PRODUCERS = new Set<TExpr["kind"]>(["Call", "Builtin", "Binary", "Tuple", "StructLit", "Variant", "ListLit", "Default"]);
+const PRODUCERS = new Set<TExpr["kind"]>(["Call", "CallValue", "Builtin", "Binary", "Tuple", "StructLit", "Variant", "ListLit", "Default"]);
 
 export function emitExpr(f: FnGen, e: TExpr): string {
   const h = EMIT[e.kind] as Handler<TExpr["kind"]>;
@@ -354,7 +354,7 @@ export function binaryExpr(f: FnGen, op: Exclude<BinOp, "&&" | "||">, t0: Type, 
     }
   }
   const user = operatorFn(f.g, op, t);
-  if (user !== null) return `${user}(${a}, ${b})`;
+  if (user !== null) return user([a, b]);
   return ice(`cannot emit operator ${op} on this type`, span);
 }
 
@@ -636,7 +636,7 @@ const EMIT: Handlers = {
     if (t.k === "int") return `ic_neg_${t.name}(${a}, ${f.loc(e.span)})`;
     if (t.k !== "float") {
       const user = operatorFn(f.g, "neg", t);
-      if (user !== null) return `${user}(${a})`;
+      if (user !== null) return user([a]);
     }
     return `(-${a})`;
   },

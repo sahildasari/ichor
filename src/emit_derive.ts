@@ -108,7 +108,7 @@ export class DeriveGen {
       case "app": {
         // a hand-written `impl Show` replaces the generated text (the same for Eq, Ord, Hash, Default below)
         const user = handFn(this.g, t, "Show", "show");
-        if (user !== null) return `ic_show_str(${out}, ${user}(${value}));`;
+        if (user !== null) return `{ ic_str ic_hs = ${user([value])}; ic_show_str(${out}, ic_hs); ic_str_drop(&ic_hs); }`;
         return `${this.showFn(t)}(${out}, ${value});`;
       }
       default:
@@ -199,7 +199,7 @@ export class DeriveGen {
       case "enum":
       case "app": {
         const user = handFn(this.g, t, "Eq", "eq");
-        if (user !== null) return `${user}(${a}, ${b})`;
+        if (user !== null) return user([a, b]);
         return `${this.eqFn(t)}(${a}, ${b})`;
       }
       default:
@@ -270,7 +270,7 @@ export class DeriveGen {
       case "enum": {
         // `cmp` returns an `Ordering`: Less = 0, Equal = 1, Greater = 2
         const user = handFn(this.g, t, "Ord", "cmp");
-        if (user !== null) return `((int)${user}(${a}, ${b}).tag - 1)`;
+        if (user !== null) return `((int)${user([a, b])}.tag - 1)`;
         return `${this.cmpFn(t)}(${a}, ${b})`;
       }
       case "app":
@@ -354,7 +354,7 @@ export class DeriveGen {
       case "enum":
       case "app": {
         const user = handFn(this.g, t, "Hash", "hash");
-        if (user !== null) return `${user}(${value}, ${h});`;
+        if (user !== null) return `${user([value, h])};`;
         return `${this.hashFn(t)}(${h}, ${value});`;
       }
       default:
@@ -431,7 +431,7 @@ export class DeriveGen {
       case "enum":
       case "app": {
         const user = handFn(this.g, t, "Default", "default");
-        if (user !== null) return `${user}()`;
+        if (user !== null) return user([]);
         return `${this.defaultFn(t)}()`;
       }
       default:
@@ -525,6 +525,7 @@ export class DeriveGen {
     const t = prune(t0);
     if (!this.needsDrop(t)) return "";
     if (t.k === "str") return `ic_str_drop(&${lv});`;
+    if (t.k === "fn") return `ic_closure_drop(&${lv});`;
     return `${this.dropFn(t as Composite)}(&${lv});`;
   }
 
