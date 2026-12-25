@@ -268,18 +268,19 @@ export const exprHandlers: ExprHandlers = {
   },
 
   Match(cx, e, expected, discard) {
-    if (e.scrut.kind === "Ref") {
-      cx.checkExpr(e.scrut.operand, null);
-      return cx.unimpl("mutable match (`match &place`)", e.scrut.span);
-    }
-    const scrut = cx.checkExpr(e.scrut, null);
+    // `match &place { .. }`: the bindings are mutable borrows of parts of the place (SPEC.md §6)
+    const byRef = e.scrut.kind === "Ref";
+    const scrut = cx.checkExpr(e.scrut.kind === "Ref" ? e.scrut.operand : e.scrut, null);
+    if (byRef) cx.requireMutable(scrut, "inout-arg");
     const st = cx.resolved(scrut.type);
     const join = new Join(cx, expected, discard);
     const arms: TArm[] = [];
     for (const arm of e.arms) {
       cx.scoped(() => {
         const binds = new Map();
-        const pat = checkPattern(cx, arm.pat, st, binds, false);
+        const pat = checkPattern(cx, arm.pat, st, binds, byRef);
+        // a binding of a mutable match is the matched part itself (a pointer in the generated C)
+        if (byRef) for (const l of (binds as Map<string, LocalVar>).values()) l.mode = "inout";
         declareBindings(cx, binds);
         const guard = arm.guard ? cx.expect(arm.guard, BOOL) : null;
         cx.finishLiterals();
@@ -290,7 +291,9 @@ export const exprHandlers: ExprHandlers = {
     }
     if (st.k !== "error") checkMatchExhaustive(cx, st, arms, e);
     if (st.k === "never") join.allNever = true;
-    return { kind: "Match", scrut, arms, type: arms.length === 0 && st.k !== "never" ? UNIT : join.result(), span: e.span };
+    const type = arms.length === 0 && st.k !== "never" ? UNIT : join.result();
+    if (byRef) return { kind: "Match", scrut, arms, type, span: e.span, mode: "ref" };
+    return { kind: "Match", scrut, arms, type, span: e.span };
   },
 
   While(cx, e) {

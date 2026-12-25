@@ -26,6 +26,7 @@ import { exprHandlers as controlHandlers } from "./check_control.ts";
 import { exprHandlers as unimplHandlers } from "./check_unimpl.ts";
 import { stmtHandlers } from "./check_stmt.ts";
 import { resolveType } from "./check_types.ts";
+import { checkOwnership } from "./own.ts";
 import "./builtins_coll.ts"; // registers the List/Map/Set/Box built-ins
 
 export type ExprHandler<K extends A.Expr["kind"]> = (
@@ -506,6 +507,7 @@ export class Checker {
   /** Checks a block as the body of a function or test, with `ret` as the result type. */
   checkBody(block: A.Block, ret: Type): TExpr {
     const r = prune(ret);
+    const errorsBefore = this.diags.errorCount();
     let te: TExpr;
     if (r.k === "unit") {
       te = this.checkExpr(block, UNIT, true);
@@ -513,6 +515,12 @@ export class Checker {
       te = this.coerce(this.checkExpr(block, ret), ret);
     }
     this.finishInference();
+    // ownership (SPEC.md §6) is checked on bodies that are otherwise correct
+    if (this.diags.errorCount() === errorsBefore) {
+      const fn = this.body?.fn ?? null;
+      const params = fn ? [...(fn.selfLocal ? [fn.selfLocal] : []), ...fn.paramLocals] : [];
+      checkOwnership(this.diags, te, params);
+    }
     return te;
   }
 }

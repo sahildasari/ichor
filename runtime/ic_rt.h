@@ -15,13 +15,12 @@
 
 /*
  * ic_map.c reads this header as its configuration (-DIC_MAP_CONFIG_H='"ic_rt.h"'): the map
- * takes its memory from the runtime and, like every other container, releases nothing until
- * the compiler checks moves (see "allocation" below).
+ * takes its memory from the runtime (ic_alloc / ic_realloc / ic_free).
  */
 #ifdef IC_MAP_CONFIG_H
-#define IC_MALLOC(size) ic_keep_alloc(size)
-#define IC_REALLOC(ptr, size) ic_keep_realloc((ptr), (size))
-#define IC_FREE(ptr) ((void)(ptr))
+#define IC_MALLOC(size) ic_alloc((uint64_t)(size))
+#define IC_REALLOC(ptr, size) ic_realloc((ptr), (uint64_t)(size))
+#define IC_FREE(ptr) ic_free(ptr)
 #endif
 
 #include "ic_map.h"
@@ -326,6 +325,25 @@ typedef void *ic_box;
 ic_box ic_box_new(const void *value, size_t size);
 
 /*
+ * Ownership (SPEC.md §6): the compiler destroys every owned value exactly once. These are the
+ * primitives its generated drop functions use. `drop` destroys one element in place (NULL when
+ * the element type owns nothing).
+ */
+typedef void (*ic_drop_fn)(void *elem);
+/* Releases the buffer of a string (nothing for a literal: cap == 0). */
+static inline void ic_str_drop(ic_str *s) {
+  if (s->cap) ic_free(s->ptr);
+}
+/* Releases the storage of a list whose elements were already destroyed or moved out. */
+static inline void ic_list_free(ic_list *l) {
+  if (l->cap) ic_free(l->ptr);
+}
+/* Destroys the elements from index n on, then shortens the list. */
+void ic_list_truncate_drop(ic_list *l, uint64_t n, size_t size, ic_drop_fn drop);
+/* Releases the heap cell of a box whose contents were already destroyed or moved out. */
+static inline void ic_box_free(ic_box b) { ic_free(b); }
+
+/*
  * `Map<K, V>` and `Set<T>` are handles (`ic_map *`) to a heap map from ic_map.h, so every
  * copy of the handle sees the same entries.
  */
@@ -334,6 +352,8 @@ ic_map *ic_map_new(size_t key_size, size_t val_size);
 void *ic_map_at(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, const char *loc);
 /* `m[k] = v`: inserts or overwrites. */
 void ic_map_set(ic_map *m, uint64_t hash, const void *key, const void *val, ic_map_eq_fn eq, size_t val_size);
+/* Destroys every entry (through `drop`, which may be NULL) and releases the map itself. */
+void ic_map_destroy(ic_map *m, ic_map_drop_fn drop);
 /* Removes a key that must be present, moving its key and value out. */
 void ic_map_take(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, void *ctx, void *key_out,
                  void *val_out, const char *loc);
