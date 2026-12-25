@@ -1,7 +1,7 @@
 // Statement code generation.
 
 import { ice } from "./diag.ts";
-import type { TStmt } from "./tast.ts";
+import type { TStmt, TExpr } from "./tast.ts";
 import { isPlace } from "./tast.ts";
 import { hasTrait, prune } from "./types.ts";
 import type { FnGen } from "./emit.ts";
@@ -87,11 +87,19 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
     // The place was evaluated once, above (its index or key expressions included); reading it
     // again here must not run them a second time. (The copy of the old value owns nothing.)
     const vc = exprClass(s.value);
-    const a = vc >= 3 || (vc === 2 && hasIndex(target)) ? f.alias(target.type, place) : place;
+    let dest = place;
+    if (vc < 3 && hasMapIndex(target)) {
+      // one lookup for the read and the write: a value of this class writes nothing, so the
+      // entry cannot move while the pointer is held
+      const slot = f.fresh("slot");
+      f.line(`${f.g.ctype(target.type)} *${slot} = &${place};`);
+      dest = `(*${slot})`;
+    }
+    const a = vc >= 3 || (vc === 2 && hasIndex(target)) ? f.alias(target.type, dest) : dest;
     const b = emitExpr(f, s.value);
     const r = binaryExpr(f, s.op, s.target.type, a, b, s.span);
-    if (needsDrop(f, target.type)) assignPlace(f, target, place, f.alias(target.type, r)); // `s += t` makes a new string
-    else f.line(`${place} = ${r};`);
+    if (needsDrop(f, target.type)) assignPlace(f, target, dest, f.alias(target.type, r)); // `s += t` makes a new string
+    else f.line(`${dest} = ${r};`);
   },
 
   Expr(f, s) {
@@ -143,4 +151,10 @@ export function emitStmt(f: FnGen, s: TStmt): void {
   const h = STMT[s.kind] as Handler<TStmt["kind"]> | undefined;
   if (!h) ice(`no emitter for statement kind ${s.kind}`, s.span);
   h(f, s);
+}
+
+/** Is the place inside a `Map` entry (`m[k]`, `m[k].field`)? Finding it hashes the key. */
+function hasMapIndex(e: TExpr): boolean {
+  if (e.kind === "Index") return e.coll === "map" || hasMapIndex(e.obj);
+  return (e.kind === "Field" || e.kind === "TupleField" || e.kind === "Deref") && hasMapIndex(e.obj);
 }

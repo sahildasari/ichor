@@ -158,14 +158,22 @@ function tmpName(base: string): string {
 }
 
 /** Compiles the runtime once per content hash; returns the object files. */
-function runtimeObjects(): { objects: string[]; key: string } {
+/**
+ * `--release`: -O3 with link-time optimisation, so that runtime functions (map lookups,
+ * allocation, strings) are inlined into the program as if it were one translation unit.
+ */
+function optFlags(release: boolean): string[] {
+  return release ? ["-O3", "-flto=auto"] : ["-O0"];
+}
+
+function runtimeObjects(release: boolean): { objects: string[]; key: string } {
   const dir = cacheDir();
   const headers = RUNTIME_HEADERS.map((h) => readFileSync(join(RUNTIME_DIR, h), "utf8"));
   const objects: string[] = [];
   const keys: string[] = [];
   for (const unit of RUNTIME_UNITS) {
     const src = join(RUNTIME_DIR, `${unit}.c`);
-    const flags = ["-std=c11", "-O2", ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? [])];
+    const flags = ["-std=c11", ...(release ? optFlags(true) : ["-O2"]), ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? [])];
     const key = hash(readFileSync(src, "utf8"), ...headers, flags.join(" "), cc());
     const obj = join(dir, `${unit}-${key}.o`);
     if (!existsSync(obj)) {
@@ -186,8 +194,8 @@ export interface BuildOptions {
 /** Compiles generated C to an executable in the cache and returns its path. */
 export function buildExecutable(c: string, opts: BuildOptions): string {
   const dir = cacheDir();
-  const rt = runtimeObjects();
-  const flags = ["-std=c11", opts.release ? "-O2" : "-O0", ...warnFlags(), ...sanitizeFlags()];
+  const rt = runtimeObjects(opts.release);
+  const flags = ["-std=c11", ...optFlags(opts.release), ...warnFlags(), ...sanitizeFlags()];
   const key = hash(c, flags.join(" "), rt.key, cc());
   const exe = join(dir, `prog-${key}`);
   if (existsSync(exe)) return exe;

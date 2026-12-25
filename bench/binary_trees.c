@@ -8,7 +8,7 @@
  * Builds one "stretch" tree, keeps one long-lived tree alive, and builds and discards
  * many short-lived trees of each even depth, counting nodes as it goes.
  *
- * Build: gcc -O2 -std=c11 binary_trees.c
+ * Build: gcc -O3 -std=c11 binary_trees.c
  */
 #include <stdint.h>
 #include <stdio.h>

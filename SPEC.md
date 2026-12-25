@@ -853,7 +853,7 @@ the eager `List` methods borrow theirs.
 
 - A program has one `fn main()` (or `fn main() ! E`) in its entry module.
 - `ichor run FILE [-- ARGS]` — compile and run. `ichor build FILE [-o OUT] [--release]` —
-  produce an executable (`--release` uses `-O2`; default is a fast debug build).
+  produce an executable (`--release` uses `-O3` with link-time optimisation; default is a fast debug build).
   `ichor check FILE` — type and ownership check only. `ichor test [FILE|DIR] [-k TEXT]
   [--seed N] [--cases N]` — run `test`/`prop` items. `ichor emit-c FILE` — print generated C.
 - Exit status: 0 on success; 1 for compile errors, failing tests, or an error escaping `main`;

@@ -4,7 +4,7 @@
  * integrator for STEPS steps. Prints the total energy before and after, scaled by 1e9 and
  * floored to an integer, so the two versions can be compared byte for byte.
  *
- * Build: gcc -O2 -std=c11 nbody.c -lm
+ * Build: gcc -O3 -std=c11 nbody.c -lm
  */
 #include <math.h>
 #include <stdint.h>

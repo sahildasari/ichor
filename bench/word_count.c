@@ -10,7 +10,7 @@
  * what a C programmer would write by hand. The word stream and the three printed numbers
  * are identical; the hash function and table layout are not.
  *
- * Build: gcc -O2 -std=c11 word_count.c
+ * Build: gcc -O3 -std=c11 word_count.c
  */
 #include <stdint.h>
 #include <stdio.h>

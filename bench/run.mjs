@@ -2,8 +2,8 @@
 // Benchmark driver:  node bench/run.mjs [name-substring] [--runs N]
 //
 // For every bench/NAME.c with a sibling NAME.ic:
-//   1. builds the C version with `gcc -std=c11 -O2` and the Ichor version with
-//      `ichor build --release` (which itself compiles the generated C with -O2);
+//   1. builds the C version with `gcc -std=c11 -O3` and the Ichor version with
+//      `ichor build --release` (which itself compiles the generated C with -O3 and link-time optimisation);
 //   2. runs each once and checks the output: C against bench/expected/NAME.out, and Ichor
 //      against the same file, so both must print the identical checksum;
 //   3. times each executable (wall clock, best of N runs, default 5);
@@ -99,7 +99,7 @@ for (const name of names) {
 
   // ---- C reference
   const cExe = join(outDir, `${name}.c.bin`);
-  const cBuild = run("gcc", ["-std=c11", "-O2", join(benchDir, `${name}.c`), "-o", cExe, "-lm"], 300_000);
+  const cBuild = run("gcc", ["-std=c11", "-O3", join(benchDir, `${name}.c`), "-o", cExe, "-lm"], 300_000);
   if (!cBuild.ok) {
     row.note = `C build failed (${cBuild.detail})`;
     cFailed = true;
@@ -144,7 +144,7 @@ for (const name of names) {
 }
 
 console.log(`Wall-clock time, best of ${runs} run${runs === 1 ? "" : "s"}, process start-up included.`);
-console.log("C: `gcc -std=c11 -O2`. Ichor: `ichor build --release`.");
+console.log("C: `gcc -std=c11 -O3`. Ichor: `ichor build --release`.");
 console.log("");
 console.log("| benchmark | C (ms) | Ichor (ms) | Ichor / C | note |");
 console.log("|---|---:|---:|---:|---|");

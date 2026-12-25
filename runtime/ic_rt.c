@@ -134,13 +134,11 @@ bool ic_utf8_is_boundary(ic_str s, uint64_t i) {
   return (s.ptr[i] & 0xC0) != 0x80;
 }
 
-void ic_str_push_char(ic_str *s, uint32_t c) {
+void ic_str_push_char_slow(ic_str *s, uint32_t c) {
   uint8_t buf[4];
   int n = ic_utf8_encode(c, buf);
   ic_str_push_bytes(s, (const char *)buf, (uint64_t)n);
 }
-
-void ic_str_clear(ic_str *s) { s->len = 0; }
 
 static ic_str ic_str_from_bytes(const uint8_t *p, uint64_t n) {
   ic_str r = {0, 0, 0};
@@ -275,7 +273,7 @@ uint8_t ic_str_byte(ic_str s, uint64_t i, const char *loc) {
 
 /* ------------------------------------------------------------------ List<T> */
 
-static _Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len, const char *loc) {
+_Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len, const char *loc) {
   char msg[128];
   snprintf(msg, sizeof msg, "%s: the index is %llu but the length is %llu", what, (unsigned long long)i,
            (unsigned long long)len);
@@ -283,7 +281,7 @@ static _Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len,
 }
 
 /* Makes room for `extra` more elements. */
-static void ic_list_reserve(ic_list *l, uint64_t extra, size_t size) {
+void ic_list_reserve(ic_list *l, uint64_t extra, size_t size) {
   uint64_t need;
   if (__builtin_add_overflow(l->len, extra, &need)) ic_panic("list too large", "runtime");
   if (need <= l->cap) return;
@@ -305,17 +303,6 @@ ic_list ic_list_with_capacity(uint64_t cap, size_t size) {
 
 static inline unsigned char *ic_list_slot(const ic_list *l, uint64_t i, size_t size) {
   return (unsigned char *)l->ptr + i * size;
-}
-
-void *ic_list_at(ic_list *l, uint64_t i, size_t size, const char *loc) {
-  if (i >= l->len) ic_panic_index("index out of range", i, l->len, loc);
-  return ic_list_slot(l, i, size);
-}
-
-void ic_list_push(ic_list *l, const void *elem, size_t size) {
-  ic_list_reserve(l, 1, size);
-  memcpy(ic_list_slot(l, l->len, size), elem, size);
-  l->len++;
 }
 
 void ic_list_extend(ic_list *l, ic_list other, size_t size) {
@@ -355,12 +342,6 @@ void ic_list_truncate_drop(ic_list *l, uint64_t n, size_t size, ic_drop_fn drop)
     for (uint64_t i = n; i < l->len; i++) drop(ic_list_slot(l, i, size));
   }
   l->len = n;
-}
-
-void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size, const char *loc) {
-  if (i >= l->len) ic_panic_index("swap index out of range", i, l->len, loc);
-  if (j >= l->len) ic_panic_index("swap index out of range", j, l->len, loc);
-  ic_swap(ic_list_slot(l, i, size), ic_list_slot(l, j, size), size);
 }
 
 void ic_list_reverse(ic_list *l, size_t size) {

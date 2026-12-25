@@ -4,7 +4,7 @@
  * A[i][j] = 1 / ((i + j)(i + j + 1) / 2 + i + 1), by ten rounds of the power method on its
  * leading N x N block. Prints the result scaled by 1e9 and floored.
  *
- * Build: gcc -O2 -std=c11 spectral_norm.c -lm
+ * Build: gcc -O3 -std=c11 spectral_norm.c -lm
  */
 #include <math.h>
 #include <stdint.h>

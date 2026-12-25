@@ -4,7 +4,7 @@
  * first element) until the first element is 0, counting the reversals ("flips").
  * Prints the alternating sum of the flip counts and the largest flip count.
  *
- * Build: gcc -O2 -std=c11 fannkuch.c
+ * Build: gcc -O3 -std=c11 fannkuch.c
  */
 #include <stdint.h>
 #include <stdio.h>

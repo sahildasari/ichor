@@ -315,8 +315,13 @@ ic_str ic_str_replace(ic_str s, ic_str from, ic_str to);
 ic_str ic_str_slice(ic_str s, uint64_t a, uint64_t b, const char *loc);
 uint8_t ic_str_byte(ic_str s, uint64_t i, const char *loc);
 void ic_str_push(ic_str *s, ic_str t);
-void ic_str_push_char(ic_str *s, uint32_t c);
-void ic_str_clear(ic_str *s);
+void ic_str_push_char_slow(ic_str *s, uint32_t c);
+/* An ASCII character into spare capacity (cap != 0, so the bytes are heap-owned) is one store. */
+static inline void ic_str_push_char(ic_str *s, uint32_t c) {
+  if (c < 0x80 && s->len < s->cap) s->ptr[s->len++] = (uint8_t)c;
+  else ic_str_push_char_slow(s, c);
+}
+static inline void ic_str_clear(ic_str *s) { s->len = 0; }
 void ic_str_push_bytes(ic_str *s, const char *bytes, uint64_t n);
 
 /* Encodes one Unicode scalar value as UTF-8 into buf (at least 4 bytes); returns the length. */
@@ -338,9 +343,21 @@ typedef struct {
 } ic_list;
 
 ic_list ic_list_with_capacity(uint64_t cap, size_t size);
-/* Pointer to element i; panics when i >= len. */
-void *ic_list_at(ic_list *l, uint64_t i, size_t size, const char *loc);
-void ic_list_push(ic_list *l, const void *elem, size_t size);
+/* Panics with "<what>: the index is i but the length is len". */
+_Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len, const char *loc);
+/* Pointer to element i; panics when i >= len. Inline: it is the body of every `xs[i]`. */
+static inline void *ic_list_at(ic_list *l, uint64_t i, size_t size, const char *loc) {
+  if (__builtin_expect(i >= l->len, 0)) ic_panic_index("index out of range", i, l->len, loc);
+  return (unsigned char *)l->ptr + i * size;
+}
+/* Makes room for `extra` more elements. */
+void ic_list_reserve(ic_list *l, uint64_t extra, size_t size);
+/* Inline: a push into spare capacity is one copy of known size. */
+static inline void ic_list_push(ic_list *l, const void *elem, size_t size) {
+  if (__builtin_expect(l->len >= l->cap, 0)) ic_list_reserve(l, 1, size);
+  memcpy((unsigned char *)l->ptr + l->len * size, elem, size);
+  l->len++;
+}
 /* Appends the elements of `other` (moved, in order). */
 void ic_list_extend(ic_list *l, ic_list other, size_t size);
 void ic_list_insert(ic_list *l, uint64_t i, const void *elem, size_t size, const char *loc);
@@ -348,7 +365,22 @@ void ic_list_insert(ic_list *l, uint64_t i, const void *elem, size_t size, const
 void ic_list_remove(ic_list *l, uint64_t i, void *out, size_t size, const char *loc);
 /* Drops the elements from index n on (nothing happens when n >= len). */
 void ic_list_truncate(ic_list *l, uint64_t n);
-void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size, const char *loc);
+void ic_swap(void *a, void *b, size_t size);
+static inline void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size, const char *loc) {
+  if (__builtin_expect(i >= l->len, 0)) ic_panic_index("swap index out of range", i, l->len, loc);
+  if (__builtin_expect(j >= l->len, 0)) ic_panic_index("swap index out of range", j, l->len, loc);
+  unsigned char *a = (unsigned char *)l->ptr + i * size;
+  unsigned char *b = (unsigned char *)l->ptr + j * size;
+  if (size <= 16) { /* the usual element: two fixed-size copies once `size` is known */
+    unsigned char ta[16], tb[16];
+    memcpy(ta, a, size);
+    memcpy(tb, b, size);
+    memcpy(a, tb, size);
+    memcpy(b, ta, size);
+  } else {
+    ic_swap(a, b, size);
+  }
+}
 void ic_list_reverse(ic_list *l, size_t size);
 /* Stable sort; cmp returns <0, 0, >0. */
 void ic_list_sort(ic_list *l, size_t size, int (*cmp)(const void *, const void *));

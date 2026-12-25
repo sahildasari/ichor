@@ -3,7 +3,7 @@
  * Sieve of Eratosthenes over 2..=10^7, one byte per number, repeated ROUNDS times so the
  * run is long enough to time. Prints the number of primes, their sum, and the round count.
  *
- * Build: gcc -O2 -std=c11 sieve.c
+ * Build: gcc -O3 -std=c11 sieve.c
  */
 #include <stdint.h>
 #include <stdio.h>

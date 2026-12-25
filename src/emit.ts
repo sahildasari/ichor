@@ -189,7 +189,8 @@ export class CGen {
     if (fn.body === null) ice(`function ${fn.name} has no checked body`, fn.span);
     const body = instantiate(fn, inst.typeArgs);
     const sig = this.signature(inst, body);
-    this.protos.push(`${sig};`);
+    // internal linkage and the `inline` hint: all of the program is this one translation unit
+    this.protos.push(`static inline ${sig};`);
     const f = new FnGen(this, body.ret, fn.module.file.path, fn.module.isPrelude);
     f.errs = errsOfFn(fn, inst.typeArgs);
     bindFnEvidence(f, fn);
@@ -202,7 +203,7 @@ export class CGen {
     if (fn.module.isPrelude) f.line("(void)ic_caller;");
     f.emitBody(body.body);
     const what = inst.typeArgs.length ? ` /* ${fn.name}<${inst.typeArgs.map(typeStr).join(", ")}> */` : "";
-    this.bodies.push(`${sig} {${what}\n${f.out.join("\n")}\n}`);
+    this.bodies.push(`static inline ${sig} {${what}\n${f.out.join("\n")}\n}`);
   }
 
   private emitTest(t: TestInfo, index: number): string {
