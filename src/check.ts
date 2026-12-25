@@ -92,6 +92,8 @@ export interface BodyCx {
   capsEscaping?: boolean;
   /** the error set `raise` and `?` propagate into (SPEC.md §8); absent: none */
   errors?: Type[];
+  /** a closure whose error set is inferred: errors outside `errors` are collected here (errsets.ts) */
+  errSink?: TypeVar;
   /** `test` / `prop` bodies: `?` and `raise` accept any error type, an error fails the test */
   anyError?: boolean;
   /**

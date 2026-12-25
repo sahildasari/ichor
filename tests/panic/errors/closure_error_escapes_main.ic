@@ -1,0 +1,11 @@
+//! exit: 1 error: Jammed { at: 3, label: gear-3 }
+struct Jammed { at: i64, label: str } deriving Show
+
+fn main() ! Jammed {
+    let teeth = [1, 2, 3, 4]
+    let turned = teeth.map(t => {
+        if t == 3 { raise Jammed { at: t, label: "gear-{t}" } }
+        "tooth {t}"
+    })?
+    println("{turned}")
+}

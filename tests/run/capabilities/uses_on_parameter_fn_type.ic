@@ -1,0 +1,17 @@
+// `uses` on a parameter's `fn` type names what the function passed uses; scoping stays lexical.
+fn twice(f: fn(str) uses Console, s: str) {
+    f(s)
+    f(s)
+}
+
+fn hello(s: str) uses Console { println("hello {s}") }
+
+fn main() {
+    var buf = BufferConsole.new()
+    with Console = &buf {
+        twice(hello, "a")
+        twice(s => println("closure {s}"), "b")
+    }
+    print(buf.output())
+    twice(hello, "c")
+}

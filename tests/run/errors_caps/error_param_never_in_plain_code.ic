@@ -1,0 +1,12 @@
+// An error parameter that turns out to be Never behind a `?` written outside generic code.
+struct A { s: str } deriving Show
+fn digit(s: str) -> i64 ! A { if s.len() > 1 { raise A { s: s.clone() } }; 1 }
+fn hof<E>(g: fn(fn() -> i64 ! E) -> i64 ! E, h: fn() -> i64 ! E) -> i64 ! E { g(h)? }
+fn main() {
+    println(["1", "2"].map(digit) else [])
+    println(["1", "22"].map(digit) catch { e: A => [] })
+    let f = (s: str) => digit(s)?
+    println(["3"].map(f) else [])
+    println(hof(k => k()? + 1, () => 4))
+    println(hof(k => k()? + 1, () => digit("xx")?) else -1)
+}

@@ -68,7 +68,10 @@ class TypeTable {
         key = `${t.name}<${kids(t.args)}>`;
         break;
       case "fn":
-        key = `fn(${t.params.map((p) => p.mode).join(",")};${kids([...t.params.map((p) => p.type), t.ret])})`;
+        key = `fn(${t.params.map((p) => p.mode).join(",")};${kids([...t.params.map((p) => p.type), t.ret])}!${kids(t.errs)})`;
+        break;
+      case "errset":
+        key = `!(${kids(t.types)})`;
         break;
       case "param":
       case "var":

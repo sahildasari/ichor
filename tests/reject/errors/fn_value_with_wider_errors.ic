@@ -1,0 +1,14 @@
+//! error: E0301
+struct Stop { at: i64 } deriving Show
+struct Wait { at: i64 } deriving Show
+
+fn walk(x: i64) -> i64 ! Stop | Wait {
+    if x > 1 { raise Stop { at: x } }
+    x
+}
+
+fn apply(f: fn(i64) -> i64 ! Stop, x: i64) -> i64 ! Stop { f(x)? }
+
+fn main() {
+    println(apply(walk, 1) else 0)
+}

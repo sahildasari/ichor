@@ -20,6 +20,7 @@ import {
   TraitDecls, collectTrait, importTrait, finishTraitScope, traitBound, declareTraits, declareImpls, traitSignatures, checkImpls,
 } from "./check_traits.ts";
 import { checkEscapes } from "./check_closure.ts";
+import { noteParamType } from "./check_fnuses.ts";
 import type {
   Type, FnInfo, StructInfo, EnumInfo, ConstInfo, ModuleInfo, Program, NominalInfo, FieldInfo, VariantInfo,
   TypeParam, ItemInfo, AliasInfo, AppName, InterfaceInfo, IfaceImpl,
@@ -533,6 +534,7 @@ class Decls {
           cx.error("E0202", `parameter \`${p.name.name}\` is defined more than once`, p.name.span);
         }
         seen.add(p.name.name);
+        noteParamType(p.mode, p.type);
         info.params.push({ name: p.name.name, mode: p.mode, type: resolveType(cx, p.type), span: p.name.span });
       }
       info.ret = info.ast.ret ? resolveType(cx, info.ast.ret) : UNIT;

@@ -26,6 +26,8 @@ import { emitExpr, emitInto, emitArgs, isUnitLike, showValue } from "./emit_expr
 import { patTest, patBind } from "./emit_pattern.ts";
 import { takeNow, ownPattern, dropValue } from "./emit_own.ts";
 import { evidenceArgs, ifaceCallString, hostEvidence } from "./emit_caps.ts";
+import { callValueString } from "./emit_closure.ts";
+import { flattenErrs } from "./errsets.ts";
 
 interface ErrState {
   ids: Map<string, number>;
@@ -43,7 +45,7 @@ function state(g: CGen): ErrState {
 export function errsOfFn(fn: FnInfo, typeArgs: Type[]): Type[] {
   if (fn.errors.length === 0 || fn.generics.length === 0) return fn.errors;
   const s = makeSubst(fn.generics, typeArgs);
-  return fn.errors.map((t) => substType(t, s));
+  return flattenErrs(fn.errors.map((t) => substType(t, s)));
 }
 
 /** The set without duplicates, in canonical order. */
@@ -159,19 +161,35 @@ export function callString(f: FnGen, e: Extract<TExpr, { kind: "Call" }>): strin
   return `${name}(${args.join(", ")})`;
 }
 
+/**
+ * The error set of an operand of `?` / `catch`. It is empty where a generic error parameter
+ * turned out to be `Never`: the call cannot fail after all, and `?` or `catch` is just it.
+ */
+function operandErrs(e: TExpr): Type[] {
+  if (e.kind === "Call") return errsOfFn(e.fn, e.typeArgs);
+  if (e.kind === "IfaceCall") return e.method.errors;
+  if (e.kind === "CallValue") {
+    const t = prune(e.callee.type);
+    return t.k === "fn" ? flattenErrs(t.errs) : [];
+  }
+  return ice(`a ${e.kind} node is not a fallible operand`, e.span);
+}
+
+/** The value of a call that turned out unable to fail, evaluated here and now. */
+function infallibleValue(f: FnGen, call: TExpr): string {
+  // (`emitExpr` already names a value of a move type, in a temporary that owns it)
+  const v = emitExpr(f, call);
+  return isUnitLike(call.type) || f.isTemp(v) ? v : f.alias(call.type, v);
+}
+
 /** Evaluates a fallible operand; returns the C variable holding its tagged result and its error set. */
 export function emitFallibleOperand(f: FnGen, e: TExpr): { tmp: string; errs: Type[] } {
-  let errs: Type[];
+  const errs = operandErrs(e);
   let call: string;
-  if (e.kind === "Call") {
-    errs = errsOfFn(e.fn, e.typeArgs);
-    call = callString(f, e);
-  } else if (e.kind === "IfaceCall") {
-    errs = e.method.errors;
-    call = ifaceCallString(f, e);
-  } else {
-    return ice(`a ${e.kind} node is not a fallible operand`, e.span);
-  }
+  if (e.kind === "Call") call = callString(f, e);
+  else if (e.kind === "IfaceCall") call = ifaceCallString(f, e);
+  else if (e.kind === "CallValue") call = callValueString(f, e);
+  else return ice(`a ${e.kind} node is not a fallible operand`, e.span);
   if (errs.length === 0) ice("a fallible operand without an error set", e.span);
   const tmp = f.fresh("r");
   f.line(`${resultCType(f.g, e.type, errs)} ${tmp} = ${call};`);
@@ -247,6 +265,7 @@ export function emitRaise(f: FnGen, e: Extract<TExpr, { kind: "Raise" }>): strin
 
 export function emitQuestion(f: FnGen, e: Extract<TExpr, { kind: "Question" }>): string {
   if (e.mode === "fallible") {
+    if (operandErrs(e.operand).length === 0) return infallibleValue(f, e.operand);
     const { tmp, errs } = emitFallibleOperand(f, e.operand);
     f.open(`if (${tmp}.tag != 0) {`);
     propagate(f, tmp, errs, e.span);
@@ -372,6 +391,11 @@ function dropError(f: FnGen, tmp: string, errs: Type[]): void {
 }
 
 export function emitCatch(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>): string {
+  if (operandErrs(e.operand).length === 0) {
+    // (a discarded value of a move type lands in a temporary that the scope destroys)
+    const value = infallibleValue(f, e.operand);
+    return isUnitLike(e.type) ? "0" : value;
+  }
   if (isUnitLike(e.type)) {
     catchInto(f, e, null);
     return "0";
