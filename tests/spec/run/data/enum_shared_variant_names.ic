@@ -1,0 +1,19 @@
+enum Signal { Red, Amber, Green } deriving Show
+enum Grape { Red, White } deriving Show
+
+fn advice(s: Signal) -> str {
+    match s {
+        Signal.Red => "stop",
+        Amber => "slow",
+        Green => "go",
+    }
+}
+
+fn main() {
+    let s = Signal.Red
+    let g = Grape.Red
+    println("{s} {g}")
+    println("{advice(s)} {advice(Amber)} {advice(Signal.Green)}")
+    let w = White
+    println("{w}")
+}

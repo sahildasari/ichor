@@ -1,0 +1,22 @@
+enum Command {
+    Move(i64, i64),
+    Say(str),
+    Wait(i64),
+    Stop,
+}
+
+fn run(c: Command) -> str {
+    match c {
+        Move(dx, dy) => "move by {dx},{dy}",
+        Say(text) => "say {text}",
+        Wait(ticks) => "wait {ticks}",
+        Stop => "stop",
+    }
+}
+
+fn main() {
+    let script = [Move(3, -2), Say("hello"), Wait(10), Stop, Move(0, 1)]
+    for c in script {
+        println("{run(c)}")
+    }
+}

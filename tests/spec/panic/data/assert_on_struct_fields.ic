@@ -1,0 +1,17 @@
+//! panic: ledger out of balance
+struct Ledger { credits: i64, debits: i64 }
+
+impl Ledger {
+    fn check(self) {
+        assert self.credits == self.debits, "ledger out of balance"
+    }
+}
+
+fn main() {
+    let ok = Ledger { credits: 40, debits: 40 }
+    ok.check()
+    println("first ledger fine")
+    let bad = Ledger { credits: 40, debits: 35 }
+    bad.check()
+    println("not reached")
+}

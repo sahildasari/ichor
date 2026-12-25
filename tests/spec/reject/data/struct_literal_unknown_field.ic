@@ -1,0 +1,7 @@
+//! error: E0306 @5
+struct Lens { focal: i64, aperture: f64 }
+
+fn main() {
+    let l = Lens { focal: 50, aperture: 2.0, zoom: 3 }
+    println("{l.focal}")
+}

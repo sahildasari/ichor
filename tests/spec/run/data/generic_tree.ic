@@ -1,0 +1,36 @@
+enum Tree<T> {
+    Leaf,
+    Node(Box<Tree<T>>, T, Box<Tree<T>>),
+}
+
+fn leaf_node<T>(own v: T) -> Tree<T> {
+    Node(Box.new(Leaf), v, Box.new(Leaf))
+}
+
+fn size<T>(t: Tree<T>) -> i64 {
+    match t {
+        Leaf => 0,
+        Node(l, _, r) => size(*l) + 1 + size(*r),
+    }
+}
+
+fn labels<T: Show>(t: Tree<T>, inout out: str) {
+    match t {
+        Leaf => {}
+        Node(l, v, r) => {
+            labels(*l, &out)
+            out.push("[{v}]")
+            labels(*r, &out)
+        }
+    }
+}
+
+fn main() {
+    let words = Node(Box.new(leaf_node("ant")), "bee", Box.new(leaf_node("cat")))
+    let nums = Node(Box.new(Leaf), 1.5, Box.new(leaf_node(2.5)))
+    var text = ""
+    labels(words, &text)
+    labels(nums, &text)
+    println("{size(words)} {size(nums)}")
+    println("{text}")
+}

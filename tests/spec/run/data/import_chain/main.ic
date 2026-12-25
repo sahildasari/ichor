@@ -1,0 +1,9 @@
+import shop.cart
+
+fn main() {
+    var c = cart.empty()
+    cart.add(&c, "pen", 3)
+    cart.add(&c, "ink", 1)
+    cart.add(&c, "gum", 4)
+    println("{cart.total(c)}")
+}

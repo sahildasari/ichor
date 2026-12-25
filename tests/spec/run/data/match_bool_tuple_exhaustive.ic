@@ -1,0 +1,15 @@
+fn gate(powered: bool, open: bool) -> str {
+    match (powered, open) {
+        (true, true) => "running",
+        (true, false) => "ready",
+        (false, true) => "stuck open",
+        (false, false) => "off",
+    }
+}
+
+fn main() {
+    println("{gate(true, true)}")
+    println("{gate(true, false)}")
+    println("{gate(false, true)}")
+    println("{gate(false, false)}")
+}

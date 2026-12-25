@@ -1,0 +1,40 @@
+//! tests: 3 passed, 0 failed
+enum Stack<T> {
+    Bottom,
+    Push(T, Box<Stack<T>>),
+}
+
+fn height<T>(s: Stack<T>) -> i64 {
+    match s {
+        Bottom => 0,
+        Push(_, below) => 1 + height(*below),
+    }
+}
+
+fn top<T: Copy>(s: Stack<T>) -> Option<T> {
+    match s {
+        Bottom => None,
+        Push(v, _) => Some(v),
+    }
+}
+
+test "empty stack" {
+    let s: Stack<i64> = Bottom
+    assert height(s) == 0
+    assert top(s) == None
+}
+
+test "two pushes" {
+    let s = Push('b', Box.new(Push('a', Box.new(Bottom))))
+    assert height(s) == 2
+    assert top(s) == Some('b')
+}
+
+test "if let on the top element" {
+    let s = Push(7, Box.new(Bottom))
+    if let Some(v) = top(s) {
+        assert v == 7
+    } else {
+        assert false, "expected a top element"
+    }
+}

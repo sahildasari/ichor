@@ -1,0 +1,4 @@
+2 king false
+{Cell { row: 0, col: 4 }: king, Cell { row: 1, col: 0 }: rook}
+2 true false
+{Pawn, Rook}

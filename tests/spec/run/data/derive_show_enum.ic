@@ -1,0 +1,18 @@
+enum Weather {
+    Clear,
+    Rain(f64),
+    Wind { speed: i64, gusty: bool },
+    Mixed(i64, str),
+} deriving Show
+
+fn main() {
+    println("{Clear}")
+    println("{Rain(1.5)}")
+    let w = Wind { speed: 30, gusty: true }
+    println("{w}")
+    let m = Mixed(2, "sleet")
+    println("{m}")
+    println("{Weather.Clear}")
+    let week = [Clear, Rain(0.25), Clear]
+    println("{week}")
+}

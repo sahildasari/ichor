@@ -1,0 +1,14 @@
+//! error: E0320
+enum Lamp { On, Off }
+
+fn lit(pair: (Lamp, Lamp)) -> i64 {
+    match pair {
+        (On, On) => 2,
+        (On, Off) => 1,
+        (Off, Off) => 0,
+    }
+}
+
+fn main() {
+    println("{lit((On, Off))}")
+}

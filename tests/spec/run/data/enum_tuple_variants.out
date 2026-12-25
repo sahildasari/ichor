@@ -1,0 +1,5 @@
+move by 3,-2
+say hello
+wait 10
+stop
+move by 0,1

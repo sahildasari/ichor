@@ -1,0 +1,19 @@
+struct Deadline { year: i64, month: i64, day: i64 } deriving Eq, Ord
+
+fn main() {
+    let a = Deadline { year: 2024, month: 11, day: 30 }
+    let b = Deadline { year: 2025, month: 1, day: 15 }
+    let c = Deadline { year: 2024, month: 12, day: 1 }
+    println("{a < b} {b < a} {a < c} {c <= c} {b >= c} {a > c}")
+    let word = match a.cmp(c) {
+        Less => "less",
+        Equal => "equal",
+        Greater => "greater",
+    }
+    println("{word}")
+    var all = [b, c, a]
+    all.sort()
+    for d in all {
+        println("{d.year}-{d.month}-{d.day}")
+    }
+}

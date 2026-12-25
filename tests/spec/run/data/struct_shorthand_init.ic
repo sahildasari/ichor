@@ -1,0 +1,16 @@
+struct Pixel { row: i64, col: i64, lit: bool }
+
+fn make(row: i64, col: i64) -> Pixel {
+    let lit = row == col
+    Pixel { row, col, lit }
+}
+
+fn main() {
+    let a = make(2, 2)
+    let b = make(1, 5)
+    println("{a.row},{a.col} lit={a.lit}")
+    println("{b.row},{b.col} lit={b.lit}")
+    let col = 7
+    let c = Pixel { row: 0, col, lit: false }
+    println("{c.col}")
+}

@@ -1,0 +1,26 @@
+//! panic: empty chain has no last value
+enum Chain {
+    End,
+    Link(i64, Box<Chain>),
+}
+
+fn is_end(c: Chain) -> bool {
+    match c {
+        End => true,
+        Link(_, _) => false,
+    }
+}
+
+fn last(c: Chain) -> i64 {
+    match c {
+        End => panic("empty chain has no last value"),
+        Link(v, rest) => if is_end(*rest) { v } else { last(*rest) },
+    }
+}
+
+fn main() {
+    let two = Link(1, Box.new(Link(2, Box.new(End))))
+    println("{last(two)}")
+    let none = End
+    println("{last(none)}")
+}

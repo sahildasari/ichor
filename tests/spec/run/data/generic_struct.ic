@@ -1,0 +1,18 @@
+struct Pair<A, B> { left: A, right: B } deriving Show
+struct Tagged<T> { tag: str, value: T }
+
+fn swap_pair<A, B>(own p: Pair<A, B>) -> Pair<B, A> {
+    let Pair { left, right } = p
+    Pair { left: right, right: left }
+}
+
+fn main() {
+    let p = Pair { left: 1, right: "one" }
+    println("{p}")
+    let q = swap_pair(p)
+    println("{q}")
+    println("{q.left} {q.right + 1}")
+    let t = Tagged { tag: "ratio", value: 0.25 }
+    let u = Tagged<List<i64>> { tag: "ids", value: [4, 5] }
+    println("{t.tag}={t.value} {u.tag}={u.value}")
+}

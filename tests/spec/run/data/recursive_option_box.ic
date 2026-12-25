@@ -1,0 +1,17 @@
+struct Wagon { cargo: str, next: Option<Box<Wagon>> }
+
+fn couple(cargo: str, own rest: Option<Box<Wagon>>) -> Option<Box<Wagon>> {
+    Some(Box.new(Wagon { cargo: cargo.clone(), next: rest }))
+}
+
+fn manifest(w: Option<Box<Wagon>>) -> str {
+    match w {
+        None => "end",
+        Some(wagon) => "{wagon.cargo} > {manifest(wagon.next)}",
+    }
+}
+
+fn main() {
+    let train = couple("coal", couple("grain", couple("mail", None)))
+    println("{manifest(train)}")
+}

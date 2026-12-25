@@ -1,0 +1,26 @@
+enum Vehicle {
+    Car { seats: i64, electric: bool },
+    Bike { gears: i64 },
+    Tram { cars: i64, seats: i64, line: str },
+}
+
+fn capacity(v: Vehicle) -> i64 {
+    match v {
+        Car { seats, .. } => seats,
+        Bike { .. } => 1,
+        Tram { cars, seats, .. } => cars * seats,
+    }
+}
+
+fn main() {
+    let fleet = [
+        Car { seats: 5, electric: true },
+        Bike { gears: 21 },
+        Tram { cars: 3, seats: 40, line: "blue" }
+    ]
+    var total = 0
+    for v in fleet {
+        total += capacity(v)
+    }
+    println("{total}")
+}

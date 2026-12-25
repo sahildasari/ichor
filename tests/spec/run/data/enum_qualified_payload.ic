@@ -1,0 +1,22 @@
+enum Token {
+    Number(i64),
+    Op { symbol: char },
+    End,
+}
+
+fn text(t: Token) -> str {
+    match t {
+        Token.Number(n) => "num {n}",
+        Token.Op { symbol } => "op {symbol}",
+        Token.End => "end",
+    }
+}
+
+fn main() {
+    let a = Token.Number(41)
+    let b = Token.Op { symbol: '+' }
+    let c = Token.End
+    println("{text(a)}")
+    println("{text(b)}")
+    println("{text(c)}")
+}

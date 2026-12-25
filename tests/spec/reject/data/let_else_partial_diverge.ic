@@ -1,0 +1,15 @@
+//! error: E0321
+fn half(n: i64) -> Option<i64> {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+fn report(n: i64) -> i64 {
+    let Some(h) = half(n) else {
+        if n > 100 { return 0 }
+    }
+    h
+}
+
+fn main() {
+    println("{report(8)}")
+}

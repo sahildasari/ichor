@@ -1,0 +1,9 @@
+struct Profile { name: str, level: i64, tags: List<str> }
+
+fn main() {
+    let draft = Profile { name: "mira", level: 1, tags: ["new", "trial"] }
+    let promoted = Profile { level: 2, ..draft }
+    println("{promoted.name} {promoted.level} {promoted.tags.len()}")
+    let renamed = Profile { name: "mira_v", ..promoted }
+    println("{renamed.name} {renamed.level} {renamed.tags}")
+}

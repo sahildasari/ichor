@@ -1,0 +1,27 @@
+struct Vec2 { x: i64, y: i64 } deriving Copy, Show
+enum Dir { North, East, South, West } deriving Copy, Eq
+
+fn consume(own v: Vec2) -> i64 { v.x + v.y }
+
+fn step(pos: Vec2, d: Dir) -> Vec2 {
+    match d {
+        North => Vec2 { x: pos.x, y: pos.y + 1 },
+        East => Vec2 { x: pos.x + 1, y: pos.y },
+        South => Vec2 { x: pos.x, y: pos.y - 1 },
+        West => Vec2 { x: pos.x - 1, y: pos.y },
+    }
+}
+
+fn main() {
+    let a = Vec2 { x: 1, y: 2 }
+    var b = a
+    b.x = 50
+    println("{a} {b}")
+    println("{consume(a)} {consume(a)}")
+    let d = East
+    let e = d
+    let reached = step(step(a, d), e)
+    println("{reached} {d == e}")
+    let trail = [a, a, b]
+    println("{trail.len()} {a.x}")
+}

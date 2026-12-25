@@ -1,0 +1,23 @@
+fn classify(n: i64) -> str {
+    match n {
+        0 => "zero",
+        other => "nonzero {other}",
+    }
+}
+
+fn first_only(pair: (i64, i64)) -> i64 {
+    match pair {
+        (a, _) => a,
+    }
+}
+
+fn main() {
+    println("{classify(0)}")
+    println("{classify(17)}")
+    println("{first_only((8, 99))}")
+    let _ = classify(3)
+    let r = match 5 {
+        _ => "anything",
+    }
+    println("{r}")
+}

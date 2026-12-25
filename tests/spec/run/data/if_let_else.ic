@@ -1,0 +1,32 @@
+fn find_port(name: str) -> Option<i64> {
+    match name {
+        "http" => Some(80),
+        "ssh" => Some(22),
+        _ => None,
+    }
+}
+
+fn main() {
+    if let Some(p) = find_port("ssh") {
+        println("ssh uses {p}")
+    } else {
+        println("ssh unknown")
+    }
+    if let Some(p) = find_port("gopher") {
+        println("gopher uses {p}")
+    } else {
+        println("gopher unknown")
+    }
+    if let Some(80) = find_port("http") {
+        println("http is on the default port")
+    }
+    if let Some(21) = find_port("ssh") {
+        println("never printed")
+    }
+    let pair = (3, 4)
+    if let (3, y) = pair {
+        println("second is {y}")
+    }
+    let n = if let Some(p) = find_port("http") { p + 8000 } else { 0 }
+    println("{n}")
+}

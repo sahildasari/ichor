@@ -1,0 +1,23 @@
+struct Parcel { label: str, weight: i64, fragile: bool } deriving Show
+
+impl Parcel {
+    fn new(label: str) -> Parcel {
+        Parcel { label: label.clone(), weight: 0, fragile: false }
+    }
+    fn with_weight(own self, weight: i64) -> Parcel { Parcel { weight, ..self } }
+    fn mark_fragile(own self) -> Parcel { Parcel { fragile: true, ..self } }
+    fn into_label(own self) -> str {
+        let Parcel { label, .. } = self
+        label
+    }
+}
+
+fn main() {
+    let p = Parcel.new("vase").with_weight(3).mark_fragile()
+    println("{p}")
+    let q = Parcel.new("books")
+        .with_weight(12)
+    println("{q}")
+    let name = q.into_label()
+    println("{name}")
+}

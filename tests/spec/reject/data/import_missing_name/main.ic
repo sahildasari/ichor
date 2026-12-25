@@ -1,0 +1,7 @@
+//! error: E0203 @2
+import depot.crates.{Crate, weigh}
+
+fn main() {
+    let c = Crate { kg: 12 }
+    println("{c.kg}")
+}

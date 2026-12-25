@@ -1,0 +1,26 @@
+fn pick<T>(left: bool, own a: T, own b: T) -> T {
+    if left { a } else { b }
+}
+
+fn pair_up<A, B>(own a: A, own b: B) -> (A, B) { (a, b) }
+
+fn count_matching<T: Eq>(xs: List<T>, target: T) -> i64 {
+    var n = 0
+    for x in xs {
+        if x == target { n += 1 }
+    }
+    n
+}
+
+fn main() {
+    let n = pick(true, 1, 2)
+    let s = pick(false, "left", "right")
+    let f = pick(false, 0.5, 1.5)
+    println("{n} {s} {f}")
+    let p = pair_up('z', 26)
+    println("{p}")
+    println("{count_matching([3, 1, 3, 3], 3)}")
+    let words = ["a", "b"]
+    let hits = count_matching(words, "b")
+    println("{hits}")
+}

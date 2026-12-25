@@ -1,0 +1,9 @@
+//! error: E0321 @7
+fn lookup(id: i64) -> Option<str> {
+    if id == 1 { Some("root") } else { None }
+}
+
+fn main() {
+    let Some(name) = lookup(2) else { println("no such user") }
+    println("{name}")
+}

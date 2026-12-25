@@ -1,0 +1,19 @@
+import shop.prices
+
+pub struct Cart { lines: List<(str, i64)> }
+
+pub fn empty() -> Cart { Cart { lines: List.new() } }
+
+pub fn add(inout c: Cart, item: str, qty: i64) {
+    c.lines.push((item.clone(), qty))
+}
+
+fn line_cost(item: str, qty: i64) -> i64 { prices.unit_price(item) * qty }
+
+pub fn total(c: Cart) -> i64 {
+    var sum = 0
+    for (item, qty) in c.lines {
+        sum += line_cost(item, qty)
+    }
+    sum
+}

@@ -1,0 +1,44 @@
+fn int_name(n: i64) -> str {
+    match n {
+        -1 => "minus one",
+        0 => "zero",
+        1 => "one",
+        _ => "many",
+    }
+}
+
+fn is_vowel(c: char) -> bool {
+    match c {
+        'a' => true,
+        'e' => true,
+        'i' => true,
+        'o' => true,
+        'u' => true,
+        _ => false,
+    }
+}
+
+fn reply(word: str) -> i64 {
+    match word {
+        "yes" => 1,
+        "no" => 0,
+        _ => -1,
+    }
+}
+
+fn flip(b: bool) -> str {
+    match b {
+        true => "off",
+        false => "on",
+    }
+}
+
+fn main() {
+    println("{int_name(-1)} {int_name(0)} {int_name(1)} {int_name(40)}")
+    println("{is_vowel('e')} {is_vowel('x')}")
+    let y = reply("yes")
+    let n = reply("no")
+    let m = reply("maybe")
+    println("{y} {n} {m}")
+    println("{flip(true)} {flip(false)}")
+}

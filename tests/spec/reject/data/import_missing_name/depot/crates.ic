@@ -1,0 +1,3 @@
+pub struct Crate { kg: i64 }
+
+pub fn heavier(a: Crate, b: Crate) -> bool { a.kg > b.kg }

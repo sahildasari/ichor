@@ -1,0 +1,9 @@
+//! error: E0408
+enum Route {
+    Direct,
+    Via(List<i64>),
+} deriving Copy
+
+fn main() {
+    let r = Direct
+}

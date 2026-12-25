@@ -1,0 +1,12 @@
+//! panic: index
+struct Shelf { books: List<str> }
+
+impl Shelf {
+    fn title_at(self, i: u64) -> str { self.books[i].clone() }
+}
+
+fn main() {
+    let s = Shelf { books: ["Emma", "Ulysses"] }
+    println("{s.title_at(1)}")
+    println("{s.title_at(2)}")
+}

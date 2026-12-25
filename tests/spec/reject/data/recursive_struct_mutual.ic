@@ -1,0 +1,7 @@
+//! error: E0330
+struct Author { name: str, best: Novel }
+struct Novel { title: str, writer: Author }
+
+fn main() {
+    println("no novel can be built")
+}

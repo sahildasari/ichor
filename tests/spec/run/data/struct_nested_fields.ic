@@ -1,0 +1,11 @@
+struct Engine { power: i64, running: bool }
+struct Boat { name: str, engine: Engine }
+
+fn main() {
+    var b = Boat { name: "Heron", engine: Engine { power: 40, running: false } }
+    b.engine.running = true
+    b.engine.power += 15
+    println("{b.name}: {b.engine.power} {b.engine.running}")
+    b.engine = Engine { power: 5, running: false }
+    println("{b.name}: {b.engine.power} {b.engine.running}")
+}

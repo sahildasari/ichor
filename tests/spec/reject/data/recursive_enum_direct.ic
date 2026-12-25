@@ -1,0 +1,9 @@
+//! error: E0330
+enum Chain {
+    End,
+    Link(i64, Chain),
+}
+
+fn main() {
+    let c = End
+}

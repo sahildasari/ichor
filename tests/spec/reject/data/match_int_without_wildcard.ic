@@ -1,0 +1,12 @@
+//! error: E0320
+fn spell(n: i64) -> str {
+    match n {
+        0 => "zero",
+        1 => "one",
+        2 => "two",
+    }
+}
+
+fn main() {
+    println("{spell(1)}")
+}

@@ -1,0 +1,6 @@
+Clear
+Rain(1.5)
+Wind { speed: 30, gusty: true }
+Mixed(2, sleet)
+Clear
+[Clear, Rain(0.25), Clear]

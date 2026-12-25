@@ -1,0 +1,6 @@
+//! error: E0322 @4
+fn main() {
+    let found: Option<i64> = Some(3)
+    let Some(n) = found
+    println("{n}")
+}

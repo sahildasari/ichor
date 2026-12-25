@@ -1,0 +1,7 @@
+pub fn unit_price(item: str) -> i64 {
+    match item {
+        "pen" => 120,
+        "ink" => 450,
+        _ => 0,
+    }
+}

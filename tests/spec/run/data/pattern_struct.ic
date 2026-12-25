@@ -1,0 +1,22 @@
+struct Order { item: str, qty: i64, paid: bool }
+
+fn status(o: Order) -> str {
+    match o {
+        Order { qty: 0, .. } => "empty order",
+        Order { paid: false, item, .. } => "awaiting payment for {item}",
+        Order { item, qty, .. } => "ship {qty} x {item}",
+    }
+}
+
+fn main() {
+    let a = Order { item: "lamp", qty: 0, paid: true }
+    let b = Order { item: "desk", qty: 2, paid: false }
+    let c = Order { item: "rug", qty: 3, paid: true }
+    println("{status(a)}")
+    println("{status(b)}")
+    println("{status(c)}")
+    let Order { item, qty, .. } = c
+    println("{item} {qty}")
+    let Order { item: what, qty: how_many, paid: _ } = b
+    println("{what} {how_many}")
+}

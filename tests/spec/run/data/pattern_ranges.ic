@@ -1,0 +1,23 @@
+fn grade(score: i64) -> char {
+    match score {
+        90..=100 => 'A',
+        75..=89 => 'B',
+        50..=74 => 'C',
+        _ => 'F',
+    }
+}
+
+fn kind(c: char) -> str {
+    match c {
+        'a'..='z' => "lower",
+        'A'..='Z' => "upper",
+        '0'..='9' => "digit",
+        _ => "other",
+    }
+}
+
+fn main() {
+    println("{grade(100)}{grade(90)}{grade(89)}{grade(75)}{grade(74)}{grade(50)}{grade(49)}")
+    println("{kind('q')} {kind('Q')} {kind('7')} {kind('?')}")
+    println("{kind('a')} {kind('z')} {kind('0')} {kind('9')}")
+}

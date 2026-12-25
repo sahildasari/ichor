@@ -1,0 +1,6 @@
+//! error: E0203 @2
+import vault.codes.{check, secret_code}
+
+fn main() {
+    println("{check(1234)}")
+}

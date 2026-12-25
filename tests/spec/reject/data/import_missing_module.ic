@@ -1,0 +1,6 @@
+//! error: E0203 @2
+import atlas.rivers
+
+fn main() {
+    println("no atlas here")
+}

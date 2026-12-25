@@ -1,0 +1,18 @@
+struct Rect { w: i64, h: i64 }
+
+impl Rect {
+    fn area(self) -> i64 { self.w * self.h }
+    fn perimeter(self) -> i64 { 2 * (self.w + self.h) }
+    fn is_square(self) -> bool { self.w == self.h }
+    fn fits_inside(self, other: Rect) -> bool {
+        self.w <= other.w && self.h <= other.h
+    }
+}
+
+fn main() {
+    let a = Rect { w: 3, h: 4 }
+    let b = Rect { w: 5, h: 5 }
+    println("{a.area()} {a.perimeter()} {a.is_square()}")
+    println("{b.area()} {b.perimeter()} {b.is_square()}")
+    println("{a.fits_inside(b)} {b.fits_inside(a)}")
+}

@@ -1,0 +1,29 @@
+//! tests: 2 passed, 2 failed
+enum Parcel {
+    Small(i64),
+    Large { kg: i64 },
+}
+
+fn grams(p: Parcel) -> i64 {
+    match p {
+        Small(g) if g < 0 => panic("negative weight"),
+        Small(g) => g,
+        Large { kg } => kg * 1000,
+    }
+}
+
+test "small parcels are in grams" {
+    assert grams(Small(250)) == 250
+}
+
+test "large parcels convert" {
+    assert grams(Large { kg: 2 }) == 2000
+}
+
+test "a wrong expectation fails" {
+    assert grams(Large { kg: 1 }) == 1
+}
+
+test "a panic fails the test" {
+    assert grams(Small(-5)) == 0
+}

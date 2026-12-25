@@ -1,0 +1,13 @@
+fn main() {
+    let stock = [("nails", 120), ("screws", 45), ("hooks", 8)]
+    var low = List<str>.new()
+    for (name, count) in stock {
+        if count < 50 {
+            low.push(name.clone())
+        }
+    }
+    println("{low}")
+    for (i, entry) in stock.enumerate() {
+        println("{i}: {entry.0} x{entry.1}")
+    }
+}

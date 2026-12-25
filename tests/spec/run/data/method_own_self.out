@@ -1,0 +1,3 @@
+Parcel { label: vase, weight: 3, fragile: true }
+Parcel { label: books, weight: 12, fragile: false }
+books

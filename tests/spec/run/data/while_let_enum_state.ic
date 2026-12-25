@@ -1,0 +1,14 @@
+enum Step { Next(i64), Done }
+
+fn advance(n: i64) -> Step {
+    if n >= 20 { Done } else { Next(n * 2 + 1) }
+}
+
+fn main() {
+    var cur = 1
+    while let Next(v) = advance(cur) {
+        println("{v}")
+        cur = v
+    }
+    println("stopped at {cur}")
+}

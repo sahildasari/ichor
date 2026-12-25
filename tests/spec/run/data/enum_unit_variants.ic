@@ -1,0 +1,27 @@
+enum Season { Spring, Summer, Autumn, Winter }
+
+fn after(s: Season) -> Season {
+    match s {
+        Spring => Summer,
+        Summer => Autumn,
+        Autumn => Winter,
+        Winter => Spring,
+    }
+}
+
+fn label(s: Season) -> str {
+    match s {
+        Spring => "spring",
+        Summer => "summer",
+        Autumn => "autumn",
+        Winter => "winter",
+    }
+}
+
+fn main() {
+    var s = Autumn
+    for i in 0..5 {
+        println("{i}: {label(s)}")
+        s = after(s)
+    }
+}

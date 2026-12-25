@@ -1,0 +1,7 @@
+//! error: E0301 @5
+struct Book { title: str, pages: i64 }
+
+fn main() {
+    let b = Book { title: "Emma", pages: "many" }
+    println("{b.title}")
+}

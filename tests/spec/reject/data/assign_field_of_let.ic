@@ -1,0 +1,8 @@
+//! error: E0302 @6
+struct Dial { level: i64 }
+
+fn main() {
+    let d = Dial { level: 3 }
+    d.level = 4
+    println("{d.level}")
+}

@@ -1,0 +1,14 @@
+//! error: E0320
+enum Phase { Solid, Liquid, Gas, Plasma }
+
+fn flows(p: Phase) -> bool {
+    match p {
+        Solid => false,
+        Liquid => true,
+        Gas => true,
+    }
+}
+
+fn main() {
+    println("{flows(Gas)}")
+}

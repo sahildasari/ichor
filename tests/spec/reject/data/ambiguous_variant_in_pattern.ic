@@ -1,0 +1,14 @@
+//! error: E0204 @8
+enum Signal { Red, Green }
+enum Grape { Red, White }
+
+fn may_go(s: Signal) -> bool {
+    match s {
+        Green => true,
+        Red => false,
+    }
+}
+
+fn main() {
+    println("{may_go(Signal.Green)}")
+}

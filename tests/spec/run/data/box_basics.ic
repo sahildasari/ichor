@@ -1,0 +1,16 @@
+struct Gauge { level: i64, unit: str }
+
+impl Gauge {
+    fn doubled(self) -> i64 { self.level * 2 }
+}
+
+fn main() {
+    var b = Box.new(41)
+    *b += 1
+    println("{*b}")
+    *b = *b * 2
+    println("{b}")
+    var g = Box.new(Gauge { level: 7, unit: "bar" })
+    g.level += 1
+    println("{g.level} {g.unit} {g.doubled()}")
+}

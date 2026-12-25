@@ -1,0 +1,10 @@
+import garden.beds
+
+fn main() {
+    let b = beds.Bed { crop: "kale", rows: 4, per_row: 6 }
+    println("{beds.capacity(b)}")
+    println("{beds.MAX_ROWS}")
+    println("{beds.fits(b)} {b.crop}")
+    let big = beds.raised("leek")
+    println("{big.rows} {beds.fits(big)}")
+}

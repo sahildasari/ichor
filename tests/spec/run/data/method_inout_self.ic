@@ -1,0 +1,23 @@
+struct Counter { count: i64, step: i64 }
+
+impl Counter {
+    fn tick(inout self) { self.count += self.step }
+    fn set_step(inout self, step: i64) { self.step = step }
+    fn reset(inout self) -> i64 {
+        let old = self.count
+        self.count = 0
+        old
+    }
+}
+
+fn main() {
+    var c = Counter { count: 0, step: 2 }
+    c.tick()
+    c.tick()
+    println("{c.count}")
+    c.set_step(10)
+    c.tick()
+    println("{c.count}")
+    let before = c.reset()
+    println("{before} {c.count}")
+}

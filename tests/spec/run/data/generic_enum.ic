@@ -1,0 +1,23 @@
+enum Outcome<T> { Hit(T), Miss }
+enum Either<L, R> { Left(L), Right(R) } deriving Show
+
+fn or_default<T>(own o: Outcome<T>, own fallback: T) -> T {
+    match o {
+        Hit(v) => v,
+        Miss => fallback,
+    }
+}
+
+fn halves(n: i64) -> Either<i64, str> {
+    if n % 2 == 0 { Left(n / 2) } else { Right("odd") }
+}
+
+fn main() {
+    let a = or_default(Hit(5), 0)
+    let b = or_default(Miss, 42)
+    let c = or_default(Hit("found"), "none")
+    println("{a} {b} {c}")
+    println("{halves(8)} {halves(9)}")
+    let e: Either<bool, char> = Right('r')
+    println("{e}")
+}

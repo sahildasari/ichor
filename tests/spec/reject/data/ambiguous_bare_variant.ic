@@ -1,0 +1,9 @@
+//! error: E0204 @7
+enum Signal { Red, Green } deriving Show
+enum Grape { Red, White } deriving Show
+
+fn main() {
+    let clear = Green
+    let unclear = Red
+    println("{clear}")
+}

@@ -1,0 +1,11 @@
+pub const ML_PER_CUP: i64 = 240
+
+pub struct Amount { ml: i64, label: str } deriving Show
+
+pub fn cups(n: i64, label: str) -> Amount {
+    Amount { ml: n * ML_PER_CUP, label: label.clone() }
+}
+
+pub fn scale(a: Amount, factor: i64) -> Amount {
+    Amount { ml: a.ml * factor, label: a.label.clone() }
+}

@@ -1,0 +1,11 @@
+//! panic: no reading
+fn sensor(i: i64) -> Option<i64> {
+    if i < 2 { Some(i * 10) } else { None }
+}
+
+fn main() {
+    for i in 0..4 {
+        let Some(v) = sensor(i) else { panic("no reading") }
+        println("{v}")
+    }
+}

@@ -1,0 +1,27 @@
+struct Tank { litres: i64 }
+
+impl Tank {
+    fn fill(inout self, n: i64) { self.litres += n }
+    fn drain(inout self) -> i64 {
+        let had = self.litres
+        self.litres = 0
+        had
+    }
+}
+
+struct Truck { front: Tank, rear: Tank }
+
+fn top_up(inout t: Tank) { t.fill(5) }
+
+fn main() {
+    var truck = Truck { front: Tank { litres: 10 }, rear: Tank { litres: 0 } }
+    truck.front.fill(15)
+    let carried = truck.front.drain()
+    truck.rear.fill(carried)
+    top_up(&truck.front)
+    println("{truck.front.litres} {truck.rear.litres}")
+    var tanks = [Tank { litres: 1 }, Tank { litres: 2 }]
+    tanks[1].fill(40)
+    top_up(&tanks[0])
+    println("{tanks[0].litres} {tanks[1].litres}")
+}

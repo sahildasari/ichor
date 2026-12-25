@@ -1,0 +1,22 @@
+struct Version { major: i64, minor: i64 } deriving Eq
+
+enum Ticket {
+    Fresh,
+    Assigned(str),
+    Resolved { by: str, days: i64 },
+} deriving Eq
+
+fn main() {
+    let a = Version { major: 1, minor: 4 }
+    let b = Version { major: 1, minor: 4 }
+    let c = Version { major: 1, minor: 5 }
+    println("{a == b} {a == c} {a != c} {a != b}")
+    let t1 = Assigned("rui")
+    let t2 = Assigned("rui")
+    let t3 = Assigned("sam")
+    println("{t1 == t2} {t1 == t3} {t1 == Fresh}")
+    let r1 = Resolved { by: "rui", days: 3 }
+    let r2 = Resolved { by: "rui", days: 4 }
+    println("{r1 == r2} {r1 != r2} {Fresh == Fresh}")
+    println("{a.eq(b)} {a.eq(c)}")
+}

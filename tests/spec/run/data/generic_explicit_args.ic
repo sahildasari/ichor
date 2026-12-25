@@ -1,0 +1,19 @@
+fn empty_list<T>() -> List<T> { List.new() }
+
+fn pick<T>(left: bool, own a: T, own b: T) -> T {
+    if left { a } else { b }
+}
+
+fn same<T: Eq>(a: T, b: T) -> bool { a == b }
+
+fn main() {
+    var names = List<str>.new()
+    names.push("ada")
+    var ids = empty_list<u8>()
+    ids.push(200)
+    ids.push(55)
+    println("{names} {ids}")
+    let top = pick<u8>(true, 255, 0)
+    println("{top +% 1}")
+    println("{same<char>('a', 'a')} {same<i64>(2, 3)}")
+}

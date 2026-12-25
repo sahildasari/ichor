@@ -1,0 +1,13 @@
+struct Thermostat { target: i64, mode: str, on: bool }
+
+fn main() {
+    var t = Thermostat { target: 20, mode: "heat", on: false }
+    t.target = 22
+    t.on = true
+    t.target += 3
+    t.target -= 1
+    t.mode = "cool"
+    println("{t.target} {t.mode} {t.on}")
+    t.target *= 2
+    println("{t.target}")
+}

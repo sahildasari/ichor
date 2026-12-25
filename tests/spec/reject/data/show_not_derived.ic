@@ -1,0 +1,7 @@
+//! error: E0602 @6
+struct Coord { x: i64, y: i64 }
+
+fn main() {
+    let a = Coord { x: 1, y: 2 }
+    println("{a}")
+}

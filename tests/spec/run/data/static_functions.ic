@@ -1,0 +1,18 @@
+struct Dice { sides: i64 }
+
+impl Dice {
+    fn standard() -> Dice { Dice { sides: 6 } }
+    fn with_sides(sides: i64) -> Dice { Dice { sides } }
+    fn larger(a: Dice, b: Dice) -> i64 {
+        if a.sides > b.sides { a.sides } else { b.sides }
+    }
+    fn max_total(self, count: i64) -> i64 { self.sides * count }
+}
+
+fn main() {
+    let d6 = Dice.standard()
+    let d20 = Dice.with_sides(20)
+    println("{d6.sides} {d20.sides}")
+    println("{Dice.larger(d6, d20)}")
+    println("{Dice.standard().max_total(3)}")
+}

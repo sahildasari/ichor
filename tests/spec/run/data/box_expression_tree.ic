@@ -1,0 +1,32 @@
+enum Expr {
+    Lit(i64),
+    Sum(Box<Expr>, Box<Expr>),
+    Product(Box<Expr>, Box<Expr>),
+    Minus(Box<Expr>),
+}
+
+fn eval(e: Expr) -> i64 {
+    match e {
+        Lit(n) => n,
+        Sum(a, b) => eval(*a) + eval(*b),
+        Product(a, b) => eval(*a) * eval(*b),
+        Minus(inner) => -eval(*inner),
+    }
+}
+
+fn render(e: Expr) -> str {
+    match e {
+        Lit(n) => "{n}",
+        Sum(a, b) => "({render(*a)} + {render(*b)})",
+        Product(a, b) => "({render(*a)} * {render(*b)})",
+        Minus(inner) => "-{render(*inner)}",
+    }
+}
+
+fn main() {
+    let e = Product(
+        Box.new(Sum(Box.new(Lit(2)), Box.new(Lit(3)))),
+        Box.new(Minus(Box.new(Lit(4))))
+    )
+    println("{render(e)} = {eval(e)}")
+}

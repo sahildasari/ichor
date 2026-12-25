@@ -1,0 +1,10 @@
+struct Camera { zoom: i64, iso: i64, flash: bool } deriving Copy, Show
+
+fn main() {
+    let base = Camera { zoom: 1, iso: 100, flash: false }
+    let night = Camera { iso: 3200, flash: true, ..base }
+    let tele = Camera { zoom: 8, ..base }
+    println("{base}")
+    println("{night}")
+    println("{tele}")
+}

@@ -1,0 +1,13 @@
+pub enum Mood {
+    Calm,
+    Hungry(i64),
+    Asleep { hours: i64 },
+} deriving Show
+
+pub fn react(m: Mood) -> Mood {
+    match m {
+        Calm => Asleep { hours: 8 },
+        Hungry(n) => if n > 1 { Hungry(n - 1) } else { Calm },
+        Asleep { hours } => Hungry(hours),
+    }
+}

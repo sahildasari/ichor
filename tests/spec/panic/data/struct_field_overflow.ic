@@ -1,0 +1,14 @@
+//! panic: overflow
+struct Odometer { ticks: u8 }
+
+impl Odometer {
+    fn advance(inout self, by: u8) { self.ticks += by }
+}
+
+fn main() {
+    var o = Odometer { ticks: 200 }
+    o.advance(50)
+    println("{o.ticks}")
+    o.advance(10)
+    println("{o.ticks}")
+}

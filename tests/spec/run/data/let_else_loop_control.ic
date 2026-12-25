@@ -1,0 +1,19 @@
+fn reading(i: i64) -> Option<i64> {
+    match i {
+        0 => Some(4),
+        2 => Some(9),
+        3 => Some(-1),
+        4 => Some(100),
+        _ => None,
+    }
+}
+
+fn main() {
+    var sum = 0
+    for i in 0..5 {
+        let Some(v) = reading(i) else { continue }
+        if v < 0 { break }
+        sum += v
+    }
+    println("{sum}")
+}

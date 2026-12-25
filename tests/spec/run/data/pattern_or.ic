@@ -1,0 +1,31 @@
+enum Key { Up, Down, Left, Right, Space, Letter(char) }
+enum Reading { Celsius(i64), Kelvin(i64), Missing }
+
+fn axis(k: Key) -> str {
+    match k {
+        Up | Down => "vertical",
+        Left | Right => "horizontal",
+        Space | Letter(_) => "none",
+    }
+}
+
+fn raw(r: Reading) -> i64 {
+    match r {
+        Celsius(v) | Kelvin(v) => v,
+        Missing => -1,
+    }
+}
+
+fn small(n: i64) -> bool {
+    match n {
+        1 | 2 | 3 => true,
+        _ => false,
+    }
+}
+
+fn main() {
+    println("{axis(Up)} {axis(Down)} {axis(Left)} {axis(Right)}")
+    println("{axis(Space)} {axis(Letter('k'))}")
+    println("{raw(Celsius(21))} {raw(Kelvin(294))} {raw(Missing)}")
+    println("{small(1)} {small(3)} {small(4)}")
+}

@@ -1,0 +1,23 @@
+enum Suit { Hearts, Spades }
+enum Card { Number(i64, Suit), Face(char, Suit), Joker }
+
+fn score(hand: (Card, Option<Card>)) -> i64 {
+    match hand {
+        (Joker, _) => 50,
+        (Number(n, Hearts), Some(Number(m, Hearts))) => 2 * (n + m),
+        (Number(n, _), Some(Number(m, _))) => n + m,
+        (Face('K', _), None) => 13,
+        (Face(_, _), _) => 10,
+        (Number(n, _), _) => n,
+    }
+}
+
+fn main() {
+    println("{score((Joker, None))}")
+    println("{score((Number(3, Hearts), Some(Number(4, Hearts))))}")
+    println("{score((Number(3, Spades), Some(Number(4, Hearts))))}")
+    println("{score((Face('K', Spades), None))}")
+    println("{score((Face('K', Hearts), Some(Joker)))}")
+    println("{score((Number(9, Hearts), Some(Joker)))}")
+    println("{score((Number(6, Spades), None))}")
+}

@@ -1,0 +1,18 @@
+import pets.moods.{Mood, react}
+
+fn label(m: Mood) -> str {
+    match m {
+        Mood.Calm => "calm",
+        Mood.Hungry(n) => "hungry x{n}",
+        Mood.Asleep { hours } => "asleep {hours}h",
+    }
+}
+
+fn main() {
+    let m = Mood.Hungry(2)
+    println("{label(m)}")
+    println("{label(react(m))}")
+    println("{label(react(Mood.Calm))}")
+    let nap = Mood.Asleep { hours: 3 }
+    println("{react(nap)}")
+}

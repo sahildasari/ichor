@@ -1,0 +1,21 @@
+enum Event {
+    Deposit { amount: i64 },
+    Transfer { from: str, to: str, amount: i64 },
+    Close,
+}
+
+fn describe(e: Event) -> str {
+    match e {
+        Deposit { amount } => "deposit of {amount}",
+        Transfer { from, to, amount } => "{amount} from {from} to {to}",
+        Close => "closed",
+    }
+}
+
+fn main() {
+    let a = Deposit { amount: 75 }
+    let b = Transfer { from: "ana", to: "bo", amount: 20 }
+    println("{describe(a)}")
+    println("{describe(b)}")
+    println("{describe(Close)}")
+}

@@ -1,0 +1,34 @@
+type Grid = List<List<i64>>
+type Score = i64
+type Entry = (str, Score)
+
+fn trace(g: Grid) -> Score {
+    var sum = 0
+    for i in 0..g.len() {
+        sum += g[i][i]
+    }
+    sum
+}
+
+fn best(entries: List<Entry>) -> str {
+    var top: Score = -1
+    var who = ""
+    for (name, score) in entries {
+        if score > top {
+            top = score
+            who = name.clone()
+        }
+    }
+    who
+}
+
+fn main() {
+    let g: Grid = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+    let plain: List<List<i64>> = [[2, 0], [0, 2]]
+    println("{trace(g)} {trace(plain)}")
+    let n: Score = 40
+    let m: i64 = n + 2
+    println("{m}")
+    let board = [("ivy", 12), ("oak", 31), ("elm", 30)]
+    println("{best(board)}")
+}

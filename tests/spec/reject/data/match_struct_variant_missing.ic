@@ -1,0 +1,17 @@
+//! error: E0320
+enum Shipment {
+    Pending,
+    Sent { carrier: str },
+    Lost { days: i64 },
+}
+
+fn note(s: Shipment) -> str {
+    match s {
+        Pending => "pending",
+        Sent { carrier } => "sent with {carrier}",
+    }
+}
+
+fn main() {
+    println("{note(Pending)}")
+}

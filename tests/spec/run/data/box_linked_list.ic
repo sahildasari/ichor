@@ -1,0 +1,29 @@
+enum Chain {
+    End,
+    Link(i64, Box<Chain>),
+}
+
+fn prepend(own rest: Chain, v: i64) -> Chain { Link(v, Box.new(rest)) }
+
+fn length(c: Chain) -> i64 {
+    match c {
+        End => 0,
+        Link(_, rest) => 1 + length(*rest),
+    }
+}
+
+fn total(c: Chain) -> i64 {
+    match c {
+        End => 0,
+        Link(v, rest) => v + total(*rest),
+    }
+}
+
+fn main() {
+    var chain = End
+    println("{length(chain)} {total(chain)}")
+    for v in 1..=4 {
+        chain = prepend(chain, v * 10)
+    }
+    println("{length(chain)} {total(chain)}")
+}

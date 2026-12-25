@@ -1,0 +1,18 @@
+struct Tag { key: str, weight: i64 } deriving Show
+enum Chain { End, Link(i64, Box<Chain>) } deriving Show
+
+fn main() {
+    let present: Option<Tag> = Some(Tag { key: "hot", weight: 3 })
+    let absent: Option<Tag> = None
+    println("{present} {absent}")
+    let triple = (Tag { key: "a", weight: 1 }, 'c', 2.0)
+    println("{triple}")
+    let tags = [Tag { key: "x", weight: 0 }, Tag { key: "y", weight: -1 }]
+    println("{tags}")
+    let chain = Link(1, Box.new(Link(2, Box.new(End))))
+    println("{chain}")
+    let boxed = Box.new(Tag { key: "inner", weight: 9 })
+    println("{boxed}")
+    let res: Result<i64, Tag> = Err(Tag { key: "bad", weight: 0 })
+    println("{res}")
+}

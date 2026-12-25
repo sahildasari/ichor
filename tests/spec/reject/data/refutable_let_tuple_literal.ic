@@ -1,0 +1,6 @@
+//! error: E0322 @4
+fn main() {
+    let pair = (0, 8)
+    let (0, y) = pair
+    println("{y}")
+}

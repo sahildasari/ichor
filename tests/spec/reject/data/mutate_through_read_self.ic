@@ -1,0 +1,12 @@
+//! error: E0402 @5
+struct Tally { n: i64 }
+
+impl Tally {
+    fn bump(self) { self.n += 1 }
+}
+
+fn main() {
+    var t = Tally { n: 0 }
+    t.bump()
+    println("{t.n}")
+}

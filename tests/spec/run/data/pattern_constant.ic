@@ -1,0 +1,19 @@
+const FREEZING: i64 = 0
+const BOILING: i64 = 100
+
+fn water(temp: i64) -> str {
+    match temp {
+        FREEZING => "freezing point",
+        BOILING => "boiling point",
+        t => if t < 0 { "ice" } else if t > 100 { "steam" } else { "liquid" },
+    }
+}
+
+fn main() {
+    println("{water(0)}")
+    println("{water(100)}")
+    println("{water(-12)}")
+    println("{water(150)}")
+    println("{water(37)}")
+    println("{BOILING - FREEZING}")
+}

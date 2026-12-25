@@ -1,0 +1,6 @@
+//! error: E0330
+struct Employee { name: str, manager: Employee }
+
+fn main() {
+    println("no employee can be built")
+}

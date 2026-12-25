@@ -1,0 +1,11 @@
+struct Planet { name: str, moons: i64, mass: f64, ringed: bool, symbol: char } deriving Show
+struct Orbit { body: Planet, period_days: f64 } deriving Show
+
+fn main() {
+    let p = Planet { name: "Saturn", moons: 146, mass: 95.5, ringed: true, symbol: 'S' }
+    println("{p}")
+    let s = p.show()
+    println(s)
+    let o = Orbit { body: p, period_days: 10759.0 }
+    println("{o}")
+}

@@ -1,0 +1,6 @@
+Some(Tag { key: hot, weight: 3 }) None
+(Tag { key: a, weight: 1 }, c, 2.0)
+[Tag { key: x, weight: 0 }, Tag { key: y, weight: -1 }]
+Link(1, Link(2, End))
+Tag { key: inner, weight: 9 }
+Err(Tag { key: bad, weight: 0 })

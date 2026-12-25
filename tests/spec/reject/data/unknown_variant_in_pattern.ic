@@ -1,0 +1,14 @@
+//! error: E0201 @7
+enum Season { Spring, Summer, Autumn, Winter }
+
+fn warm(s: Season) -> bool {
+    match s {
+        Summer => true,
+        Autum => false,
+        _ => false,
+    }
+}
+
+fn main() {
+    println("{warm(Spring)}")
+}

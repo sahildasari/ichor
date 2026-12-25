@@ -1,0 +1,21 @@
+fn min_max(xs: List<i64>) -> (i64, i64) {
+    var lo = xs[0]
+    var hi = xs[0]
+    for x in xs {
+        if x < lo { lo = x }
+        if x > hi { hi = x }
+    }
+    (lo, hi)
+}
+
+fn main() {
+    let t = (7, "seven", true)
+    println("{t.0} {t.1} {t.2}")
+    println("{t}")
+    let range = min_max([5, -2, 9, 3])
+    println("{range.0}..{range.1}")
+    let (lo, hi) = min_max([8, 8, 1])
+    println("{lo} {hi}")
+    println("{range}")
+    println("{range == (-2, 9)}")
+}

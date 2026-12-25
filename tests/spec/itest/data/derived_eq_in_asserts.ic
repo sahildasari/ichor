@@ -1,0 +1,23 @@
+//! tests: 3 passed, 0 failed
+struct Money { units: i64, cents: i64 } deriving Eq, Show
+
+fn add(a: Money, b: Money) -> Money {
+    let total = a.cents + b.cents
+    Money { units: a.units + b.units + total / 100, cents: total % 100 }
+}
+
+test "adding without carry" {
+    let sum = add(Money { units: 1, cents: 20 }, Money { units: 2, cents: 30 })
+    assert sum == Money { units: 3, cents: 50 }
+}
+
+test "adding with carry" {
+    let sum = add(Money { units: 0, cents: 75 }, Money { units: 0, cents: 50 })
+    assert sum == Money { units: 1, cents: 25 }
+    assert sum != Money { units: 0, cents: 125 }, "cents must be normalised"
+}
+
+test "derived show text" {
+    let m = Money { units: 4, cents: 5 }
+    assert m.show() == "Money \{ units: 4, cents: 5 \}"
+}

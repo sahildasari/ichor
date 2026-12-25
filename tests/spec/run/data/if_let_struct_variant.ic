@@ -1,0 +1,19 @@
+enum Slot {
+    Free,
+    Held { owner: str, hours: i64 },
+}
+
+fn main() {
+    let slots = [Held { owner: "kai", hours: 2 }, Free, Held { owner: "lin", hours: 5 }]
+    var booked = 0
+    var free = 0
+    for s in slots {
+        if let Held { owner, hours } = s {
+            println("{owner}: {hours}h")
+            booked += hours
+        } else {
+            free += 1
+        }
+    }
+    println("{booked} {free}")
+}

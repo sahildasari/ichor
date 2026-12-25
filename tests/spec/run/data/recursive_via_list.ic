@@ -1,0 +1,27 @@
+struct Folder { name: str, files: i64, children: List<Folder> }
+
+fn leaf(name: str, files: i64) -> Folder {
+    Folder { name: name.clone(), files, children: List.new() }
+}
+
+fn total_files(f: Folder) -> i64 {
+    var n = f.files
+    for c in f.children {
+        n += total_files(c)
+    }
+    n
+}
+
+fn deepest(f: Folder) -> i64 {
+    var best = 0
+    for c in f.children {
+        best = max(best, deepest(c))
+    }
+    best + 1
+}
+
+fn main() {
+    let docs = Folder { name: "docs", files: 2, children: [leaf("old", 7), leaf("new", 1)] }
+    let root = Folder { name: "root", files: 1, children: [docs, leaf("tmp", 0)] }
+    println("{root.name}: {total_files(root)} files, depth {deepest(root)}")
+}

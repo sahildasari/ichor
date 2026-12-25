@@ -1,0 +1,17 @@
+fn half(n: i64) -> Option<i64> {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+fn describe(n: i64) -> str {
+    let Some(h) = half(n) else { return "odd" }
+    let Some(q) = half(h) else {
+        return "half is {h}"
+    }
+    "quarter is {q}"
+}
+
+fn main() {
+    println("{describe(7)}")
+    println("{describe(10)}")
+    println("{describe(12)}")
+}

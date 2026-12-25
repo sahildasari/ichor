@@ -1,0 +1,10 @@
+//! error: E0320
+fn doubled(x: Option<i64>) -> i64 {
+    match x {
+        Some(n) => n * 2,
+    }
+}
+
+fn main() {
+    println("{doubled(Some(4))}")
+}

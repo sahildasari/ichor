@@ -1,0 +1,16 @@
+//! error: E0401 @14
+struct Letter { body: str }
+
+impl Letter {
+    fn seal(own self) -> str {
+        let Letter { body } = self
+        body
+    }
+}
+
+fn main() {
+    let l = Letter { body: "hello" }
+    let sealed = l.seal()
+    println("{l.body}")
+    println("{sealed}")
+}

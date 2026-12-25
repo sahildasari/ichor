@@ -1,0 +1,9 @@
+//! error: E0301 @7
+fn pick<T>(left: bool, own a: T, own b: T) -> T {
+    if left { a } else { b }
+}
+
+fn main() {
+    let x = pick(true, 1, "two")
+    println("picked")
+}

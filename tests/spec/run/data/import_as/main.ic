@@ -1,0 +1,11 @@
+import kitchen.units as un
+
+fn double(a: un.Amount) -> un.Amount { un.scale(a, 2) }
+
+fn main() {
+    let milk = un.cups(2, "milk")
+    println("{milk}")
+    let more = double(milk)
+    println("{more.ml} {more.label}")
+    println("{un.ML_PER_CUP}")
+}

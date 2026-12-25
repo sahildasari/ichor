@@ -1,0 +1,12 @@
+import rail.timetable.{Stop, total_minutes, LAYOVER}
+
+fn main() {
+    let route = [
+        Stop { town: "Arlen", minutes: 0 },
+        Stop { town: "Brook", minutes: 25 },
+        Stop { town: "Cray", minutes: 40 }
+    ]
+    println("{total_minutes(route)}")
+    println("{LAYOVER}")
+    println("{route[2].town}")
+}

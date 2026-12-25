@@ -1,0 +1,11 @@
+//! error: E0403 @5
+struct Song { title: str, secs: i64 }
+
+impl Song {
+    fn label(self) -> str { self.title }
+}
+
+fn main() {
+    let s = Song { title: "Tides", secs: 201 }
+    println("{s.label()}")
+}

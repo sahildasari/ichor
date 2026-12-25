@@ -1,0 +1,52 @@
+enum Tree {
+    Leaf,
+    Node(Box<Tree>, i64, Box<Tree>),
+}
+
+fn build(lo: i64, hi: i64) -> Tree {
+    if lo > hi { return Leaf }
+    let mid = (lo + hi) / 2
+    Node(Box.new(build(lo, mid - 1)), mid, Box.new(build(mid + 1, hi)))
+}
+
+fn depth(t: Tree) -> i64 {
+    match t {
+        Leaf => 0,
+        Node(l, _, r) => 1 + max(depth(*l), depth(*r)),
+    }
+}
+
+fn flatten(t: Tree, inout out: List<i64>) {
+    match t {
+        Leaf => {}
+        Node(l, v, r) => {
+            flatten(*l, &out)
+            out.push(v)
+            flatten(*r, &out)
+        }
+    }
+}
+
+fn contains(t: Tree, target: i64) -> bool {
+    match t {
+        Leaf => false,
+        Node(l, v, r) => {
+            if target == v {
+                true
+            } else if target < v {
+                contains(*l, target)
+            } else {
+                contains(*r, target)
+            }
+        }
+    }
+}
+
+fn main() {
+    let t = build(1, 6)
+    var items = List<i64>.new()
+    flatten(t, &items)
+    println("{items}")
+    println("{depth(t)}")
+    println("{contains(t, 5)} {contains(t, 9)}")
+}

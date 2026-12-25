@@ -1,0 +1,18 @@
+struct Book {
+    title: str,
+    pages: i64,
+    rating: f64,
+}
+
+fn main() {
+    let b = Book { title: "Dune", pages: 612, rating: 4.5 }
+    println("{b.title}")
+    println("{b.pages}")
+    println("{b.rating}")
+    let longer = Book {
+        pages: 900,
+        rating: 3.0,
+        title: "Atlas",
+    }
+    println("{longer.title} has {longer.pages - b.pages} more pages")
+}

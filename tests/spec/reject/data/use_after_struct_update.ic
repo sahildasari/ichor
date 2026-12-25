@@ -1,0 +1,9 @@
+//! error: E0401 @7
+struct Profile { name: str, level: i64 }
+
+fn main() {
+    let a = Profile { name: "tov", level: 1 }
+    let b = Profile { level: 2, ..a }
+    println("{a.name}")
+    println("{b.name}")
+}

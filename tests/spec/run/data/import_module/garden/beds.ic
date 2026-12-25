@@ -1,0 +1,11 @@
+pub const MAX_ROWS: i64 = 8
+
+pub struct Bed { crop: str, rows: i64, per_row: i64 }
+
+pub fn capacity(b: Bed) -> i64 { b.rows * b.per_row }
+
+pub fn fits(b: Bed) -> bool { b.rows <= MAX_ROWS }
+
+pub fn raised(crop: str) -> Bed {
+    Bed { crop: crop.clone(), rows: MAX_ROWS + 2, per_row: 3 }
+}

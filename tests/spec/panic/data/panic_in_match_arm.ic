@@ -1,0 +1,15 @@
+//! panic: unknown planet
+fn moons(planet: str) -> i64 {
+    match planet {
+        "earth" => 1,
+        "mars" => 2,
+        _ => panic("unknown planet"),
+    }
+}
+
+fn main() {
+    let a = moons("mars")
+    println("{a}")
+    let b = moons("vulcan")
+    println("{b}")
+}

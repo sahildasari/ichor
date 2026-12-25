@@ -1,0 +1,7 @@
+//! error: E0408 @2
+struct Badge { owner: str, id: i64 } deriving Copy
+
+fn main() {
+    let b = Badge { owner: "noor", id: 7 }
+    println("{b.id}")
+}

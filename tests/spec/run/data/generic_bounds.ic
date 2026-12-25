@@ -1,0 +1,25 @@
+struct Height { cm: i64 } deriving Eq, Ord, Copy, Show
+
+fn largest<T: Ord + Copy>(xs: List<T>) -> T {
+    var best = xs[0]
+    for x in xs {
+        if x > best { best = x }
+    }
+    best
+}
+
+fn show_all<T: Show>(xs: List<T>) -> str {
+    var out = ""
+    for x in xs {
+        out.push("<{x}>")
+    }
+    out
+}
+
+fn main() {
+    println("{largest([3, 9, 4])}")
+    println("{largest(['q', 'b'])}")
+    let tallest = largest([Height { cm: 150 }, Height { cm: 181 }, Height { cm: 172 }])
+    println("{tallest}")
+    println("{show_all([1, 2])}{show_all([true])}")
+}

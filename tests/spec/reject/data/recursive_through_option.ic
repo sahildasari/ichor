@@ -1,0 +1,7 @@
+//! error: E0330
+struct Wagon { cargo: str, next: Option<Wagon> }
+
+fn main() {
+    let last = Wagon { cargo: "mail", next: None }
+    println("{last.cargo}")
+}
