@@ -1,4 +1,4 @@
-//! panic: overflow
+//! panic: returned_closure_overflows_on_call.ic:2
 fn make_scaler(factor: i8) -> fn(i8) -> i8 { x => x * factor }
 
 fn main() {

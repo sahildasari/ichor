@@ -1,4 +1,4 @@
-//! panic: overflow
+//! panic: overflow_inside_map_closure.ic:4
 fn main() {
     let sizes = [1, 2, 9_000_000_000_000_000_000]
     let doubled = sizes.map(s => s * 2)

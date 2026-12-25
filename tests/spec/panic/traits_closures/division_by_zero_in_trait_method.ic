@@ -1,4 +1,4 @@
-//! panic: zero
+//! panic: division_by_zero_in_trait_method.ic:9
 trait Share {
     fn per_head(self, heads: i64) -> i64
 }

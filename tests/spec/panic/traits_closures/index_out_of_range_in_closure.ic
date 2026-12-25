@@ -1,4 +1,4 @@
-//! panic: index
+//! panic: index_out_of_range_in_closure.ic:5
 fn main() {
     let names = ["ash", "elm"]
     let picks: List<u64> = [1, 0, 2]

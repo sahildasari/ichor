@@ -4,7 +4,7 @@ fn parse_all(fields: List<str>) -> List<i64> ! ParseError {
 }
 
 fn total(line: str) -> i64 {
-    let nums = parse_all(line.split(",")) else { return -1 }
+    let nums = parse_all(line.split(",")) else return -1
     nums.sum()
 }
 

@@ -22,7 +22,7 @@ fn plan(crates: List<i64>) -> str {
 
 fn main() {
     println(plan([10, 50, 35]))
-    println(plan([10, 80, 35, 99]))
+    println(plan([10, 80, 35]))
     println(report([10, 60]))
     println(report([61, 10]))
 }

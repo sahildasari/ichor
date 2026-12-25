@@ -2,7 +2,15 @@
 struct Parcel { id: i64, grams: i64 } deriving Copy, Eq, Show
 
 impl Ord for Parcel {
-    fn cmp(self, other: Parcel) -> Ordering { self.grams.cmp(other.grams) }
+    fn cmp(self, other: Parcel) -> Ordering {
+        if self.grams < other.grams {
+            Less
+        } else if self.grams > other.grams {
+            Greater
+        } else {
+            Equal
+        }
+    }
 }
 
 fn main() {

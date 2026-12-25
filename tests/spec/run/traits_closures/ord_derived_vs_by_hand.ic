@@ -3,7 +3,15 @@ struct ByName { name: str, age: i64 } deriving Eq, Ord
 struct ByAge { name: str, age: i64 } deriving Eq
 
 impl Ord for ByAge {
-    fn cmp(self, other: ByAge) -> Ordering { self.age.cmp(other.age) }
+    fn cmp(self, other: ByAge) -> Ordering {
+        if self.age < other.age {
+            Less
+        } else if self.age > other.age {
+            Greater
+        } else {
+            Equal
+        }
+    }
 }
 
 fn main() {
