@@ -254,7 +254,10 @@ Used in `match`, `if let`, `while let`, `let`, `let ... else`, `for`, closure pa
 
 Every value has exactly one owner. When the owner goes out of scope the value is destroyed,
 deterministically, in reverse order of declaration. There is no garbage collector and no
-reference counting of ordinary data.
+reference counting of ordinary data. A temporary (a value that was never given to a variable,
+field or collection, such as an unused result) is destroyed no later than the end of the
+enclosing block. Destruction happens on every way out of a scope: falling off its end,
+`break`, `continue`, `return`.
 
 ### Copy and move
 
@@ -266,6 +269,10 @@ reference counting of ordinary data.
 - Using a move-type variable *as a value* moves it: `let b = a`, passing it to an `own`
   parameter, returning it, putting it in a struct/collection, capturing it in an owned closure.
   After a move the variable is dead; using it is `E0401`. Assigning to a `var` revives it.
+  The value of a block-like expression (a block, `if`, `match`, `loop` with `break value`)
+  is owned by whoever uses the expression, so a variable that is the result of a branch is
+  moved: `let c = if flag { a } else { b }` moves `a` or `b` (both count as maybe moved).
+  `m[k] = v` on a map moves both `k` and `v` into the map.
 - A variable moved on some paths and not others is "maybe moved"; using it is `E0401`.
   Moving a variable declared outside a loop inside the loop body is `E0401` unless every
   path reassigns it before the next iteration.
@@ -289,37 +296,57 @@ Rules:
 
 1. **Returns are owned.** A function cannot return a borrow. There is no syntax for it.
 2. **No moving out of a borrow or an element.** Moving a move-type value out of a read
-   parameter, out of `xs[i]`/`m[k]`, or out of a field is `E0403`. Use `.clone()`,
+   parameter, an `inout` parameter, a loop variable, out of `xs[i]`/`m[k]`, or out of a field
+   is `E0403`. Use `.clone()`,
    `xs.remove(i)`, `xs.pop()`, destructuring (`let Point { name, .. } = p` consumes `p`),
    `swap(&a, &b)` or `replace(&place, new) -> old`.
+   Two things are not "moving out of a place": a field of a *temporary* may be taken
+   (`make_point().name`; the rest of the temporary is destroyed), and `*b` used as a value,
+   where `b` is an owned box variable, takes the contents and consumes `b` (`insert(*left, v)`).
 3. **Exclusivity.** Within one call, an `&place` argument (or an `inout self` receiver) must
    not overlap any other argument that is passed by reference (`E0410`). Two places overlap
    if one is a prefix of the other; `a[i]` and `a[j]` always count as overlapping;
    distinct fields `p.x`/`p.y` do not overlap. `Copy` arguments are evaluated to values
    first and never conflict: `xs.push(xs.len())` is fine.
+   A move-type place passed to a read parameter (or used as an operand of an operator such
+   as `+` or `==`) is borrowed until the call is made: a *later* operand of the same call may
+   not modify or move it (`E0410`), as in `count(s, { s.push("x"); 1 })`. Every place passed
+   by reference must still be alive when the call is made (`E0401` if a later operand moved it).
 4. **Lexical borrows freeze their source.**
-   - `for x in xs { ... }` — `xs` is read-only inside the body (`E0411` on mutation).
+   - `for x in xs { ... }` — `xs` is read-only inside the body (`E0411` on mutation or on
+     moving `xs`); `x` borrows each element (moving it is `E0403`), also when `xs` is a
+     temporary, which lives as long as the loop.
    - `for x in &xs { ... }` — `x` is a mutable element; `xs` itself is inaccessible in the body (`E0411`).
    - `match place { ... }` / `if let P = place` — see below.
 5. **Match modes.** When the scrutinee is a place:
    - *borrowing match* (default): move-type bindings borrow from the scrutinee, which is
-     read-only inside the arm.
+     read-only inside the arm (`E0411`). An arm whose bindings are all `Copy` borrows nothing
+     and may modify the scrutinee: `match c.last { Some(n) => { c.last = Some(n + 1) }, .. }`.
    - *consuming match*: if any arm moves a move-type binding (returns it, stores it, passes
      it to `own`), the whole match consumes the scrutinee, which must be an owned movable
-     variable (else `E0403`). The scrutinee is dead afterwards.
+     variable (else `E0403`). The scrutinee is dead afterwards. What the patterns do not
+     bind is destroyed.
    - *mutable match*: `match &place { Some(v) => v += 1, None => {} }` — bindings are mutable
      borrows; the scrutinee is inaccessible inside the arms.
    When the scrutinee is not a place (a call result, a literal), bindings own their parts.
-   `let` destructuring always consumes (or copies, for `Copy` parts).
+   `if let` and `while let` follow the same rules as a one-armed `match` (a consuming
+   `while let` needs the scrutinee assigned again before the next iteration, like any move in
+   a loop). In a guard, bindings are only borrowed and the scrutinee may not be modified.
+   `let` destructuring of a place consumes it when the pattern binds a move-type part
+   (`E0403` if the place is not an owned variable); a pattern that binds only `Copy` parts
+   copies them and leaves the place usable.
 6. **Closures** (§10): a closure passed directly to a non-escaping parameter borrows what it
    uses. A closure that is stored, returned, or passed to an `own` parameter takes its
    captures by move (by copy for `Copy` types) and holds no borrows.
 7. **`defer expr`** runs `expr` when the enclosing block exits by any path (fallthrough,
-   `return`, `break`, `continue`, `?`, `raise`), in reverse order of registration. Panics
-   abort the process and do not run defers.
+   `return`, `break`, `continue`, `?`, `raise`), in reverse order of registration, before
+   the block's own values are destroyed. Panics abort the process and do not run defers.
+   A deferred expression only borrows: it may not move a variable declared outside it
+   (`E0403`), and a variable it uses may not be moved before the block ends (`E0401`).
 
 `Box<T>`: `Box.new(v)`; `*b` is the place of the contents; field access and method calls
-auto-dereference. Boxes are move types.
+auto-dereference. Boxes are move types. `*b` as a value takes the contents out of an owned
+box (rule 2).
 
 Helpers in the prelude: `swap(&a, &b)`, `replace(&place, v) -> T`, `take(&place) -> T`
 (for `T: Default`, leaves the default behind).
@@ -721,12 +748,12 @@ error[E0401]: use of moved value `name`
 | `E0321` | `let ... else` block does not diverge |
 | `E0322` | refutable pattern in plain `let` |
 | `E0330` | recursive type has infinite size |
-| `E0401` | use of a moved (or maybe-moved) value |
+| `E0401` | use of a moved (or maybe-moved) value; a move that a `defer` or the next loop iteration would use |
 | `E0402` | mutation of a read-only parameter or frozen place |
 | `E0403` | cannot move out of a borrow, element, or field |
 | `E0404` | `inout` argument is not a mutable place marked `&` (or `&` used on a non-`inout` parameter) |
 | `E0408` | `deriving Copy` on a type with non-`Copy` fields |
-| `E0410` | overlapping exclusive access in one call |
+| `E0410` | overlapping exclusive access in one call (also: an operand modifies or moves a place that an earlier operand of the same call borrows) |
 | `E0411` | access to a place frozen by a `for`, `match`, `with` or task block |
 | `E0420` | non-escaping closure escapes |
 | `E0421` | task body mutates a captured variable |
