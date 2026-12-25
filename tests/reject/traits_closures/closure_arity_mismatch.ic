@@ -1,0 +1,4 @@
+//! error: E0301 @3
+fn main() {
+    let f: fn(i64) -> i64 = (a, b) => a
+}

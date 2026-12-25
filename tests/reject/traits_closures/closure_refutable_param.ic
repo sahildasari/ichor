@@ -1,0 +1,5 @@
+//! error: E0322 @4
+fn main() {
+    let xs = [Some(1), None]
+    let ys = xs.map((Some(x)) => x)
+}

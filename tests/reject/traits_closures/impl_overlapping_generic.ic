@@ -1,0 +1,6 @@
+//! error: E0604 @5
+trait Tag { fn tag(self) -> str }
+struct Wrap<T> { v: T }
+impl<T> Tag for Wrap<T> { fn tag(self) -> str { "any" } }
+impl Tag for Wrap<i64> { fn tag(self) -> str { "int" } }
+fn main() {}

@@ -1,0 +1,3 @@
+//! error: E0420 @2
+fn collect(f: fn() -> i64) -> List<fn() -> i64> { [f] }
+fn main() {}

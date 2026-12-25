@@ -1,0 +1,6 @@
+//! error: E0601 @3
+struct Ones {}
+impl Iterator for Ones {
+    fn next(inout self) -> i64? { Some(1) }
+}
+fn main() {}

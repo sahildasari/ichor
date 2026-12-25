@@ -50,6 +50,8 @@ export interface TypeParam {
   name: string;
   /** built-in traits this parameter is known to have (`<T: Ord + Show>`, `where T: Eq`) */
   bounds: Set<string>;
+  /** user traits (and the prelude's operator traits / `Iterator`) this parameter is bounded by */
+  traits?: TraitInfo[];
   span: Span;
 }
 export type AppName = "List" | "Map" | "Set" | "Box";
@@ -58,6 +60,24 @@ export interface AppType {
   k: "app";
   name: AppName;
   args: Type[];
+}
+
+/** `fn(A, inout B) -> R`: a function value (a named function or a closure). See check_closure.ts. */
+export interface FnType {
+  k: "fn";
+  params: { mode: A.ParamMode; type: Type }[];
+  ret: Type;
+  // HOOK(errors+capabilities): the error set (`! E`) and `uses` clause of a fn type go here.
+}
+/**
+ * An associated type of a trait, `Base.Item`. `prune` replaces it by the type the impl chose as
+ * soon as the base type is known; while the base is a generic parameter it stays as it is.
+ */
+export interface ProjType {
+  k: "proj";
+  base: Type;
+  trait: TraitInfo;
+  name: string;
 }
 
 export type Type =
@@ -74,6 +94,8 @@ export type Type =
   | EnumType
   | AppType
   | { k: "hasher" } // `Hasher`, the state passed to `hash`
+  | FnType
+  | ProjType
   | TypeParam
   | TypeVar;
 
@@ -119,10 +141,24 @@ export function freshVar(lit: "int" | "float" | null): TypeVar {
   return { k: "var", id: nextVar++, lit, ref: null };
 }
 
-/** Follows resolved inference variables. */
+/** Installed by traits.ts: looking up impls (associated types, hand-written built-in traits). */
+export const typeHooks: {
+  /** the type an associated-type projection stands for, or null while its base is not known */
+  proj: ((t: ProjType) => Type | null) | null;
+  /** does a hand-written `impl Trait for ..` give this struct or enum type the built-in trait? */
+  hand: ((t: StructType | EnumType, trait: string, assumeParams: boolean) => boolean) | null;
+} = { proj: null, hand: null };
+
+/** Follows resolved inference variables (and associated types whose impl is known). */
 export function prune(t: Type): Type {
-  while (t.k === "var" && t.ref !== null) t = t.ref;
-  return t;
+  for (;;) {
+    if (t.k === "var" && t.ref !== null) t = t.ref;
+    else if (t.k === "proj" && typeHooks.proj !== null) {
+      const r = typeHooks.proj(t);
+      if (r === null) return t;
+      t = r;
+    } else return t;
+  }
 }
 
 export function intMin(t: IntType): bigint {
@@ -159,6 +195,12 @@ export function typeStr(t0: Type): string {
       return "Hasher";
     case "param":
       return t.name;
+    case "fn": {
+      const ps = t.params.map((p) => (p.mode === "read" ? "" : p.mode + " ") + typeStr(p.type));
+      return `fn(${ps.join(", ")})` + (prune(t.ret).k === "unit" ? "" : ` -> ${typeStr(t.ret)}`);
+    }
+    case "proj":
+      return `${typeStr(t.base)}.${t.name}`;
     case "var":
       return t.lit === "int" ? "{integer}" : t.lit === "float" ? "{float}" : "_";
   }
@@ -186,6 +228,18 @@ export function typeEq(a0: Type, b0: Type): boolean {
     case "app": {
       const bn = b as AppType;
       return a.name === bn.name && a.args.every((x, i) => typeEq(x, bn.args[i]!));
+    }
+    case "fn": {
+      const bf = b as FnType;
+      return (
+        a.params.length === bf.params.length &&
+        a.params.every((p, i) => p.mode === bf.params[i]!.mode && typeEq(p.type, bf.params[i]!.type)) &&
+        typeEq(a.ret, bf.ret)
+      );
+    }
+    case "proj": {
+      const bp = b as ProjType;
+      return a.trait === bp.trait && a.name === bp.name && typeEq(a.base, bp.base);
     }
     case "param":
     case "var":
@@ -230,6 +284,20 @@ export function unify(a0: Type, b0: Type): boolean {
       for (let i = 0; i < a.args.length; i++) ok = unify(a.args[i]!, bn.args[i]!) && ok;
       return ok;
     }
+    case "fn": {
+      const bf = b as FnType;
+      if (a.params.length !== bf.params.length) return false;
+      let ok = true;
+      for (let i = 0; i < a.params.length; i++) {
+        if (a.params[i]!.mode !== bf.params[i]!.mode) ok = false;
+        ok = unify(a.params[i]!.type, bf.params[i]!.type) && ok;
+      }
+      return unify(a.ret, bf.ret) && ok;
+    }
+    case "proj": {
+      const bp = b as ProjType;
+      return a.trait === bp.trait && a.name === bp.name && unify(a.base, bp.base);
+    }
     default:
       return typeEq(a, b);
   }
@@ -268,6 +336,10 @@ function occurs(v: TypeVar, t0: Type): boolean {
     case "enum":
     case "app":
       return t.args.some((e) => occurs(v, e));
+    case "fn":
+      return t.params.some((p) => occurs(v, p.type)) || occurs(v, t.ret);
+    case "proj":
+      return occurs(v, t.base);
     default:
       return false;
   }
@@ -301,6 +373,10 @@ export function containsVar(t0: Type): boolean {
     case "enum":
     case "app":
       return t.args.some(containsVar);
+    case "fn":
+      return t.params.some((p) => containsVar(p.type)) || containsVar(t.ret);
+    case "proj":
+      return containsVar(t.base);
     default:
       return false;
   }
@@ -318,6 +394,10 @@ export function containsParam(t0: Type): boolean {
     case "enum":
     case "app":
       return t.args.some(containsParam);
+    case "fn":
+      return t.params.some((p) => containsParam(p.type)) || containsParam(t.ret);
+    case "proj":
+      return containsParam(t.base);
     default:
       return false;
   }
@@ -350,6 +430,15 @@ export function substType(t0: Type, s: Subst | null): Type {
       if (t.args.length === 0) return t;
       const args = t.args.map((e) => substType(e, s));
       return args.every((e, i) => e === t.args[i]) ? t : ({ ...t, args } as Type);
+    }
+    case "fn": {
+      const params = t.params.map((p) => ({ mode: p.mode, type: substType(p.type, s) }));
+      const ret = substType(t.ret, s);
+      return ret === t.ret && params.every((p, i) => p.type === t.params[i]!.type) ? t : { k: "fn", params, ret };
+    }
+    case "proj": {
+      const base = substType(t.base, s);
+      return base === t.base ? t : prune({ k: "proj", base, trait: t.trait, name: t.name });
     }
     default:
       return t;
@@ -423,7 +512,8 @@ export function hasTrait(t0: Type, trait: BuiltinTrait, assumeParams = false): b
       return trait !== "Num" && t.elems.every((e) => hasTrait(e, trait, assumeParams));
     case "struct":
     case "enum":
-      return t.decl.derives.has(trait) && t.args.every((a) => hasTrait(a, trait, assumeParams));
+      if (t.decl.derives.has(trait)) return t.args.every((a) => hasTrait(a, trait, assumeParams));
+      return typeHooks.hand !== null && typeHooks.hand(t, trait, assumeParams);
     case "app":
       if (trait === "Copy" || trait === "Num" || trait === "Arbitrary") return false;
       if (trait === "Default") return t.name !== "Box" || hasTrait(t.args[0]!, trait, assumeParams);
@@ -431,7 +521,10 @@ export function hasTrait(t0: Type, trait: BuiltinTrait, assumeParams = false): b
       if (trait === "Ord" && (t.name === "Map" || t.name === "Set")) return false;
       return t.args.every((a) => hasTrait(a, trait, assumeParams));
     case "hasher":
+    case "fn": // function values have no traits (a non-capturing one is copied by the ownership rules, not by `Copy`)
       return false;
+    case "proj":
+      return assumeParams;
     case "param":
       return assumeParams || t.bounds.has(trait);
   }
@@ -461,6 +554,8 @@ export interface StructInfo {
   derives: Set<string>;
   /** inherent methods and static functions from `impl Name { .. }` */
   methods: Map<string, FnInfo>;
+  /** hand-written impls of the built-in traits `Eq`, `Ord`, `Hash`, `Show`, `Default`, by trait name */
+  hand?: Map<string, ImplInfo[]>;
   ast: Extract<A.Item, { kind: "Struct" }>;
 }
 
@@ -485,6 +580,7 @@ export interface EnumInfo {
   variants: VariantInfo[];
   derives: Set<string>;
   methods: Map<string, FnInfo>;
+  hand?: Map<string, ImplInfo[]>;
   ast: Extract<A.Item, { kind: "Enum" }>;
 }
 
@@ -520,6 +616,13 @@ export interface FnInfo {
   /** capabilities named by the `uses` clause (host interfaces only, so far) */
   uses: string[];
   ast: A.FnDecl;
+  /**
+   * Set on a method declared in a `trait`: `generics[0]` is `Self`. A `Call` of such a function
+   * is resolved to the impl's method (or this default body) once `Self` is concrete: traits.ts.
+   */
+  trait?: TraitInfo;
+  /** set on a method of an `impl Trait for Type` block */
+  impl?: ImplInfo;
   // filled in by the body checker:
   body: TExpr | null;
   selfLocal: LocalVar | null;
@@ -567,6 +670,44 @@ export interface AliasInfo {
   state: "todo" | "busy" | "done";
 }
 
+/** A `trait` declaration (SPEC.md §7). */
+export interface TraitInfo {
+  kind: "trait";
+  name: string;
+  module: ModuleInfo;
+  pub: boolean;
+  span: Span;
+  ast: Extract<A.Item, { kind: "Trait" }>;
+  /** `Self` inside the trait: a generic parameter bounded by the trait itself */
+  self: TypeParam;
+  /** names of the associated types */
+  assoc: string[];
+  /** method and static function declarations; `body` is set for default methods */
+  methods: Map<string, FnInfo>;
+  impls: ImplInfo[];
+  /**
+   * The prelude's `Eq`, `Ord`, `Hash`, `Show`, `Default`: built-in types have them structurally
+   * and `deriving` generates them (`hasTrait`); a hand-written impl replaces the generated code.
+   */
+  structural: BuiltinTrait | null;
+  /** the operator a prelude operator trait stands for: `+` for `Add`, `neg` for `Neg` */
+  op: string | null;
+}
+
+/** One `impl Trait for Type` block. */
+export interface ImplInfo {
+  trait: TraitInfo;
+  module: ModuleInfo;
+  span: Span;
+  generics: TypeParam[];
+  /** the implementing type, in terms of `generics` */
+  target: Type;
+  /** the chosen associated types, in terms of `generics` */
+  assoc: Map<string, Type>;
+  /** each method's leading generic parameters are its own copies of `generics`, in order */
+  methods: Map<string, FnInfo>;
+}
+
 export type ItemInfo = StructInfo | EnumInfo | FnInfo | ConstInfo | AliasInfo;
 
 export interface ModuleInfo {
@@ -584,8 +725,12 @@ export interface ModuleInfo {
   scope: Map<string, ItemInfo>;
   /** modules reachable as `name.item` (`import a.b`, `import a.b as name`) */
   imports: Map<string, ModuleInfo>;
-  /** names of `trait` declarations (traits themselves are not implemented yet) */
+  /** names of `trait` declarations */
   traitNames: Set<string>;
+  /** the traits this module declares */
+  traits: Map<string, TraitInfo>;
+  /** traits usable by bare name here: own, imported with `import m.{T}`, the prelude's */
+  traitScope: Map<string, TraitInfo>;
   /** bare variant names in scope (several entries = ambiguous, E0204) */
   variants: Map<string, VariantInfo[]>;
   structs: StructInfo[];

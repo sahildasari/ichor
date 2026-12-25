@@ -1,0 +1,7 @@
+//! panic: index out of range
+fn main() {
+    let xs = [1, 2, 3]
+    let picks: List<u64> = [0, 2, 5]
+    let got = picks.map(i => xs[i])
+    println(got.len())
+}

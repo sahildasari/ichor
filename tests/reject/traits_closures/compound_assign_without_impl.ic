@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Debt { cents: i64 }
+fn main() {
+    var d = Debt { cents: 5 }
+    d += Debt { cents: 1 }
+}

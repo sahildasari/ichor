@@ -7,6 +7,7 @@ import { checkPattern, declareBindings } from "./check_pattern.ts";
 import { checkBlock } from "./check_control.ts";
 import { isIrrefutable } from "./exhaust.ts";
 import { checkCase } from "./check_decl.ts";
+import { hasOperator } from "./check_traits.ts";
 import type { TExpr } from "./tast.ts";
 import type { LocalVar } from "./tast.ts";
 import type { Type } from "./types.ts";
@@ -90,6 +91,13 @@ export const stmtHandlers: StmtHandlers = {
     const numeric = isNumeric(tt);
     const valid =
       op === "+" ? numeric || tt.k === "str" : op === "-" || op === "*" || op === "/" || op === "%" ? numeric : isIntLike(tt);
+    // `a += b` on a type with the operator's trait (`Add`, ..) is `a = a + b`
+    if (!valid && hasOperator(cx, tt, op)) return { kind: "Assign", span: s.span, target, op, value };
+    if (!valid && (tt.k === "struct" || tt.k === "enum" || tt.k === "param") && ["+", "-", "*", "/", "%"].includes(op)) {
+      const trait = { "+": "Add", "-": "Sub", "*": "Mul", "/": "Div", "%": "Rem" }[op as "+"];
+      cx.error("E0602", `\`${typeStr(tt)}\` does not implement \`${trait}\`, needed by \`${s.op}\``, s.span);
+      return null;
+    }
     if (!valid) {
       cx.error("E0301", `operator \`${s.op}\` cannot be applied to \`${typeStr(tt)}\``, s.span);
       return null;

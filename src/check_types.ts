@@ -5,6 +5,8 @@ import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
 import type { Type, BuiltinTrait, NominalInfo, AppName, TypeParam, ItemInfo, StructType, EnumType, AppType } from "./types.ts";
 import { PRIMITIVES, ERROR, UNIT, APP_ARITY, nominalType, optionOf, prune } from "./types.ts";
+import { fnTypeOf } from "./check_closure.ts";
+import { resolveAssoc } from "./check_traits.ts";
 
 /** Library types of SPEC.md §2/§12 that this compiler version does not have yet. */
 export const FUTURE_TYPES: Record<string, string> = {
@@ -32,6 +34,9 @@ export function requireBounds(cx: Checker, decl: NominalInfo, args: Type[], span
   decl.generics.forEach((g, i) => {
     for (const b of g.bounds) {
       cx.requireTrait(args[i]!, b as BuiltinTrait, span, `needed by \`${decl.name}\` (its parameter \`${g.name}\` is bounded by \`${b}\`)`);
+    }
+    for (const tr of g.traits ?? []) {
+      cx.requireTrait(args[i]!, tr, span, `needed by \`${decl.name}\` (its parameter \`${g.name}\` is bounded by \`${tr.name}\`)`);
     }
   });
 }
@@ -81,8 +86,7 @@ export function resolveType(cx: Checker, t: A.TypeExpr): Type {
     case "TOption":
       return optionOf(cx.lang, resolveType(cx, t.inner));
     case "TFn":
-      cx.diags.unimplemented("function types", t.span);
-      return ERROR;
+      return fnTypeOf(cx, t);
     case "TName": {
       const first = t.path[0]!;
       if (t.path.length > 1) {
@@ -96,8 +100,10 @@ export function resolveType(cx: Checker, t: A.TypeExpr): Type {
           return itemType(cx, item, `${first.name}.${item.name}`, t.args, t.span);
         }
         for (const a of t.args) resolveType(cx, a);
-        if (first.name === "Self" || cx.typeParams.has(first.name)) {
-          cx.diags.unimplemented("associated types", t.span);
+        if (t.path.length === 2 && (first.name === "Self" || cx.typeParams.has(first.name))) {
+          // `Self.Item`, `T.Item`: an associated type (check_traits.ts)
+          const base = resolveType(cx, { kind: "TName", span: first.span, path: [first], args: [] });
+          return resolveAssoc(cx, base, t.path[1]!, t.span);
         } else {
           cx.error("E0201", `unknown type \`${t.path.map((p) => p.name).join(".")}\``, t.span);
         }

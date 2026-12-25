@@ -1,0 +1,15 @@
+//! panic: division by zero
+struct Ratio { n: i64, d: i64 } deriving Copy, Show
+
+impl Div for Ratio {
+    fn div(self, rhs: Ratio) -> Ratio {
+        Ratio { n: self.n * rhs.d / rhs.n, d: self.d }
+    }
+}
+
+fn main() {
+    let a = Ratio { n: 1, d: 2 }
+    let z = Ratio { n: 0, d: 1 }
+    let q = a / z
+    println(q.n)
+}

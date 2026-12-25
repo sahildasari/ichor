@@ -167,18 +167,7 @@ export function stat(
 
 /** Spec methods of built-in types that are not implemented yet, by "<type key>.<name>", with what they wait for. */
 export const FUTURE_METHODS: Record<string, string> = {
-  "List.map": "closures",
-  "List.filter": "closures",
-  "List.fold": "closures",
-  "List.each": "closures",
-  "List.any": "closures",
-  "List.all": "closures",
-  "List.find": "closures",
-  "List.count": "closures",
-  "List.sort_by": "closures",
-  "List.into_iter": "iterators",
   "List.enumerate": "`enumerate()` outside the header of a `for` loop",
-  "Option.map": "closures",
 };
 
 /** Runtime function suffix of a numeric type: `i64`, `u8`, `f32`. */
@@ -202,6 +191,9 @@ fn("exit", [I32], NEVER, "effect", (a) => `ic_exit(${a[0]})`, false, "Env");
 fn("dbg", ["Show"], UNIT, "effect", (a, cx) => `ic_dbg(${cx.loc}, ${cx.text}, ${cx.show(cx.argTypes[0]!, a[0]!)})`);
 fn("panic", [STR], NEVER, "effect", (a, cx) => `ic_panic_str(${a[0]}, ${cx.loc})`);
 fn("unreachable", [], NEVER, "effect", (_a, cx) => `ic_panic("entered unreachable code", ${cx.loc})`);
+// the next integer, for `Range` in std/prelude.ic (the caller knows it does not overflow)
+fn("__succ", ["Any"], "Self", "pure", (a, cx) => `((${cx.ctype(cx.recv)})(${a[0]} + 1))`);
+BUILTIN_FNS.get("__succ")!.hidden = true;
 // `min`, `max` and `take` are written in Ichor: see std/prelude.ic
 
 /**
@@ -229,7 +221,10 @@ export const FITS: BuiltinDef = {
 // `show` yields a new owned string, so showing a `str` copies it
 method("any", "show", "read", [], STR, "pure", (a, cx) =>
   cx.recv.k === "str" ? `ic_str_clone(${a[0]})` : cx.show(cx.recv, a[0]!), false, { needs: (t) => [[t, "Show"]] });
-method("any", "clone", "read", [], "Self", "pure", (a, cx) => cx.clone(cx.recv, a[0]!));
+// (not for function values, SPEC.md §6; a struct that holds one still copies its environment)
+method("any", "clone", "read", [], "Self", "pure", (a, cx) => cx.clone(cx.recv, a[0]!), false, {
+  check: (t) => (t.k === "fn" ? "`clone` works on data values" : null),
+});
 // the method behind `==` (trait `Eq`)
 method("any", "eq", "read", ["Self"], BOOL, "pure", (a, cx) => cx.eq(cx.recv, a[0]!, a[1]!), true, {
   needs: (t) => [[t, "Eq"]],

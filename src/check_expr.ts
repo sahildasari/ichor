@@ -6,6 +6,8 @@ import type { Checker, ExprHandlers } from "./check.ts";
 import { typeRefOf, requireBounds } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
 import { BUILTIN_FNS } from "./builtins.ts";
+import { fnValue } from "./check_closure.ts";
+import { hasOperator } from "./check_traits.ts";
 import type { TExpr } from "./tast.ts";
 import type { Type, VariantInfo, NominalInfo, ItemInfo, ModuleInfo, StructType, EnumType } from "./types.ts";
 import {
@@ -151,7 +153,7 @@ export function itemValue(cx: Checker, item: ItemInfo, name: string, span: Span,
       evalConst(cx, item);
       return { kind: "Const", decl: item, type: item.type, span };
     case "fn":
-      return cx.unimpl("function values (using a function without calling it)", span);
+      return fnValue(cx, item, span, expected);
     case "struct":
       if (item.fields.length === 0) {
         // unit struct used as a value: `Closed`
@@ -204,6 +206,9 @@ function checkArith(cx: Checker, e: Extract<A.Expr, { kind: "Binary" }>, expecte
   const t = prune(lhs.type);
   const bad = (need: string): TExpr => {
     const opTrait = OP_TRAITS[op];
+    // a user type with an impl of the operator's trait (or a parameter bounded by it): the
+    // node stays a `Binary`; the emitter calls the impl's method once the type is concrete
+    if (opTrait !== undefined && hasOperator(cx, t, op)) return { kind: "Binary", op, lhs, rhs, type: lhs.type, span: e.span };
     if (opTrait !== undefined && (t.k === "struct" || t.k === "enum" || t.k === "param")) {
       cx.error("E0602", `\`${typeStr(t)}\` does not implement \`${opTrait}\`, needed by \`${op}\``, e.span);
       return { kind: "Error", type: ERROR, span: e.span };
@@ -383,6 +388,11 @@ export const exprHandlers: ExprHandlers = {
     if (t.k === "error") return cx.errorExpr(e.span);
     if (t.k === "never") return operand;
     if (e.op === "-") {
+      if (!isNumeric(t) && hasOperator(cx, t, "neg")) return { kind: "Unary", op: "-", operand, type: operand.type, span: e.span };
+      if (t.k === "struct" || t.k === "enum" || t.k === "param") {
+        cx.error("E0602", `\`${typeStr(t)}\` does not implement \`Neg\`, needed by unary \`-\``, e.span);
+        return cx.errorExpr(e.span);
+      }
       if (!isNumeric(t) || (t.k === "int" && !t.signed)) {
         cx.error(
           "E0301",

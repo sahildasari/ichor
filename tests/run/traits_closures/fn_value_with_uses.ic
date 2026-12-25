@@ -1,0 +1,8 @@
+// A named function that uses a capability can be passed directly to a non-own fn parameter.
+fn shout(s: str) uses Console { println(s.to_upper()) }
+fn quiet(s: str) -> u64 { s.len() }
+fn main() {
+    let xs = ["a", "b"]
+    xs.each(shout)
+    println("{xs.map(quiet)}")
+}

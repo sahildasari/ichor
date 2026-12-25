@@ -1,0 +1,3 @@
+//! error: E0201 @2
+fn first<T>(x: T) -> T.Item { x }
+fn main() {}

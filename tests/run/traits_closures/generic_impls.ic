@@ -1,0 +1,48 @@
+// Generic impls, impls for built-in generic types and tuples, default methods, static functions.
+trait Describe {
+    fn describe(self) -> str
+    fn twice(self) -> str { "{self.describe()} {self.describe()}" }
+    fn kind() -> str { "thing" }
+    fn pair<U: Show>(self, other: U) -> str { "{self.describe()}+{other}" }
+}
+struct Wrapper<T> { inner: T }
+impl<T: Show> Describe for Wrapper<T> {
+    fn describe(self) -> str { "W({self.inner})" }
+}
+impl<T: Describe> Describe for List<T> {
+    fn describe(self) -> str {
+        var s = "["
+        for x in self { s.push(x.describe()) }
+        s.push("]")
+        s
+    }
+    fn kind() -> str { "list" }
+}
+impl Describe for (i64, bool) {
+    fn describe(self) -> str { "pair {self.0} {self.1}" }
+}
+impl<T: Describe> Describe for Option<T> {
+    fn describe(self) -> str {
+        match self {
+            Some(x) => "some " + x.describe(),
+            None => "none",
+        }
+    }
+}
+struct NoShow { a: i64 }
+fn show_all<T: Describe>(x: T) -> str { x.twice() + " " + T.kind() }
+fn main() {
+    let w = Wrapper { inner: 5 }
+    println(w.describe())
+    println(w.twice())
+    println(w.pair("x"))
+    let ws = [Wrapper { inner: "a" }, Wrapper { inner: "b" }]
+    println(ws.describe())
+    println(show_all(ws))
+    println((3, true).describe())
+    println(Some(Wrapper { inner: 1.5 }).describe())
+    println(List<Wrapper<i64>>.kind())
+    println(Wrapper<i64>.kind())
+    let b = Box.new(Wrapper { inner: 9 })
+    println(b.describe())
+}

@@ -1,0 +1,54 @@
+// Default methods that call static and inout methods, bounds on structs and in where clauses, closures in generic code.
+trait Shape {
+    fn area(self) -> f64
+    fn name() -> str
+    fn label(self) -> str { "{Self.name()} {self.area()}" }
+    fn scale_all(self, ks: List<f64>) -> List<f64> { ks.map(k => k * self.area()) }
+    fn grow(inout self, by: f64)
+    fn grow_twice(inout self, by: f64) { self.grow(by); self.grow(by) }
+}
+struct Sq { s: f64 }
+impl Shape for Sq {
+    fn area(self) -> f64 { self.s * self.s }
+    fn name() -> str { "sq" }
+    fn grow(inout self, by: f64) { self.s += by }
+}
+struct Holder<T: Shape> { v: T, tag: str }
+impl<T: Shape> Holder<T> {
+    fn total(self) -> f64 { self.v.area() * 2.0 }
+    fn each_area(self, f: fn(f64) -> ()) { f(self.v.area()) }
+}
+fn areas<T>(xs: List<T>) -> List<f64> where T: Shape { xs.map(x => x.area()) }
+fn identity<T>(x: T) -> T { x }
+fn pair_up<T: Clone2>(x: T) -> (T, T) { (x.dup(), x.dup()) }
+trait Clone2 { fn dup(self) -> Self }
+impl Clone2 for str { fn dup(self) -> str { self.clone() } }
+impl Clone2 for i64 { fn dup(self) -> i64 { self } }
+fn tagger<T: Show>(own prefix: T) -> fn(i64) -> str { n => "{prefix}{n}" }
+fn each_twice<T>(xs: List<T>, f: fn(T) -> ()) { xs.each(x => { f(x); f(x) }) }
+fn main() {
+    var q = Sq { s: 2.0 }
+    println("{q.label()} {q.scale_all([1.0, 0.5])}")
+    q.grow_twice(0.5)
+    println("{q.area()} {Sq.name()}")
+    let h = Holder { v: q, tag: "t" }
+    var seen = 0.0
+    h.each_area(a => { seen = a })
+    println("{h.total()} {seen} {areas([Sq { s: 1.0 }, Sq { s: 3.0 }])}")
+    println("{[1, 2].map(identity)} {pair_up("a")} {pair_up(3)}")
+    let t1 = tagger("n")
+    let t2 = tagger(1.5)
+    println("{t1(1)} {t2(2)}")
+    let u = ()
+    var count: u64 = 0
+    each_twice(["a", "b"], s => { let v = u; count += s.len() })
+    println("{count}")
+    var ys = [3, 1, 2]
+    for y in &ys { [1].each(k => { y += k }) }
+    let zs = ys.clone()
+    let fs = zs.map(z => () => z * 10)
+    println("{ys} {fs.map(f => f())}")
+    var sorted = ["bb", "a", "ccc", "dd", "e"]
+    sorted.sort_by((a, b) => a.len().cmp(b.len()))
+    println("{sorted}")
+}

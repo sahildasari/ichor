@@ -1,0 +1,5 @@
+//! error: E0512 @4
+fn shout(s: str) uses Console { println(s) }
+fn main() {
+    let f = shout
+}

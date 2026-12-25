@@ -1,0 +1,5 @@
+//! error: E0305 @4
+fn main() {
+    let f = (x: i64) => x + 1
+    let g = f.clone()
+}

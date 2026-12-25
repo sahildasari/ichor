@@ -1,0 +1,7 @@
+//! error: E0602 @6
+trait Tally { fn weight(self) -> i64 }
+impl Tally for i64 { fn weight(self) -> i64 { self } }
+fn heavier<T: Tally>(a: T, b: T) -> bool { a.weight() > b.weight() }
+fn main() {
+    println("{heavier(1.5, 2.5)}")
+}

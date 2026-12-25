@@ -1,0 +1,48 @@
+// Closures: captures of self, generic closures, private state, composition, inout parameters, currying.
+struct Counter { n: i64, step: i64 }
+impl Counter {
+    fn bump_all(inout self, xs: List<i64>) {
+        xs.each(x => { self.n += x * self.step })
+    }
+    fn adder(self) -> fn(i64) -> i64 {
+        let s = self.step
+        x => x + s
+    }
+}
+fn twice<T>(f: fn(T) -> T, x: T) -> T { f(f(x)) }
+fn make_counter() -> fn() -> i64 {
+    var n = 0
+    () => { n += 1; n }
+}
+fn compose<A, B, C>(own f: fn(A) -> B, own g: fn(B) -> C) -> fn(A) -> C {
+    x => g(f(x))
+}
+fn apply_inout(f: fn(inout i64) -> (), inout x: i64) { f(&x) }
+fn curry(a: i64) -> fn(i64) -> fn(i64) -> i64 {
+    b => c => a + b + c
+}
+fn main() {
+    var c = Counter { n: 0, step: 2 }
+    c.bump_all([1, 2, 3])
+    println("{c.n}")
+    let add = c.adder()
+    println("{add(40)}")
+    println("{twice(x => x * 3, 2)} {twice(s => s + "!", "hi")}")
+    var k = make_counter()
+    k()
+    println("{k()}")
+    let h = compose(x => x + 1, x => "<{x}>")
+    println(h(4))
+    var v = 10
+    apply_inout(x => { x += 5 }, &v)
+    println("{v}")
+    println("{curry(1)(2)(3)}")
+    let fs: List<fn(i64) -> i64> = [x => x + 1, x => x * 2]
+    let gs = fs.clone()
+    println("{gs[1](21)} {fs.map(f => f(1))}")
+    let words = ["a", "bb", "ccc"]
+    let total = words.fold(0, (n, w) => n + w.len())
+    println("{total} {words.any(w => w.len() == 2)} {words.all(w => w.len() < 3)} {words.find(w => w.len() > 1)} {words.count(w => w.len() != 2)}")
+    let nested = () => { let inner = (y: i64) => y + v; inner(1) }
+    println("{nested()}")
+}

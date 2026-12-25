@@ -1,0 +1,8 @@
+//! error: E0305 @7
+trait Unit { fn symbol() -> str }
+struct Metre {}
+impl Unit for Metre { fn symbol() -> str { "m" } }
+fn main() {
+    let m = Metre {}
+    println(m.symbol())
+}

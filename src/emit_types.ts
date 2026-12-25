@@ -40,6 +40,10 @@ export function mangleType(t0: Type): string {
       return `${t.name}_of${t.args.length}_${t.args.map(mangleType).join("_")}`;
     case "hasher":
       return "Hasher";
+    case "fn":
+      return `fn${t.params.length}_${t.params.map((p) => (p.mode === "read" ? "" : p.mode + "_") + mangleType(p.type)).join("_")}_to_${mangleType(t.ret)}`;
+    case "proj":
+      return ice(`associated type ${t.name} of an unknown type reached code generation`);
     case "param":
       return ice(`generic parameter ${t.name} reached code generation`);
     case "var":
@@ -84,6 +88,9 @@ export function primCType(t: Type): string | null {
       return t.name === "List" ? "ic_list" : t.name === "Box" ? "ic_box" : "ic_map *";
     case "hasher":
       return "ic_hasher";
+    case "fn":
+      // every function value is a code pointer and an environment pointer: emit_closure.ts
+      return "ic_closure";
     default:
       return null;
   }

@@ -1,0 +1,5 @@
+Pt { x: 11, y: 12 } Pt { x: -11, y: -12 } Pt { x: -11, y: -12 } -4 5.0 Pt { x: 22, y: 24 }
+6 4.0
+true true
+true G<3> [G<s>] Some(G<1>)
+7 ab
