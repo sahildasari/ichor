@@ -1,0 +1,21 @@
+//! panic: while the handler was running a callback
+struct S { items: List<str> }
+interface Store {
+    fn each(f: fn(str))
+    fn clear()
+}
+impl Store for S {
+    fn each(inout self, f: fn(str)) {
+        for x in self.items {
+            f(x)
+            let c = x.clone()
+        }
+    }
+    fn clear(inout self) { self.items.clear() }
+}
+fn main() uses Console {
+    var s = S { items: ["aaaaaaaaaaaaaaaaaaaaaaaa" + "a"] }
+    with Store = &s {
+        Store.each(x => Store.clear())
+    }
+}

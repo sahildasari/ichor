@@ -1,0 +1,9 @@
+//! error: E0411
+struct S { items: List<str> }
+fn main() uses Console {
+    var s = S { items: ["a" + "b"] }
+    for x in s.items {
+        match &s { S { items } => { items.clear() } }
+        println(x)
+    }
+}

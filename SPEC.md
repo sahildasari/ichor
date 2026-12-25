@@ -578,6 +578,9 @@ test "bump counts up" {
   inaccessible inside `body` (`E0411`) and usable again afterwards.
 - Several at once: `with A = a, B = &b { ... }`. Each interface at most once (`E0202`), and
   two `&place` handlers of one `with` must not overlap (`E0410`).
+- **Callbacks into a handler:** a method parameter of `fn` type may receive a closure that
+  calls the same handler. While such a method runs, calling an `inout self` method of that
+  handler panics; `self` methods are fine.
 - **Scoping is lexical.** A closure uses the handlers that were in scope where the closure was
   written. An impl method may itself declare `uses`; it sees the handlers in scope at the
   `with` that installed it (so `with Store = Logged { ... }` can wrap an outer `Store`).
@@ -651,6 +654,12 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
   may read and (escaping, or mutably borrowing) modify a captured variable but never move it
   out (`E0403`). A function value with captures is a move type like any other: `let g = f`
   moves `f`.
+- **Borrowed for the call:** a call of a function value borrows the value until it returns,
+  so no argument may move, replace or modify it (`E0410`). What a non-escaping closure
+  borrows may not be moved by a later argument of the same call (`E0401`).
+- **No re-entry while mutating:** an escaping closure that modifies a captured value which
+  owns memory panics if it is called again while it is running (possible only by handing a
+  value that holds the closure to the closure itself).
 - **Effects of non-escaping closures are charged to the enclosing function:** inside a closure
   literal passed to a non-escaping parameter, capabilities are checked against the enclosing
   function, so `xs.each(x => println(x))` works in any function that `uses Console`.
