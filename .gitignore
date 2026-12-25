@@ -2,3 +2,6 @@ node_modules/
 .ichor-cache/
 *.o
 /build/
+.claude/
+media/out/stills/
+__pycache__/
