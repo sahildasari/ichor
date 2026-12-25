@@ -25,6 +25,7 @@ import { enterScope, leaveScope, unwindTo } from "./emit_scope.ts";
 import { emitExpr, emitInto, emitArgs, isUnitLike, showValue } from "./emit_expr.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 import { takeNow, ownPattern, dropValue } from "./emit_own.ts";
+import { emitFallibleGather } from "./emit_task.ts";
 import { evidenceArgs, ifaceCallString, hostEvidence } from "./emit_caps.ts";
 import { callValueString } from "./emit_closure.ts";
 import { flattenErrs } from "./errsets.ts";
@@ -129,7 +130,7 @@ function raiseValue(f: FnGen, type: Type, value: string, span: Span): void {
   f.line(`${fnResult(f)} ${r} = {0};`);
   f.line(`${r}.tag = ${errId(f.g, type)};`);
   f.line(`${r}.u.${errMember(type)} = ${value};`);
-  unwindTo(f, f.fnScope);
+  unwindTo(f, f.fnScope, true);
   f.line(`return ${r};`);
 }
 
@@ -147,7 +148,7 @@ function propagate(f: FnGen, tmp: string, errs: Type[], span: Span): void {
   const r = f.fresh("r");
   f.line(`${fnResult(f)} ${r} = {0};`);
   for (const l of widen(f.g, tmp, r, errs)) f.line(l);
-  unwindTo(f, f.fnScope);
+  unwindTo(f, f.fnScope, true);
   f.line(`return ${r};`);
 }
 
@@ -166,6 +167,7 @@ export function callString(f: FnGen, e: Extract<TExpr, { kind: "Call" }>): strin
  * turned out to be `Never`: the call cannot fail after all, and `?` or `catch` is just it.
  */
 function operandErrs(e: TExpr): Type[] {
+  if (e.kind === "Gather") return gatherErrors(e);
   if (e.kind === "Call") return errsOfFn(e.fn, e.typeArgs);
   if (e.kind === "IfaceCall") return e.method.errors;
   if (e.kind === "CallValue") {
@@ -189,11 +191,17 @@ export function emitFallibleOperand(f: FnGen, e: TExpr): { tmp: string; errs: Ty
   if (e.kind === "Call") call = callString(f, e);
   else if (e.kind === "IfaceCall") call = ifaceCallString(f, e);
   else if (e.kind === "CallValue") call = callValueString(f, e);
+  else if (e.kind === "Gather") call = emitFallibleGather(f, e, errs);
   else return ice(`a ${e.kind} node is not a fallible operand`, e.span);
   if (errs.length === 0) ice("a fallible operand without an error set", e.span);
   const tmp = f.fresh("r");
   f.line(`${resultCType(f.g, e.type, errs)} ${tmp} = ${call};`);
   return { tmp, errs };
+}
+
+/** The union of the error sets of a `gather`'s elements. */
+function gatherErrors(e: Extract<TExpr, { kind: "Gather" }>): Type[] {
+  return canon(e.tasks.flatMap((t) => t.errors));
 }
 
 /** The success value taken out of a result (a move-type value lands in a named temporary). */
@@ -289,7 +297,7 @@ export function emitQuestion(f: FnGen, e: Extract<TExpr, { kind: "Question" }>):
       if (rt.k !== "enum") return ice("`?` returning `Err` from a function that does not return a Result", e.span);
       const r = f.fresh("r");
       f.line(`${f.g.ctype(rt)} ${r} = {.tag = ${variantIndex(rt, "Err")}, .u.${variantMember("Err")} = {._0 = ${payload}}};`);
-      unwindTo(f, f.fnScope);
+      unwindTo(f, f.fnScope, true);
       f.line(`return ${r};`);
     }
     f.close();
@@ -304,7 +312,7 @@ export function emitQuestion(f: FnGen, e: Extract<TExpr, { kind: "Question" }>):
     if (rt.k !== "enum") return ice("`?` returning `None` from a function that does not return an Option", e.span);
     const r = f.fresh("r");
     f.line(`${f.g.ctype(rt)} ${r} = {.tag = ${variantIndex(rt, "None")}};`);
-    unwindTo(f, f.fnScope);
+    unwindTo(f, f.fnScope, true);
     f.line(`return ${r};`);
   }
   f.close();
@@ -383,7 +391,7 @@ function catchInto(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>, dest: string 
 }
 
 /** Destroys whichever error the failed result `tmp` (of set `errs`) holds. */
-function dropError(f: FnGen, tmp: string, errs: Type[]): void {
+export function dropError(f: FnGen, tmp: string, errs: Type[]): void {
   for (const e of canon(errs)) {
     const stmt = f.g.derive.dropStmt(e, `${tmp}.u.${errMember(e)}`);
     if (stmt !== "") f.line(`if (${tmp}.tag == ${errId(f.g, e)}) ${stmt}`);

@@ -1,0 +1,54 @@
+// Every way out of a group block waits for its tasks; an error leaving it cancels them.
+struct Stop {} deriving Show
+
+fn wait_for(ch: Channel<i64>, done: Atomic) {
+    let _ = ch.recv() else -1
+    let _ = done.add(1)
+}
+
+fn quit(flag: bool) ! Stop {
+    if flag { raise Stop {} }
+}
+
+fn failing(ch: Channel<i64>, done: Atomic) ! Stop {
+    group {
+        spawn wait_for(ch, done)
+        spawn wait_for(ch, done)
+        quit(true)?
+    }
+}
+
+fn returning(done: Atomic) -> i64 {
+    let data = "abc" + "def"
+    group {
+        spawn { let _ = done.add(i64.wrap(data.len())) }
+        return 7
+    }
+    0
+}
+
+fn looping(done: Atomic) {
+    let data = [1, 2, 3]
+    for i in 0..5 {
+        group {
+            spawn { let _ = done.add(data[0]) }
+            if i == 2 { break }
+            continue
+        }
+    }
+}
+
+fn main() {
+    let done = Atomic.new(0)
+    let never: Channel<i64> = Channel.new(0)
+    failing(never, done) else {}
+    println("after failure: {done.load()}")
+    println("returned {returning(done)}: {done.load()}")
+    looping(done)
+    println("loop: {done.load()}")
+    let value = group {
+        spawn { done.store(100) }
+        "tail" + "value"
+    }
+    println("{value} {done.load()}")
+}

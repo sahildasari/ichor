@@ -1,0 +1,19 @@
+// Cancelling a task cancels the groups it started, and their sleeps end early.
+fn nap(woke: Atomic) uses Clock {
+    Clock.sleep(3_600_000)
+    if cancelled() { let _ = woke.add(1) }
+}
+
+fn family(woke: Atomic) -> i64 uses Clock {
+    group {
+        spawn nap(woke)
+        spawn nap(woke)
+    }
+    1
+}
+
+fn main() {
+    let woke = Atomic.new(0)
+    let n = first { family(woke), 2 }
+    println("{n} {woke.load()}")
+}

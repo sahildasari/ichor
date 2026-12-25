@@ -179,8 +179,7 @@ fn main() {
 ### Larger programs
 
 [`examples/`](examples/) holds longer programs, with their expected output in
-`examples/expected/`. Some use features that are not implemented yet; see
-[Status](#status).
+`examples/expected/`.
 
 | Program | Subject |
 |---|---|
@@ -200,23 +199,23 @@ fn main() {
 ## Status
 
 <!-- STATUS:BEGIN -->
-**Version 0.0.3.** The test suite (`node tests/run.mjs`, 1363 passing tests) covers:
+**Version 0.0.4.** The test suite (`node tests/run.mjs`, 1501 passing tests) covers:
 
 - the core language, generics, patterns, modules, collections and the prelude;
 - ownership: move and borrow checking, and destruction on every way out of a scope. The run,
   panic and `ichor test` tests also pass under AddressSanitizer and
   UndefinedBehaviorSanitizer (`node tests/run.mjs --asan`);
-- traits, closures, function values and iterators;
-- error sets and capabilities, including the standard test doubles.
+- traits, closures, function values (with error sets) and iterators;
+- error sets and capabilities, including the standard test doubles;
+- property tests with shrinking;
+- structured concurrency (`group`, `spawn`, `gather`, `first`, `Channel`, `Mutex`, `Atomic`).
+  The concurrency tests also pass under ThreadSanitizer.
 
-Not implemented yet: property tests (`prop`), structured concurrency (`group`, `spawn`,
-`gather`, `first`, `Channel`, `Mutex`, `Atomic`), function types that carry an error set or a
-`uses` clause, `?` and `raise` inside a closure, fallible functions and methods as function
-values, generic traits, supertraits and generic interface impls. The compiler rejects these;
-it does not accept and miscompile them.
+Not implemented yet: function types with a `uses` clause, fallible methods as function values,
+generic traits, supertraits and generic interface impls. The compiler rejects these; it does
+not accept and miscompile them. The closure passed to `Mutex.lock` cannot fail.
 
-Of the programs in `examples/`, `hello.ic` and `word_freq.ic` run on this version. The others
-contain `prop` blocks or use channels and do not compile yet.
+The programs in `examples/` print their expected output, and their tests pass.
 <!-- STATUS:END -->
 
 ## Benchmarks

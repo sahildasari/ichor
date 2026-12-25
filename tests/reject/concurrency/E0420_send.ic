@@ -1,0 +1,3 @@
+//! error: E0420
+fn f(g: fn(), c: Channel<fn()>) { c.send(g) else {} }
+fn main() {}

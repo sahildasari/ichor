@@ -540,7 +540,13 @@ export class DeriveGen {
     return this.define(name, `static void ${name}(${ct} *v)`, () => {
       const each = (ms: Member[]): string[] => ms.map((m) => this.dropStmt(m.type, `(*v)${m.access}`)).filter((l) => l !== "");
       if (t.k === "app") {
+        if (t.name === "Channel") return ["ic_chan_release(*v);"];
+        if (t.name === "Atomic") return ["ic_atomic_free(*v);"];
         const et = this.g.ctype(t.args[0]!);
+        if (t.name === "Mutex") {
+          const inner = this.dropStmt(t.args[0]!, `(*(${et} *)ic_mutex_value(*v))`);
+          return [...(inner ? [inner] : []), "ic_mutex_free(*v);"];
+        }
         if (t.name === "Box") {
           const inner = this.dropStmt(t.args[0]!, `(*(${et} *)*v)`);
           return [...(inner ? [inner] : []), "ic_box_free(*v);"];
@@ -595,7 +601,19 @@ export class DeriveGen {
     const ct = this.g.ctype(t);
     return this.define(name, `static ${ct} ${name}(${ct} v)`, () => {
       if (t.k === "app") {
+        // a clone of a channel is another handle to it; of a mutex or atomic, a new cell
+        if (t.name === "Channel") return ["return ic_chan_retain(v);"];
+        if (t.name === "Atomic") return ["return ic_atomic_new(ic_atomic_load(v));"];
         const et = this.g.ctype(t.args[0]!);
+        if (t.name === "Mutex") {
+          return [
+            `ic_mutex *r = ic_mutex_new(sizeof(${et}));`,
+            `${et} *src = (${et} *)ic_mutex_lock(v);`,
+            `*(${et} *)ic_mutex_value(r) = ${this.cloneExpr(t.args[0]!, "(*src)")};`,
+            "ic_mutex_unlock(v);",
+            "return r;",
+          ];
+        }
         if (t.name === "Box") {
           return [`${et} c = ${this.cloneExpr(t.args[0]!, `(*(${et} *)v)`)};`, `return ic_box_new(&c, sizeof(${et}));`];
         }

@@ -1,0 +1,11 @@
+//! error: E0421
+fn main() {
+    var n = 0
+    group {
+        spawn {
+            let inc = () => { n += 1 }
+            inc()
+        }
+    }
+    println(n)
+}

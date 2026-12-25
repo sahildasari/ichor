@@ -1,0 +1,5 @@
+//! panic: Mutex is already locked
+fn main() {
+    let m = Mutex.new(1)
+    m.lock(a => { m.lock(b => { b += 1 }); a += 1 })
+}

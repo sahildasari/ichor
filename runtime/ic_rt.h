@@ -494,11 +494,15 @@ bool ic_str_from_utf8(ic_list bytes, ic_str *out);
 /* Handler evidence (SPEC.md section 9): what `with I = h { .. }` installs and what a function
  * that `uses I` receives as a hidden parameter. `self` points at the handler value, `vt` at
  * the table of the impl's methods for the interface (a generated `ic_vt_<Interface>`), and
- * `env` at the evidence the impl's own methods use: the handlers in scope at the `with`. */
+ * `env` at the evidence the impl's own methods use: the handlers in scope at the `with`.
+ * `busy` (interfaces with a method that takes a function value, else null) counts the calls of
+ * such methods that are running: a closure handed to one can call back into the handler, which
+ * must not modify itself under the running method's feet. */
 typedef struct ic_ev {
   void *self;
   const void *vt;
   const struct ic_ev *const *env;
+  uint32_t *busy;
 } ic_ev;
 
 /* An error that escaped `main`: prints `error: <shown>` on stderr and exits with status 1. */
@@ -532,6 +536,9 @@ typedef struct {
 
 /* Runs the tests (honouring `-k TEXT`), prints `ok`/`FAIL` lines and the summary line
  * `tests: N passed, M failed`; returns the exit status. */
+/* Called by programs that start tasks, before ic_test_main: run each test in its own process.
+ * `on_task_thread` says whether the caller is a task. */
+void ic_test_isolate(bool (*on_task_thread)(void), size_t (*live_tasks)(void));
 int ic_test_main(int argc, char **argv, const ic_test_case *cases, int count);
 
 #endif

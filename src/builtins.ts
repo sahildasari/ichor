@@ -90,7 +90,7 @@ export interface BuiltinDef {
   c: (args: string[], cx: BuiltinEmitCx) => string;
 }
 
-export type TypeKey = "int" | "float" | "bool" | "char" | "str" | "any" | "List" | "Map" | "Set" | "Box" | "Hasher";
+export type TypeKey = "int" | "float" | "bool" | "char" | "str" | "any" | "List" | "Map" | "Set" | "Box" | "Hasher" | "Channel" | "Mutex" | "Atomic";
 
 export const BUILTIN_FNS = new Map<string, BuiltinDef>();
 export const BUILTIN_METHODS = new Map<TypeKey, Map<string, BuiltinDef>>();
@@ -256,7 +256,7 @@ host("Console", "print", [STR], UNIT, (a) => `ic_print(${a[0]})`);
 host("Console", "println", [STR], UNIT, (a) => `ic_println(${a[0]})`);
 host("Console", "eprintln", [STR], UNIT, (a) => `ic_eprintln(${a[0]})`);
 host("Clock", "now_ms", [], U64, () => `ic_clock_now_ms()`);
-host("Clock", "sleep", [U64], UNIT, (a) => `ic_clock_sleep(${a[0]})`);
+host("Clock", "sleep", [U64], UNIT, (a) => `ic_conc_sleep(${a[0]})`);
 host("Random", "next_u64", [], U64, () => `ic_random_u64()`);
 const optStr: SpecFn = (_t, lang) => optionOf(lang, STR);
 host("Console", "read_line", [], optStr, (_a, cx) => {

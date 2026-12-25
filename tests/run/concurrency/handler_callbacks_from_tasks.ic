@@ -1,0 +1,36 @@
+// The handler's callback counter is shared by the tasks: calls must be serialised.
+interface Visit {
+    fn each(f: fn(i64) -> ()) -> i64
+    fn bump() -> i64
+}
+
+struct Counter { n: i64 }
+
+impl Visit for Counter {
+    fn each(self, f: fn(i64) -> ()) -> i64 {
+        f(self.n)
+        self.n
+    }
+    fn bump(inout self) -> i64 {
+        self.n += 1
+        self.n
+    }
+}
+
+fn work() -> i64 uses Visit {
+    var total = 0
+    for _ in 0..50 {
+        Visit.each((n) => { total += 0 * n + 1 })
+        Visit.bump()
+    }
+    total
+}
+
+fn main() {
+    var c = Counter { n: 0 }
+    with Visit = c {
+        let (a, b, d) = gather { work(), work(), work() }
+        println(a + b + d)
+        println(Visit.bump() - 1)
+    }
+}

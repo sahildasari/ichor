@@ -29,6 +29,7 @@
 //           test on any sanitizer report: invalid access, double free, undefined behaviour and
 //           (for `run` tests, which end normally) any memory still allocated at exit. Only the
 //           kinds that execute programs are run (run, panic, itest).
+//           --tsan  the same with `gcc -fsanitize=thread`: fails a test on any data race.
 //
 // Summary line:  suite: P passed, F failed, K known-failing, U unexpectedly-passing
 // Exit status 1 if F > 0.
@@ -49,6 +50,7 @@ const TIMEOUT_MS = 120_000;
 let verbose = false;
 let bless = false;
 let asan = false;
+let tsan = false;
 let jobs = availableParallelism();
 const filters = [];
 {
@@ -58,6 +60,7 @@ const filters = [];
     if (a === "-v") verbose = true;
     else if (a === "--bless") bless = true;
     else if (a === "--asan") asan = true;
+    else if (a === "--tsan") tsan = true;
     else if (a === "-j") jobs = Math.max(1, Number(argv[++i]) || 1);
     else if (a.startsWith("-")) {
       console.error(`unknown option ${a}`);
@@ -94,7 +97,7 @@ for (const base of ["tests", "tests/spec", "tests/found"]) {
   for (const kind of KINDS) collect(join(ROOT, base, kind), kind, all);
 }
 const tests = all.filter(
-  (t) => (filters.length === 0 || filters.some((f) => t.path.includes(f))) && (!asan || ["run", "panic", "itest"].includes(t.kind)),
+  (t) => (filters.length === 0 || filters.some((f) => t.path.includes(f))) && (!(asan || tsan) || ["run", "panic", "itest"].includes(t.kind)),
 );
 
 /** @type {Map<string, string>} path -> reason */
@@ -127,6 +130,7 @@ function ichor(args, leaks = false) {
   return new Promise((done) => {
     // --asan: leaks are only an error where the program ends normally (a panic or a failed
     // test abandons what it was doing)
+    /** @type {Record<string, string>} */
     const sanitize = asan
       ? {
           ICHOR_SANITIZE: "1",
@@ -135,6 +139,10 @@ function ichor(args, leaks = false) {
           LSAN_OPTIONS: "exitcode=97",
         }
       : {};
+    if (tsan) {
+      sanitize.ICHOR_SANITIZE = "thread";
+      sanitize.TSAN_OPTIONS = "exitcode=97:halt_on_error=1";
+    }
     const child = spawn(process.execPath, [MAIN, ...args], {
       cwd: ROOT,
       env: { ...process.env, ICHOR_STRICT_C: "1", ...sanitize },
@@ -187,7 +195,7 @@ async function runTest(t) {
     if (r.timedOut) return `timed out after ${TIMEOUT_MS / 1000}s`;
     if (r.status === 101) return `internal compiler error:\n${indent(clip(r.stderr))}`;
     if (r.signal) return `killed by ${r.signal}\n${indent(clip(r.stderr))}`;
-    if (asan && (r.status === 97 || /ERROR: (Address|Leak)Sanitizer|runtime error:/.test(r.stderr))) {
+    if ((asan || tsan) && (r.status === 97 || /(ERROR|WARNING): (Address|Leak|Thread)Sanitizer|runtime error:/.test(r.stderr + r.stdout))) {
       return `sanitizer report\n${indent(clip(r.stderr, 4000))}`;
     }
     return null;

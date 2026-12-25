@@ -1,0 +1,21 @@
+//! panic: already running
+struct S { f: fn(S) -> u64 }
+fn main() uses Console {
+    var items = ["aaaaaaaaaaaaaaaaaaaa" + "1"]
+    var depth = 0
+    let body = (s: S) => {
+        depth += 1
+        var total: u64 = 0
+        if depth < 2 {
+            for x in &items {
+                total += (s.f)(s)
+                total += x.len()
+            }
+        } else {
+            items.push("z" + "z")
+        }
+        total
+    }
+    let s = S { f: body }
+    println("{(s.f)(s)}")
+}

@@ -50,6 +50,8 @@ export function checkFrozen(
       case "Call":
       case "Builtin":
       case "IfaceCall":
+      case "CallValue":
+        if (e.kind === "CallValue") visit(e.callee, false);
         for (const a of e.args) visit(a.expr, a.mode === "inout");
         return;
       case "Block":
@@ -66,6 +68,27 @@ export function checkFrozen(
           } else visit(s.expr, false);
         }
         if (e.tail) visit(e.tail, false);
+        return;
+      // `match &x`, `if let P = &x`, `while let P = &x`: the arms may change `x`
+      case "Match":
+        visit(e.scrut, e.mode === "ref");
+        for (const a of e.arms) {
+          if (a.guard) visit(a.guard, false);
+          visit(a.body, false);
+        }
+        return;
+      case "IfLet":
+        visit(e.scrut, e.mode === "ref");
+        visit(e.then, false);
+        if (e.else) visit(e.else, false);
+        return;
+      case "WhileLet":
+        visit(e.scrut, e.mode === "ref");
+        visit(e.body, false);
+        return;
+      case "With":
+        for (const b of e.bindings) visit(b.handler, b.byRef);
+        visit(e.body, false);
         return;
       case "ForEach":
         visit(e.iter, e.byRef);

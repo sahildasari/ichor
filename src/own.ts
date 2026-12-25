@@ -28,7 +28,8 @@
 //   Own.expr(e, "own")                    "this expression moves the place `e`"
 
 import type { Span, Diagnostics } from "./diag.ts";
-import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, PlacePath } from "./tast.ts";
+import { ice } from "./diag.ts";
+import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, PlacePath, TTask } from "./tast.ts";
 import { isPlace, placePath, pathsOverlap, childExprs } from "./tast.ts";
 import type { Type } from "./types.ts";
 import { prune, isCopy } from "./types.ts";
@@ -547,12 +548,27 @@ export class Own {
       case "FnRef":
         return;
       case "CallValue":
-        // the callee is borrowed for the call; the arguments follow their parameter modes
-        this.expr(e.callee, "read");
-        this.operands(e.args);
+        this.callValue(e);
         return;
       case "Closure":
         this.closure(e);
+        return;
+      // ---- structured concurrency (SPEC.md §11); see check_task.ts
+      case "Group": {
+        const mark = this.frozen.length;
+        for (const l of e.frozen ?? []) {
+          this.frozen.push({ path: { root: l, path: [] }, mode: "read", code: "E0411", why: "a task of this `group` borrows it until the block ends" });
+        }
+        this.expr(e.body, inner);
+        this.frozen.length = mark;
+        return;
+      }
+      case "Spawn":
+        this.task(e.task, "discard");
+        return;
+      case "Gather":
+      case "First":
+        for (const t of e.tasks) this.task(t, "own");
         return;
       // ---- errors (SPEC.md §8); the emitter side is emit_errors.ts
       case "Raise":
@@ -617,10 +633,33 @@ export class Own {
         return;
       }
       default:
-        // a node kind this pass does not know yet (added by another part of the compiler):
-        // its operands are read
-        for (const c of childExprs(e)) this.expr(c, "read");
+        // every node kind must say how it uses its operands: a new one that moves or modifies
+        // something must not be walked as if it only read (`e` is `never` here)
+        ice(`the ownership pass does not know the node kind ${(e as TExpr).kind}`, (e as TExpr).span);
     }
+  }
+
+  /**
+   * A call of a function value. The callee is borrowed until the call returns (the code that
+   * runs is the value's own, with its environment), so no argument may move, replace or
+   * modify it: `(h.f)({ h = other; 1 })` would call into a destroyed environment.
+   */
+  private callValue(e: Extract<TExpr, { kind: "CallValue" }>): void {
+    this.expr(e.callee, "read");
+    const path = placePath(e.callee);
+    if (path === null || (e.callee.kind === "Local" && this.plainFn.has(e.callee.local))) {
+      this.operands(e.args);
+      return;
+    }
+    const mark = this.frozen.length;
+    this.frozen.push({
+      path,
+      mode: "read",
+      code: "E0410",
+      why: `\`${text(e.callee)}\` is being called: it is borrowed until the call returns`,
+    });
+    this.operands(e.args);
+    this.frozen.length = mark;
   }
 
   /**
@@ -648,6 +687,21 @@ export class Own {
     inner.body(e.body, e.params, "own");
   }
 
+  /** A task borrows what it captures; it may run beside others, so it never moves a capture out. */
+  private task(t: TTask, ctx: Ctx): void {
+    for (const c of t.captures) this.use({ kind: "Local", local: c.local, type: c.local.type, span: t.span }, "read");
+    const inner = new Own(this.diags);
+    inner.silent = this.silent;
+    inner.plainFn = this.plainFn;
+    inner.capturedVars = new Set(t.captures.map((c) => c.local));
+    if (this.observer !== null) {
+      inner.observer = (l, access, span) => {
+        if (!inner.declared.has(l)) this.observer?.(l, access, span);
+      };
+    }
+    inner.body(t.body, [], ctx);
+  }
+
   /**
    * The operands of one call or operator, in evaluation order. A place passed by reference is
    * borrowed until the call is made: later operands may not modify or move it (E0410), and it
@@ -656,6 +710,8 @@ export class Own {
   private operands(args: TArg[]): void {
     const mark = this.frozen.length;
     const refs: TExpr[] = [];
+    /** what the borrowing closures among the operands point at until the call returns */
+    const loans: { local: LocalVar; span: Span }[] = [];
     /** a place passed by reference, unless it was dead already (reported where it is used) */
     const borrow = (e: TExpr): void => {
       const root = placePath(e)?.root;
@@ -675,6 +731,11 @@ export class Own {
         continue;
       }
       this.expr(e, "read");
+      if (e.kind === "Closure" && !e.escaping) {
+        for (const c of e.captures) {
+          if (!copies(c.local.type) && !this.st.moved.has(c.local)) loans.push({ local: c.local, span: e.span });
+        }
+      }
       const path = placePath(e);
       if (path !== null && !copies(e.type)) {
         borrow(e);
@@ -687,6 +748,17 @@ export class Own {
       }
     }
     this.frozen.length = mark;
+    for (const { local, span } of loans) {
+      const info = this.st.moved.get(local);
+      if (info && this.st.reachable) {
+        this.err(
+          "E0401",
+          `use of moved value \`${local.name}\`: this closure borrows it, and a later operand of the call moves it`,
+          span,
+          `moved on line ${line(info.span)}`,
+        );
+      }
+    }
     for (const e of refs) {
       const root = placePath(e)!.root;
       const info = this.st.moved.get(root);

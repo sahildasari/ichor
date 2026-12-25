@@ -3,7 +3,10 @@
 #include "ic_rt.h"
 
 #include <dirent.h>
+#include <pthread.h>
 #include <errno.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -22,6 +25,36 @@ static jmp_buf *ic_fail_jmp = &ic_test_jmp;
 static ic_str ic_test_detail = {0, 0, 0};
 /* console output captured while a test runs */
 static ic_str ic_test_output = {0, 0, 0};
+/* Tasks print and fail too (SPEC.md section 11): guards the captured output. */
+static pthread_mutex_t ic_output_mu = PTHREAD_MUTEX_INITIALIZER;
+/* Set by programs that start tasks: each test runs in a process of its own, because a panic
+ * on a task's thread cannot be caught and unwound into the runner. */
+static bool (*ic_on_task_thread)(void) = NULL;
+static size_t (*ic_live_tasks)(void) = NULL;
+static const char *ic_test_name = "";
+
+void ic_test_isolate(bool (*on_task_thread)(void), size_t (*live_tasks)(void)) {
+  ic_on_task_thread = on_task_thread;
+  ic_live_tasks = live_tasks;
+}
+
+static void ic_print_indented(ic_str s, const char *indent);
+
+static void ic_capture(ic_str s, bool newline) {
+  pthread_mutex_lock(&ic_output_mu);
+  ic_str_push(&ic_test_output, s);
+  if (newline) ic_str_push_bytes(&ic_test_output, "\n", 1);
+  pthread_mutex_unlock(&ic_output_mu);
+}
+
+static void ic_report_failure(const char *name) {
+  printf("FAIL %s\n", name);
+  ic_print_indented(ic_test_detail, "    ");
+  if (ic_test_output.len) {
+    fputs("    output:\n", stdout);
+    ic_print_indented(ic_test_output, "      ");
+  }
+}
 
 /* ------------------------------------------------------------------ allocation */
 
@@ -622,7 +655,7 @@ void ic_show_unit(ic_str *out, ic_unit v) {
 
 void ic_print(ic_str s) {
   if (ic_in_test) {
-    ic_str_push(&ic_test_output, s);
+    ic_capture(s, false);
     return;
   }
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
@@ -630,8 +663,7 @@ void ic_print(ic_str s) {
 
 void ic_println(ic_str s) {
   if (ic_in_test) {
-    ic_str_push(&ic_test_output, s);
-    ic_str_push_bytes(&ic_test_output, "\n", 1);
+    ic_capture(s, true);
     return;
   }
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
@@ -640,8 +672,7 @@ void ic_println(ic_str s) {
 
 void ic_eprintln(ic_str s) {
   if (ic_in_test) {
-    ic_str_push(&ic_test_output, s);
-    ic_str_push_bytes(&ic_test_output, "\n", 1);
+    ic_capture(s, true);
     return;
   }
   fflush(stdout);
@@ -687,7 +718,10 @@ static bool ic_rand_seeded = false;
 
 static uint64_t ic_rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
 
+static pthread_mutex_t ic_rand_mu = PTHREAD_MUTEX_INITIALIZER;
+
 uint64_t ic_random_u64(void) {
+  pthread_mutex_lock(&ic_rand_mu);
   if (!ic_rand_seeded) {
     FILE *f = fopen("/dev/urandom", "rb");
     bool ok = f != NULL && fread(ic_rand_state, sizeof ic_rand_state, 1, f) == 1;
@@ -713,6 +747,7 @@ uint64_t ic_random_u64(void) {
   s[0] ^= s[3];
   s[2] ^= t;
   s[3] = ic_rotl(s[3], 45);
+  pthread_mutex_unlock(&ic_rand_mu);
   return result;
 }
 
@@ -782,15 +817,28 @@ _Noreturn void ic_exit(int32_t code) {
 /* ------------------------------------------------------------------ panics and asserts */
 
 static _Noreturn void ic_fail(ic_str msg, const char *loc, bool is_panic) {
+  /* one failing thread reports; the others that fail meanwhile wait here until the exit */
+  static pthread_mutex_t fail_mu = PTHREAD_MUTEX_INITIALIZER;
+  bool on_task = ic_on_task_thread != NULL && ic_on_task_thread();
   if (ic_in_test) {
+    if (on_task) pthread_mutex_lock(&fail_mu);
     ic_test_detail.len = 0;
     if (is_panic) ic_push_cstr(&ic_test_detail, "panic: ");
     ic_str_push(&ic_test_detail, msg);
     ic_push_cstr(&ic_test_detail, "\n  at ");
     ic_push_cstr(&ic_test_detail, loc);
     ic_push_cstr(&ic_test_detail, "\n");
+    /* A task cannot unwind into the runner, and a property trap cannot be left while tasks
+     * still use this thread's stack: report and end the test's process. */
+    if (on_task || (ic_on_task_thread != NULL && ic_fail_jmp != &ic_test_jmp && ic_live_tasks() > 0)) {
+      pthread_mutex_lock(&ic_output_mu);
+      ic_report_failure(ic_test_name);
+      fflush(stdout);
+      _exit(1);
+    }
     longjmp(*ic_fail_jmp, 1);
   }
+  pthread_mutex_lock(&fail_mu);
   fflush(stdout);
   fprintf(stderr, "panic: %.*s\n  at %s\n", (int)msg.len, (const char *)msg.ptr, loc);
   exit(70);
@@ -1117,6 +1165,25 @@ static void ic_print_indented(ic_str s, const char *indent) {
   }
 }
 
+static bool ic_run_test(const ic_test_case *test) {
+  ic_test_detail.len = 0;
+  ic_test_output.len = 0;
+  ic_test_name = test->name;
+  ic_in_test = true;
+  /* volatile: read after longjmp */
+  volatile bool ok = true;
+  if (setjmp(ic_test_jmp) == 0) {
+    test->fn();
+  } else {
+    ok = false;
+  }
+  ic_in_test = false;
+  if (ok) printf("ok   %s\n", test->name);
+  else ic_report_failure(test->name);
+  fflush(stdout);
+  return ok;
+}
+
 int ic_test_main(int argc, char **argv, const ic_test_case *cases, int count) {
   const char *filter = NULL;
   for (int i = 1; i < argc; i++) {
@@ -1125,28 +1192,27 @@ int ic_test_main(int argc, char **argv, const ic_test_case *cases, int count) {
   int passed = 0, failed = 0;
   for (int i = 0; i < count; i++) {
     if (filter && !strstr(cases[i].name, filter)) continue;
-    ic_test_detail.len = 0;
-    ic_test_output.len = 0;
-    ic_in_test = true;
-    /* volatile: read after longjmp */
-    volatile bool ok = true;
-    if (setjmp(ic_test_jmp) == 0) {
-      cases[i].fn();
-    } else {
-      ok = false;
+    if (ic_on_task_thread == NULL) {
+      if (ic_run_test(&cases[i])) passed++;
+      else failed++;
+      continue;
     }
-    ic_in_test = false;
-    if (ok) {
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+      bool ok = ic_run_test(&cases[i]);
+      fflush(stdout);
+      _exit(ok ? 0 : 1);
+    }
+    int status = 0;
+    while (child > 0 && waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    if (child > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0) {
       passed++;
-      printf("ok   %s\n", cases[i].name);
     } else {
       failed++;
-      printf("FAIL %s\n", cases[i].name);
-      ic_print_indented(ic_test_detail, "    ");
-      if (ic_test_output.len) {
-        fputs("    output:\n", stdout);
-        ic_print_indented(ic_test_output, "      ");
-      }
+      if (child < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 1)
+        printf("FAIL %s\n    the test process crashed\n", cases[i].name);
     }
     fflush(stdout);
   }

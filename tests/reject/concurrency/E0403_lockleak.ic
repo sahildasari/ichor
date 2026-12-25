@@ -1,0 +1,2 @@
+//! error: E0403
+fn main() { let m = Mutex.new([1]); var out: List<i64> = List.new(); m.lock(x => { out = x }) }

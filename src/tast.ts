@@ -132,9 +132,24 @@ export type TExpr =
   // ---- capabilities (SPEC.md §9)
   | (Node & { kind: "IfaceCall"; iface: InterfaceInfo; method: FnInfo; args: TArg[] }) // `Interface.method(args)`
   | (Node & { kind: "With"; bindings: TWithBinding[]; body: TExpr })
+  // ---- structured concurrency (SPEC.md §11), see check_task.ts / emit_task.ts
+  // `frozen` (set by check_task.ts): the variables tasks borrow, read-only for the whole block
+  | (Node & { kind: "Group"; body: TExpr; frozen?: LocalVar[] })
+  | (Node & { kind: "Spawn"; task: TTask })
+  | (Node & { kind: "Gather"; tasks: TTask[] }) // a fallible operand if a task has errors
+  | (Node & { kind: "First"; tasks: TTask[] })
   | (Node & { kind: "Error" }); // placeholder after a reported error; never reaches the emitter
 
 export type TBlock = Node & { kind: "Block"; stmts: TStmt[]; tail: TExpr | null };
+
+/** The body of one task: a thread that borrows (bit copies of) the variables it uses. */
+export interface TTask {
+  body: TExpr;
+  captures: Capture[];
+  /** non-empty: `body` is a fallible operand (an element of `gather`) */
+  errors: Type[];
+  span: Span;
+}
 
 /** A variable of an enclosing body that a closure uses. */
 export interface Capture {
@@ -359,5 +374,12 @@ export function childExprs(e: TExpr): TExpr[] {
       return e.args.map((a) => a.expr);
     case "With":
       return [...e.bindings.map((b) => b.handler), e.body];
+    case "Group":
+      return [e.body];
+    case "Spawn":
+      return [e.task.body];
+    case "Gather":
+    case "First":
+      return e.tasks.map((t) => t.body);
   }
 }

@@ -8,7 +8,7 @@
 // concrete, which is how instances of the functions it calls get requested in turn.
 // After this stage no `param` type exists; the emitter never substitutes.
 
-import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, FieldInitT } from "./tast.ts";
+import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, FieldInitT, TTask } from "./tast.ts";
 import type { Type, FnInfo, Subst } from "./types.ts";
 import { makeSubst, substType } from "./types.ts";
 
@@ -163,6 +163,13 @@ class Mono {
         };
       case "IfaceCall":
         return { ...e, type, args: this.args(e.args) };
+      case "Group":
+        return { ...e, type, body: this.expr(e.body) };
+      case "Spawn":
+        return { ...e, type, task: this.task(e.task) };
+      case "Gather":
+      case "First":
+        return { ...e, type, tasks: e.tasks.map((t) => this.task(t)) };
       case "With":
         return {
           ...e,
@@ -171,6 +178,11 @@ class Mono {
           body: this.expr(e.body),
         };
     }
+  }
+
+  private task(t: TTask): TTask {
+    const captures = t.captures.map((c) => ({ local: this.local(c.local), mutated: c.mutated }));
+    return { body: this.expr(t.body), captures, errors: t.errors.map((x) => this.type(x)), span: t.span };
   }
 
   private arm(a: TArm): TArm {

@@ -1,0 +1,2 @@
+//! error: E0403
+fn main() { let s = "a" + "b"; let c: Channel<str> = Channel.new(0); group { spawn { c.send(s) else {} } } }

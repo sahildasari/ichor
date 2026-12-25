@@ -30,10 +30,12 @@ export interface EScope {
   defers: TExpr[];
   /** loop scopes: the variable that receives the value of `break value` */
   breakVar: string | null;
+  /** the block of a `group`: its `ic_group` variable, waited for before anything is destroyed */
+  group: string | null;
 }
 
 export function newScope(kind: EScope["kind"], parent: EScope | null): EScope {
-  return { kind, parent, locals: [], temps: [], owned: [], defers: [], breakVar: null };
+  return { kind, parent, locals: [], temps: [], owned: [], defers: [], breakVar: null, group: null };
 }
 
 export function enterScope(f: FnGen, kind: EScope["kind"]): EScope {
@@ -45,7 +47,12 @@ export function enterScope(f: FnGen, kind: EScope["kind"]): EScope {
  * The single place where code for leaving a scope is generated: the deferred expressions, last
  * registered first, then the drops of what the scope still owns (emit_own.ts).
  */
-export function emitScopeExit(f: FnGen, scope: EScope): void {
+export function emitScopeExit(f: FnGen, scope: EScope, failing = false): void {
+  // the tasks borrow from this scope: they end first (and are cancelled if an error is leaving)
+  if (scope.group !== null) {
+    if (failing) f.line(`ic_group_cancel(&${scope.group});`);
+    f.line(`ic_group_wait(&${scope.group});`);
+  }
   for (let i = scope.defers.length - 1; i >= 0; i--) {
     // a deferred expression gets a scope of its own: its temporaries die with it
     const saved = f.scope;
@@ -71,12 +78,12 @@ export function leaveScope(f: FnGen, reachable = true): void {
  * Emits the exit code of every scope from the innermost up to and including `target`, without
  * leaving them (the jump statement that follows does that). Used by break/continue/return.
  */
-export function unwindTo(f: FnGen, target: EScope): void {
+export function unwindTo(f: FnGen, target: EScope, failing = false): void {
   const start = f.scope;
   for (let s: EScope | null = start; s !== null; s = s.parent) {
     // a defer being run must not see itself again: run the exit code in the parent's context
     f.scope = s.parent ?? s;
-    emitScopeExit(f, s);
+    emitScopeExit(f, s, failing);
     if (s === target) break;
   }
   f.scope = start;

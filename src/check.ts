@@ -8,7 +8,7 @@
 //   check_control.ts  blocks, if, match, loops, break/continue/return
 //   check_stmt.ts     let, assignment, assert, defer
 //   check_pattern.ts  patterns;  exhaust.ts  exhaustiveness
-//   check_unimpl.ts   constructs that parse but are rejected with E0999 for now
+//   check_task.ts     group / spawn / gather / first, and data-race freedom
 // Each module exports a table of handlers keyed by AST node kind; they are merged below.
 
 import type { Span } from "./diag.ts";
@@ -25,7 +25,7 @@ import {
 import { exprHandlers as basicHandlers } from "./check_expr.ts";
 import { exprHandlers as callHandlers } from "./check_call.ts";
 import { exprHandlers as controlHandlers } from "./check_control.ts";
-import { exprHandlers as unimplHandlers } from "./check_unimpl.ts";
+import { exprHandlers as taskHandlers, checkTasks } from "./check_task.ts";
 import { exprHandlers as closureHandlers } from "./check_closure.ts";
 import { exprHandlers as iterHandlers } from "./check_iter.ts";
 import { implementsTrait } from "./traits.ts";
@@ -35,6 +35,7 @@ import { stmtHandlers } from "./check_stmt.ts";
 import { resolveType } from "./check_types.ts";
 import { checkOwnership } from "./own.ts";
 import "./builtins_coll.ts"; // registers the List/Map/Set/Box built-ins
+import "./builtins_conc.ts"; // registers the Channel/Mutex/Atomic built-ins
 
 export type ExprHandler<K extends A.Expr["kind"]> = (
   cx: Checker,
@@ -54,7 +55,7 @@ function exprHandlers(): ExprHandlers {
     ...basicHandlers,
     ...callHandlers,
     ...controlHandlers,
-    ...unimplHandlers,
+    ...taskHandlers,
     ...errorHandlers,
     ...capHandlers,
     ...closureHandlers,
@@ -103,6 +104,10 @@ export interface BodyCx {
   closure?: { escaping: boolean };
   /** set in the body of a `prop` itself (not in its closures): `assume` is allowed */
   inProp?: boolean;
+  /** lexically inside a `group` block: `spawn` is allowed (check_task.ts) */
+  group?: boolean;
+  /** the body of a task: it cannot raise */
+  task?: boolean;
 }
 
 /** A type argument or element type still to be inferred; E0304 if the statement ends first. */
@@ -568,6 +573,7 @@ export class Checker {
       te = this.coerce(this.checkExpr(block, ret), ret);
     }
     this.finishInference();
+    if (this.diags.errorCount() === errorsBefore) checkTasks(this, te);
     // ownership (SPEC.md §6) is checked on bodies that are otherwise correct
     if (this.diags.errorCount() === errorsBefore) {
       const fn = this.body?.fn ?? null;

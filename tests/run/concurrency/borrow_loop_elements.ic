@@ -1,0 +1,26 @@
+// Tasks borrow elements of a list and a match binding that live outside the group.
+struct Job { name: str, size: i64 }
+
+fn work(out: Channel<str>, name: str, size: i64) {
+    out.send("{name}:{size}") else {}
+}
+
+fn main() {
+    let jobs = [Job { name: "a" + "1", size: 1 }, Job { name: "b" + "2", size: 2 }]
+    let extra: str? = Some("z" + "9")
+    let out: Channel<str> = Channel.new(0)
+    group {
+        for j in jobs { spawn work(out, j.name, j.size) }
+        match extra {
+            Some(x) => spawn work(out, x, 3),
+            None => {},
+        }
+        let local = "top" + "level"
+        spawn work(out, local, 4)
+    }
+    out.close()
+    var got: List<str> = List.new()
+    for line in out { got.push(line.clone()) }
+    got.sort()
+    println("{got}")
+}

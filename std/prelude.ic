@@ -764,3 +764,27 @@ impl Random for SeededRandom {
         z ^ (z >> 31)
     }
 }
+
+// ---------------------------------------------------------------- concurrency (SPEC.md §11)
+
+impl<T> Channel<T> {
+    // on failure (closed, or the task was cancelled) the value is destroyed
+    pub fn send(self, own v: T) ! Closed {
+        if !self.__send(v) { raise Closed }
+    }
+
+    pub fn recv(self) -> T ! Closed {
+        self.__recv() else raise Closed
+    }
+
+    pub fn try_recv(self) -> T? { self.__try_recv() }
+}
+
+impl<T> Mutex<T> {
+    pub fn lock<R>(self, f: fn(inout T) -> R) -> R {
+        var slot = self.__lock()
+        let r = f(&*slot)
+        self.__unlock(slot)
+        r
+    }
+}

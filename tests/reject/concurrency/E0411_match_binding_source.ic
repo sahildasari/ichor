@@ -1,0 +1,12 @@
+//! error: E0411
+fn look(s: str) {}
+fn main() {
+    var o: str? = Some("a" + "b")
+    match o {
+        Some(v) => group {
+            spawn look(v)
+            o = None
+        },
+        None => {},
+    }
+}

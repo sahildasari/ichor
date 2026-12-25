@@ -578,6 +578,9 @@ test "bump counts up" {
   inaccessible inside `body` (`E0411`) and usable again afterwards.
 - Several at once: `with A = a, B = &b { ... }`. Each interface at most once (`E0202`), and
   two `&place` handlers of one `with` must not overlap (`E0410`).
+- **Callbacks into a handler:** a method parameter of `fn` type may receive a closure that
+  calls the same handler. While such a method runs, calling an `inout self` method of that
+  handler panics; `self` methods are fine.
 - **Scoping is lexical.** A closure uses the handlers that were in scope where the closure was
   written. An impl method may itself declare `uses`; it sees the handlers in scope at the
   `with` that installed it (so `with Store = Logged { ... }` can wrap an outer `Store`).
@@ -651,6 +654,12 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
   may read and (escaping, or mutably borrowing) modify a captured variable but never move it
   out (`E0403`). A function value with captures is a move type like any other: `let g = f`
   moves `f`.
+- **Borrowed for the call:** a call of a function value borrows the value until it returns,
+  so no argument may move, replace or modify it (`E0410`). What a non-escaping closure
+  borrows may not be moved by a later argument of the same call (`E0401`).
+- **No re-entry while mutating:** an escaping closure that modifies a captured value which
+  owns memory panics if it is called again while it is running (possible only by handing a
+  value that holds the closure to the closure itself).
 - **Effects of non-escaping closures are charged to the enclosing function:** inside a closure
   literal passed to a non-escaping parameter, capabilities are checked against the enclosing
   function, so `xs.each(x => println(x))` works in any function that `uses Console`.
@@ -780,13 +789,29 @@ let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest
   error is the result.
 - `first { e1, e2, ... }` — all expressions have the same type. Yields the first result;
   cancels and awaits the others.
+- A task borrows storage that must last as long as its `group`: a move-type variable it
+  captures is declared outside the group or directly in the group block, or is a loop or match
+  binding that borrows from such a variable (which is then frozen too). Anything declared deeper
+  is `E0411`. A `group` has the value of its block.
+- A task may not capture a value that holds a function value (`E0421`): calling one can change
+  what it captured. Generic functions are checked with their type arguments.
+- A task body cannot fail (`?` / `raise` in it is `E0501`); only an element of `gather` may be a
+  fallible call. `spawn` may not appear in a `defer`, a closure or a task body (`E0520`).
+- Leaving a `group` block waits for its tasks; leaving it with an error (`?`, `raise`) cancels
+  them first. A panic in any task ends the program (in `ichor test`, the test: programs that
+  start tasks run each test in a process of its own). In a `prop`, such a panic is reported without
+  shrinking or a seed, as is any failure while tasks of the property are still running.
 - **Cancellation is cooperative.** `cancelled() -> bool` reports whether the current task was
   cancelled. `Clock.sleep` returns early when cancelled. Blocking `Channel` operations
   raise `Closed` when cancelled.
 - `Channel<T>`: `Channel.new(capacity: u64)` (0 = unbounded); `send(self, own v: T) ! Closed`;
   `recv(self) -> T ! Closed`; `try_recv(self) -> T?`; `close(self)`. `clone()` gives another
   handle to the same channel. `for x in ch` receives until closed.
-- `Mutex<T>`: `Mutex.new(own v: T)`; `m.lock(f: fn(inout T) -> R) -> R`.
+- `Mutex<T>`: `Mutex.new(own v: T)`; `m.lock(f: fn(inout T) -> R) -> R`. The closure
+  passed to `lock` cannot fail (E0501): return a `Result` or an `Option` from it instead.
+- `for x in ch` holds a handle of its own, so `ch` is not frozen. `clone()` of a `Mutex<T>` or
+  `Atomic` (or of a value holding one) makes a new, independent cell. None of the three has
+  `Eq`, `Show`, `Ord`, `Hash` or `Default`.
 - `Atomic`: `Atomic.new(v: i64)`, `load()`, `store(v)`, `add(v) -> i64` (returns the new value).
 
 ---

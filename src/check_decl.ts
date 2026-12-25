@@ -22,6 +22,7 @@ import {
 } from "./check_traits.ts";
 import { checkEscapes } from "./check_closure.ts";
 import { noteParamType } from "./check_fnuses.ts";
+import { checkShareable } from "./check_task.ts";
 import type {
   Type, FnInfo, StructInfo, EnumInfo, ConstInfo, ModuleInfo, Program, NominalInfo, FieldInfo, VariantInfo,
   TypeParam, ItemInfo, AliasInfo, AppName, InterfaceInfo, IfaceImpl,
@@ -111,6 +112,7 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
   for (const d of decls) d.recursion();
   for (const d of decls) d.constants();
   for (const d of decls) d.bodies();
+  checkShareable(cx, program.modules);
   decls.find((d) => d.mod === entry)!.entry();
   // needs complete, error-free bodies: an erroneous call has no meaningful type arguments
   if (!diags.hasErrors()) checkInstances(cx, program);

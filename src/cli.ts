@@ -15,7 +15,7 @@ import { writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, chmodSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { constants as osConstants } from "node:os";
+import { constants as osConstants, machine } from "node:os";
 import { InternalError, renderDiagnostic } from "./diag.ts";
 import type { Diagnostics } from "./diag.ts";
 import { astToJson } from "./ast.ts";
@@ -115,9 +115,14 @@ function oneFile(a: Args, cmd: string): string {
   return a.positional[0]!;
 }
 
+/** ThreadSanitizer (gcc 13) refuses some randomised address layouts: run its programs without ASLR. */
+function program(exe: string, args: string[]): [string, string[]] {
+  return process.env.ICHOR_SANITIZE === "thread" ? ["setarch", [machine(), "-R", exe, ...args]] : [exe, args];
+}
+
 /** Runs a compiled program with inherited stdio; returns the exit status to pass on. */
 function execute(exe: string, args: string[]): number {
-  const r = spawnSync(exe, args, { stdio: "inherit" });
+  const r = spawnSync(...program(exe, args), { stdio: "inherit" });
   if (r.error) throw new BuildError(`cannot run the compiled program: ${r.error.message}`);
   if (r.signal) {
     err(`error: the program was terminated by ${r.signal}\n`);
@@ -170,7 +175,7 @@ function cmdTest(a: Args): number {
     const args = a.filter !== null ? ["-k", a.filter] : [];
     if (a.seed !== null) args.push("--seed", a.seed);
     if (a.cases !== null) args.push("--cases", a.cases);
-    const r = spawnSync(exe, args, {
+    const r = spawnSync(...program(exe, args), {
       encoding: "utf8",
       stdio: ["inherit", "pipe", "inherit"],
       maxBuffer: 1 << 28,
