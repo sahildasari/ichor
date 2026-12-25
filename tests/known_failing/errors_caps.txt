@@ -1,0 +1,89 @@
+tests/spec/itest/errors_caps/buffer_console_replaces_console.ic # not implemented yet: `else` fallbacks on fallible and optional values
+tests/spec/itest/errors_caps/escaping_error_fails_the_test.ic # not implemented yet: error sets (`! E`)
+tests/spec/itest/errors_caps/fake_clock_sleep_advances_time.ic # not implemented yet: `with` handlers
+tests/spec/itest/errors_caps/fake_env_starts_empty.ic # not implemented yet: `else` fallbacks on fallible and optional values
+tests/spec/itest/errors_caps/memfs_missing_file_raises_io_error.ic # not implemented yet: `else` fallbacks on fallible and optional values
+tests/spec/itest/errors_caps/memfs_write_read_append_remove.ic # not implemented yet: error sets (`! E`)
+tests/spec/itest/errors_caps/question_mark_in_test_bodies.ic # not implemented yet: error sets (`! E`)
+tests/spec/itest/errors_caps/seeded_random_is_repeatable.ic # not implemented yet: the `List` type
+tests/spec/itest/errors_caps/two_host_doubles_in_one_with.ic # not implemented yet: error sets (`! E`)
+tests/spec/itest/errors_caps/with_handler_in_tests.ic # not implemented yet: interfaces
+tests/spec/panic/errors_caps/catch_arm_panics.ic # not implemented yet: error sets (`! E`)
+tests/spec/panic/errors_caps/overflow_in_fallible_function_is_a_panic.ic # not implemented yet: error sets (`! E`)
+tests/spec/panic/errors_caps/panic_inside_handler_method.ic # not implemented yet: interfaces
+tests/spec/panic/errors_caps/panic_not_captured_by_try.ic # not implemented yet: error sets (`! E`)
+tests/spec/panic/errors_caps/panic_not_caught_by_catch_wildcard.ic # not implemented yet: error sets (`! E`)
+tests/spec/panic/errors_caps/panic_not_caught_by_else.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/bind_fallible_to_variable.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/call_uses_function_without_uses.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/capability_call_after_with_block.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/capability_call_without_uses.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/catch_arm_raises_outside_set.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/catch_missing_error_type.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/catch_missing_variant.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/closure_for_own_parameter_uses_capability.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/else_fallback_type_mismatch.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/escaping_closure_bound_with_let.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/fallible_call_as_argument.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/impl_missing_interface_method.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/question_in_infallible_function.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/question_in_main_without_error_set.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/question_set_not_subset.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/raise_in_infallible_function.ic # not implemented yet: `raise`
+tests/spec/reject/errors_caps/raise_type_not_in_set.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/try_on_multi_type_set.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/unhandled_fallible_statement.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/unit_fallible_call_discarded.ic # not implemented yet: error sets (`! E`)
+tests/spec/reject/errors_caps/uses_function_called_outside_with.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/uses_names_a_different_interface.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/with_borrowed_place_used_in_body.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/with_handler_has_no_impl.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/with_handler_implements_other_interface.ic # not implemented yet: interfaces
+tests/spec/reject/errors_caps/with_handler_is_a_plain_value.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/by_value_handler_with_inout_methods.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/catch_arm_raises_a_different_error.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/catch_typed_bindings.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/catch_wildcard_covers_the_rest.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/closure_argument_uses_capability.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/closure_uses_handler_where_written.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/custom_clock_handler.ic # not implemented yet: trait and interface impls
+tests/spec/run/errors_caps/custom_console_handler_captures_output.ic # not implemented yet: the `List` type
+tests/spec/run/errors_caps/custom_env_handler.ic # not implemented yet: trait and interface impls
+tests/spec/run/errors_caps/defer_runs_on_raise_and_propagation.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/else_continue_and_break.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/else_default_value.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/else_fallback_is_lazy.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/else_on_option.ic # not implemented yet: the `Map` type
+tests/spec/run/errors_caps/else_raise_turns_none_into_error.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/else_return_diverges.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/error_set_order_and_duplicates.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/fallible_function_as_value.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/handler_error_propagates_through_uses_function.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/helper_println_uses_console.ic # not implemented yet: the `List` type
+tests/spec/run/errors_caps/interface_handler_by_value.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/interface_method_can_fail.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/main_propagates_unit_fallible_calls.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/main_raise_branch_not_taken.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/main_with_error_set_no_failure.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/multi_type_error_set.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/nested_with_shadows_outer.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/prelude_parse_error.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/question_mark_on_option.ic # not implemented yet: the `Option` type
+tests/spec/run/errors_caps/question_mark_on_result.ic # not implemented yet: the `Result` type
+tests/spec/run/errors_caps/question_mark_stops_at_first_failure.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/question_mark_yields_value_on_success.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/raise_and_catch_enum_variants.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/raise_has_type_never.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/same_function_under_two_handlers.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/several_handlers_in_one_with.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/struct_error_caught_by_struct_pattern.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/try_into_result.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/try_result_passed_around.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/unit_fallible_function.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/uses_clause_with_errors_and_two_interfaces.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/widen_small_set_into_larger.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/errors_caps/with_borrowed_handler_state_after_block.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/with_discharges_uses_in_plain_function.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/with_is_an_expression.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/wrapping_handler_keeps_its_own_state.ic # not implemented yet: interfaces
+tests/spec/run/errors_caps/wrapping_handler_uses_outer.ic # not implemented yet: interfaces

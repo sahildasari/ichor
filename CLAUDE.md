@@ -32,6 +32,7 @@ tests/
   reject/<area>/     must fail to compile; first line `//! error: E0401` (optionally `E0401 @LINE`)
   panic/<area>/      must compile, then panic: first line `//! panic: <substring of stderr>`; exit status 70
   itest/<area>/      run with `ichor test`; first line `//! tests: N passed, M failed`
+  parse/<area>/      must parse (`ichor parse`); an optional sibling `NAME.ast` is the expected AST JSON
   spec/{run,reject,panic,itest}/<area>/   same four kinds, written from SPEC.md by independent authors
   found/{run,reject,panic,itest}/<area>/  regression tests for bugs found by reviewers
   known_failing/<area>.txt                tests not passing yet: one repo-relative path per line, then `# reason`

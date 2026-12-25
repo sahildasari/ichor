@@ -1,0 +1,53 @@
+tests/spec/itest/data/generic_stack_of_boxes.ic # not implemented yet: generic types
+tests/spec/panic/data/let_else_panics.ic # not implemented yet: the `Option` type
+tests/spec/panic/data/list_field_index_out_of_range.ic # not implemented yet: the `List` type
+tests/spec/panic/data/recursive_enum_empty_chain.ic # not implemented yet: the `Box` type
+tests/spec/reject/data/derive_copy_enum_with_list.ic # not implemented yet: the `List` type
+tests/spec/reject/data/generic_conflicting_types.ic # not implemented yet: generic functions
+tests/spec/reject/data/import_missing_module.ic # not implemented yet: imports and modules
+tests/spec/reject/data/import_missing_name # not implemented yet: imports and modules
+tests/spec/reject/data/import_private_item # not implemented yet: imports and modules
+tests/spec/reject/data/match_guards_not_exhaustive.ic # not implemented yet: the `Option` type
+tests/spec/reject/data/match_missing_none.ic # not implemented yet: the `Option` type
+tests/spec/reject/data/move_field_out_of_read_self.ic # not implemented yet: move checking (E0401/E0403), planned with drops
+tests/spec/reject/data/recursive_through_option.ic # not implemented yet: the `Option` type
+tests/spec/reject/data/refutable_let_option.ic # not implemented yet: the `Option` type
+tests/spec/reject/data/use_after_own_self.ic # not implemented yet: move checking (E0401/E0403), planned with drops
+tests/spec/reject/data/use_after_struct_update.ic # not implemented yet: move checking (E0401/E0403), planned with drops
+tests/spec/run/data/box_basics.ic # not implemented yet: the `Box` type
+tests/spec/run/data/box_binary_tree.ic # not implemented yet: the `Box` type
+tests/spec/run/data/box_expression_tree.ic # not implemented yet: the `Box` type
+tests/spec/run/data/box_linked_list.ic # not implemented yet: the `Box` type
+tests/spec/run/data/derive_copy.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/data/derive_default.ic # not implemented yet: the `take` helper
+tests/spec/run/data/derive_hash.ic # not implemented yet: the `Map` type
+tests/spec/run/data/derive_ord.ic # not implemented yet: the `Ordering` type
+tests/spec/run/data/derive_show_enum.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/data/derive_show_nested.ic # not implemented yet: the `Box` type
+tests/spec/run/data/enum_tuple_variants.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/data/enum_variant_rest_pattern.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/data/generic_bounds.ic # not implemented yet: generic functions
+tests/spec/run/data/generic_enum.ic # not implemented yet: generic types
+tests/spec/run/data/generic_explicit_args.ic # not implemented yet: generic functions
+tests/spec/run/data/generic_function_inference.ic # not implemented yet: generic functions
+tests/spec/run/data/generic_struct.ic # not implemented yet: generic types
+tests/spec/run/data/generic_tree.ic # not implemented yet: generic types
+tests/spec/run/data/if_let_else.ic # not implemented yet: the `Option` type
+tests/spec/run/data/if_let_struct_variant.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/data/import_as # not implemented yet: imports and modules
+tests/spec/run/data/import_chain # not implemented yet: imports and modules
+tests/spec/run/data/import_enum_qualified # not implemented yet: imports and modules
+tests/spec/run/data/import_module # not implemented yet: imports and modules
+tests/spec/run/data/import_selective # not implemented yet: imports and modules
+tests/spec/run/data/let_else_loop_control.ic # not implemented yet: the `Option` type
+tests/spec/run/data/let_else_return.ic # not implemented yet: the `Option` type
+tests/spec/run/data/method_on_nested_place.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/data/pattern_guard.ic # not implemented yet: the `Option` type
+tests/spec/run/data/pattern_nested.ic # not implemented yet: the `Option` type
+tests/spec/run/data/recursive_option_box.ic # not implemented yet: the `Option` type
+tests/spec/run/data/recursive_via_list.ic # not implemented yet: the `List` type
+tests/spec/run/data/struct_update_moves.ic # not implemented yet: the `List` type
+tests/spec/run/data/tuple_basics.ic # not implemented yet: the `List` type
+tests/spec/run/data/tuple_in_collections.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/data/type_alias.ic # not implemented yet: the `List` type
+tests/spec/run/data/while_let_pop.ic # not implemented yet: list literals and the `List` type

@@ -1,0 +1,94 @@
+tests/spec/itest/stdlib/library_panics_fail_only_their_test.ic # not implemented yet: list literals and the `List` type
+tests/spec/itest/stdlib/list_api_asserts.ic # not implemented yet: the `List` type
+tests/spec/itest/stdlib/map_and_set_asserts.ic # not implemented yet: the `Map` type
+tests/spec/itest/stdlib/parse_with_question_mark.ic # not implemented yet: error propagation (`?`)
+tests/spec/itest/stdlib/str_asserts_with_wrong_expectations.ic # not implemented yet: `str.split` (needs `List`)
+tests/spec/panic/stdlib/list_nested_read_past_end.ic # not implemented yet: list literals and the `List` type
+tests/spec/panic/stdlib/list_read_from_empty.ic # not implemented yet: the `List` type
+tests/spec/panic/stdlib/list_read_past_end.ic # not implemented yet: list literals and the `List` type
+tests/spec/panic/stdlib/list_remove_past_end.ic # not implemented yet: list literals and the `List` type
+tests/spec/panic/stdlib/list_write_past_end.ic # not implemented yet: list literals and the `List` type
+tests/spec/panic/stdlib/map_add_assign_absent_entry.ic # not implemented yet: the `Map` type
+tests/spec/panic/stdlib/map_read_absent_entry.ic # not implemented yet: the `Map` type
+tests/spec/panic/stdlib/map_read_after_remove.ic # not implemented yet: the `Map` type
+tests/spec/panic/stdlib/option_none_forced.ic # not implemented yet: list literals and the `List` type
+tests/spec/panic/stdlib/result_err_forced.ic # not implemented yet: `try` expressions
+tests/spec/reject/stdlib/from_utf8_result_ignored.ic # not implemented yet: the `List` type
+tests/spec/reject/stdlib/insert_missing_value_argument.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/map_index_assign_through_let.ic # not implemented yet: the `Map` type
+tests/spec/reject/stdlib/map_key_requires_hash.ic # not implemented yet: the `Map` type
+tests/spec/reject/stdlib/move_out_of_list_element.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/move_out_of_map_entry.ic # not implemented yet: the `Map` type
+tests/spec/reject/stdlib/mutate_list_while_iterating.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/parse_question_mark_in_plain_main.ic # not implemented yet: error propagation (`?`)
+tests/spec/reject/stdlib/parse_result_bound_unhandled.ic # not implemented yet: `T.parse(s)` (needs error sets)
+tests/spec/reject/stdlib/pop_returns_option.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/push_wrong_element_type.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/sort_by_closure_returns_bool.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/sort_requires_ord.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/swap_overlapping_elements.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/take_requires_default.ic # not implemented yet: the `take` helper
+tests/spec/reject/stdlib/use_after_extend.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/use_after_into_iter.ic # not implemented yet: list literals and the `List` type
+tests/spec/reject/stdlib/use_after_push.ic # not implemented yet: the `List` type
+tests/spec/run/stdlib/iter_count_items.ic # not implemented yet: range values outside `for` headers and patterns
+tests/spec/run/stdlib/iter_for_moves_items.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/iter_into_iter_adapters.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/iter_range_adapters.ic # not implemented yet: range values outside `for` headers and patterns
+tests/spec/run/stdlib/iter_take_skip.ic # not implemented yet: range values outside `for` headers and patterns
+tests/spec/run/stdlib/iter_user_defined.ic # not implemented yet: trait and interface impls
+tests/spec/run/stdlib/iter_zip_enumerate.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_any_all_find_count.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_constructors.ic # not implemented yet: the `List` type
+tests/spec/run/stdlib/list_contains_index_of.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_each_captures.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_enumerate.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_extend_slice.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_first_method.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_fold_sum.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_for_borrow_and_mutate.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_get_last.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_index_read_write.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_insert_remove.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_join.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_map_filter.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_pop_until_empty.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_push_pop.ic # not implemented yet: the `List` type
+tests/spec/run/stdlib/list_reverse_swap_truncate.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_sort.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_sort_by_builtin_cmp.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_sort_by_closure.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/list_sort_by_struct_field.ic # not implemented yet: the `Ordering` type
+tests/spec/run/stdlib/map_clear_keys_values.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_counting_words.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_index_assign.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_insert_get_has.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_iteration_order.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_of_lists.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_overwrite_keeps_position.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_remove_preserves_order.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/math_constants.ic # not implemented yet: imports and modules
+tests/spec/run/stdlib/option_methods.ic # not implemented yet: the `Option` type (`T?`)
+tests/spec/run/stdlib/parse_failures.ic # not implemented yet: `else` fallbacks on fallible and optional values
+tests/spec/run/stdlib/parse_floats.ic # not implemented yet: `else` fallbacks on fallible and optional values
+tests/spec/run/stdlib/parse_integers.ic # not implemented yet: `else` fallbacks on fallible and optional values
+tests/spec/run/stdlib/parse_propagate_and_catch.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/stdlib/prelude_error_structs.ic # not implemented yet: the `Result` type
+tests/spec/run/stdlib/prelude_swap_replace.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/prelude_take_builtin_defaults.ic # not implemented yet: the `take` helper
+tests/spec/run/stdlib/prelude_take_user_default.ic # not implemented yet: trait and interface impls
+tests/spec/run/stdlib/result_from_try_parse.ic # not implemented yet: `try` expressions
+tests/spec/run/stdlib/result_methods.ic # not implemented yet: the `Result` type
+tests/spec/run/stdlib/set_insert_has_remove.ic # not implemented yet: the `Set` type
+tests/spec/run/stdlib/set_iteration_order.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/show_maps_and_sets_nested.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/show_method_and_float_forms.ic # not implemented yet: `else` fallbacks on fallible and optional values
+tests/spec/run/stdlib/show_nested_containers.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/show_structs_in_containers.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/str_chars_and_bytes.ic # not implemented yet: `str.chars` (needs `List`)
+tests/spec/run/stdlib/str_find_first_match.ic # not implemented yet: `str.find` (needs `Option`)
+tests/spec/run/stdlib/str_from_chars_and_utf8.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/stdlib/str_len_counts_bytes.ic # not implemented yet: `str.chars` (needs `List`)
+tests/spec/run/stdlib/str_lines.ic # not implemented yet: `str.lines` (needs `List`)
+tests/spec/run/stdlib/str_split_and_join.ic # not implemented yet: `str.split` (needs `List`)
+tests/spec/run/stdlib/str_split_empty_fields.ic # not implemented yet: `str.split` (needs `List`)

@@ -1,0 +1,5 @@
+tests/spec/run/basics/conversion_try.ic # not implemented yet: `T.try(x)` (needs `Option`)
+tests/spec/run/basics/main_fallible_success.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/basics/method_chain_leading_dot.ic # not implemented yet: `str.split` (needs `List`)
+tests/spec/run/basics/newline_ignored_in_brackets.ic # not implemented yet: list literals and the `List` type
+tests/spec/run/basics/string_escapes.ic # not implemented yet: `str.chars` (needs `List`)

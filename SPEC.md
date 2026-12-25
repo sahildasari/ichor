@@ -32,7 +32,10 @@ Design pillars:
 - Comments: `// line`, `/// doc line`, `/* block */` (block comments nest).
 - Keywords: `fn let var if else match for in while loop break continue return struct enum
   trait impl interface uses with raise catch import pub as const test prop assert defer
-  own inout self Self true false deriving type group spawn gather first where`.
+  own inout self Self true false deriving type group spawn gather first where try`.
+  `group`, `gather` and `first` are keywords only when directly followed by `{` at the start
+  of an expression; anywhere else they are ordinary identifiers (`xs.first()`, `let first = 1`).
+  `try` may also be used as a member name after `.` (`i64.try(x)`).
 - Integer literals: `42`, `1_000`, `0xff`, `0b1010`, `0o17`. Float literals: `1.0`, `2.5e-3`
   (a float literal always has a digit on both sides of the `.`, or an exponent).
 - Char literals: `'a'`, `'\n'`, `'\''`, `'\\'`, `'\u{1F600}'`.
@@ -240,6 +243,9 @@ Used in `match`, `if let`, `while let`, `let`, `let ... else`, `for`, closure pa
 - `match` must be exhaustive (`E0320`). An unreachable arm is a warning.
 - `if let Some(x) = e { ... } else { ... }`; `while let Some(x) = stack.pop() { ... }`.
 - `let Some(x) = e else { return }` — the `else` block must diverge (`E0321`).
+  This form needs a refutable-looking pattern. When the pattern is a plain name, `_`, or a
+  tuple of those, a trailing `else` belongs to the initialiser instead (the default of §8):
+  `let n = parse(s) else 0`.
 - `let` with a pattern that can fail and no `else` is `E0322`.
 
 ---
@@ -505,7 +511,8 @@ failing tests). Everything else must be installed with `with`.
 | `Random` | `next_u64() -> u64` | `SeededRandom` |
 
 The prelude functions `print`, `println`, `eprintln` are shorthands for the `Console` methods
-(and so need `uses Console` outside `main` and tests). `dbg(x)` prints `[file:line] x = <show>`
+(and so need `uses Console` outside `main` and tests). The shorthands accept any `Show` value
+(`println(42)` prints its `Show` text); the `Console` methods themselves take a `str`. `dbg(x)` prints `[file:line] x = <show>`
 to stderr, returns nothing, needs no capability, and is meant for debugging only.
 `exit(code: i32) -> Never` needs `uses Env`.
 
@@ -697,7 +704,7 @@ error[E0401]: use of moved value `name`
 | `E0102` | unterminated string, char or block comment |
 | `E0103` | invalid literal (bad digit, bad escape) |
 | `E0105` | identifier breaks the case rule |
-| `E0201` | unknown name (variable, function, type, module, field, method, variant) |
+| `E0201` | unknown name (variable, function, type, module, variant, or `Type.member`); a missing field or method of a *value* is `E0305` |
 | `E0202` | duplicate definition |
 | `E0203` | import not found / import of private item |
 | `E0204` | ambiguous name |
@@ -705,7 +712,7 @@ error[E0401]: use of moved value `name`
 | `E0302` | assignment to an immutable binding or through a read borrow |
 | `E0303` | wrong number of arguments or generic arguments |
 | `E0304` | cannot infer type |
-| `E0305` | not callable / no such field or method on this type |
+| `E0305` | not callable / no such field or method on a value of this type |
 | `E0306` | missing or unknown field in struct literal |
 | `E0307` | `break`/`continue` outside a loop, `return` type mismatch, or missing `main` |
 | `E0310` | lossy conversion written as `T(x)` |
