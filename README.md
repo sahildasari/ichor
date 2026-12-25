@@ -197,10 +197,10 @@ fn main() {
 ## Status
 
 <!-- STATUS:BEGIN -->
-The current version is 0.0.4, an early release. The language can still change, and there is no
-package manager or language server.
+The current version is 1.0.0, the first release. It is new and has not been used in production.
+There is no package manager or language server.
 
-What works, and is covered by the test suite (1502 tests, all passing):
+What works, and is covered by the test suite (1590 tests, all passing):
 
 - the core language: structs, enums, patterns, generics, modules, `List`, `Map`, `Set` and `str`;
 - move and borrow checking, and destruction of values on every way out of a scope;
@@ -229,14 +229,14 @@ versions of a program must print the same result before they are timed.
 
 | Program | C (ms) | Ichor (ms) | Ichor / C |
 |---|---:|---:|---:|
-| binary_trees | 221.6 | 246.2 | 1.11 |
-| fannkuch | 132.0 | 155.0 | 1.17 |
-| nbody | 192.1 | 210.8 | 1.10 |
-| sieve | 283.8 | 327.2 | 1.15 |
-| spectral_norm | 142.7 | 171.3 | 1.20 |
-| word_count | 155.6 | 358.7 | 2.31 |
+| binary_trees | 226.0 | 268.6 | 1.19 |
+| fannkuch | 133.8 | 154.9 | 1.16 |
+| nbody | 195.3 | 211.9 | 1.08 |
+| sieve | 288.7 | 329.4 | 1.14 |
+| spectral_norm | 143.8 | 172.5 | 1.20 |
+| word_count | 168.0 | 390.7 | 2.33 |
 
-Lower is better, and Ichor is slower than C in all six: by 10 to 20 percent in five of them,
+Lower is better, and Ichor is slower than C in all six: by 8 to 20 percent in five of them,
 and by a factor of 2.3 in word_count.
 
 The likely cost in the first five is the checking that C does not do: array bounds and integer
@@ -244,11 +244,10 @@ overflow are tested at run time in every build. We have not measured each check 
 
 word_count is mostly hash map work, and the two versions do not use the same map. Ichor's
 built-in `Map` hashes with SipHash and keeps insertion order. The C program has a hand-written
-table with FNV-1a, a cheaper hash. The Ichor program also looks up each repeated word twice,
-once to see whether it is there and once to add to its count. Those are the likely reasons for
-the gap; how much each contributes has not been isolated.
+table with FNV-1a, a cheaper hash. Those are the likely reasons for the gap; how much each
+contributes has not been isolated.
 
-Measured on 2026-12-25 with version 0.0.4 on an Intel Core i7-1165G7 with gcc 13.3.0. Times are
+Measured on 2026-12-25 with version 1.0.0 on an Intel Core i7-1165G7 with gcc 13.3.0. Times are
 wall clock, start-up included, best of five runs. Both sides were compiled with `-O3`; the
 Ichor build also uses link-time optimisation. To run them on your machine:
 

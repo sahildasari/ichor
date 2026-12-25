@@ -1,5 +1,5 @@
 {
- "version": "0.0.4",
+ "version": "1.0.0",
  "samples": {
   "signature": {
    "file": "publish.ic",
@@ -174,7 +174,7 @@
    "command": "ichor emit-c total.ic",
    "exit": 0,
    "code": "fn total(xs: List<u32>) -> u32 {\n    var sum: u32 = 0\n    for x in xs { sum += x }\n    sum\n}\n\nfn main() {\n    println(total([3, 4, 5]))\n}\n",
-   "output": "static inline uint32_t ic_f_main__total(ic_list *xs_242) {\n  uint32_t ic_ret;\n  {\n    uint32_t sum_243 = UINT32_C(0);\n    (void)sum_243;\n    {\n      ic_list *it0 = &(*xs_242);\n      for (uint64_t i1 = 0; i1 < it0->len; i1++) {\n        uint32_t item2 = ((uint32_t *)it0->ptr)[i1];\n        (void)item2;\n        uint32_t x_244 = item2;\n        (void)x_244;\n        {\n          sum_243 = ic_add_u32(sum_243, x_244, \"total.ic:3\");\n        }\n      }\n    }\n    ic_ret = sum_243;\n  }\n  return ic_ret;\n}\n"
+   "output": "static inline uint32_t ic_f_main__total(ic_list *xs_247) {\n  uint32_t ic_ret;\n  {\n    uint32_t sum_248 = UINT32_C(0);\n    (void)sum_248;\n    {\n      ic_list *it0 = &(*xs_247);\n      for (uint64_t i1 = 0; i1 < it0->len; i1++) {\n        uint32_t item2 = ((uint32_t *)it0->ptr)[i1];\n        (void)item2;\n        uint32_t x_249 = item2;\n        (void)x_249;\n        {\n          sum_248 = ic_add_u32(sum_248, x_249, \"total.ic:3\");\n        }\n      }\n    }\n    ic_ret = sum_248;\n  }\n  return ic_ret;\n}\n"
   },
   "hello": {
    "file": "hello.ic",

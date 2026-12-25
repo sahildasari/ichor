@@ -5,7 +5,7 @@ other sections define (conversions from §2, built-in traits from §7, host inte
 concurrency types from §11) gathered in one place.
 
 Where the specification gives a full signature, it is shown. Where it gives only a name, only
-the name is shown; the examples use those operations in the obvious way. Version 0.0.4
+the name is shown; the examples use those operations in the obvious way. Version 1.0.0
 implements everything listed here except the last section, `std.json`.
 
 Reading the signatures: a plain parameter reads its argument, `own` takes it, and `inout`
