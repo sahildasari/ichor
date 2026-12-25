@@ -21,3 +21,14 @@ Address + undefined-behaviour sanitizer: the full suite (about 4 s; an optional 
 Thread sanitizer, for the part that involves threads (creation of the per-process hash key, one map per thread); drop `--threads` to run everything under it (about 25 s):
 
     gcc -std=c11 -Wall -Wextra -O1 -g -pthread -fsanitize=thread runtime/ic_map.c runtime/tests/test_ic_map.c -o /tmp/ic_test_map_tsan && setarch -R /tmp/ic_test_map_tsan --threads
+
+## ic_tape — choice tapes, shrinking and the driver behind `prop` tests
+
+Address + undefined-behaviour sanitizer: the suite against the public API (about 4 s, 1 s of it a test that lets a generator run until the "does not terminate" panic; `IC_TAPE_TEST_SKIP_SLOW=1` skips that one, `IC_TAPE_TEST_VERBOSE=1` prints how many test calls shrinking needed), then the white-box and build-hook tests, which include `ic_tape.c` themselves and so are compiled without it:
+
+    gcc -std=c11 -Wall -Wextra -O1 -g -pthread -fsanitize=address,undefined -fno-sanitize-recover=undefined runtime/ic_tape.c runtime/tests/test_tape.c -o /tmp/ic_test_tape_asan && /tmp/ic_test_tape_asan
+    gcc -std=c11 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined runtime/tests/test_tape_internal.c -o /tmp/ic_test_tape_internal && /tmp/ic_test_tape_internal
+
+Thread sanitizer (about 8 s). `ic_tape` starts no threads and has no shared state; the suite checks exactly that, by running property tests on eight threads at once and comparing with the same runs done one after another:
+
+    gcc -std=c11 -Wall -Wextra -O1 -g -pthread -fsanitize=thread runtime/ic_tape.c runtime/tests/test_tape.c -o /tmp/ic_test_tape_tsan && setarch -R /tmp/ic_test_tape_tsan
