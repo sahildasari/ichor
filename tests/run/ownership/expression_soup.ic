@@ -1,0 +1,107 @@
+// Owned values flowing through nested expressions: every one is destroyed once, wherever
+// control goes.
+struct P { a: str, b: List<str> }
+enum E { Text(str), Two(str, str), Boxed(Box<E>), Nil }
+
+const WORD: str = "const"
+
+fn mk(s: str) -> P { P { a: s + "!", b: [s.clone()] } }
+fn id(own s: str) -> str { s }
+fn len(s: str) -> u64 { s.len() }
+fn discard(own p: P) {}
+
+fn pick(c: bool, o: Option<str>) -> str {
+    let x = if c { mk("then") } else { return "early" + "" }
+    let y = id(match o {
+        Some(s) => s + x.a,
+        None => "none" + "",
+    })
+    y
+}
+
+fn chain(e: E) -> u64 {
+    if let Text(s) = e { s.len() }
+    else if let Two(a, b) = e { a.len() + b.len() }
+    else if let Boxed(inner) = e { 100 + chain(*inner) }
+    else { 0 }
+}
+
+fn open(own e: E) -> str {
+    match e {
+        Boxed(inner) => open(*inner) + "]",
+        Text(s) | Two(s, _) => s,
+        Nil => "nil" + "",
+    }
+}
+
+fn literal_patterns(own s: str) -> str {
+    match s {
+        "a" => "was a" + "",
+        "b" | "c" => "b or c" + "",
+        other => other + "?",
+    }
+}
+
+fn search(xs: List<P>, want: str) -> Option<str> {
+    for p in xs.clone() {
+        let P { a, b } = p.clone()
+        if a == want { return Some(b.join(",")) }
+        for item in b.clone() {
+            if item == want { return Some(a) }
+        }
+    }
+    None
+}
+
+fn main() {
+    println("{pick(true, Some("s" + ""))} {pick(true, None)} {pick(false, Some("t" + ""))}")
+    println("{chain(Text("abc" + ""))} {chain(Two("a" + "", "bc" + ""))} {chain(Boxed(Box.new(Boxed(Box.new(Text("x" + ""))))))} {chain(Nil)}")
+    println("{open(Boxed(Box.new(Two("in" + "", "drop" + ""))))} {open(Nil)}")
+    println("{literal_patterns("a" + "")} {literal_patterns("c" + "")} {literal_patterns("zz" + "")}")
+    println("{search([mk("x"), mk("y")], "y!")} {search([mk("x"), mk("y")], "x")} {search([], "q")}")
+    if mk("l").a == "l!" && mk("r").b.len() > 0 || mk("never").a == "" { println("logic") }
+    assert mk("as").a == "as" + "!"
+    assert len(mk("m").a) == 2, "message " + mk("m").a
+    println("{if len(WORD) > 3 { mk("i").a } else { "x" + "" }} {match mk("j").b.pop() { Some(s) => s, None => "" + "" }}")
+    let d = P { a: "new" + "", ..mk("base") }
+    let d2 = P { b: [], ..d }
+    println("{d2.a} {d2.b.len()}")
+    var w = WORD
+    w.push("+grown")
+    var lit = "lit"
+    lit += "+" + WORD
+    println("{w} {lit} {WORD}")
+    discard(mk("gone"))
+    mk("temp").b.push("on a temporary" + "")
+    println(mk("chain").b.clone().len() + "a,b,c".split(",")[1].clone().len() + " pad ".trim().to_upper().len())
+    var xs = ["0" + "", "1" + "", "2" + ""]
+    xs[0] = xs[2].clone()
+    xs[1] = xs.pop().unwrap()
+    xs[0] += "x"
+    xs = xs
+    println(xs)
+    var m: Map<str, str> = Map.new()
+    m["k" + ""] = "v" + ""
+    m["k".clone()] = m["k"].clone() + "x"
+    m["k"] += "y"
+    println(m)
+    var p = mk("swap")
+    p.a = p.a.clone() + p.a
+    p = P { a: id(p.a.clone()), ..p }
+    p.a += "!"
+    println("{p.a} {p.b}")
+    let bb = Box.new(Box.new("deep" + ""))
+    let inner = **bb
+    let (one, two) = (inner, "two" + "")
+    let (two, one) = (one, two)
+    println("{one} {two}")
+    if let (a, b) = (mk("t").a, 2) { println("{a} {b}") } else { println("never") }
+    let found = loop {
+        let cand = mk("cand")
+        match cand.b.len() {
+            1 => break cand.a.clone(),
+            _ => continue,
+        }
+    }
+    println(found)
+}
