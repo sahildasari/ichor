@@ -1,0 +1,10 @@
+//! error: E0403
+fn take(own s: List<i64>) {}
+fn run(f: fn() -> ()) { f() }
+fn main() {
+    let xs: List<i64> = List.new()
+    group {
+        spawn run(() => take(xs))
+    }
+    println(xs.len())
+}
