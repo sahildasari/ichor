@@ -1,8 +1,8 @@
 // `+` on str concatenates and produces a new str.
 fn main() {
-    let first = "sun"
-    let second = "flower"
-    let joined = first + second
+    let front = "sun"
+    let back = "flower"
+    let joined = front + back
     println(joined)
     println("rain" + "bow")
     println("a" + "b" + "c")

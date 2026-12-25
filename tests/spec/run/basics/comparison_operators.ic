@@ -7,9 +7,9 @@ fn main() {
     println("{low <= 3} {low >= 3}")
     let warm = 21.5
     println("{warm > 20.0} {warm == 21.5}")
-    let first = 'a'
-    let last = 'z'
-    println("{first < last}")
+    let start = 'a'
+    let finish = 'z'
+    println("{start < finish}")
     let apple = "apple"
     let banana = "banana"
     println("{apple < banana} {apple == banana}")

@@ -1,4 +1,5 @@
 //! error: E0102
+// The string runs to the end of the file, which ends right after it: nothing
+// else (such as a lone closing brace inside the string) can be reported first.
 fn main() {
     println("no closing quote)
-}

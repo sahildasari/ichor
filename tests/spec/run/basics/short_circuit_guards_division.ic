@@ -3,10 +3,15 @@ fn ratio_above(total: i64, divisor: i64, limit: i64) -> bool {
     divisor != 0 && total / divisor > limit
 }
 
+fn none_or_few(divisor: i64) -> bool {
+    divisor == 0 || 100 / divisor > 1
+}
+
 fn main() {
     println("{ratio_above(10, 0, 2)}")
     println("{ratio_above(10, 2, 2)}")
     println("{ratio_above(10, 5, 2)}")
-    let empty = 0
-    println("{empty == 0 || 100 / empty > 1}")
+    println("{none_or_few(0)}")
+    println("{none_or_few(50)}")
+    println("{none_or_few(100)}")
 }
