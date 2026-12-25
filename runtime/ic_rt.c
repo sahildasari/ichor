@@ -75,12 +75,14 @@ static void ic_str_reserve(ic_str *s, uint64_t extra) {
   if (s->cap >= need && s->cap != 0) return;
   uint64_t cap = s->cap ? s->cap * 2 : 16;
   if (cap < need) cap = need;
-  /* Always a fresh buffer; the old one is deliberately NOT released. Until the move checker
-     exists (M2), a program can still read a string after moving it (`let b = a`), and both
-     variables then share one buffer: releasing it here would be a use-after-free. Once moves
-     are checked, a heap-owned buffer (cap != 0) can be grown with ic_realloc instead. */
-  uint8_t *p = ic_alloc(cap);
-  if (s->len) memcpy(p, s->ptr, (size_t)s->len);
+  /* a heap-owned buffer (cap != 0) grows in place; a literal's bytes are copied out first */
+  uint8_t *p;
+  if (s->cap != 0) {
+    p = ic_realloc(s->ptr, cap);
+  } else {
+    p = ic_alloc(cap);
+    if (s->len) memcpy(p, s->ptr, (size_t)s->len);
+  }
   s->ptr = p;
   s->cap = cap;
 }
@@ -276,7 +278,7 @@ static _Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len,
   ic_panic(msg, loc);
 }
 
-/* Makes room for `extra` more elements. The old storage is left alone (see ic_keep_alloc). */
+/* Makes room for `extra` more elements. */
 static void ic_list_reserve(ic_list *l, uint64_t extra, size_t size) {
   uint64_t need;
   if (__builtin_add_overflow(l->len, extra, &need)) ic_panic("list too large", "runtime");
@@ -287,9 +289,7 @@ static void ic_list_reserve(ic_list *l, uint64_t extra, size_t size) {
   if (__builtin_mul_overflow(cap, (uint64_t)size, &bytes) || bytes > (uint64_t)SIZE_MAX / 2) {
     ic_panic("list too large", "runtime");
   }
-  void *p = ic_alloc(bytes);
-  if (l->len) memcpy(p, l->ptr, (size_t)(l->len * size));
-  l->ptr = p;
+  l->ptr = l->cap ? ic_realloc(l->ptr, bytes) : ic_alloc(bytes);
   l->cap = cap;
 }
 
@@ -315,11 +315,13 @@ void ic_list_push(ic_list *l, const void *elem, size_t size) {
 }
 
 void ic_list_extend(ic_list *l, ic_list other, size_t size) {
-  if (other.len == 0) return;
-  /* `other` may be a copy of *l (xs.extend(xs)): its storage survives the growth */
-  ic_list_reserve(l, other.len, size);
-  memmove(ic_list_slot(l, l->len, size), other.ptr, (size_t)(other.len * size));
-  l->len += other.len;
+  /* `other` is owned by this call: its elements move over, its storage is released */
+  if (other.len != 0) {
+    ic_list_reserve(l, other.len, size);
+    memcpy(ic_list_slot(l, l->len, size), other.ptr, (size_t)(other.len * size));
+    l->len += other.len;
+  }
+  ic_list_free(&other);
 }
 
 void ic_list_insert(ic_list *l, uint64_t i, const void *elem, size_t size, const char *loc) {
@@ -341,6 +343,14 @@ void ic_list_remove(ic_list *l, uint64_t i, void *out, size_t size, const char *
 
 void ic_list_truncate(ic_list *l, uint64_t n) {
   if (n < l->len) l->len = n;
+}
+
+void ic_list_truncate_drop(ic_list *l, uint64_t n, size_t size, ic_drop_fn drop) {
+  if (n >= l->len) return;
+  if (drop) {
+    for (uint64_t i = n; i < l->len; i++) drop(ic_list_slot(l, i, size));
+  }
+  l->len = n;
 }
 
 void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size, const char *loc) {
@@ -422,6 +432,12 @@ void ic_map_set(ic_map *m, uint64_t hash, const void *key, const void *val, ic_m
   (void)val_size;
   /* no destructors yet: an overwritten value is simply replaced */
   ic_map_insert(m, hash, key, val, eq, NULL, NULL);
+}
+
+void ic_map_destroy(ic_map *m, ic_map_drop_fn drop) {
+  if (!m) return;
+  ic_map_free(m, drop, NULL);
+  ic_free(m);
 }
 
 void ic_map_take(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, void *ctx, void *key_out,

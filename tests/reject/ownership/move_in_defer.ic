@@ -1,0 +1,8 @@
+//! error: E0403 @6
+fn eat(own s: str) -> u64 { s.len() }
+
+fn main() {
+    let s = "abc"
+    defer println(eat(s))    // E0403: a deferred expression may only borrow
+    println(s)
+}

@@ -73,10 +73,12 @@ export type TExpr =
   | (Node & { kind: "Variant"; variant: VariantInfo; inits: FieldInitT[] })
   | TBlock
   | (Node & { kind: "If"; cond: TExpr; then: TExpr; else: TExpr | null })
-  | (Node & { kind: "IfLet"; pat: TPat; scrut: TExpr; then: TExpr; else: TExpr | null })
-  | (Node & { kind: "Match"; scrut: TExpr; arms: TArm[] })
+  // `mode` (place scrutinees only) is set by the ownership pass, own.ts: how the patterns take
+  // the value. "ref" (`match &place`) is set by the checker: the bindings are mutable borrows.
+  | (Node & { kind: "IfLet"; pat: TPat; scrut: TExpr; then: TExpr; else: TExpr | null; mode?: "borrow" | "consume" | "ref" })
+  | (Node & { kind: "Match"; scrut: TExpr; arms: TArm[]; mode?: "borrow" | "consume" | "ref" })
   | (Node & { kind: "While"; cond: TExpr; body: TExpr })
-  | (Node & { kind: "WhileLet"; pat: TPat; scrut: TExpr; body: TExpr })
+  | (Node & { kind: "WhileLet"; pat: TPat; scrut: TExpr; body: TExpr; mode?: "borrow" | "consume" | "ref" })
   | (Node & { kind: "Loop"; body: TExpr })
   | (Node & { kind: "ForRange"; local: LocalVar; lo: TExpr; hi: TExpr; inclusive: boolean; body: TExpr })
   | (Node & {
@@ -132,7 +134,8 @@ export interface TArm {
 }
 
 export type TStmt =
-  | { kind: "Let"; span: Span; pat: TPat; init: TExpr; else: TExpr | null }
+  // `consume` is set by the ownership pass when `init` is a place that the pattern takes apart
+  | { kind: "Let"; span: Span; pat: TPat; init: TExpr; else: TExpr | null; consume?: boolean }
   | { kind: "Assign"; span: Span; target: TExpr; op: Exclude<BinOp, "&&" | "||"> | null; value: TExpr }
   | { kind: "Expr"; span: Span; expr: TExpr }
   | { kind: "Defer"; span: Span; expr: TExpr }

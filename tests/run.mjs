@@ -22,6 +22,10 @@
 //
 // Options:  -v  list every test     -j N  number of parallel jobs     --bless  write missing
 // .out / .ast files from the actual output (review them before committing!)
+//           --asan  build every program with `gcc -fsanitize=address,undefined` and fail a
+//           test on any sanitizer report: invalid access, double free, undefined behaviour and
+//           (for `run` tests, which end normally) any memory still allocated at exit. Only the
+//           kinds that execute programs are run (run, panic, itest).
 //
 // Summary line:  suite: P passed, F failed, K known-failing, U unexpectedly-passing
 // Exit status 1 if F > 0.
@@ -35,12 +39,13 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MAIN = join(ROOT, "src", "main.ts");
 const KINDS = ["run", "reject", "panic", "itest", "parse"];
-const TIMEOUT_MS = 60_000;
+const TIMEOUT_MS = 120_000;
 
 // ------------------------------------------------------------------ options
 
 let verbose = false;
 let bless = false;
+let asan = false;
 let jobs = availableParallelism();
 const filters = [];
 {
@@ -49,6 +54,7 @@ const filters = [];
     const a = argv[i];
     if (a === "-v") verbose = true;
     else if (a === "--bless") bless = true;
+    else if (a === "--asan") asan = true;
     else if (a === "-j") jobs = Math.max(1, Number(argv[++i]) || 1);
     else if (a.startsWith("-")) {
       console.error(`unknown option ${a}`);
@@ -84,7 +90,9 @@ const all = [];
 for (const base of ["tests", "tests/spec", "tests/found"]) {
   for (const kind of KINDS) collect(join(ROOT, base, kind), kind, all);
 }
-const tests = all.filter((t) => filters.length === 0 || filters.some((f) => t.path.includes(f)));
+const tests = all.filter(
+  (t) => (filters.length === 0 || filters.some((f) => t.path.includes(f))) && (!asan || ["run", "panic", "itest"].includes(t.kind)),
+);
 
 /** @type {Map<string, string>} path -> reason */
 const known = new Map();
@@ -112,11 +120,21 @@ const known = new Map();
  * @param {string[]} args
  * @returns {Promise<{ status: number | null, signal: string | null, stdout: string, stderr: string, timedOut: boolean }>}
  */
-function ichor(args) {
+function ichor(args, leaks = false) {
   return new Promise((done) => {
+    // --asan: leaks are only an error where the program ends normally (a panic or a failed
+    // test abandons what it was doing)
+    const sanitize = asan
+      ? {
+          ICHOR_SANITIZE: "1",
+          ASAN_OPTIONS: `detect_leaks=${leaks ? 1 : 0}:exitcode=97:abort_on_error=0:allocator_may_return_null=1`,
+          UBSAN_OPTIONS: "halt_on_error=1:exitcode=97:print_stacktrace=1",
+          LSAN_OPTIONS: "exitcode=97",
+        }
+      : {};
     const child = spawn(process.execPath, [MAIN, ...args], {
       cwd: ROOT,
-      env: { ...process.env, ICHOR_STRICT_C: "1" },
+      env: { ...process.env, ICHOR_STRICT_C: "1", ...sanitize },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -166,12 +184,15 @@ async function runTest(t) {
     if (r.timedOut) return `timed out after ${TIMEOUT_MS / 1000}s`;
     if (r.status === 101) return `internal compiler error:\n${indent(clip(r.stderr))}`;
     if (r.signal) return `killed by ${r.signal}\n${indent(clip(r.stderr))}`;
+    if (asan && (r.status === 97 || /ERROR: (Address|Leak)Sanitizer|runtime error:/.test(r.stderr))) {
+      return `sanitizer report\n${indent(clip(r.stderr, 4000))}`;
+    }
     return null;
   };
   switch (t.kind) {
     case "run": {
       const outFile = t.expectBase + ".out";
-      const r = await ichor(["run", t.entry]);
+      const r = await ichor(["run", t.entry], true);
       const c = crashed(r);
       if (c) return c;
       if (r.status !== 0) return `exit status ${r.status}, expected 0\n${indent(clip(r.stderr || r.stdout))}`;

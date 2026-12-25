@@ -1,0 +1,9 @@
+//! error: E0401 @8
+fn eat(own s: str) -> u64 { s.len() }
+
+fn main() {
+    let a = "a" + ""
+    let b = "b" + ""
+    match (a, b) { (x, _) => println(eat(x)) }
+    println(b)    // E0401: an arm moved a binding, so the tuple took a and b
+}

@@ -1,0 +1,55 @@
+// A variable moved on some paths only is destroyed exactly when it still holds its value.
+fn eat(own s: str) -> u64 { s.len() }
+
+fn sometimes(flag: bool) -> u64 {
+    let s = "some" + "times"
+    var n: u64 = 0
+    if flag { n = eat(s) }
+    n
+}
+
+fn in_match(k: i64) -> u64 {
+    let s = "match" + "ed"
+    match k {
+        0 => eat(s),
+        1 => 1,
+        _ => { let t = s; t.len() + 10 },
+    }
+}
+
+fn short_circuit(a: bool) -> bool {
+    let s = "short" + "circuit"
+    a && eat(s) > 3
+}
+
+fn revive(rounds: u64) -> u64 {
+    var buf = "x" + "y"
+    var total: u64 = 0
+    for i in 0..rounds {
+        total += eat(buf)
+        buf = "round {i}"
+    }
+    if rounds % 2 == 0 { total += eat(buf) }
+    total
+}
+
+fn reassign_only() -> str {
+    var s = "one" + "!"
+    s = "two" + "!"
+    s = s + "?"
+    s += "+"
+    s
+}
+
+fn own_param(own a: str, own b: str, pick: bool) -> str {
+    if pick { a } else { b }
+}
+
+fn main() {
+    println("{sometimes(true)} {sometimes(false)}")
+    println("{in_match(0)} {in_match(1)} {in_match(2)}")
+    println("{short_circuit(true)} {short_circuit(false)}")
+    println("{revive(0)} {revive(1)} {revive(4)}")
+    println(reassign_only())
+    println("{own_param("left" + "", "right" + "", true)} {own_param("left" + "", "right" + "", false)}")
+}

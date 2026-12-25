@@ -1,0 +1,30 @@
+// `defer` runs before the scope's values are destroyed, on every path, and may use them.
+fn tag(s: str) -> str { "<" + s + ">" }
+
+fn work(n: i64, inout log: List<str>) -> str {
+    let name = "job" + "{n}"
+    defer log.push("end " + name)
+    if n == 0 { return "zero" + "" }
+    {
+        let inner = tag(name)
+        defer log.push("inner " + inner)
+        if n == 1 { return inner.clone() }
+        log.push("mid " + inner)
+    }
+    for i in 0..3 {
+        let step = "step{i}"
+        defer log.push("left " + step)
+        if i64(i) == n - 2 { continue }
+        if i64(i) == n { break }
+        log.push("did " + step)
+    }
+    name.clone()
+}
+
+fn main() {
+    var log: List<str> = List.new()
+    println(work(0, &log))
+    println(work(1, &log))
+    println(work(2, &log))
+    for line in log { println(line) }
+}

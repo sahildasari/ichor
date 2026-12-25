@@ -1,0 +1,8 @@
+//! error: E0401 @7
+fn eat(own s: str) -> u64 { s.len() }
+
+fn main() {
+    let s = "abc"
+    defer println(s)
+    println(eat(s))    // E0401: the defer still needs s when the block ends
+}

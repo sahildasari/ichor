@@ -4,7 +4,10 @@ struct Wrapper<T> { value: T } deriving Show
 
 impl<A, B> Pair<A, B> {
     fn new(own first: A, own second: B) -> Pair<A, B> { Pair { first, second } }
-    fn swap(own self) -> Pair<B, A> { Pair { first: self.second, second: self.first } }
+    fn swap(own self) -> Pair<B, A> {
+        let Pair { first, second } = self
+        Pair { first: second, second: first }
+    }
 }
 
 impl<T> Wrapper<T> {

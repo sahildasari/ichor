@@ -1,0 +1,7 @@
+//! error: E0403 @6
+fn eat(own s: str) -> u64 { s.len() }
+
+fn main() {
+    var slot: Option<str> = Some("x")
+    match &slot { Some(s) => println(eat(s)), None => {} }    // E0403: s is a mutable borrow
+}

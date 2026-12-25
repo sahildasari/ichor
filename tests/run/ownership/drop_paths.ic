@@ -1,0 +1,61 @@
+// Every exit path of a scope destroys what the scope owns: fallthrough, break, continue, return.
+struct Crate { label: str, items: List<str> }
+
+fn crate(label: str, n: u64) -> Crate {
+    var items: List<str> = List.new()
+    for i in 0..n { items.push("{label}-{i}") }
+    Crate { label: label.clone(), items }
+}
+
+fn weight(own c: Crate) -> u64 { c.items.len() }
+
+fn early(n: u64) -> u64 {
+    let a = crate("a", n)
+    if n == 0 { return 0 }
+    let b = crate("b", n)
+    if n == 1 { return weight(a) }
+    let c = crate("c", n)
+    if n == 2 { return weight(b) + weight(c) }
+    a.items.len() + b.items.len() + c.items.len()
+}
+
+fn loops(limit: u64) -> u64 {
+    var total: u64 = 0
+    var i: u64 = 0
+    while i < 10 {
+        let c = crate("w", i)
+        i += 1
+        if c.items.len() % 2 == 0 { continue }
+        let d = crate("d", 2)
+        if i > limit { break }
+        total += weight(c) + d.items.len()
+    }
+    for j in 0..limit {
+        let c = crate("f", j)
+        if j == 3 { continue }
+        if j == 5 { break }
+        total += c.items.len()
+    }
+    let found = loop {
+        let c = crate("l", total)
+        if c.items.len() > 2 { break c }
+        total += 1
+    }
+    total + found.items.len()
+}
+
+fn nested_blocks() -> str {
+    let outer = crate("outer", 1)
+    let inner = {
+        let tmp = crate("tmp", 3)
+        let keep = crate("keep", 2)
+        if tmp.items.len() == 3 { keep } else { tmp }
+    }
+    outer.label + inner.label
+}
+
+fn main() {
+    println("{early(0)} {early(1)} {early(2)} {early(3)}")
+    println("{loops(4)} {loops(8)}")
+    println(nested_blocks())
+}

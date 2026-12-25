@@ -38,8 +38,15 @@ method("List", "remove", "inout", [U64], elem, "effect", (a, cx) => {
   const out = cx.scratch(t);
   return `(ic_list_remove(${a[0]}, ${a[1]}, &${out}, sizeof(${cx.ctype(t)}), ${cx.loc}), ${out})`;
 });
-method("List", "clear", "inout", [], UNIT, "effect", (a) => `ic_list_truncate(${a[0]}, 0)`);
-method("List", "truncate", "inout", [U64], UNIT, "effect", (a) => `ic_list_truncate(${a[0]}, ${a[1]})`);
+// (elements that leave a collection without being handed to anyone are destroyed: SPEC.md §6)
+method("List", "clear", "inout", [], UNIT, "effect", (a, cx) => {
+  const t = targ(cx.recv);
+  return `ic_list_truncate_drop(${a[0]}, 0, sizeof(${cx.ctype(t)}), ${cx.drop(t)})`;
+});
+method("List", "truncate", "inout", [U64], UNIT, "effect", (a, cx) => {
+  const t = targ(cx.recv);
+  return `ic_list_truncate_drop(${a[0]}, ${a[1]}, sizeof(${cx.ctype(t)}), ${cx.drop(t)})`;
+});
 method("List", "swap", "inout", [U64, U64], UNIT, "effect", (a, cx) =>
   `ic_list_swap(${a[0]}, ${a[1]}, ${a[2]}, sizeof(${cx.ctype(targ(cx.recv))}), ${cx.loc})`);
 method("List", "extend", "inout", [{ own: "Self" }], UNIT, "effect", (a, cx) =>
@@ -70,7 +77,7 @@ method("Map", "has", "read", [elem], BOOL, "pure", (a, cx) => {
   const kt = targ(cx.recv);
   return `(ic_map_find(${a[0]}, ${probe(cx, kt, cx.tmp(kt, a[1]!))}) != 0)`;
 });
-method("Map", "clear", "inout", [], UNIT, "effect", (a) => `ic_map_clear(*(${a[0]}), 0, 0)`);
+method("Map", "clear", "inout", [], UNIT, "effect", (a, cx) => `ic_map_clear(*(${a[0]}), ${cx.mapDrop(cx.recv)}, 0)`);
 // removes the entry of a key that is known to be present and yields its value
 method("Map", "__take", "inout", [elem], val, "effect", (a, cx) => {
   const kt = targ(cx.recv, 0);
@@ -78,7 +85,9 @@ method("Map", "__take", "inout", [elem], val, "effect", (a, cx) => {
   const k = cx.tmp(kt, a[1]!);
   const oldKey = cx.scratch(kt);
   const out = cx.scratch(vt);
-  return `(ic_map_take(*(${a[0]}), ${probe(cx, kt, k)}, &${oldKey}, &${out}, ${cx.loc}), ${out})`;
+  // the stored key leaves the map with the entry and is destroyed; the value goes to the caller
+  const dk = cx.drop(kt);
+  return `(ic_map_take(*(${a[0]}), ${probe(cx, kt, k)}, &${oldKey}, &${out}, ${cx.loc}), ${dk === "0" ? "" : `${dk}(&${oldKey}), `}${out})`;
 }, false, { hidden: true });
 
 // ---------------------------------------------------------------- Set<T>
@@ -93,15 +102,19 @@ method("Set", "insert", "inout", [{ own: elem }], BOOL, "effect", (a, cx) => {
   const kt = targ(cx.recv);
   const fns = cx.key(kt);
   const k = cx.tmp(kt, a[1]!);
-  // true from the runtime means "was already there"
-  return `(!ic_map_insert(*(${a[0]}), ${fns.hash}(&${k}), &${k}, 0, ${fns.eq}, 0, 0))`;
+  // true from the runtime means "was already there": the set keeps its own, this one is destroyed
+  const dk = cx.drop(kt);
+  const insert = `ic_map_insert(*(${a[0]}), ${fns.hash}(&${k}), &${k}, 0, ${fns.eq}, 0, 0)`;
+  return dk === "0" ? `(!${insert})` : `(${insert} ? (${dk}(&${k}), false) : true)`;
 });
 method("Set", "remove", "inout", [elem], BOOL, "effect", (a, cx) => {
   const kt = targ(cx.recv);
   const old = cx.scratch(kt);
-  return `ic_map_remove(*(${a[0]}), ${probe(cx, kt, cx.tmp(kt, a[1]!))}, &${old}, 0)`;
+  const dk = cx.drop(kt);
+  const remove = `ic_map_remove(*(${a[0]}), ${probe(cx, kt, cx.tmp(kt, a[1]!))}, &${old}, 0)`;
+  return dk === "0" ? remove : `(${remove} ? (${dk}(&${old}), true) : false)`;
 });
-method("Set", "clear", "inout", [], UNIT, "effect", (a) => `ic_map_clear(*(${a[0]}), 0, 0)`);
+method("Set", "clear", "inout", [], UNIT, "effect", (a, cx) => `ic_map_clear(*(${a[0]}), ${cx.mapDrop(cx.recv)}, 0)`);
 
 // ---------------------------------------------------------------- Box<T>
 

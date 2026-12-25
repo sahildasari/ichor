@@ -25,6 +25,7 @@ import { newScope, leaveScope } from "./emit_scope.ts";
 import { emitBlockInto } from "./emit_expr.ts";
 import { DeriveGen } from "./emit_derive.ts";
 import { resolveTraitCall } from "./traits.ts";
+import { ownLocal } from "./emit_own.ts";
 
 export interface EmitOptions {
   /** "program": call `main`; "test": run the `test` blocks */
@@ -140,7 +141,7 @@ export class CGen {
 
   paramDecl(local: LocalVar): string {
     const ty = this.ctype(local.type);
-    return local.mode === "inout" ? `${ty} *${localCName(local)}` : `${ty} ${localCName(local)}`;
+    return local.mode === "inout" || isRefParam(local) ? `${ty} *${localCName(local)}` : `${ty} ${localCName(local)}`;
   }
 
   private emitFn(inst: FnInstance): void {
@@ -152,6 +153,10 @@ export class CGen {
     const f = new FnGen(this, body.ret, fn.module.file.path, fn.module.isPrelude);
     if (body.selfLocal) f.scope.locals.push(body.selfLocal);
     for (const p of body.paramLocals) f.scope.locals.push(p);
+    // an `own` parameter belongs to the callee, which destroys it unless it moves it on
+    for (const p of [...(body.selfLocal ? [body.selfLocal] : []), ...body.paramLocals]) {
+      if (p.mode === "own") ownLocal(f, p);
+    }
     if (fn.module.isPrelude) f.line("(void)ic_caller;");
     f.emitBody(body.body);
     const what = inst.typeArgs.length ? ` /* ${fn.name}<${inst.typeArgs.map(typeStr).join(", ")}> */` : "";
@@ -241,6 +246,23 @@ export function variantMember(name: string): string {
   return `v_${name}`;
 }
 
+/**
+ * Is this local a read parameter passed by pointer? A read parameter (or `self`) of a type
+ * that is not `Copy` borrows the caller's value: the C parameter is a pointer to it, so
+ * nothing is copied (SPEC.md §6). `Copy` types are passed by value. The caller side of this
+ * convention is `emitArgs(f, args, true)` in emit_expr.ts.
+ */
+export function isRefParam(l: LocalVar): boolean {
+  if (l.mode !== "read" || (l.origin !== "param" && l.origin !== "self")) return false;
+  return !passedByValue(l.type);
+}
+
+/** Is a read argument of this type passed by value (a `Copy` type, or nothing at all)? */
+export function passedByValue(t: Type): boolean {
+  const k = prune(t).k;
+  return k === "unit" || k === "never" || k === "error" || isCopy(t);
+}
+
 /** C identifier of a local variable: unique in the program, so shadowing needs no care. */
 export function localCName(local: LocalVar): string {
   return `${local.name === "_" ? "v" : local.name}_${local.id}`;
@@ -262,6 +284,8 @@ export class FnGen {
   fnScope: EScope;
   /** panics are reported at the caller's location, passed in as the C parameter `ic_caller` */
   callerLoc: boolean;
+  /** drop flags of the owned locals of types that need destroying (emit_own.ts) */
+  flags = new Map<LocalVar, string>();
 
   constructor(g: CGen, ret: Type, path: string, callerLoc = false) {
     this.g = g;
@@ -315,15 +339,17 @@ export class FnGen {
     return this.temps.has(s);
   }
 
-  /** Declares a temporary (uninitialised) and returns its name. */
+  /**
+   * Declares a temporary (uninitialised) and returns its name. It owns nothing yet: call
+   * `noteTemp` once it holds a value.
+   */
   declTemp(type: Type, prefix = "t"): string {
     const name = this.fresh(prefix);
     this.line(`${this.g.ctype(type)} ${name};`);
-    this.noteTemp(name, type);
     return name;
   }
 
-  /** Stores a value in a new named temporary. */
+  /** Stores a freshly made value in a new named temporary, which owns it. */
   spill(type: Type, value: string): string {
     const name = this.fresh();
     this.line(`${this.g.ctype(type)} ${name} = ${value};`);
@@ -331,9 +357,22 @@ export class FnGen {
     return name;
   }
 
-  /** Temporaries of move types are recorded in their scope: M2 drops them at scope exit. */
+  /**
+   * Stores a value in a new named temporary that does NOT own it: a shallow copy of a value
+   * that is borrowed, or whose ownership is handed on at once.
+   */
+  alias(type: Type, value: string): string {
+    const name = this.fresh();
+    this.line(`${this.g.ctype(type)} ${name} = ${value};`);
+    return name;
+  }
+
+  /**
+   * Makes the current scope the owner of an initialised temporary: it is destroyed when the
+   * scope is left, unless something takes it first (emit_own.ts).
+   */
   noteTemp(name: string, type: Type): void {
-    if (!isCopy(type)) this.scope.temps.push({ name, type });
+    if (this.g.derive.needsDrop(type)) this.scope.temps.push({ name, type });
   }
 
   /** In the C function of a closure: the lvalue of each captured variable (a slot of the environment). */
@@ -343,7 +382,7 @@ export class FnGen {
   local(l: LocalVar): string {
     const c = this.captured.get(l);
     if (c !== undefined) return c;
-    return l.mode === "inout" ? `(*${localCName(l)})` : localCName(l);
+    return l.mode === "inout" || isRefParam(l) ? `(*${localCName(l)})` : localCName(l);
   }
 
   /** Declares a local in the current scope. */

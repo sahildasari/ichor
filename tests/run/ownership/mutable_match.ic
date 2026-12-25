@@ -1,0 +1,46 @@
+// `match &place`: the bindings are the parts themselves and may be modified in place.
+struct Account { owner: str, notes: List<str>, balance: i64 }
+enum Slot { Empty, Full(Account), Two(str, str) }
+
+fn touch(inout s: Slot) {
+    match &s {
+        Full(acct) => {
+            acct.balance += 10
+            acct.notes.push("touched" + "")
+            acct.owner = acct.owner + "*"
+        },
+        Two(a, b) => swap(&a, &b),
+        Empty => {},
+    }
+}
+
+fn main() {
+    var slots = [Empty, Full(Account { owner: "ann" + "", notes: [], balance: 5 }), Two("left" + "", "right" + "")]
+    for s in &slots { touch(&s) }
+    touch(&slots[1])
+    match &slots[1] {
+        Full(Account { owner, balance, .. }) => {
+            owner.push("!")
+            balance *= 2
+        },
+        _ => {},
+    }
+    for s in slots {
+        match s {
+            Empty => println("empty"),
+            Full(a) => println("{a.owner} {a.notes} {a.balance}"),
+            Two(a, b) => println("{a} {b}"),
+        }
+    }
+    var opt: Option<str> = Some("in" + "")
+    match &opt { Some(v) => v.push(" place"), None => {} }
+    match &opt {
+        Some(v) if v.len() > 100 => v.clear(),
+        Some(v) | Some(v) => v.push("!"),
+        None => {},
+    }
+    println(opt)
+    var count: Option<i64> = Some(1)
+    match &count { Some(n) => n += 41, None => {} }
+    println(count)
+}

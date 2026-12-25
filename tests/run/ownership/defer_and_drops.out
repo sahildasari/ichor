@@ -1,0 +1,13 @@
+zero
+<job1>
+job2
+end job0
+inner <job1>
+end job1
+mid <job2>
+inner <job2>
+left step0
+did step1
+left step1
+left step2
+end job2

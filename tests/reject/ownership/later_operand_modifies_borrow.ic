@@ -1,0 +1,8 @@
+//! error: E0410 @6
+fn count(s: str, n: u64) -> u64 { s.len() + n }
+
+fn main() {
+    var s = "abc"
+    let n = count(s, { s.push("d"); 1 })    // E0410: the call still borrows s
+    println(n)
+}

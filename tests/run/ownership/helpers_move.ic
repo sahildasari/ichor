@@ -1,0 +1,52 @@
+// swap / replace / take move values between places without copying or leaking; struct update
+// takes the base; `own self` methods consume the receiver.
+struct Doc { title: str, body: List<str>, rev: i64 } deriving Default
+
+impl Doc {
+    fn retitle(own self, t: str) -> Doc { Doc { title: t.clone(), rev: self.rev + 1, ..self } }
+    fn into_body(own self) -> List<str> {
+        let Doc { body, .. } = self
+        body
+    }
+    fn add(inout self, line: str) { self.body.push(line.clone()) }
+    fn reset(inout self) -> Doc { take(&self) }
+}
+
+fn rotate(inout a: str, inout b: str, inout c: str) {
+    swap(&a, &b)
+    swap(&b, &c)
+}
+
+fn refill(inout slot: Doc) -> i64 {
+    let old = replace(&slot, Doc { title: "fresh" + "", body: [], rev: 0 })
+    slot.title = old.title + "'"
+    old.rev
+}
+
+fn main() {
+    var d = Doc { title: "draft" + "", body: ["one" + ""], rev: 1 }
+    d.add("two")
+    d = d.retitle("final")
+    println("{d.title} {d.body} {d.rev}")
+    let prev = refill(&d)
+    println("{prev} {d.title} {d.body.len()}")
+    d.add("x")
+    let taken = d.reset()
+    println("{taken.body} {d.title.len()} {d.body.len()} {d.rev}")
+    println(taken.into_body().len())
+
+    var a = "a" + ""
+    var b = "b" + ""
+    var c = "c" + ""
+    rotate(&a, &b, &c)
+    println("{a}{b}{c}")
+    var xs = ["p" + "", "q" + ""]
+    let was = replace(&xs[0], "r" + "")
+    swap(&xs[0], &a)
+    let t = take(&xs[1])
+    println("{was} {xs} {a} {t}")
+    var pair = ("l" + "", ["m" + ""])
+    swap(&pair.0, &b)
+    let moved = take(&pair.1)
+    println("{pair.0} {pair.1.len()} {moved} {b}")
+}

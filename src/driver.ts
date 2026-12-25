@@ -141,15 +141,15 @@ function runCc(args: string[], what: string): void {
 
 /** With ICHOR_STRICT_C=1 (set by the test driver) C warnings are errors. */
 function warnFlags(): string[] {
-  return [...(process.env.ICHOR_STRICT_C === "1" ? ["-Wall", "-Werror"] : ["-w"]), ...sanitizeFlags()];
+  return process.env.ICHOR_STRICT_C === "1" ? ["-Wall", "-Werror"] : ["-w"];
 }
 
 /**
- * With ICHOR_SANITIZE=1 the runtime and the program are built with ASan and UBSan (a compiler
- * debugging aid; run with ASAN_OPTIONS=detect_leaks=0 until drops exist).
+ * With ICHOR_SANITIZE=1 (`node tests/run.mjs --asan`) the runtime and the program are built
+ * with AddressSanitizer (which includes leak detection) and UndefinedBehaviorSanitizer.
  */
 function sanitizeFlags(): string[] {
-  return process.env.ICHOR_SANITIZE === "1" ? ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"] : [];
+  return process.env.ICHOR_SANITIZE === "1" ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-omit-frame-pointer", "-g"] : [];
 }
 
 let tmpCounter = 0;
@@ -165,7 +165,7 @@ function runtimeObjects(): { objects: string[]; key: string } {
   const keys: string[] = [];
   for (const unit of RUNTIME_UNITS) {
     const src = join(RUNTIME_DIR, `${unit}.c`);
-    const flags = ["-std=c11", "-O2", ...warnFlags(), ...(UNIT_FLAGS[unit] ?? [])];
+    const flags = ["-std=c11", "-O2", ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? [])];
     const key = hash(readFileSync(src, "utf8"), ...headers, flags.join(" "), cc());
     const obj = join(dir, `${unit}-${key}.o`);
     if (!existsSync(obj)) {
@@ -187,7 +187,7 @@ export interface BuildOptions {
 export function buildExecutable(c: string, opts: BuildOptions): string {
   const dir = cacheDir();
   const rt = runtimeObjects();
-  const flags = ["-std=c11", opts.release ? "-O2" : "-O0", ...warnFlags()];
+  const flags = ["-std=c11", opts.release ? "-O2" : "-O0", ...warnFlags(), ...sanitizeFlags()];
   const key = hash(c, flags.join(" "), rt.key, cc());
   const exe = join(dir, `prog-${key}`);
   if (existsSync(exe)) return exe;

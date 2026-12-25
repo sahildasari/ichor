@@ -1,0 +1,55 @@
+// Generic code destroys values of whatever type it is instantiated with.
+struct Stack<T> { items: List<T> }
+
+impl<T> Stack<T> {
+    fn new() -> Stack<T> { Stack { items: [] } }
+    fn push(inout self, own v: T) { self.items.push(v) }
+    fn pop(inout self) -> T? { self.items.pop() }
+    fn peek(self) -> T? { self.items.last() }
+    fn drain(own self) -> List<T> {
+        let Stack { items } = self
+        items
+    }
+}
+
+fn pick<T>(own a: T, own b: T, first: bool) -> T { if first { a } else { b } }
+fn dup<T>(v: T) -> (T, T) { (v.clone(), v.clone()) }
+fn discard<T>(own v: T) {}
+fn first_or<T>(own xs: List<T>, own fallback: T) -> T {
+    var all = xs
+    if all.is_empty() { return fallback }
+    all.remove(0)
+}
+
+fn main() {
+    var s: Stack<str> = Stack.new()
+    s.push("a" + "")
+    s.push("b" + "")
+    let top = s.peek()
+    let popped = s.pop()
+    println("{top} {popped} {s.items}")
+    var nums: Stack<i64> = Stack.new()
+    nums.push(1)
+    println("{nums.pop()} {nums.pop()}")
+    var deep: Stack<List<str>> = Stack.new()
+    deep.push(["x" + "", "y" + ""])
+    deep.push([])
+    let rest = deep.drain()
+    println(rest)
+    println("{pick("l" + "", "r" + "", true)} {pick([1], [2], false)} {pick(1, 2, true)}")
+    let (p, q) = dup(["d" + ""])
+    println("{p} {q}")
+    discard(s)
+    discard(("t" + "", ["u" + ""]))
+    discard(7)
+    println("{first_or(["f" + ""], "g" + "")} {first_or([], "h" + "")}")
+    let m = min("pear" + "", "apple" + "")
+    let n = max(["a" + ""], ["b" + ""])
+    println("{m} {n}")
+    let o: Option<str> = Some("opt" + "")
+    println("{o.clone().unwrap()} {o.is_some()} {o.unwrap_or("none" + "")}")
+    let r: Result<List<str>, str> = Ok(["ok" + ""])
+    println("{r.is_ok()} {r.unwrap()}")
+    let none: Option<str> = None
+    println(none.unwrap_or("fallback" + ""))
+}

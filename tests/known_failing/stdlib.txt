@@ -19,11 +19,16 @@ tests/spec/run/stdlib/iter_user_defined.ic  # pending: user trait impls (`impl I
 tests/spec/run/stdlib/iter_zip_enumerate.ic  # pending: iterators (`into_iter`, `zip`, `enumerate`)
 tests/spec/run/stdlib/list_any_all_find_count.ic  # pending: closures (`any`/`all`/`find`/`count`)
 tests/spec/run/stdlib/list_each_captures.ic  # pending: closures (`each`)
+tests/spec/run/stdlib/list_first_method.ic # not implemented yet: list literals and the `List` type
 tests/spec/run/stdlib/list_fold_sum.ic  # pending: closures (`fold`)
+tests/spec/run/stdlib/list_get_last.ic # not implemented yet: list literals and the `List` type
 tests/spec/run/stdlib/list_map_filter.ic  # pending: closures (`map`/`filter`)
+tests/spec/run/stdlib/list_pop_until_empty.ic # not implemented yet: list literals and the `List` type
 tests/spec/run/stdlib/list_sort_by_builtin_cmp.ic  # pending: closures (`sort_by`)
 tests/spec/run/stdlib/list_sort_by_closure.ic  # pending: closures (`sort_by`)
 tests/spec/run/stdlib/list_sort_by_struct_field.ic  # pending: closure-taking methods (`sort_by` with a named fn, `map`)
+tests/spec/run/stdlib/map_insert_get_has.ic # not implemented yet: the `Map` type
+tests/spec/run/stdlib/map_of_lists.ic # not implemented yet: the `Map` type
 tests/spec/run/stdlib/option_methods.ic  # pending: closures (`Option.map`)
 tests/spec/run/stdlib/parse_failures.ic  # pending: errors (`T.parse`, `else`)
 tests/spec/run/stdlib/parse_floats.ic  # pending: errors (`T.parse`, `else`)
@@ -32,4 +37,5 @@ tests/spec/run/stdlib/parse_propagate_and_catch.ic  # pending: errors (`! E`, `?
 tests/spec/run/stdlib/prelude_take_user_default.ic  # pending: user trait impls (`impl Default for`)
 tests/spec/run/stdlib/result_from_try_parse.ic  # pending: errors (`try`, `T.parse`)
 tests/spec/run/stdlib/show_method_and_float_forms.ic  # pending: errors (`T.parse`, `else`)
+tests/spec/run/stdlib/str_find_first_match.ic # not implemented yet: `str.find` (needs `Option`)
 tests/spec/run/stdlib/str_from_chars_and_utf8.ic  # pending: errors (`str.from_utf8`, `else`)

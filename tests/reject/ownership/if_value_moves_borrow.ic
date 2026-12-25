@@ -1,0 +1,6 @@
+//! error: E0403 @3
+fn longer(a: str, b: str) -> str {
+    if a.len() > b.len() { a } else { b }    // E0403: the result would be moved out of a borrow
+}
+
+fn main() { println(longer("ab", "c")) }

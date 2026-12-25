@@ -1,0 +1,49 @@
+//! tests: 4 passed, 1 failed
+struct Bag { items: List<str> }
+
+fn fill(n: u64) -> Bag {
+    var items: List<str> = List.new()
+    for i in 0..n { items.push("item{i}") }
+    Bag { items }
+}
+
+fn empty(own b: Bag) -> u64 { b.items.len() }
+
+test "values are destroyed when a test ends" {
+    let b = fill(3)
+    assert b.items.len() == 3
+    assert b.items[2] == "item2"
+}
+
+test "a moved value is not destroyed twice" {
+    let b = fill(2)
+    let c = b
+    assert empty(c) == 2
+}
+
+test "a failing assert abandons the test" {
+    let b = fill(4)
+    assert b.items.len() == 5, "four is not five"
+    assert empty(b) == 4
+}
+
+test "clone is deep" {
+    let a = fill(2)
+    var b = a.clone()
+    b.items.push("extra")
+    b.items[0].push("!")
+    assert a.items.len() == 2
+    assert a.items[0] == "item0"
+    assert b.items[0] == "item0!"
+}
+
+test "revival" {
+    var b = fill(1)
+    var total: u64 = 0
+    let rounds: u64 = 3
+    for i in 0..rounds {
+        total += empty(b)
+        b = fill(i)
+    }
+    assert total == 2
+}

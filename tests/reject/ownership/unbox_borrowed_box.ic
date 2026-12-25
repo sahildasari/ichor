@@ -1,0 +1,7 @@
+//! error: E0403 @2
+fn open(b: Box<str>) -> str { *b }    // E0403: b is only borrowed
+
+fn main() {
+    let b = Box.new("x")
+    println(open(b))
+}

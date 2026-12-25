@@ -48,13 +48,17 @@ export interface BuiltinEmitCx {
   hash(type: Type, h: string, expr: string): string;
   /** the C type of an Ichor type */
   ctype(type: Type): string;
-  /** stores a value in a new named C local (so its address can be taken); returns the name */
+  /** stores a value in a new named C local that does not own it (so its address can be taken); returns the name */
   tmp(type: Type, expr: string): string;
   /** names of the generated key functions of a `Map`/`Set` key type: hash, equality */
   key(type: Type): { hash: string; eq: string };
   /** name of a generated `int f(const void *, const void *)` comparing two values of `type` */
   cmpFn(type: Type): string;
   /** `Some(expr)` / `None` of the option type `opt` */
+  /** name of a `void f(void *elem)` that destroys one value of `type` in place, or "0" if it owns nothing */
+  drop(type: Type): string;
+  /** name of the `ic_map_drop_fn` that destroys one entry of the `Map`/`Set` type, or "0" */
+  mapDrop(type: Type): string;
   some(opt: Type, expr: string): string;
   none(opt: Type): string;
 }

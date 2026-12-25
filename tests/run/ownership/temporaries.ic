@@ -1,0 +1,46 @@
+// Temporaries are destroyed too: unused results, operands of operators, conditions, arguments
+// evaluated before an early exit.
+struct Pair { a: str, b: List<str> }
+
+fn mk(s: str) -> Pair { Pair { a: s + "!", b: [s.clone(), s + "?"] } }
+fn both(own x: Pair, own y: Pair) -> u64 { x.b.len() + y.b.len() }
+fn label(p: Pair) -> str { p.a.clone() }
+
+fn bail(n: i64) -> u64 {
+    // the first argument is already evaluated when the second one returns
+    both(mk("first"), if n < 0 { return 99 } else { mk("second") })
+}
+
+fn in_literal(n: i64) -> List<str> {
+    ["a" + "b", if n < 0 { return [] } else { "c" + "d" }, "e" + "f"]
+}
+
+fn in_struct(n: i64) -> u64 {
+    let p = Pair { a: "x" + "y", b: if n < 0 { return 0 } else { ["z" + "w"] } }
+    p.b.len()
+}
+
+fn main() {
+    mk("unused")
+    mk("unused").b.len()
+    println(mk("field").a)
+    println(label(mk("arg")))
+    println("{mk("interp").b} {("con" + "cat").len()}")
+    let name = mk("moved out").a
+    let list = mk("also moved").b
+    println("{name} {list}")
+    if mk("cond").a == "cond!" { println("yes") }
+    var n = 0
+    while ("w" + "{n}").len() < 3 && n < 3 { n += 1 }
+    println(n)
+    println("{bail(1)} {bail(-1)}")
+    println("{in_literal(1)} {in_literal(-1)} {in_struct(1)} {in_struct(-1)}")
+    let t = (mk("t0"), "t1" + "", 3)
+    println("{t.0.a} {t.1} {t.2}")
+    let second = (mk("u0"), "u1" + "").1
+    println(second)
+    let unboxed = *Box.new(mk("boxed"))
+    println(unboxed.a)
+    for s in mk("loop").b { println(s) }
+    for (i, c) in "hey".chars().enumerate() { println("{i}{c}") }
+}

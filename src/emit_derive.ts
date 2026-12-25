@@ -513,6 +513,78 @@ export class DeriveGen {
     }
   }
 
+  // ------------------------------------------------------------ drop (SPEC.md §6)
+
+  /** Does destroying a value of this type do anything (does it own heap memory)? */
+  needsDrop(t: Type): boolean {
+    return this.needsDeepClone(t);
+  }
+
+  /** A C statement destroying the value in the C lvalue `lv`; "" when there is nothing to do. */
+  dropStmt(t0: Type, lv: string): string {
+    const t = prune(t0);
+    if (!this.needsDrop(t)) return "";
+    if (t.k === "str") return `ic_str_drop(&${lv});`;
+    return `${this.dropFn(t as Composite)}(&${lv});`;
+  }
+
+  /** Name of the generated `void f(T *v)` that destroys `*v` (for types that need it). */
+  private dropFn(t: Composite): string {
+    const name = `ic_drop_${mangleType(t)}`;
+    const ct = this.g.ctype(t);
+    return this.define(name, `static void ${name}(${ct} *v)`, () => {
+      const each = (ms: Member[]): string[] => ms.map((m) => this.dropStmt(m.type, `(*v)${m.access}`)).filter((l) => l !== "");
+      if (t.k === "app") {
+        const et = this.g.ctype(t.args[0]!);
+        if (t.name === "Box") {
+          const inner = this.dropStmt(t.args[0]!, `(*(${et} *)*v)`);
+          return [...(inner ? [inner] : []), "ic_box_free(*v);"];
+        }
+        if (t.name === "List") {
+          const inner = this.dropStmt(t.args[0]!, "(*e)");
+          const L = inner ? [...this.listLoop(t.args[0]!, "(*v)"), "  " + inner, "}"] : [];
+          L.push("ic_list_free(v);");
+          return L;
+        }
+        return [`ic_map_destroy(*v, ${this.mapDropFn(t)});`];
+      }
+      if (t.k !== "enum") return ["(void)v;", ...each(this.members(t))];
+      const L = ["switch (v->tag) {"];
+      for (const v of t.decl.variants) {
+        const lines = each(this.variantMembers(t, v.name, v.fields));
+        if (lines.length === 0) continue;
+        L.push(`case ${v.index}:`, ...lines, "break;");
+      }
+      L.push("default: break;", "}");
+      return L;
+    });
+  }
+
+  /** Name of a `void f(void *elem)` destroying one value of the type in place, or "0" if nothing is needed. */
+  dropVoidFn(t0: Type): string {
+    const t = prune(t0);
+    if (!this.needsDrop(t)) return "0";
+    const name = `ic_dropv_${mangleType(t)}`;
+    const ct = this.g.ctype(t);
+    return this.define(name, `static void ${name}(void *e)`, () => [this.dropStmt(t, `(*(${ct} *)e)`)]);
+  }
+
+  /** Name of the `ic_map_drop_fn` destroying one entry of a `Map`/`Set` type, or "0" if nothing is needed. */
+  mapDropFn(t0: Type): string {
+    const t = prune(t0);
+    if (t.k !== "app" || (t.name !== "Map" && t.name !== "Set")) return ice(`no entries in ${typeStr(t)}`);
+    const dk = this.needsDrop(t.args[0]!);
+    const dv = t.name === "Map" && this.needsDrop(t.args[1]!);
+    if (!dk && !dv) return "0";
+    const name = `ic_mdrop_${mangleType(t)}`;
+    return this.define(name, `static void ${name}(void *k, void *v, void *ctx)`, () => {
+      const L = ["(void)k; (void)v; (void)ctx;"];
+      if (dk) L.push(this.dropStmt(t.args[0]!, `(*(${this.g.ctype(t.args[0]!)} *)k)`));
+      if (dv) L.push(this.dropStmt(t.args[1]!, `(*(${this.g.ctype(t.args[1]!)} *)v)`));
+      return L;
+    });
+  }
+
   private cloneFn(t: Composite): string {
     const name = `ic_clone_${mangleType(t)}`;
     const ct = this.g.ctype(t);

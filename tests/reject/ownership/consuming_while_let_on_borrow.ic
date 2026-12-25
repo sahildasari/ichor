@@ -1,0 +1,9 @@
+//! error: E0403 @5
+fn eat(own s: str) -> u64 { s.len() }
+
+fn drain(slot: Option<str>) -> u64 {
+    while let Some(s) = slot { return eat(s) }    // E0403: slot is only borrowed
+    0
+}
+
+fn main() { println(drain(Some("x"))) }

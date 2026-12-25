@@ -1,0 +1,7 @@
+//! error: E0401 @6
+fn main() {
+    var m: Map<str, i64> = Map.new()
+    let k = "key"
+    m[k] = 1
+    println(k)    // E0401: the map took the key
+}

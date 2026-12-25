@@ -1,0 +1,11 @@
+//! error: E0411 @7
+fn eat(own xs: List<str>) -> u64 { xs.len() }
+
+fn main() {
+    let xs = ["a", "b"]
+    for x in xs {
+        let n = eat(xs)    // E0411: x borrows from xs
+        println("{x} {n}")
+        break
+    }
+}

@@ -1,0 +1,6 @@
+//! error: E0401 @5
+fn main() {
+    let a = "x" + ""
+    let pair = (a, 1)
+    println("{a} {pair.1}")    // E0401: the tuple took a
+}

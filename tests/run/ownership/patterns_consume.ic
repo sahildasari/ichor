@@ -1,0 +1,94 @@
+// Patterns that take a value apart: the bindings own their parts, the rest is destroyed.
+struct Rec { id: i64, name: str, tags: List<str> }
+enum Msg {
+    Text(str),
+    Pair(str, str),
+    Tagged { tag: str, body: List<str> },
+    Quit,
+}
+
+fn rec(i: i64) -> Rec { Rec { id: i, name: "rec{i}", tags: ["t{i}", "u{i}"] } }
+fn keep(own s: str) -> u64 { s.len() }
+
+fn msg(k: i64) -> Msg {
+    match k {
+        0 => Text("zero" + ""),
+        1 => Pair("one" + "", "uno" + ""),
+        2 => Tagged { tag: "two" + "", body: ["b" + "", "c" + ""] },
+        _ => Quit,
+    }
+}
+
+fn on_temp(k: i64) -> u64 {
+    // not a place: every arm owns what it binds
+    match msg(k) {
+        Text(s) => keep(s),
+        Pair(a, _) => keep(a),
+        Tagged { tag, .. } => tag.len() + 100,
+        Quit => 0,
+    }
+}
+
+fn consuming(k: i64) -> u64 {
+    let m = msg(k)
+    match m {
+        Text(s) | Pair(s, _) => keep(s),
+        Tagged { body, .. } => body.len() + 100,
+        Quit => 0,
+    }
+}
+
+fn guarded(k: i64, limit: u64) -> u64 {
+    let m = msg(k)
+    match m {
+        Text(s) if s.len() > limit => keep(s) + 1000,
+        Pair(a, b) if a.len() + b.len() > limit => keep(b) + 2000,
+        Text(s) => keep(s),
+        other => match other {
+            Pair(a, _) => keep(a),
+            _ => 7,
+        },
+    }
+}
+
+fn destructure() -> str {
+    let Rec { id, name, .. } = rec(4)
+    let r = rec(5)
+    let Rec { name: other, tags, .. } = r
+    let (a, _, c) = ("x" + "", "dropped" + "", [1, 2, 3])
+    "{id} {name} {other} {tags} {a} {c}"
+}
+
+fn if_let(k: i64) -> u64 {
+    var total: u64 = 0
+    if let Text(s) = msg(k) { total += keep(s) }
+    let m = msg(k)
+    if let Pair(a, b) = m { total += keep(a) + b.len() } else { total += 50 }
+    let Tagged { tag, body } = msg(k) else { return total }
+    total + tag.len() + body.len()
+}
+
+fn while_let() -> u64 {
+    var stack = [rec(1), rec(2), rec(3)]
+    var total: u64 = 0
+    while let Some(r) = stack.pop() {
+        if r.id == 2 { continue }
+        let Rec { name, .. } = r
+        total += keep(name)
+    }
+    var queue = ["a" + "", "bb" + "", "ccc" + ""]
+    while let Some(s) = queue.pop() {
+        if s.len() == 2 { break }
+        total += 10
+    }
+    total
+}
+
+fn main() {
+    println("{on_temp(0)} {on_temp(1)} {on_temp(2)} {on_temp(3)}")
+    println("{consuming(0)} {consuming(1)} {consuming(2)} {consuming(3)}")
+    println("{guarded(0, 2)} {guarded(0, 9)} {guarded(1, 2)} {guarded(1, 9)} {guarded(2, 0)}")
+    println(destructure())
+    println("{if_let(0)} {if_let(1)} {if_let(2)} {if_let(3)}")
+    println(while_let())
+}

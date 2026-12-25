@@ -1,0 +1,8 @@
+//! error: E0401 @7
+fn eat(own s: str) -> u64 { s.len() }
+fn grow(inout s: str, n: u64) { s.push("{n}") }
+
+fn main() {
+    var s = "abc"
+    grow(&s, eat(s))    // E0401: s is moved before the call that modifies it is made
+}

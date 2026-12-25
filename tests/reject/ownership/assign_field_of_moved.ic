@@ -1,0 +1,9 @@
+//! error: E0401 @8
+struct Tag { name: str }
+fn eat(own t: Tag) -> u64 { t.name.len() }
+
+fn main() {
+    var t = Tag { name: "a" }
+    println(eat(t))
+    t.name = "b"    // E0401: only assigning the whole variable revives it
+}

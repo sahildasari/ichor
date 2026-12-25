@@ -1,0 +1,8 @@
+//! panic: called `unwrap()` on `None`
+fn main() {
+    var xs = ["only" + ""]
+    let a = xs.pop().unwrap()
+    println(a)
+    let b = xs.pop().unwrap()
+    println(b)
+}

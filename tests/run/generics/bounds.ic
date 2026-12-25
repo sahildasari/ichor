@@ -29,7 +29,7 @@ fn dedup<T: Hash + Eq>(xs: List<T>) -> List<T> {
     out
 }
 
-fn or_default<T: Default>(v: T?) -> T {
+fn or_default<T: Default>(own v: T?) -> T {
     match v {
         Some(x) => x,
         None => T.default(),
