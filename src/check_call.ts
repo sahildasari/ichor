@@ -10,6 +10,8 @@ import { typeRefOf, resolveType, requireKey } from "./check_types.ts";
 import type { TypeRef } from "./check_types.ts";
 import { lookupBareVariant, findVariant, futureName, instNominal, resolvePath, variantOfModule, autoDeref } from "./check_expr.ts";
 import { conversion, primStatic } from "./check_conv.ts";
+import { noteBorrowedClosure, callValue } from "./check_closure.ts";
+import { traitMethodCall, traitStaticCall, missingTraitMethod } from "./check_traits.ts";
 import type { BuiltinDef } from "./builtins.ts";
 import {
   BUILTIN_FNS, BUILTIN_STATICS, HOST_CAPS, HOST_METHODS, HOST_FUTURE, FUTURE_METHODS, findOwnMethod, findAnyMethod,
@@ -22,6 +24,18 @@ import type { Type, FnInfo, VariantInfo, FieldInfo, NominalInfo, Subst, StructTy
 import {
   prune, unify, typeStr, isCopy, freshVar, ERROR, UNIT, substType, makeSubst, fieldTypeIn, APP_ARITY,
 } from "./types.ts";
+
+function isParenthesised(e: A.Expr): boolean {
+  const text = e.span.file.text;
+  let i = e.span.end;
+  while (i < text.length && /\s/.test(text[i]!)) i++;
+  return text[i] === ")";
+}
+
+/** The struct or enum type as seen without arguments (for messages). */
+function nominalOf(decl: NominalInfo): Type {
+  return decl.kind === "struct" ? { k: "struct", decl, args: decl.generics } : { k: "enum", decl, args: decl.generics };
+}
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -88,6 +102,8 @@ export function checkArg(cx: Checker, p: { mode: A.ParamMode; type: Type; name?:
     }
     return { mode: "inout", expr: cx.errorExpr(arg.span) };
   }
+  // a closure literal passed directly to a non-`own` `fn` parameter does not escape
+  noteBorrowedClosure(arg, p.mode, p.type);
   return { mode: p.mode, expr: cx.expect(arg, p.type) };
 }
 
@@ -99,13 +115,20 @@ export function checkArg(cx: Checker, p: { mode: A.ParamMode; type: Type; name?:
 function checkOverlap(cx: Checker, args: TArg[]): void {
   const refs: (PlacePath & { excl: boolean; expr: TExpr })[] = [];
   for (const a of args) {
+    if (a.expr.kind === "Closure" && !a.expr.escaping) {
+      // a borrowing closure accesses what it captures: exclusively what it modifies (SPEC.md §10)
+      for (const c of a.expr.captures) {
+        if (c.mutated || !isCopy(cx.resolved(c.local.type))) refs.push({ root: c.local, path: [], excl: c.mutated, expr: a.expr });
+      }
+      continue;
+    }
     const p = placePath(a.expr);
     if (p === null) continue;
     const excl = a.mode === "inout";
     if (!excl && isCopy(cx.resolved(a.expr.type))) continue;
     refs.push({ ...p, excl, expr: a.expr });
   }
-  const text = (e: TExpr): string => e.span.file.text.slice(e.span.start, e.span.end);
+  const text = (e: TExpr): string => (e.kind === "Closure" ? "this closure" : e.span.file.text.slice(e.span.start, e.span.end));
   for (let j = 1; j < refs.length; j++) {
     for (let i = 0; i < j; i++) {
       const a = refs[i]!;
@@ -156,6 +179,10 @@ export function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr
   fn.generics.forEach((g, i) => {
     for (const b of g.bounds) {
       cx.requireTrait(targs[i]!, b as "Eq", span, `needed by \`${fn.name}\` (its parameter \`${g.name}\` is bounded by \`${b}\`)`);
+    }
+    for (const tr of g.traits ?? []) {
+      const why = fn.trait === tr && i === 0 ? `needed to call \`${fn.name}\`` : `needed by \`${fn.name}\` (its parameter \`${g.name}\` is bounded by \`${tr.name}\`)`;
+      cx.requireTrait(targs[i]!, tr, span, why);
     }
   });
   const all = recv ? [{ mode: fn.self!, expr: recv }, ...checked] : checked;
@@ -357,11 +384,14 @@ function staticCall(
     const def = BUILTIN_STATICS.get(typeKeyOf(tr.type) ?? "any")?.get(name.name);
     if (def) return callBuiltin(cx, def, null, args, span, e, { self: tr.type, expected });
     if (name.name === "default") return defaultCall(cx, tr.type, args, span);
-    return primStatic(cx, tr, name, args, span);
+    return traitStaticCall(cx, tr.type, name, explicit, args, span, expected) ?? primStatic(cx, tr, name, args, span);
   }
   if (tr.k === "param") {
     if (name.name === "default") return defaultCall(cx, tr.param, args, span);
+    const viaTrait = traitStaticCall(cx, tr.param, name, explicit, args, span, expected);
+    if (viaTrait !== null) return viaTrait;
     checkLoose(cx, args);
+    if (missingTraitMethod(cx, tr.param, name)) return cx.errorExpr(span);
     cx.error("E0201", `type parameter \`${tr.param.name}\` has no function \`${name.name}\``, name.span);
     return cx.errorExpr(span);
   }
@@ -373,6 +403,8 @@ function staticCall(
     const ext = cx.program.ext.get(tr.name)?.get(name.name);
     if (ext && ext.self === null) return callFn(cx, ext, null, args, span, { owner: self, explicit, expected });
     if (name.name === "default") return defaultCall(cx, self, args, span);
+    const viaTrait = traitStaticCall(cx, self, name, explicit, args, span, expected);
+    if (viaTrait !== null) return viaTrait;
     checkLoose(cx, args);
     cx.error("E0201", `type \`${tr.name}\` has no function \`${name.name}\``, name.span);
     return cx.errorExpr(span);
@@ -395,12 +427,15 @@ function staticCall(
     return callFn(cx, m, null, args, span, { owner, explicit, expected });
   }
   if (name.name === "default") return defaultCall(cx, instNominal(cx, decl, tr.args, span, expected), args, span);
+  const viaTrait = traitStaticCall(cx, instNominal(cx, decl, tr.args, span, null), name, explicit, args, span, expected);
+  if (viaTrait !== null) return viaTrait;
   checkLoose(cx, args);
+  if (missingTraitMethod(cx, nominalOf(decl), name)) return cx.errorExpr(span);
   cx.error("E0201", `\`${decl.name}\` has no function${decl.kind === "enum" ? " or variant" : ""} \`${name.name}\``, name.span);
   return cx.errorExpr(span);
 }
 
-function methodCall(
+export function methodCall(
   cx: Checker,
   recv: TExpr,
   name: A.Ident,
@@ -448,6 +483,9 @@ function methodCall(
       if (ext.self === "inout") cx.requireMutable(obj, "receiver", name.name);
       return callFn(cx, ext, obj, args, span, { owner: t, explicit, expected });
     }
+    // methods of the traits the type implements (or, for a generic parameter, is bounded by)
+    const viaTrait = traitMethodCall(cx, obj, t, name, explicit, args, span, expected);
+    if (viaTrait !== null) return viaTrait;
     if (obj === recv) {
       const any = findAnyMethod(name.name);
       if (any) return callBuiltin(cx, any, recv, args, span, e);
@@ -460,6 +498,7 @@ function methodCall(
   const optionLike = t.k === "enum" && t.decl === cx.lang.option ? "Option" : typeKeyOf(t);
   const future = FUTURE_METHODS[`${optionLike}.${name.name}`];
   if (future !== undefined) return cx.unimpl(future, name.span);
+  if (missingTraitMethod(cx, t0, name)) return cx.errorExpr(span);
   if (t.k === "struct" && t.decl.fields.some((f) => f.name === name.name)) {
     cx.error("E0305", `\`${name.name}\` is a field of \`${t.decl.name}\`, not a method`, name.span);
   } else {
@@ -475,6 +514,8 @@ export const exprHandlers: ExprHandlers = {
       const name = callee.name;
       const local = callee.typeArgs === null ? cx.lookup(name) : null;
       if (local) {
+        const viaValue = callValue(cx, { kind: "Local", local, type: local.type, span: callee.span }, e.args, e.span);
+        if (viaValue !== null) return viaValue;
         checkLoose(cx, e.args);
         const t = prune(local.type);
         if (t.k !== "error") {
@@ -514,7 +555,7 @@ export const exprHandlers: ExprHandlers = {
           return variantCall(cx, v, e.args, e.span, targs, expected);
         }
         const def = BUILTIN_FNS.get(name);
-        if (def && callee.typeArgs === null) return callBuiltin(cx, def, null, e.args, e.span, e);
+        if (def && callee.typeArgs === null && (!def.hidden || cx.mod.isPrelude)) return callBuiltin(cx, def, null, e.args, e.span, e);
       }
       const tr = typeRefOf(cx, callee);
       if (tr && tr.k === "prim") return conversion(cx, tr, e.args, e.span);
@@ -529,7 +570,9 @@ export const exprHandlers: ExprHandlers = {
       cx.error("E0201", `unknown function \`${name}\``, callee.span, "not found in this scope");
       return cx.errorExpr(e.span);
     }
-    if (callee.kind === "Field") {
+    // `(value.field)(args)` calls the function value held in the field (SPEC.md §10); the
+    // parser drops the parentheses, so the source text is consulted
+    if (callee.kind === "Field" && !isParenthesised(callee)) {
       // `module.f(..)`, `module.Variant(..)`
       if (callee.obj.kind === "Name" && callee.obj.typeArgs === null) {
         const mod = cx.moduleAlias(callee.obj.name);
@@ -570,6 +613,8 @@ export const exprHandlers: ExprHandlers = {
       return methodCall(cx, recv, callee.name, callee.typeArgs, e.args, e.span, e, expected);
     }
     const f = cx.checkExpr(callee, null);
+    const viaValue = callValue(cx, f, e.args, e.span);
+    if (viaValue !== null) return viaValue;
     checkLoose(cx, e.args);
     const t = prune(f.type);
     if (t.k !== "error") cx.error("E0305", `this expression is not callable: it has type \`${typeStr(t)}\``, callee.span);

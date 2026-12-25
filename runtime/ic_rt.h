@@ -49,6 +49,36 @@ void *ic_alloc(uint64_t size);
 void *ic_realloc(void *p, uint64_t size);
 void ic_free(void *p);
 
+/* ------------------------------------------------------------------ function values */
+
+/*
+ * A value of an `fn(..) -> R` type: a code pointer and an environment pointer. The code is
+ * always called as `R code(void *env, args...)`; a named function used as a value gets a
+ * generated thunk of that shape and a null environment.
+ *
+ * Every environment starts with an `ic_env_hdr`. The environment of an escaping closure is one
+ * heap block (`ic_alloc`) that owns the captured values; `clone` makes a deep copy of it.
+ * `drop` is reserved for the ownership pass (destroy the captures and free the block) and is
+ * null for now. The environment of a non-escaping closure lives on the stack of the function
+ * that wrote the closure and holds pointers to the captured variables; its header is zero.
+ */
+typedef void (*ic_fnptr)(void);
+
+typedef struct ic_env_hdr {
+  void *(*clone)(const void *env);
+  void (*drop)(void *env);
+} ic_env_hdr;
+
+typedef struct ic_closure {
+  ic_fnptr fn;
+  void *env;
+} ic_closure;
+
+static inline ic_closure ic_closure_clone(ic_closure c) {
+  if (c.env != 0 && ((ic_env_hdr *)c.env)->clone != 0) c.env = ((ic_env_hdr *)c.env)->clone(c.env);
+  return c;
+}
+
 /*
  * Blocks that are never released, for containers. The compiler does not check moves yet
  * (milestone M2), so after `let b = a` both variables may still be used and share storage:

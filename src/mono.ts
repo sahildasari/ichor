@@ -130,6 +130,19 @@ class Mono {
         return { ...e, type, value: this.opt(e.value) };
       case "NeverTo":
         return { ...e, type, inner: this.expr(e.inner) };
+      case "FnRef":
+        return { ...e, type, typeArgs: e.typeArgs.map((t) => this.type(t)) };
+      case "CallValue":
+        return { ...e, type, callee: this.expr(e.callee), args: this.args(e.args) };
+      case "Closure":
+        return {
+          ...e,
+          type,
+          params: e.params.map((l) => this.local(l)),
+          body: this.expr(e.body),
+          ret: this.type(e.ret),
+          captures: e.captures.map((c) => ({ local: this.local(c.local), mutated: c.mutated })),
+        };
     }
   }
 

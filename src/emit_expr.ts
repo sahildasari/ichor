@@ -21,6 +21,8 @@ import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts
 import { emitStmt } from "./emit_stmt.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
+import { emitClosure, emitFnRef, emitCallValue } from "./emit_closure.ts";
+import { operatorFn } from "./emit_traits.ts";
 
 type Handler<K extends TExpr["kind"]> = (f: FnGen, e: Extract<TExpr, { kind: K }>) => string;
 type Handlers = { [K in TExpr["kind"]]: Handler<K> };
@@ -85,11 +87,14 @@ function computeClass(e: TExpr): number {
       return READ;
     case "Unary": {
       const t = prune(e.type);
+      if (t.k === "struct" || t.k === "enum") return EFFECT; // a hand-written `Neg`
       return Math.max(exprClass(e.operand), e.op === "-" && t.k === "int" ? PANIC : CONST);
     }
     case "Binary": {
       const t = prune(e.lhs.type);
       const panics = t.k === "int" && ["+", "-", "*", "/", "%", "<<", ">>"].includes(e.op);
+      // an operator or comparison on a user type may run a hand-written impl
+      if (t.k === "struct" || t.k === "enum") return EFFECT;
       return Math.max(exprClass(e.lhs), exprClass(e.rhs), panics ? PANIC : CONST);
     }
     case "Logical":
@@ -284,7 +289,7 @@ function zeroValue(f: FnGen, t: Type): string {
   const p = prune(t);
   if (p.k === "bool") return "false";
   if (p.k === "app" && p.name !== "List") return "0"; // a null handle
-  if (primCType(p) !== null && p.k !== "str" && p.k !== "app" && p.k !== "hasher") return "0";
+  if (primCType(p) !== null && p.k !== "str" && p.k !== "app" && p.k !== "hasher" && p.k !== "fn") return "0";
   return `((${f.g.ctype(p)}){0})`;
 }
 
@@ -337,6 +342,8 @@ export function binaryExpr(f: FnGen, op: Exclude<BinOp, "&&" | "||">, t0: Type, 
         return `((${f.g.ctype(t)})(${a} ${op} ${b}))`;
     }
   }
+  const user = operatorFn(f.g, op, t);
+  if (user !== null) return `${user}(${a}, ${b})`;
   return ice(`cannot emit operator ${op} on this type`, span);
 }
 
@@ -586,6 +593,10 @@ const EMIT: Handlers = {
     if (e.op === "!") return `(!${a})`;
     if (e.op === "~") return `((${f.g.ctype(t)})(~${a}))`;
     if (t.k === "int") return `ic_neg_${t.name}(${a}, ${f.loc(e.span)})`;
+    if (t.k !== "float") {
+      const user = operatorFn(f.g, "neg", t);
+      if (user !== null) return `${user}(${a})`;
+    }
     return `(-${a})`;
   },
 
@@ -619,7 +630,7 @@ const EMIT: Handlers = {
     const name = f.g.fnName(e.fn, e.typeArgs);
     const args = emitArgs(f, e.args);
     // prelude functions take the location to report panics at
-    if (e.fn.module.isPrelude) args.push(f.loc(e.span));
+    if (f.g.takesCallerLoc(e.fn, e.typeArgs)) args.push(f.loc(e.span));
     const call = `${name}(${args.join(", ")})`;
     if (isUnitLike(e.type)) {
       f.line(`${call};`);
@@ -863,6 +874,10 @@ const EMIT: Handlers = {
     }
     return "0";
   },
+
+  FnRef: emitFnRef,
+  CallValue: emitCallValue,
+  Closure: emitClosure,
 
   NeverTo(f, e) {
     emitDiscard(f, e.inner);

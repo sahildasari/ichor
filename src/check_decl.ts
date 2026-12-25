@@ -14,6 +14,10 @@ import { evalConst } from "./consteval.ts";
 import { isUpper } from "./parse_pattern.ts";
 import { HOST_CAPS } from "./builtins.ts";
 import type { LoadResult, LoadedModule } from "./modules.ts";
+import {
+  TraitDecls, collectTrait, importTrait, finishTraitScope, traitBound, declareTraits, declareImpls, traitSignatures, checkImpls,
+} from "./check_traits.ts";
+import { checkEscapes } from "./check_closure.ts";
 import type {
   Type, FnInfo, StructInfo, EnumInfo, ConstInfo, ModuleInfo, Program, NominalInfo, FieldInfo, VariantInfo,
   TypeParam, ItemInfo, AliasInfo, AppName,
@@ -38,6 +42,8 @@ function sanitize(s: string): string {
   return s.replace(/[^A-Za-z0-9_]/g, "_");
 }
 
+export type { Decls };
+
 export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: CheckOptions): Program {
   const cnames = new Set<string>();
   const infos = new Map<LoadedModule, ModuleInfo>();
@@ -55,6 +61,8 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
       scope: new Map(),
       imports: new Map(),
       traitNames: new Set(),
+      traits: new Map(),
+      traitScope: new Map(),
       variants: new Map(),
       structs: [],
       enums: [],
@@ -88,7 +96,12 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
   // types are checked there) and before any derive is validated: types of different modules
   // may refer to each other
   for (const d of decls) d.recordDerives();
+  // traits (check_traits.ts): members of every trait, then the header of every impl, before
+  // any signature mentions `T.Item` or needs a bound checked
+  for (const d of decls) declareTraits(d);
+  for (const d of decls) declareImpls(d);
   for (const d of decls) d.signatures();
+  for (const d of decls) checkImpls(d);
   for (const d of decls) d.derives();
   for (const d of decls) d.recursion();
   for (const d of decls) d.constants();
@@ -111,6 +124,8 @@ class Decls {
   skip = new Set<FnInfo>();
   impls: ImplItem[] = [];
   freeFns: FnInfo[] = [];
+  /** state of the trait passes (check_traits.ts) */
+  tr = new TraitDecls();
 
   constructor(cx: Checker, mod: ModuleInfo, loaded: LoadedModule, infos: Map<LoadedModule, ModuleInfo>) {
     this.cx = cx;
@@ -129,7 +144,7 @@ class Decls {
   }
 
   /** The generic parameters of a declaration, with their bounds on built-in traits. */
-  private generics(gs: A.GenericParam[]): TypeParam[] {
+  generics(gs: A.GenericParam[]): TypeParam[] {
     const cx = this.cx;
     const out: TypeParam[] = [];
     for (const g of gs) {
@@ -146,15 +161,13 @@ class Decls {
   }
 
   private bounds(p: TypeParam, bounds: A.TypeExpr[]): void {
-    const cx = this.cx;
     for (const b of bounds) {
       const name = b.kind === "TName" && b.path.length === 1 && b.args.length === 0 ? b.path[0]!.name : null;
       if (name !== null && (BOUND_TRAITS.has(name) || (name === "Num" && this.mod.isPrelude))) {
         p.bounds.add(name);
-      } else if (name !== null && !this.mod.traitNames.has(name) && !FUTURE_TRAITS.has(name) && !DERIVABLE.has(name)) {
-        cx.error("E0201", `unknown trait \`${name}\``, b.span);
       } else {
-        cx.diags.unimplemented("bounds on traits other than Eq, Ord, Hash, Show, Copy and Default", b.span);
+        // a user trait, an operator trait or `Iterator`: check_traits.ts
+        traitBound(this, p, b);
       }
     }
   }
@@ -259,16 +272,14 @@ class Decls {
           break;
         }
         case "Trait":
-          checkCase(cx, item.name, true, "trait name");
-          this.mod.traitNames.add(item.name.name);
-          cx.diags.unimplemented("traits", item.name.span);
+          collectTrait(this, item);
           break;
         case "Interface":
           checkCase(cx, item.name, true, "interface name");
           cx.diags.unimplemented("interfaces", item.name.span);
           break;
         case "Impl":
-          if (item.trait !== null) cx.diags.unimplemented("trait and interface impls", item.trait.span);
+          if (item.trait !== null) this.tr.impls.push(item);
           else this.impls.push(item);
           break;
         case "Test":
@@ -285,7 +296,7 @@ class Decls {
    * A function or method. `implGenerics` are the parameters of the enclosing `impl`: every
    * method gets its own copy, so a `where` clause can add bounds for that method alone.
    */
-  private fnInfo(item: A.FnDecl, target: ImplTarget | null, implGenerics: A.GenericParam[]): FnInfo {
+  fnInfo(item: A.FnDecl, target: ImplTarget | null, implGenerics: A.GenericParam[]): FnInfo {
     const cx = this.cx;
     checkCase(cx, item.name, false, "function name");
     const own = this.generics(item.generics);
@@ -387,6 +398,7 @@ class Decls {
       }
       for (const name of item.names) {
         const found = tm.items.get(name.name);
+        if (!found && importTrait(cx, mod, tm, name)) continue;
         if (!found) {
           cx.error("E0203", `import not found: module \`${tm.name}\` has no item \`${name.name}\``, name.span);
           continue;
@@ -417,11 +429,12 @@ class Decls {
         }
       }
     }
+    finishTraitScope(cx, mod);
   }
 
   // ------------------------------------------------------------ pass 3: signatures
 
-  private resolveIn(generics: TypeParam[], self: Type | null, f: () => void): void {
+  resolveIn(generics: TypeParam[], self: Type | null, f: () => void): void {
     const cx = this.cx;
     cx.typeParams = new Map(generics.map((g) => [g.name, g]));
     cx.selfTypeForSignature = self;
@@ -457,7 +470,7 @@ class Decls {
     return out;
   }
 
-  private signature(info: FnInfo): void {
+  signature(info: FnInfo): void {
     const cx = this.cx;
     this.resolveIn(info.generics, info.selfType, () => {
       const seen = new Set<string>();
@@ -575,6 +588,7 @@ class Decls {
         this.mod.fns.push(info);
       }
     }
+    traitSignatures(this);
   }
 
   private extTable(key: string): Map<string, FnInfo> {
@@ -721,6 +735,7 @@ class Decls {
           cx.declare(local);
         }
         f.body = cx.checkBody(f.ast.body!, f.ret);
+        checkEscapes(cx, f.body);
       });
       cx.typeParams = new Map();
       cx.body = null;
@@ -735,6 +750,7 @@ class Decls {
         cx.body = { fn: null, test: t, ret: UNIT, loops: [], selfType: null, caps: new Set(["Console"]) };
         cx.scoped(() => {
           t.body = cx.checkBody(t.ast.body, UNIT);
+          checkEscapes(cx, t.body);
         });
         cx.body = null;
       }
@@ -759,6 +775,3 @@ class Decls {
     }
   }
 }
-
-/** Built-in traits of SPEC.md §7 that cannot be used as bounds yet. */
-const FUTURE_TRAITS: ReadonlySet<string> = new Set(["Add", "Sub", "Mul", "Div", "Rem", "Neg", "Iterator"]);

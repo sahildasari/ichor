@@ -16,7 +16,7 @@ import { Diagnostics, ice } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { TExpr, TStmt, LocalVar } from "./tast.ts";
 import { isPlace, placeRoot } from "./tast.ts";
-import type { Type, FnInfo, ModuleInfo, Program, TestInfo, TypeVar, TypeParam, ItemInfo, AliasInfo, BuiltinTrait, Lang } from "./types.ts";
+import type { Type, FnInfo, ModuleInfo, Program, TestInfo, TypeVar, TypeParam, ItemInfo, AliasInfo, BuiltinTrait, Lang, TraitInfo } from "./types.ts";
 import {
   prune, unify, tryUnify, typeStr, I64, F64, ERROR, UNIT, intMin, intMax, freshVar, hasTrait, containsVar,
 } from "./types.ts";
@@ -24,6 +24,9 @@ import { exprHandlers as basicHandlers } from "./check_expr.ts";
 import { exprHandlers as callHandlers } from "./check_call.ts";
 import { exprHandlers as controlHandlers } from "./check_control.ts";
 import { exprHandlers as unimplHandlers } from "./check_unimpl.ts";
+import { exprHandlers as closureHandlers } from "./check_closure.ts";
+import { exprHandlers as iterHandlers } from "./check_iter.ts";
+import { implementsTrait } from "./traits.ts";
 import { stmtHandlers } from "./check_stmt.ts";
 import { resolveType } from "./check_types.ts";
 import "./builtins_coll.ts"; // registers the List/Map/Set/Box built-ins
@@ -44,6 +47,8 @@ const EXPR_HANDLERS: ExprHandlers = {
   ...callHandlers,
   ...controlHandlers,
   ...unimplHandlers,
+  ...closureHandlers,
+  ...iterHandlers,
 };
 
 export interface Scope {
@@ -68,6 +73,11 @@ export interface BodyCx {
   selfType: Type | null;
   /** capabilities usable here: the `uses` clause; every host one in `main`; `Console` in tests */
   caps: Set<string>;
+  /**
+   * Set while checking the body of a closure literal (check_closure.ts). An escaping closure
+   * has no capabilities of its own: using one inside it is E0512 rather than E0510.
+   */
+  closure?: { escaping: boolean };
 }
 
 /** A type argument or element type still to be inferred; E0304 if the statement ends first. */
@@ -80,7 +90,7 @@ interface PendingVar {
 /** A trait requirement on a type that is not fully inferred yet. */
 interface PendingBound {
   type: Type;
-  trait: BuiltinTrait;
+  trait: BuiltinTrait | TraitInfo;
   span: Span;
   /** what needs it, for the message: "needed by `==`" */
   why: string;
@@ -126,6 +136,15 @@ export class Checker {
   requireCap(cap: string, what: string, span: Span): void {
     const body = this.body;
     if (body === null || body.caps.has(cap)) return;
+    if (body.closure?.escaping) {
+      this.error(
+        "E0512",
+        `${what} needs the \`${cap}\` capability, which an escaping closure cannot use`,
+        span,
+        "a closure that is stored, returned or passed to an `own` parameter may outlive the handler",
+      );
+      return;
+    }
     const where = body.fn ? `add \`uses ${cap}\` to \`fn ${body.fn.name}\`` : `tests may only use \`Console\``;
     this.error("E0510", `${what} needs the \`${cap}\` capability`, span, where);
   }
@@ -221,13 +240,16 @@ export class Checker {
    * E0602 unless `type` has `trait`. While the type still has inference variables the check
    * waits for the end of the statement.
    */
-  requireTrait(type: Type, trait: BuiltinTrait, span: Span, why: string): void {
+  requireTrait(type: Type, trait0: BuiltinTrait | TraitInfo, span: Span, why: string): void {
+    // a user trait, or one of the prelude's (`Add`, `Iterator`, ..): see traits.ts
+    const user = typeof trait0 === "string" ? null : trait0.structural === null ? trait0 : null;
+    const trait: BuiltinTrait = typeof trait0 === "string" ? trait0 : trait0.structural ?? (trait0.name as BuiltinTrait);
     if (containsVar(type)) {
-      this.pendingBounds.push({ type, trait, span, why });
+      this.pendingBounds.push({ type, trait: trait0, span, why });
       return;
     }
     const t = prune(type);
-    if (t.k === "error" || hasTrait(t, trait)) return;
+    if (t.k === "error" || (user !== null ? implementsTrait(t, user) : hasTrait(t, trait))) return;
     // one report per (type, trait) and statement: an annotation and its initialiser often
     // run into the same missing trait
     const key = `${trait}|${typeStr(t)}`;
@@ -240,7 +262,13 @@ export class Checker {
         ? `\`${typeStr(t)}\` is not a numeric type, ${why}`
         : `\`${typeStr(t)}\` does not implement \`${trait}\`, ${why}`,
       span,
-      t.k === "param" ? `add the bound \`${t.name}: ${trait}\`` : derivable && trait !== "Num" ? `add \`deriving ${trait}\`` : "",
+      t.k === "param"
+        ? `add the bound \`${t.name}: ${trait}\``
+        : user !== null
+          ? `there is no \`impl ${trait} for ${typeStr(t)}\``
+          : derivable && trait !== "Num"
+            ? `add \`deriving ${trait}\``
+            : "",
     );
   }
 

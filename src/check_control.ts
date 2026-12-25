@@ -5,6 +5,8 @@ import type { Checker, ExprHandlers, LoopCx } from "./check.ts";
 import { checkPattern, declareBindings } from "./check_pattern.ts";
 import { autoDeref } from "./check_expr.ts";
 import { checkFrozen } from "./freeze.ts";
+import { isIterator, forIterator } from "./check_iter.ts";
+import { methodCall } from "./check_call.ts";
 import { checkMatchExhaustive, isIrrefutable } from "./exhaust.ts";
 import type { TExpr, TStmt, TArm, TBlock, TPat, LocalVar } from "./tast.ts";
 import { placePath } from "./tast.ts";
@@ -118,8 +120,16 @@ function forEach(cx: Checker, e: Extract<A.Expr, { kind: "For" }>, loop: LoopCx)
     enumerate = true;
     iterAst = iterAst.callee.obj;
   }
-  const iter = autoDeref(cx, cx.checkExpr(iterAst, null));
-  const t = cx.known(iter.type, iterAst.span);
+  let iter = autoDeref(cx, cx.checkExpr(iterAst, null));
+  let t = cx.known(iter.type, iterAst.span);
+  // anything that implements `Iterator` (check_iter.ts); `it.enumerate()` on one is the adapter
+  const isList = t.k === "app" && t.name === "List";
+  if (enumerate && !isList && !byRef && isIterator(cx, t) && e.iter.kind === "Call" && e.iter.callee.kind === "Field") {
+    iter = methodCall(cx, iter, e.iter.callee.name, null, [], e.iter.span, e.iter, null);
+    t = cx.known(iter.type, e.iter.span);
+    enumerate = false;
+  }
+  if (!byRef && !enumerate && isIterator(cx, t)) return forIterator(cx, e, iter, () => loopBody(cx, loop, e.body));
   let item: Type | null = null;
   let source: "list" | "map" | "set" = "list";
   if (t.k === "app" && t.name === "List") item = enumerate ? { k: "tuple", elems: [U64, t.args[0]!] } : t.args[0]!;

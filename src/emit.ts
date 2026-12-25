@@ -24,6 +24,7 @@ import type { EScope } from "./emit_scope.ts";
 import { newScope, leaveScope } from "./emit_scope.ts";
 import { emitBlockInto } from "./emit_expr.ts";
 import { DeriveGen } from "./emit_derive.ts";
+import { resolveTraitCall } from "./traits.ts";
 
 export interface EmitOptions {
   /** "program": call `main`; "test": run the `test` blocks */
@@ -102,6 +103,8 @@ export class CGen {
 
   /** The C name of a function instance; schedules its body for generation. */
   fnName(fn: FnInfo, typeArgs: Type[] = []): string {
+    // a trait method: the impl's method for this `Self`, or the trait's default body
+    if (fn.trait) ({ fn, typeArgs } = resolveTraitCall(fn, typeArgs));
     const cname = mangleFn(fn, typeArgs);
     if (!this.requested.has(cname)) {
       if (this.requested.size >= MAX_INSTANCES) {
@@ -112,6 +115,11 @@ export class CGen {
       this.queue.push(inst);
     }
     return cname;
+  }
+
+  /** Does a call of `fn` pass the caller's location (prelude functions report panics there)? */
+  takesCallerLoc(fn: FnInfo, typeArgs: Type[]): boolean {
+    return (fn.trait ? resolveTraitCall(fn, typeArgs).fn : fn).module.isPrelude;
   }
 
   private signature(inst: FnInstance, body: FnBody): string {
@@ -130,7 +138,7 @@ export class CGen {
     return k === "unit" || k === "never" || k === "error" ? "void" : this.ctype(t);
   }
 
-  private paramDecl(local: LocalVar): string {
+  paramDecl(local: LocalVar): string {
     const ty = this.ctype(local.type);
     return local.mode === "inout" ? `${ty} *${localCName(local)}` : `${ty} ${localCName(local)}`;
   }
@@ -327,8 +335,13 @@ export class FnGen {
     if (!isCopy(type)) this.scope.temps.push({ name, type });
   }
 
+  /** In the C function of a closure: the lvalue of each captured variable (a slot of the environment). */
+  captured = new Map<LocalVar, string>();
+
   /** The C lvalue of a local variable. */
   local(l: LocalVar): string {
+    const c = this.captured.get(l);
+    if (c !== undefined) return c;
     return l.mode === "inout" ? `(*${localCName(l)})` : localCName(l);
   }
 

@@ -93,10 +93,36 @@ export type TExpr =
   | (Node & { kind: "Break"; value: TExpr | null })
   | (Node & { kind: "Continue" })
   | (Node & { kind: "Return"; value: TExpr | null })
+  // function values (SPEC.md §10), see check_closure.ts / emit_closure.ts
+  | (Node & { kind: "FnRef"; fn: FnInfo; typeArgs: Type[] }) // a named function used as a value
+  | (Node & { kind: "CallValue"; callee: TExpr; args: TArg[] }) // a call of a value of `fn` type
+  | (Node & {
+      kind: "Closure";
+      /** one local per parameter (a pattern parameter is destructured by a `let` at the start of `body`) */
+      params: LocalVar[];
+      body: TExpr;
+      /** result type of the closure; `return` inside `body` returns from the closure */
+      ret: Type;
+      captures: Capture[];
+      /**
+       * false: passed directly to a non-`own` parameter of `fn` type; the environment borrows the
+       * captured variables (pointers). true: the environment is a heap block that owns a copy
+       * (Copy types) or the moved value of every capture; inside `body` a captured `LocalVar`
+       * then means the environment's slot, not the outer variable.
+       */
+      escaping: boolean;
+    })
   | (Node & { kind: "NeverTo"; inner: TExpr }) // a diverging expression used where `type` is expected
   | (Node & { kind: "Error" }); // placeholder after a reported error; never reaches the emitter
 
 export type TBlock = Node & { kind: "Block"; stmts: TStmt[]; tail: TExpr | null };
+
+/** A variable of an enclosing body that a closure uses. */
+export interface Capture {
+  local: LocalVar;
+  /** the closure body assigns to it, passes it with `&`, or calls an `inout self` method on it */
+  mutated: boolean;
+}
 
 export interface TArm {
   pat: TPat;
@@ -229,7 +255,12 @@ export function childExprs(e: TExpr): TExpr[] {
     case "Default":
     case "Continue":
     case "Error":
+    case "FnRef":
       return [];
+    case "CallValue":
+      return [e.callee, ...e.args.map((a) => a.expr)];
+    case "Closure":
+      return [e.body];
     case "Interp":
       return e.parts.filter((p): p is TExpr => typeof p !== "string");
     case "Unary":

@@ -167,18 +167,7 @@ export function stat(
 
 /** Spec methods of built-in types that are not implemented yet, by "<type key>.<name>", with what they wait for. */
 export const FUTURE_METHODS: Record<string, string> = {
-  "List.map": "closures",
-  "List.filter": "closures",
-  "List.fold": "closures",
-  "List.each": "closures",
-  "List.any": "closures",
-  "List.all": "closures",
-  "List.find": "closures",
-  "List.count": "closures",
-  "List.sort_by": "closures",
-  "List.into_iter": "iterators",
   "List.enumerate": "`enumerate()` outside the header of a `for` loop",
-  "Option.map": "closures",
 };
 
 /** Runtime function suffix of a numeric type: `i64`, `u8`, `f32`. */
@@ -202,6 +191,9 @@ fn("exit", [I32], NEVER, "effect", (a) => `ic_exit(${a[0]})`, false, "Env");
 fn("dbg", ["Show"], UNIT, "effect", (a, cx) => `ic_dbg(${cx.loc}, ${cx.text}, ${cx.show(cx.argTypes[0]!, a[0]!)})`);
 fn("panic", [STR], NEVER, "effect", (a, cx) => `ic_panic_str(${a[0]}, ${cx.loc})`);
 fn("unreachable", [], NEVER, "effect", (_a, cx) => `ic_panic("entered unreachable code", ${cx.loc})`);
+// the next integer, for `Range` in std/prelude.ic (the caller knows it does not overflow)
+fn("__succ", ["Any"], "Self", "pure", (a, cx) => `((${cx.ctype(cx.recv)})(${a[0]} + 1))`);
+BUILTIN_FNS.get("__succ")!.hidden = true;
 // `min`, `max` and `take` are written in Ichor: see std/prelude.ic
 
 /**

@@ -11,6 +11,7 @@ import { prune, typeStr, fieldTypeIn } from "./types.ts";
 import { mangleType, cBytes } from "./emit_types.ts";
 import type { CGen } from "./emit.ts";
 import { fieldName, variantMember } from "./emit.ts";
+import { handFn } from "./emit_traits.ts";
 
 type Aggregate = Extract<Type, { k: "tuple" | "struct" | "enum" }>;
 /** Types whose helpers are generated functions. */
@@ -104,8 +105,12 @@ export class DeriveGen {
       case "tuple":
       case "struct":
       case "enum":
-      case "app":
+      case "app": {
+        // a hand-written `impl Show` replaces the generated text (the same for Eq, Ord, Hash, Default below)
+        const user = handFn(this.g, t, "Show", "show");
+        if (user !== null) return `ic_show_str(${out}, ${user}(${value}));`;
         return `${this.showFn(t)}(${out}, ${value});`;
+      }
       default:
         return ice(`no Show for ${typeStr(t)}`);
     }
@@ -192,8 +197,11 @@ export class DeriveGen {
       case "tuple":
       case "struct":
       case "enum":
-      case "app":
+      case "app": {
+        const user = handFn(this.g, t, "Eq", "eq");
+        if (user !== null) return `${user}(${a}, ${b})`;
         return `${this.eqFn(t)}(${a}, ${b})`;
+      }
       default:
         return ice(`no Eq for ${typeStr(t)}`);
     }
@@ -259,8 +267,12 @@ export class DeriveGen {
         return "0";
       case "tuple":
       case "struct":
-      case "enum":
+      case "enum": {
+        // `cmp` returns an `Ordering`: Less = 0, Equal = 1, Greater = 2
+        const user = handFn(this.g, t, "Ord", "cmp");
+        if (user !== null) return `((int)${user}(${a}, ${b}).tag - 1)`;
         return `${this.cmpFn(t)}(${a}, ${b})`;
+      }
       case "app":
         if (t.name === "List" || t.name === "Box") return `${this.cmpFn(t)}(${a}, ${b})`;
         return ice(`no Ord for ${typeStr(t)}`);
@@ -340,8 +352,11 @@ export class DeriveGen {
       case "tuple":
       case "struct":
       case "enum":
-      case "app":
+      case "app": {
+        const user = handFn(this.g, t, "Hash", "hash");
+        if (user !== null) return `${user}(${value}, ${h});`;
         return `${this.hashFn(t)}(${h}, ${value});`;
+      }
       default:
         return ice(`no Hash for ${typeStr(t)}`);
     }
@@ -414,8 +429,11 @@ export class DeriveGen {
       case "tuple":
       case "struct":
       case "enum":
-      case "app":
+      case "app": {
+        const user = handFn(this.g, t, "Default", "default");
+        if (user !== null) return `${user}()`;
         return `${this.defaultFn(t)}()`;
+      }
       default:
         return ice(`no Default for ${typeStr(t)}`);
     }
@@ -459,6 +477,9 @@ export class DeriveGen {
       case "enum":
       case "app":
         return this.needsDeepClone(t) ? `${this.cloneFn(t)}(${a})` : a;
+      case "fn":
+        // a closure's environment knows how to copy itself: emit_closure.ts
+        return `ic_closure_clone(${a})`;
       default:
         return a;
     }
@@ -471,6 +492,7 @@ export class DeriveGen {
     switch (t.k) {
       case "str":
       case "app":
+      case "fn":
         return true;
       case "tuple":
         return t.elems.some((e) => this.needsDeepClone(e));
