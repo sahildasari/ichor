@@ -1,6 +1,6 @@
-//! error: E0999
-// INTEGRATION GAP (v0.0.3): a closure has no error set of its own yet; `?` inside one is
-// rejected instead of leaving through the enclosing function.
+//! error: E0502 @7
+// `?` inside a closure belongs to the closure, which makes `map` fallible: the `map` call itself
+// still needs its own `?`.
 struct E { m: str } deriving Show
 fn f(x: i64) -> i64 ! E { x }
 fn g() -> List<i64> ! E {
