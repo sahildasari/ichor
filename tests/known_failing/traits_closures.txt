@@ -1,5 +1,4 @@
 tests/spec/itest/traits_closures/failing_closure_error_fails_the_test.ic  # not implemented yet: error sets (`! E`)
-tests/spec/reject/traits_closures/capturing_closure_used_after_move.ic  # not implemented yet: closures
 tests/spec/reject/traits_closures/failing_closure_error_not_in_fn_set.ic  # not implemented yet: error propagation (`?`)
 tests/spec/reject/traits_closures/failing_closure_result_unhandled.ic  # not implemented yet: closures
 tests/spec/run/traits_closures/closure_error_propagates_through_map.ic  # not implemented yet: error sets (`! E`)

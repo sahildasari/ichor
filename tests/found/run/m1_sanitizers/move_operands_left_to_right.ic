@@ -1,3 +1,6 @@
+// Operands run left to right. Under SPEC.md §6 a later operand may not modify a place an
+// earlier operand still borrows (E0410, see tests/found/reject/m1_sanitizers), so the earlier
+// operand is a snapshot made with `.clone()`.
 struct T { a: str, b: str } deriving Show
 fn f(inout s: str) -> str { s.push("b"); "c" }
 fn g(inout s: str) -> str { let old = s.clone(); s.push("b"); old }
@@ -6,20 +9,20 @@ fn l(inout xs: List<i64>) -> List<i64> { let old = xs.clone(); xs.push(2); old }
 fn ll(inout xs: List<i64>) -> i64 { xs.push(77); 77 }
 fn main() {
 var s = "a"
-println(s + f(&s))
+println(s.clone() + f(&s))
 println("{s}{f(&s)}")
-println([s, f(&s)])
-println((s, f(&s)))
-println(T { a: s, b: f(&s) })
-println(s == g(&s))
-println(s < g(&s))
+println([s.clone(), f(&s)])
+println((s.clone(), f(&s)))
+println(T { a: s.clone(), b: f(&s) })
+println(s.clone() == g(&s))
+println(s.clone() < g(&s))
 println(s.len() + h(&s))
-println(s.contains(f(&s)))
-println(Some(s) == Some(g(&s)))
+println(s.clone().contains(f(&s)))
+println(Some(s.clone()) == Some(g(&s)))
 var xs = [1]
-println(xs == l(&xs))
-println((xs, l(&xs)).0)
+println(xs.clone() == l(&xs))
+println((xs.clone(), l(&xs)).0)
 println(xs.len() + l(&xs).len())
-println(xs.contains(ll(&xs)))
+println(xs.clone().contains(ll(&xs)))
 
 }

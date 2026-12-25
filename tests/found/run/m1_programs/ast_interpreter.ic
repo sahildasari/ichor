@@ -76,8 +76,8 @@ fn run(prog: List<Stmt>, inout env: Map<str, i64>, inout out: List<str>) -> bool
     true
 }
 
-fn bin(l: Expr, op: Op, r: Expr) -> Expr { Bin(Box.new(l), op, Box.new(r)) }
-fn v(name: str) -> Expr { Var(name) }
+fn bin(own l: Expr, op: Op, own r: Expr) -> Expr { Bin(Box.new(l), op, Box.new(r)) }
+fn v(own name: str) -> Expr { Var(name) }
 
 fn main() {
     // factorial of 10, and sum 1..10

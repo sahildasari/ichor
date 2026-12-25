@@ -19,10 +19,15 @@ export type CCall = (args: string[]) => string;
 function cCall(g: CGen, fn: FnInfo, typeArgs: Type[]): CCall {
   const name = g.fnName(fn, typeArgs);
   const s = makeSubst(fn.generics, typeArgs);
-  const byRef: boolean[] = [];
-  if (fn.self !== null && fn.selfType !== null) byRef.push(fn.self === "read" && !passedByValue(substType(fn.selfType, s)));
-  for (const p of fn.params) byRef.push(p.mode === "read" && !passedByValue(substType(p.type, s)));
-  return (args) => `${name}(${args.map((a, i) => (byRef[i] ? `&${a}` : a)).join(", ")})`;
+  // the cast drops a `const` the operand may carry (map keys): a read parameter is never written
+  const byRef: (string | null)[] = [];
+  const ref = (mode: string | null, t0: Type): void => {
+    const t = substType(t0, s);
+    byRef.push(mode === "read" && !passedByValue(t) ? `(${g.ctype(t)} *)&` : null);
+  };
+  if (fn.self !== null && fn.selfType !== null) ref(fn.self, fn.selfType);
+  for (const p of fn.params) ref(p.mode, p.type);
+  return (args) => `${name}(${args.map((a, i) => (byRef[i] ? `${byRef[i]}${a}` : a)).join(", ")})`;
 }
 
 /**

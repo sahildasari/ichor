@@ -65,7 +65,7 @@ fn main() {
     let inbox = match *b { A(n, s) => "{n}{s}", _ => "no" }
     let lst = [Some("a"), None]
     let from_elem = match lst[0] { Some(s) => s.len(), None => 0 }
-    let tup = (lst[1], lst[0], 5)
+    let tup = (lst[1].clone(), lst[0].clone(), 5)
     let from_tup = match tup { (None, Some(s), n) if n > 4 => s + "!", _ => "no" }
     println("{inbox} {from_elem} {from_tup} {viaBox}")
     if let A(n, _) | B { n, .. } = es[1] { println("iflet {n}") }

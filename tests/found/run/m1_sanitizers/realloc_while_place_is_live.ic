@@ -54,14 +54,14 @@ fn main() {
     println(xs.len())
 
     var u = [S { a: 1, b: "b" }]
-    println(u[0].m(grow_s(&u)))
+    println(u[0].clone().m(grow_s(&u)))
     u[0].set(grow_s(&u))
     println(u[0])
-    println(u[0] == { grow_s(&u); S { a: 1000, b: "b" } })
+    println(u[0].clone() == { grow_s(&u); S { a: 1000, b: "b" } })
 
     var t = ["abc"]
-    println(cat(t[0], grow_t(&t)))
-    println(t[0] + grow_t(&t))
+    println(cat(t[0].clone(), grow_t(&t)))
+    println(t[0].clone() + grow_t(&t))
     t[0].push(grow_t(&t))
     println(t[0])
 

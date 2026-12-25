@@ -4,7 +4,7 @@ struct Pair_i64_str { a: bool } deriving Show
 struct Option_i64 { x: i64 } deriving Show
 enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) } deriving Show
 fn double(register: i64) -> i64 { register * 2 }
-fn printf(s: str) -> str { s }
+fn printf(own s: str) -> str { s }
 fn malloc(n: i64) -> i64 { n }
 fn free(n: i64) -> i64 { n }
 fn exit_(n: i64) -> i64 { n }

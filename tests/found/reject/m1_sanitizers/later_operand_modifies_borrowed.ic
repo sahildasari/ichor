@@ -1,0 +1,7 @@
+//! error: E0410 @6
+// A later operand may not modify a place an earlier operand of the same operator borrows.
+fn f(inout s: str) -> str { s.push("b"); "c" }
+fn main() {
+    var s = "a"
+    println(s + f(&s))
+}

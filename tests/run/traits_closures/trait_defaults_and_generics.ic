@@ -19,7 +19,7 @@ impl<T: Shape> Holder<T> {
     fn each_area(self, f: fn(f64) -> ()) { f(self.v.area()) }
 }
 fn areas<T>(xs: List<T>) -> List<f64> where T: Shape { xs.map(x => x.area()) }
-fn identity<T>(x: T) -> T { x }
+fn identity<T>(x: T) -> T { x.clone() }
 fn pair_up<T: Clone2>(x: T) -> (T, T) { (x.dup(), x.dup()) }
 trait Clone2 { fn dup(self) -> Self }
 impl Clone2 for str { fn dup(self) -> str { self.clone() } }

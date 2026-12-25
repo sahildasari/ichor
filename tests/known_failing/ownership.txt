@@ -1,55 +1,5 @@
-tests/spec/reject/ownership/closure_captures_moved_value.ic  # not implemented yet: closures
-tests/spec/reject/ownership/consuming_if_let_on_read_param.ic # not implemented yet: the `Option` type
-tests/spec/reject/ownership/consuming_match_on_field.ic # not implemented yet: the `Option` type
-tests/spec/reject/ownership/consuming_match_on_list_element.ic # not implemented yet: the `List` type
-tests/spec/reject/ownership/consuming_match_on_read_param.ic # not implemented yet: the `Option` type
-tests/spec/reject/ownership/destructure_read_param.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/double_move_own_argument.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/escape_param_closure_by_let.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/reject/ownership/escape_param_closure_by_return.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/reject/ownership/escape_param_closure_captured_by_returned_closure.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/reject/ownership/escape_param_closure_into_struct.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/reject/ownership/escape_param_closure_to_own_param.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
 tests/spec/reject/ownership/group_mutates_borrowed_capture.ic  # not implemented yet: `group` blocks
-tests/spec/reject/ownership/if_let_body_mutates_scrutinee.ic # not implemented yet: the `Option` type
-tests/spec/reject/ownership/match_arm_mutates_scrutinee.ic # not implemented yet: the `Option` type
-tests/spec/reject/ownership/match_arm_mutates_scrutinee_field.ic # not implemented yet: the `Option` type
-tests/spec/reject/ownership/maybe_moved_after_if.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/maybe_moved_after_match.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/maybe_moved_after_short_circuit.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/move_in_for_loop.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/move_in_loop_reassigned_on_one_path.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/move_in_while_loop.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/move_out_of_field.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/move_out_of_for_element.ic # not implemented yet: list literals and the `List` type
-tests/spec/reject/ownership/move_out_of_inout_param.ic # not implemented yet: the `List` type
-tests/spec/reject/ownership/move_out_of_list_element.ic # not implemented yet: list literals and the `List` type
-tests/spec/reject/ownership/move_out_of_map_value.ic # not implemented yet: the `Map` type
-tests/spec/reject/ownership/move_out_of_read_param_into_list.ic # not implemented yet: the `List` type
-tests/spec/reject/ownership/move_out_of_read_param_let.ic # not implemented yet: `str.split` (needs `List`)
-tests/spec/reject/ownership/move_out_of_read_param_own_argument.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/move_out_of_read_param_return.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/mutable_match_scrutinee_inaccessible.ic  # not implemented yet: mutable match (`match &place`)
-tests/spec/reject/ownership/overlap_closure_mutates_argument.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/reject/ownership/overlap_closure_mutates_inout_argument.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/reject/ownership/overlap_closure_mutates_receiver.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/reject/ownership/revived_on_one_branch_only.ic # not implemented yet: move checking (E0401/E0403), planned with drops
 tests/spec/reject/ownership/task_mutates_capture.ic  # not implemented yet: `group` blocks
-tests/spec/reject/ownership/use_after_consuming_match.ic # not implemented yet: the `Option` type
-tests/spec/reject/ownership/use_after_let_destructuring.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/use_after_move_assignment.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/use_after_move_closure_capture.ic  # not implemented yet: closures
-tests/spec/reject/ownership/use_after_move_field_init.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/use_after_move_in_return.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/use_after_move_let.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/use_after_move_list_push.ic # not implemented yet: the `List` type
-tests/spec/reject/ownership/use_after_move_own_argument.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/use_after_move_own_self.ic # not implemented yet: move checking (E0401/E0403), planned with drops
-tests/spec/reject/ownership/use_after_struct_update.ic # not implemented yet: move checking (E0401/E0403), planned with drops
 tests/spec/reject/ownership/with_handler_place_inaccessible.ic  # not implemented yet: interfaces
 tests/spec/run/ownership/defer_on_error_paths.ic  # not implemented yet: error sets (`! E`)
-tests/spec/run/ownership/escaping_closure_owns_captures.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/run/ownership/mutable_match_updates_in_place.ic  # not implemented yet: mutable match (`match &place`)
-tests/spec/run/ownership/nonescaping_closure_borrows_captures.ic # needs closures (traits+closures team); hook: captureAnalysis in src/own.ts
-tests/spec/run/ownership/take_leaves_default.ic # needs user `impl Default for T` (traits team)
 tests/spec/run/ownership/with_borrowed_handler_usable_after.ic  # not implemented yet: interfaces

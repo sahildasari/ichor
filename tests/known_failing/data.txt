@@ -1,3 +1,0 @@
-tests/spec/reject/data/move_field_out_of_read_self.ic # pending: ownership/move checking (E0403 moving a field out of a read `self`)
-tests/spec/reject/data/use_after_own_self.ic # pending: ownership/move checking (E0401 use after `own self` call)
-tests/spec/reject/data/use_after_struct_update.ic # pending: ownership/move checking (E0401 use after `..base` moves the base)

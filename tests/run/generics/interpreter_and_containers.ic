@@ -1,7 +1,13 @@
 struct Pair<A, B> { a: A, b: B } deriving Eq, Ord, Hash, Show, Default
 impl<A: Show, B> Pair<A, B> {
-    fn swap(own self) -> Pair<B, A> { Pair { a: self.b, b: self.a } }
-    fn map_a<C>(own self, own c: C) -> Pair<C, B> { Pair { a: c, b: self.b } }
+    fn swap(own self) -> Pair<B, A> {
+        let Pair { a, b } = self
+        Pair { a: b, b: a }
+    }
+    fn map_a<C>(own self, own c: C) -> Pair<C, B> {
+        let Pair { a: _, b } = self
+        Pair { a: c, b: b }
+    }
     fn label(self) -> str { "<{self.a}>" }
 }
 enum Expr {
@@ -75,7 +81,7 @@ fn main() {
     println(total)
     var words: Map<str, u64> = Map.new()
     for w in "the cat the dog the end".split(" ") {
-        if words.has(w) { words[w] += 1 } else { words[w] = 1 }
+        if words.has(w) { words[w] += 1 } else { words[w.clone()] = 1 }
     }
     println(words)
     var ks = words.keys()

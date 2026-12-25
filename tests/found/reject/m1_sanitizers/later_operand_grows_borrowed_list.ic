@@ -1,0 +1,10 @@
+//! error: E0410 @9
+// The receiver `u[0]` is borrowed until the call is made: an argument may not grow `u`.
+struct S { a: i64, b: str }
+impl S { fn m(self, x: i64) -> i64 { self.a + x } }
+fn grow(inout u: List<S>) -> i64 { u.push(S { a: 1, b: "x" }); 1 }
+fn main() {
+    var u: List<S> = []
+    u.push(S { a: 0, b: "y" })
+    println(u[0].m(grow(&u)))
+}
