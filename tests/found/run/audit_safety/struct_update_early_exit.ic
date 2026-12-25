@@ -1,0 +1,19 @@
+struct C { a: str, b: List<str>, c: Option<Box<C>>, d: (str, i64) } deriving Show, Eq, Default, Ord, Hash
+fn mk(i: i64) -> C { C { a: "a{i}", b: ["b{i}"], c: if i > 0 { Some(Box.new(mk(i - 1))) } else { None }, d: ("d{i}", i) } }
+fn early(k: i64) -> Option<C> {
+    let base = mk(k)
+    let x = C { b: { if k == 1 { return Some(base) }; ["n"] }, a: Some("t{k}")?, ..mk(2) }
+    let y = C { d: ({ if k == 2 { return None }; "p" }, 3), ..base }
+    let C { c, d: (s, _), .. } = y
+    match c { Some(b) => Some(C { a: s, ..*b }), None => Some(x) }
+}
+fn main() {
+    for k in 0..5 { println(early(k)) }
+    println(mk(3).b.len()); println(mk(3).d.0); println(*mk(3).c.unwrap())
+    var c = mk(2)
+    c.b = c.b.map(x => x + "m"); c.a = c.a + c.a; c.d = (c.d.0 + "z", 1); c.c = match c.c.clone() { Some(b) => { let q = *b; let C { c: qc, .. } = q; qc }, None => None }
+    println(c)
+    let old = take(&c); println(old == c); println(c)
+    var s: Set<C> = Set.new(); s.insert(mk(1)); s.insert(mk(1)); println(s.len()); println(s.remove(mk(1)))
+    var m: Map<C, C> = Map.new(); m[mk(1)] = mk(2); m[mk(1)] = m[mk(1)].clone(); println(m.insert(mk(1), mk(0)).is_some()); println(m.remove(mk(1)))
+}

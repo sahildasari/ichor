@@ -69,6 +69,12 @@
 #define IC_PANIC(msg) (fprintf(stderr, "panic: %s\n", (msg)), fflush(stderr), exit(70))
 #endif
 
+/* Code run on the task's thread before and after the task, in one block. */
+#ifndef IC_THREAD_ENTER
+#define IC_THREAD_ENTER() ((void)0)
+#define IC_THREAD_LEAVE() ((void)0)
+#endif
+
 /* Clock used for timed waits.  macOS has no pthread_condattr_setclock, so it falls back to
  * the realtime clock there (that branch is untested: development happens on Linux). */
 #if defined(__APPLE__)
@@ -200,7 +206,9 @@ static void *ic__task_main(void *p) {
     ic_task *t = (ic_task *)p;
     ic__cur_task = t;
     ic__cur_parker = &t->park;
+    IC_THREAD_ENTER();
     t->fn(t->arg);
+    IC_THREAD_LEAVE();
     return NULL;
 }
 

@@ -1,0 +1,8 @@
+//! tests: 2 passed, 3 failed
+fn f(n: i64) -> i64 { if n == 0 { 0 } else { 1 + f(n - 1) } }
+fn s(n: i64) -> str { if n == 0 { "" } else { "a{n}" + s(n - 1) } }
+test "one" { assert 1 == 1 }
+test "deep" { println("before"); assert f(100000000) == 1 }
+test "deep, allocating" { assert s(100000000) == "" }
+prop "deep in a property" (n: i64 in 90000000..100000000) { assert f(n) == 1 }
+test "last" { assert 2 == 2 }

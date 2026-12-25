@@ -1,0 +1,23 @@
+enum L { Nil, Cons(str, Box<L>) }
+struct N { s: str, kids: List<N> }
+struct M { s: str, m: Map<str, M> }
+struct O { s: str, next: Box<O>? }
+enum Tr { Lf, Nd(Box<Tr>, str, Box<Tr>) }
+struct F { f: fn() -> i64 }
+fn wrap(f: fn() -> i64, n: i64) -> i64 { f() + n }
+fn chain(own f: fn() -> i64) -> fn() -> i64 { () => { f; 1 } }
+fn main() {
+    let n = 300000
+    { var l = Nil; for i in 0..n { l = Cons("s{i}", Box.new(l)) } }
+    println("box")
+    { var x = N { s: "a", kids: [] }; for i in 0..n { x = N { s: "s{i}", kids: [x] } } }
+    println("list")
+    { var x = M { s: "a", m: Map.new() }; for i in 0..200000 { var m: Map<str, M> = Map.new(); m["k{i}"] = x; x = M { s: "s{i}", m: m } } }
+    println("map")
+    { var x = O { s: "a", next: None }; for i in 0..n { x = O { s: "s{i}", next: Some(Box.new(x)) } } }
+    println("option")
+    { var x = Lf; for i in 0..n { x = if i % 2 == 0 { Nd(Box.new(x), "q{i}", Box.new(Lf)) } else { Nd(Box.new(Nd(Box.new(Lf), "z{i}", Box.new(Lf))), "q{i}", Box.new(x)) } } }
+    println("tree")
+    group { spawn { var l = Nil; for i in 0..n { l = Cons("s{i}", Box.new(l)) } } }
+    println("task")
+}

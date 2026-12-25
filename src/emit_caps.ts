@@ -184,6 +184,8 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
     // a method that takes a function value can be re-entered through it (see `ic_ev.busy`)
     const calls = takesFn(want);
     const writes = m.self === "inout" && hasCallback(iface);
+    // can some method of this impl modify the handler while it runs a callback?
+    const mayWrite = [...iface.methods.values()].some((w) => takesFn(w) && impl.methods.get(w.name)?.self === "inout");
     const names = ["ev", ...want.params.map((_p, i) => `a${i}`)];
     const define = (fn: string, lines: string[]): void => {
       out.push(`static ${ret} ${fn}(${ps.join(", ")}) {\n${lines.join("\n")}\n}`);
@@ -195,15 +197,20 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
       return [...before, `  ${ret} r_run = ${run};`, ...after, "  return r_run;"];
     };
     let lines = body;
-    if (calls || writes) {
+    if (calls || writes || mayWrite) {
       define(`${thunk}_run`, body);
       const before: string[] = [];
       if (writes) {
         const msg = cStrZ(`<${iface.name}.${want.name}>`);
         before.push(`  if (ev->busy && *ev->busy) ic_panic("a handler method that modifies its handler was called while the handler was running a callback", ${msg});`);
       }
-      if (calls) before.push("  if (ev->busy) ++*ev->busy;");
-      lines = around(`${thunk}_run`, before, calls ? ["  if (ev->busy) --*ev->busy;"] : []);
+      else if (mayWrite) {
+        const msg = cStrZ(`<${iface.name}.${want.name}>`);
+        before.push(`  if (ev->busy && (*ev->busy & IC_BUSY_WRITER)) ic_panic("a handler method was called while the handler was running a callback of a method that modifies it", ${msg});`);
+      }
+      const step = writes ? "IC_BUSY_WRITER" : "1u";
+      if (calls) before.push(`  if (ev->busy) *ev->busy += ${step};`);
+      lines = around(`${thunk}_run`, before, calls ? [`  if (ev->busy) *ev->busy -= ${step};`] : []);
     }
     if (locked) {
       // the `busy` count is read and written under the handler's lock

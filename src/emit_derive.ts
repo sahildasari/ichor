@@ -538,37 +538,73 @@ export class DeriveGen {
     const name = this.g.helperName("drop", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(${ct} *v)`, () => {
-      const each = (ms: Member[]): string[] => ms.map((m) => this.dropStmt(m.type, `(*v)${m.access}`)).filter((l) => l !== "");
-      if (t.k === "app") {
-        if (t.name === "Channel") return ["ic_chan_release(*v);"];
-        if (t.name === "Atomic") return ["ic_atomic_free(*v);"];
-        const et = this.g.ctype(t.args[0]!);
-        if (t.name === "Mutex") {
-          const inner = this.dropStmt(t.args[0]!, `(*(${et} *)ic_mutex_value(*v))`);
-          return [...(inner ? [inner] : []), "ic_mutex_free(*v);"];
-        }
-        if (t.name === "Box") {
-          const inner = this.dropStmt(t.args[0]!, `(*(${et} *)*v)`);
-          return [...(inner ? [inner] : []), "ic_box_free(*v);"];
-        }
-        if (t.name === "List") {
-          const inner = this.dropStmt(t.args[0]!, "(*e)");
-          const L = inner ? [...this.listLoop(t.args[0]!, "(*v)"), "  " + inner, "}"] : [];
-          L.push("ic_list_free(v);");
-          return L;
-        }
-        return [`ic_map_destroy(*v, ${this.mapDropFn(t)});`];
-      }
-      if (t.k !== "enum") return ["(void)v;", ...each(this.members(t))];
-      const L = ["switch (v->tag) {"];
-      for (const v of t.decl.variants) {
-        const lines = each(this.variantMembers(t, v.name, v.fields));
-        if (lines.length === 0) continue;
-        L.push(`case ${v.index}:`, ...lines, "break;");
-      }
-      L.push("default: break;", "}");
-      return L;
+      const body = this.dropBody(t);
+      // a value nested arbitrarily deep is not destroyed by arbitrarily deep recursion (ic_rt.h)
+      if (t.k !== "app" || !this.isRecursive(t)) return body;
+      return [
+        `if (!ic_drop_enter()) { ic_drop_later(${this.dropVoidFn(t)}, v, sizeof *v); return; }`,
+        ...body,
+        "ic_drop_leave();",
+      ];
     });
+  }
+
+  private recursive = new Map<string, boolean>();
+
+  /** Can a value of this type contain another value of the same type? */
+  private isRecursive(t: AppType): boolean {
+    const goal = typeKey(t);
+    const known = this.recursive.get(goal);
+    if (known !== undefined) return known;
+    const seen = new Set<string>();
+    const reaches = (t0: Type): boolean => {
+      const p = prune(t0);
+      if (p.k !== "tuple" && p.k !== "struct" && p.k !== "enum" && p.k !== "app") return false;
+      const key = typeKey(p);
+      if (key === goal && seen.size > 0) return true;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      if (p.k === "app") return p.args.some(reaches);
+      if (p.k === "tuple") return p.elems.some(reaches);
+      const fields = p.k === "struct" ? p.decl.fields : p.decl.variants.flatMap((v) => v.fields);
+      return fields.some((f) => reaches(fieldTypeIn(p, f)));
+    };
+    const r = reaches(t);
+    this.recursive.set(goal, r);
+    return r;
+  }
+
+  private dropBody(t: Composite): string[] {
+    const each = (ms: Member[]): string[] => ms.map((m) => this.dropStmt(m.type, `(*v)${m.access}`)).filter((l) => l !== "");
+    if (t.k === "app") {
+      if (t.name === "Channel") return ["ic_chan_release(*v);"];
+      if (t.name === "Atomic") return ["ic_atomic_free(*v);"];
+      const et = this.g.ctype(t.args[0]!);
+      if (t.name === "Mutex") {
+        const inner = this.dropStmt(t.args[0]!, `(*(${et} *)ic_mutex_value(*v))`);
+        return [...(inner ? [inner] : []), "ic_mutex_free(*v);"];
+      }
+      if (t.name === "Box") {
+        const inner = this.dropStmt(t.args[0]!, `(*(${et} *)*v)`);
+        return [...(inner ? [inner] : []), "ic_box_free(*v);"];
+      }
+      if (t.name === "List") {
+        const inner = this.dropStmt(t.args[0]!, "(*e)");
+        const L = inner ? [...this.listLoop(t.args[0]!, "(*v)"), "  " + inner, "}"] : [];
+        L.push("ic_list_free(v);");
+        return L;
+      }
+      return [`ic_map_destroy(*v, ${this.mapDropFn(t)});`];
+    }
+    if (t.k !== "enum") return ["(void)v;", ...each(this.members(t))];
+    const L = ["switch (v->tag) {"];
+    for (const v of t.decl.variants) {
+      const lines = each(this.variantMembers(t, v.name, v.fields));
+      if (lines.length === 0) continue;
+      L.push(`case ${v.index}:`, ...lines, "break;");
+    }
+    L.push("default: break;", "}");
+    return L;
   }
 
   /** Name of a `void f(void *elem)` destroying one value of the type in place, or "0" if nothing is needed. */

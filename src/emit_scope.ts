@@ -17,13 +17,20 @@ import type { FnGen } from "./emit.ts";
 import { emitDiscard } from "./emit_expr.ts";
 import { emitScopeDrops } from "./emit_own.ts";
 
+/** A value without a variable that a scope owns. `drop` replaces the ordinary destruction of `type`. */
+export interface OwnedTemp {
+  name: string;
+  type: Type;
+  drop?: () => void;
+}
+
 export interface EScope {
   kind: "fn" | "block" | "loop";
   parent: EScope | null;
   /** locals declared here, in declaration order */
   locals: LocalVar[];
   /** named temporaries of move types created here, in creation order */
-  temps: { name: string; type: Type }[];
+  temps: OwnedTemp[];
   /** owned locals of types that need destroying, in declaration order (each has a drop flag: emit_own.ts) */
   owned: LocalVar[];
   /** deferred expressions, in registration order */

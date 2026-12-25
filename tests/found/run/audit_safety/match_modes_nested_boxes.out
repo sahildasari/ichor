@@ -1,0 +1,9 @@
+A([S(t4), O({k4': A([S(t3), O({k3': A([S(t2), O({k2': A([S(t1), O({k1': S(s0), b': S(s-1)}), N]), b': S(s0)}), N]), b': A([N, O({k1: S(s0), b: B(Some(S(s-1)))}), S(t1)])}), N]), b': A([N, O({k2: A([N, O({k1: S(s0), b: B(Some(S(s-1)))}), S(t1)]), b: B(Some(S(s0)))}), S(t2)])}), N])
+true
+false
+false
+false
+false
+false
+A([N, N, S(t4~~~~~)])
+false

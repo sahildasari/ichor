@@ -1,5 +1,5 @@
 /* Ichor core runtime. See ic_rt.h. */
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE /* the registers of a signal context: ic_on_segv */
 #include "ic_rt.h"
 
 #include <dirent.h>
@@ -11,6 +11,8 @@
 #include <unistd.h>
 
 #include <setjmp.h>
+#include <signal.h>
+#include <ucontext.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,8 +29,8 @@ static ic_str ic_test_detail = {0, 0, 0};
 static ic_str ic_test_output = {0, 0, 0};
 /* Tasks print and fail too (SPEC.md section 11): guards the captured output. */
 static pthread_mutex_t ic_output_mu = PTHREAD_MUTEX_INITIALIZER;
-/* Set by programs that start tasks: each test runs in a process of its own, because a panic
- * on a task's thread cannot be caught and unwound into the runner. */
+/* Set by programs that start tasks: a panic on a task's thread cannot be caught and unwound into
+ * the runner, so it ends the process of the test. */
 static bool (*ic_on_task_thread)(void) = NULL;
 static size_t (*ic_live_tasks)(void) = NULL;
 static const char *ic_test_name = "";
@@ -40,10 +42,15 @@ void ic_test_isolate(bool (*on_task_thread)(void), size_t (*live_tasks)(void)) {
 
 static void ic_print_indented(ic_str s, const char *indent);
 
+/* this thread is inside a stdio call on stdout or changes the captured output */
+static _Thread_local volatile sig_atomic_t ic_in_output = 0;
+
 static void ic_capture(ic_str s, bool newline) {
   pthread_mutex_lock(&ic_output_mu);
+  ic_in_output++;
   ic_str_push(&ic_test_output, s);
   if (newline) ic_str_push_bytes(&ic_test_output, "\n", 1);
+  ic_in_output--;
   pthread_mutex_unlock(&ic_output_mu);
 }
 
@@ -99,6 +106,111 @@ void *ic_keep_realloc(void *p, size_t size) {
     memcpy(q, p, old < size ? old : size);
   }
   return q;
+}
+
+/* ------------------------------------------------------------------ deep structures */
+
+typedef struct ic_drop_entry {
+  ic_drop_fn fn;
+  _Alignas(max_align_t) unsigned char value[32];
+} ic_drop_entry;
+
+_Thread_local uint32_t ic_drop_depth = 0;
+_Thread_local uint64_t ic_drop_waiting = 0;
+static _Thread_local uint64_t ic_drop_cap = 0;
+static _Thread_local ic_drop_entry *ic_drop_list = NULL;
+
+void ic_drop_later(ic_drop_fn fn, const void *value, size_t size) {
+  if (ic_drop_waiting == ic_drop_cap) {
+    ic_drop_cap = ic_drop_cap ? ic_drop_cap * 2 : 16;
+    ic_drop_list = ic_realloc(ic_drop_list, ic_drop_cap * sizeof *ic_drop_list);
+  }
+  ic_drop_entry *e = &ic_drop_list[ic_drop_waiting++];
+  if (size > sizeof e->value) abort(); /* a handle: box, list, map, closure */
+  e->fn = fn;
+  memcpy(e->value, value, size);
+}
+
+/* Called by the outermost destructor, with ic_drop_depth == 1. */
+void ic_drop_drain(void) {
+  ic_drop_depth = 2; /* what is destroyed here adds to the list and does not start on it */
+  while (ic_drop_waiting > 0) {
+    ic_drop_entry e = ic_drop_list[--ic_drop_waiting];
+    e.fn(e.value);
+  }
+  ic_free(ic_drop_list);
+  ic_drop_list = NULL;
+  ic_drop_cap = 0;
+  ic_drop_depth = 1;
+}
+
+void ic_closure_drop_void(void *closure) { ic_closure_drop((ic_closure *)closure); }
+
+/* ------------------------------------------------------------------ stack overflow */
+
+static struct sigaction ic_old_segv, ic_old_bus;
+
+static void ic_write_err(const char *s) {
+  size_t n = strlen(s);
+  while (n > 0) {
+    ssize_t k = write(2, s, n);
+    if (k <= 0) return;
+    s += k;
+    n -= (size_t)k;
+  }
+}
+
+/* Is the fault at `addr` a push or a stack probe just past the end of the stack? */
+static bool ic_near_stack_pointer(uintptr_t addr, void *context) {
+  uintptr_t sp;
+#if defined(__x86_64__) && defined(__linux__)
+  sp = (uintptr_t)((ucontext_t *)context)->uc_mcontext.gregs[REG_RSP];
+#elif defined(__aarch64__) && defined(__linux__)
+  sp = (uintptr_t)((ucontext_t *)context)->uc_mcontext.sp;
+#else
+  (void)context;
+  return true; /* the only invalid access a checked program makes */
+#endif
+  return addr + 65536 >= sp && addr <= sp + 65536;
+}
+
+static void ic_on_segv(int sig, siginfo_t *info, void *context) {
+  if (!ic_near_stack_pointer((uintptr_t)info->si_addr, context)) {
+    /* not ours: the previous handler (a sanitizer's, or the default) sees the fault again */
+    sigaction(sig, sig == SIGBUS ? &ic_old_bus : &ic_old_segv, NULL);
+    return;
+  }
+  /* The fault may have hit inside malloc or stdio, so nothing here allocates, and output that
+   * this thread was in the middle of producing is left alone. The process ends. */
+  if (ic_in_test) {
+    static const char text[] = "panic: stack overflow\n  at runtime\n";
+    ic_test_detail = (ic_str){(uint8_t *)text, sizeof text - 1, 0};
+    if (ic_in_output || pthread_mutex_trylock(&ic_output_mu) != 0) ic_test_output.len = 0;
+    ic_report_failure(ic_test_name);
+    fflush(stdout);
+    _exit(1);
+  }
+  if (!ic_in_output) fflush(stdout);
+  ic_write_err("panic: stack overflow\n  at runtime\n");
+  _exit(70);
+}
+
+void ic_stack_guard_enter(ic_stack_guard *g, void *memory, size_t size) {
+  stack_t ss = {0}, old = {0};
+  ss.ss_sp = memory;
+  ss.ss_size = size;
+  sigaltstack(&ss, &old);
+  g->old_sp = old.ss_sp;
+  g->old_size = old.ss_size;
+  g->old_flags = old.ss_flags;
+}
+
+void ic_stack_guard_leave(const ic_stack_guard *g) {
+  stack_t ss = {0};
+  ss.ss_sp = g->old_sp;
+  ss.ss_size = g->old_size;
+  ss.ss_flags = g->old_flags;
+  sigaltstack(&ss, NULL);
 }
 
 /* ------------------------------------------------------------------ strings */
@@ -658,7 +770,9 @@ void ic_print(ic_str s) {
     ic_capture(s, false);
     return;
   }
+  ic_in_output++;
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
+  ic_in_output--;
 }
 
 void ic_println(ic_str s) {
@@ -666,8 +780,10 @@ void ic_println(ic_str s) {
     ic_capture(s, true);
     return;
   }
+  ic_in_output++;
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
   fputc('\n', stdout);
+  ic_in_output--;
 }
 
 void ic_eprintln(ic_str s) {
@@ -1143,6 +1259,15 @@ bool ic_parse_f32(ic_str s, float *out) {
 void ic_rt_init(int argc, char **argv) {
   ic_argc = argc;
   ic_argv = argv;
+  static _Alignas(16) unsigned char signal_stack[IC_SIGNAL_STACK];
+  ic_stack_guard main_guard; /* never left: main ends with the process */
+  ic_stack_guard_enter(&main_guard, signal_stack, sizeof signal_stack);
+  struct sigaction sa = {0};
+  sa.sa_sigaction = ic_on_segv;
+  sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGSEGV, &sa, &ic_old_segv);
+  sigaction(SIGBUS, &sa, &ic_old_bus);
 }
 
 int ic_rt_finish(void) {
@@ -1192,11 +1317,6 @@ int ic_test_main(int argc, char **argv, const ic_test_case *cases, int count) {
   int passed = 0, failed = 0;
   for (int i = 0; i < count; i++) {
     if (filter && !strstr(cases[i].name, filter)) continue;
-    if (ic_on_task_thread == NULL) {
-      if (ic_run_test(&cases[i])) passed++;
-      else failed++;
-      continue;
-    }
     fflush(stdout);
     pid_t child = fork();
     if (child == 0) {

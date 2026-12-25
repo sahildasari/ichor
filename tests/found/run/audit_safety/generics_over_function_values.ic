@@ -1,0 +1,33 @@
+struct Bad { s: str } deriving Show
+struct Pipe<T> { fs: List<fn(T) -> T>, seen: List<T> }
+impl<T> Pipe<T> {
+    fn new() -> Pipe<T> { Pipe { fs: [], seen: [] } }
+    fn add(inout self, own f: fn(T) -> T) { self.fs.push(f) }
+    fn run(inout self, own x: T) -> T { var y = x; for f in self.fs { y = f(y) }; self.seen.push(y.clone()); y }
+}
+fn compose<A, B, C, E>(x: A, f: fn(A) -> B ! E, g: fn(B) -> C ! E) -> C ! E { g(f(x)?)? }
+fn twice<T>(own f: fn(T) -> T) -> fn(T) -> T { x => f(f(x)) }
+fn app<F, R>(own x: F, f: fn(inout F) -> R) -> (F, R) { var y = x; let r = f(&y); (y, r) }
+fn mapo<T, U, E>(own o: Option<T>, f: fn(own T) -> U ! E) -> Option<U> ! E { match o { Some(x) => Some(f(x)?), None => None } }
+fn main() {
+    var p: Pipe<str> = Pipe.new()
+    let k = "k{1}"
+    p.add(s => s + k)
+    var cnt: List<str> = []
+    p.add(s => { cnt.push(s.clone()); "{cnt.len()}" + cnt.join("/") })
+    p.add(twice(s => s + "."))
+    println(p.run("a{1}")); println(p.run("b{1}"))
+    let q = (p.fs[1])("zz")
+    println(q)
+    println(p.fs.len())
+    println(p.seen)
+    let r = compose("q{1}", s => { if s.len() > 1 { [s.clone(), "w"] } else { raise Bad { s: s.clone() } } }, l => { if l.len() > 1 { raise Bad { s: l.join("") } }; l.len() }) catch { e: Bad => e.s.len() }
+    println(r)
+    let (a, b) = app(["m{1}"], l => { l.push("n{2}"); let o = take(&l); o })
+    println("{a} {b}")
+    let g: fn(str) -> str = twice(twice(s => s + "!"))
+    let (h, z) = app(g, f => { let old = replace(&f, s => s + "?"); old("x{1}") })
+    println(h("y") + z)
+    println(mapo(Some("j{1}"), s => { if s.len() > 9 { raise Bad { s: s } }; [s] }) else None)
+    println(mapo(Some("jkkkkkkkkkkkk{1}"), s => { if s.len() > 9 { raise Bad { s: s } }; [s] }) else None)
+}

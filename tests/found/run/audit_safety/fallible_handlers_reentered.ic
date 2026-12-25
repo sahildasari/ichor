@@ -1,0 +1,37 @@
+struct NF { k: str } deriving Show
+struct Dn { k: str, l: List<str> } deriving Show
+interface St {
+    fn get(k: str) -> str ! NF | Dn
+    fn each(f: fn(str) -> str) -> str ! NF
+    fn put(own k: str, own v: str) -> str?
+}
+struct S { m: Map<str, str> }
+impl St for S {
+    fn get(self, k: str) -> str ! NF { self.m.get(k) else raise NF { k: k.clone() } }
+    fn each(self, f: fn(str) -> str) -> str ! NF { var o = ""; for (k, v) in self.m { o += f(k); if o.len() > 12 { raise NF { k: o.clone() } } }; o }
+    fn put(inout self, own k: str, own v: str) -> str? { self.m.insert(k, v) }
+}
+struct W { n: i64, pre: List<str> }
+impl St for W {
+    fn get(self, k: str) -> str ! NF | Dn uses St { if k == "deny" { raise Dn { k: k.clone(), l: self.pre.clone() } }; self.pre[0] + St.get(k)? }
+    fn each(self, f: fn(str) -> str) -> str ! NF uses St { let p = self.pre[0].clone(); St.each(k => f(p + k))? }
+    fn put(inout self, own k: str, own v: str) -> str? uses St { self.n += 1; self.pre.push(k.clone()); St.put(k, v + "{self.n}") }
+}
+fn go(k: str) -> str ! NF | Dn uses St {
+    let a = St.put("a{k}", "v{k}") else "none"
+    let b = with St = W { n: 0, pre: ["w{k}"] } {
+        let c = St.put("b{k}", "u{k}") else "nn"
+        if k == "early" { return c + St.get("bearly")? }
+        let d = St.each(s => { St.get(s) catch { e: NF => e.k + "?", Dn { k, l } => k + l.join(",") } })?
+        St.get(k)? + c + d
+    }
+    a + b
+}
+fn main() {
+    var s = S { m: Map.new() }
+    for r in 0..3 { with St = &s {
+        for k in ["x", "early", "deny", "bx", "a{r}"] {
+            println(go(k) catch { NF { k } if k.len() > 100 || { St.get("zzz") else "none"; false } => "nf " + k, NF { k } => "NF " + k, Dn { l, .. } if l.len() > { l.len() } => "", e: Dn => "dn {e}" })
+        }
+    } }
+}
