@@ -1,0 +1,12 @@
+//! panic: index out of range
+struct Bag { items: List<str> }
+
+fn pick(b: Bag, i: u64) -> str { b.items[i].clone() }
+
+fn main() {
+    let b = Bag { items: ["a" + "", "b" + ""] }
+    let first = pick(b, 0)
+    println(first)
+    let third = pick(b, 2)
+    println(third)
+}
