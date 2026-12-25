@@ -16,7 +16,7 @@ import { ice } from "./diag.ts";
 import type { Span } from "./diag.ts";
 import type { TExpr, LocalVar } from "./tast.ts";
 import type { Type, Program, FnInfo, TestInfo, NominalInfo, StructType, EnumType } from "./types.ts";
-import { prune, typeStr, fieldTypeIn } from "./types.ts";
+import { prune, isCopy, typeStr, fieldTypeIn } from "./types.ts";
 import { instantiate } from "./mono.ts";
 import type { FnBody } from "./mono.ts";
 import { mangleType, mangleFn, primCType, cStrZ } from "./emit_types.ts";
@@ -133,7 +133,7 @@ export class CGen {
 
   private paramDecl(local: LocalVar): string {
     const ty = this.ctype(local.type);
-    return local.mode === "inout" ? `${ty} *${localCName(local)}` : `${ty} ${localCName(local)}`;
+    return local.mode === "inout" || isRefParam(local) ? `${ty} *${localCName(local)}` : `${ty} ${localCName(local)}`;
   }
 
   private emitFn(inst: FnInstance): void {
@@ -235,6 +235,23 @@ export function fieldName(name: string): string {
 /** C union member holding the fields of an enum variant (prefixed: `NULL`, `EOF` are macros). */
 export function variantMember(name: string): string {
   return `v_${name}`;
+}
+
+/**
+ * Is this local a read parameter passed by pointer? A read parameter (or `self`) of a type
+ * that is not `Copy` borrows the caller's value: the C parameter is a pointer to it, so
+ * nothing is copied (SPEC.md §6). `Copy` types are passed by value. The caller side of this
+ * convention is `emitArgs(f, args, true)` in emit_expr.ts.
+ */
+export function isRefParam(l: LocalVar): boolean {
+  if (l.mode !== "read" || (l.origin !== "param" && l.origin !== "self")) return false;
+  return !passedByValue(l.type);
+}
+
+/** Is a read argument of this type passed by value (a `Copy` type, or nothing at all)? */
+export function passedByValue(t: Type): boolean {
+  const k = prune(t).k;
+  return k === "unit" || k === "never" || k === "error" || isCopy(t);
 }
 
 /** C identifier of a local variable: unique in the program, so shadowing needs no care. */
@@ -351,7 +368,7 @@ export class FnGen {
 
   /** The C lvalue of a local variable. */
   local(l: LocalVar): string {
-    return l.mode === "inout" ? `(*${localCName(l)})` : localCName(l);
+    return l.mode === "inout" || isRefParam(l) ? `(*${localCName(l)})` : localCName(l);
   }
 
   /** Declares a local in the current scope. */

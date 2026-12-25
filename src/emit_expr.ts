@@ -15,7 +15,7 @@ import { isPlace } from "./tast.ts";
 import type { Type, IntType, FloatType } from "./types.ts";
 import { prune, isCopy, U64, fieldTypeIn } from "./types.ts";
 import type { FnGen } from "./emit.ts";
-import { fieldName, variantMember, localCName } from "./emit.ts";
+import { fieldName, variantMember, localCName, passedByValue } from "./emit.ts";
 import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts";
 import { emitStmt } from "./emit_stmt.ts";
@@ -168,19 +168,25 @@ function hasIndex(e: TExpr): boolean {
   }
 }
 
-/** Call arguments: like emitOperands, with `inout` arguments passed by address. */
-export function emitArgs(f: FnGen, args: TArg[]): string[] {
+/**
+ * Call arguments: like emitOperands, with `inout` arguments passed by address. With `byRef`
+ * (calls of Ichor functions) a read argument of a type that is not `Copy` is passed by address
+ * too: the callee borrows the caller's value, nothing is copied (see isRefParam in emit.ts).
+ */
+export function emitArgs(f: FnGen, args: TArg[], byRef = false): string[] {
+  const ref = (a: TArg): boolean => a.mode === "inout" || (byRef && a.mode === "read" && !passedByValue(a.expr.type));
   // the address of a place does not depend on evaluation order
-  const classes = args.map((a) => (a.mode === "inout" && isPlace(a.expr) ? CONST : exprClass(a.expr)));
+  const classes = args.map((a) => (ref(a) && isPlace(a.expr) ? CONST : exprClass(a.expr)));
   // The address of an element is taken in the call expression itself, after every statement
   // the other arguments need. An argument with effects must therefore not be evaluated inside
   // that expression (C could run it after the address was taken): it goes into a temporary.
-  const elementRef = args.some((a) => a.mode === "inout" && isPlace(a.expr) && hasIndex(a.expr));
+  const elementRef = args.some((a) => ref(a) && isPlace(a.expr) && hasIndex(a.expr));
   // `own` arguments are taken when every argument has been evaluated: see Taken
   const taken = new Taken(f);
   const out = args.map((a, i) => {
     // a temporary receiver of an `inout self` method gets a home (emitPlace), owned by the scope
-    if (a.mode === "inout") return `&${emitPlace(f, a.expr)}`;
+    // (so does a borrowed value that is not a place)
+    if (ref(a)) return `&${emitPlace(f, a.expr)}`;
     const spill = mustSpill(classes, i) || (elementRef && classes[i] === EFFECT);
     if (a.mode === "own") return taken.own(a.expr, spill);
     const s = emitExpr(f, a.expr);
@@ -652,7 +658,7 @@ const EMIT: Handlers = {
 
   Call(f, e) {
     const name = f.g.fnName(e.fn, e.typeArgs);
-    const args = emitArgs(f, e.args);
+    const args = emitArgs(f, e.args, true);
     // prelude functions take the location to report panics at
     if (e.fn.module.isPrelude) args.push(f.loc(e.span));
     const call = `${name}(${args.join(", ")})`;
