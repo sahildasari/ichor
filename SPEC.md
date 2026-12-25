@@ -362,6 +362,7 @@ Rules:
 7. **`defer expr`** runs `expr` when the enclosing block exits by any path (fallthrough,
    `return`, `break`, `continue`, `?`, `raise`), in reverse order of registration, before
    the block's own values are destroyed. Panics abort the process and do not run defers.
+   It calls the handlers (§9) that are in scope where the `defer` is written.
    A deferred expression only borrows: it may not move a variable declared outside it
    (`E0403`), and a variable it uses may not be moved before the block ends (`E0401`).
 
@@ -594,6 +595,8 @@ test "bump counts up" {
 - Owned (escaping) closures may not use capabilities (`E0512`), because a handler must not
   outlive its `with` block. Task bodies in `group`/`gather`/`first` may (they are scoped).
   Handler calls from several tasks are serialised per handler.
+  (So a callback given to a handler method must not wait for a task that calls the same handler:
+  the two wait for each other forever.)
 - Interfaces may not be generic in v1.
 
 ### Host capabilities
