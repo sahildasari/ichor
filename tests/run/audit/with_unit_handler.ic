@@ -1,0 +1,27 @@
+// `with I = Name { .. }`: a struct literal, or a unit struct followed by the body
+interface Log { fn log(s: str) }
+interface Num { fn n() -> i64 }
+struct Silent
+struct Pre { p: str, k: i64 }
+struct One { k: i64 }
+impl Log for Silent { fn log(self, s: str) {} }
+impl Log for Pre { fn log(self, s: str) uses Console { println("{self.p}{self.k} {s}") } }
+impl Num for One { fn n(self) -> i64 { self.k } }
+fn go() uses Log { Log.log("x") }
+fn main() {
+    with Log = Silent { go() }
+    with Log = Silent {
+        go()
+        println("silent")
+    }
+    let x = 3
+    println(with Log = Silent { x })
+    println(with Num = One { k: 4 }, Log = Silent { Num.n() })
+    let k = 9
+    println(with Num = One { k } { Num.n() })
+    let p = "p"
+    with Log = Pre { p, k } { go() }
+    with Log = Pre { p: "q", k: 2 }, Num = One { k } { Log.log("{Num.n()}") }
+    with Log = Silent {}
+    with Log = Silent { let q = 1; println(q) }
+}

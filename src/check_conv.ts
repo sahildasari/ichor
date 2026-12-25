@@ -59,6 +59,8 @@ export function conversion(cx: Checker, tr: PrimRef, args: A.Expr[], span: Span)
     if (target.k === "int" && src.k === "int") hint = `use \`${tr.name}.wrap(x)\`, \`${tr.name}.sat(x)\` or \`${tr.name}.try(x)\``;
     else if (target.k === "int" && src.k === "float") hint = `use \`${tr.name}.sat(x)\` or \`${tr.name}.try(x)\``;
     else if (target.k === "float" && (src.k === "int" || src.k === "float")) hint = `use \`${tr.name}.from(x)\``;
+    else if (target.k === "int" && src.k === "char") hint = `go through \`u32\`: \`${tr.name}.try(u32(c))\``;
+    else if (target.k === "char") hint = "only a `u8` is always a character; for text use `str.from_utf8` or `str.from_chars`";
     else if (target.k === "str") hint = "use `x.show()` or string interpolation";
     cx.error(
       "E0310",

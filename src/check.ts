@@ -33,6 +33,7 @@ import { exprHandlers as errorHandlers } from "./check_errors.ts";
 import { exprHandlers as capHandlers } from "./check_caps.ts";
 import { stmtHandlers } from "./check_stmt.ts";
 import { resolveType } from "./check_types.ts";
+import { conversionHint, didYouMean } from "./suggest.ts";
 import { checkOwnership } from "./own.ts";
 import "./builtins_coll.ts"; // registers the List/Map/Set/Box built-ins
 import "./builtins_conc.ts"; // registers the Channel/Mutex/Atomic built-ins
@@ -206,7 +207,7 @@ export class Checker {
   itemOf(mod: ModuleInfo, name: A.Ident): ItemInfo | null {
     const item = mod.items.get(name.name);
     if (!item) {
-      this.error("E0201", `module \`${mod.name}\` has no item \`${name.name}\``, name.span);
+      this.error("E0201", `module \`${mod.name}\` has no item \`${name.name}\``, name.span, didYouMean(name.name, [...mod.items].filter(([, i]) => i.pub).map(([n]) => n)));
       return null;
     }
     if (!item.pub && mod !== this.mod) {
@@ -398,6 +399,13 @@ export class Checker {
     this.scope.vars.set(local.name, local);
   }
 
+  /** Names of the local variables in scope (for suggestions). */
+  localNames(): string[] {
+    const names: string[] = [];
+    for (let s = this.scope; s !== null; s = s.parent) names.push(...s.vars.keys());
+    return names;
+  }
+
   lookup(name: string): LocalVar | null {
     for (let s = this.scope; s !== null; s = s.parent) {
       const v = s.vars.get(name);
@@ -442,7 +450,7 @@ export class Checker {
         code,
         `type mismatch: expected \`${typeStr(ex)}\`, found \`${typeStr(t)}\``,
         blameSpan(te),
-        `expected \`${typeStr(ex)}\``,
+        conversionHint(this, t, ex) ?? `expected \`${typeStr(ex)}\``,
       );
     }
     return te;

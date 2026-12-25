@@ -28,11 +28,7 @@ fn main() {
             k /= 26
             if k == 0 { break }
         }
-        if counts.has(word) {
-            counts[word] += 1
-        } else {
-            counts.insert(word.clone(), 1)   // the key is copied only on first sight
-        }
+        counts.update(word, 0, n => { n += 1 })   // one lookup; the key is copied on first sight
     }
 
     var distinct: u64 = 0

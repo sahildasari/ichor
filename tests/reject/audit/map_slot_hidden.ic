@@ -1,0 +1,5 @@
+//! error: E0305 @4
+fn main() {
+    var m: Map<u64, str> = Map.new()
+    let at = m.__slot(1, "x") // a building block of the prelude
+}

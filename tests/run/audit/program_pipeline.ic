@@ -1,0 +1,48 @@
+// Workers, channels, a mutex-protected table and cancellation.
+struct Job { id: u64, text: str }
+struct Out { id: u64, words: u64, longest: str } deriving Show
+struct Fail { id: u64 } deriving Show
+fn analyse(job: Job) -> Out {
+    var longest = ""
+    let words = job.text.split(" ").filter(w => !w.is_empty())
+    for w in words { if w.len() > longest.len() { longest = w.clone() } }
+    Out { id: job.id, words: words.len(), longest }
+}
+fn worker(jobs: Channel<Job>, results: Channel<Out>) {
+    for job in jobs { results.send(analyse(job)) else return }
+}
+fn check(id: u64) -> u64 ! Fail { if id == 3 { raise Fail { id } }; id * 2 }
+fn main() {
+    let texts = ["the quick brown fox", "jumps", "over the lazy dog", ""]
+    let jobs: Channel<Job> = Channel.new(2)
+    let results: Channel<Out> = Channel.new(0)
+    group {
+        for _ in 0..3 { spawn worker(jobs, results) }
+        for (i, t) in texts.enumerate() { jobs.send(Job { id: i, text: t.clone() }) else {} }
+        jobs.close()
+    }
+    results.close()
+    var all: List<Out> = []
+    for r in results { all.push(r) }
+    all.sort_by((a, b) => a.id.cmp(b.id))
+    all.each(r => println(r))
+    let table: Mutex<Map<str, i64>> = Mutex.new(Map.new())
+    let done = Atomic.new(0)
+    group {
+        for t in texts {
+            spawn {
+                for w in t.split(" ") { table.lock(m => m.update(w, 0, n => { n += 1 })) }
+                done.add(1)
+            }
+        }
+    }
+    let the = table.lock(m => m["the"])
+    println("{the} {done.load()}")
+    let r = gather { check(1), check(2), check(3) } catch { e: Fail => (e.id, 0, 0) }
+    println(r)
+    let fast = first {
+        { Clock.sleep(2000); "slow" },
+        "fast",
+    }
+    println(fast)
+}

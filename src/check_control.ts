@@ -226,7 +226,9 @@ function elseFallback(cx: Checker, e: Extract<A.Expr, { kind: "Else" }>, expecte
       "E0301",
       `\`else\` needs a fallible call or an optional value on its left, found \`${typeStr(st)}\``,
       e.expr.span,
-      "`e else fallback` yields the value of a fallible call or the contents of a `T?`, or the fallback when there is none",
+      e.expr.kind === "Else"
+        ? "the `else` before it already made this a plain value; to try one thing after another write `a() else (b() else c)`"
+        : "`e else fallback` yields the value of a fallible call or the contents of a `T?`, or the fallback when there is none",
     );
     return cx.errorExpr(e.span);
   }
@@ -355,9 +357,8 @@ export const exprHandlers: ExprHandlers = {
     }
     const t = cx.resolved(lo.type);
     if (t.k !== "error" && !isIntLike(t) && t !== CHAR && t.k !== "char") {
-      cx.error("E0301", `cannot iterate over a range of \`${typeStr(t)}\``, e.iter.span, "expected integers");
+      cx.error("E0301", `cannot iterate over a range of \`${typeStr(t)}\``, e.iter.span, "expected integers or chars");
     }
-    if (t.k === "char") return cx.unimpl("`for` over a range of `char`", e.iter.span);
     return cx.scoped(() => {
       let name: string;
       if (e.pat.kind === "PBind") name = e.pat.name.name;

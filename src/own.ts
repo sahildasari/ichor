@@ -303,7 +303,12 @@ export class Own {
     this.observer?.(l, "move", e.span);
     const why = this.unmovable(l);
     if (why !== null) {
-      this.err("E0403", `cannot ${what} out of \`${l.name}\`: ${why}`, e.span, "use `.clone()` to copy it");
+      // a non-escaping `fn` parameter used as a value: already reported as E0420 (check_closure.ts)
+      if (prune(l.type).k === "fn" && l.origin === "param" && l.mode === "read" && this.diags?.hasErrors()) return;
+      const subject = what === "capture (move)" ? `cannot move \`${l.name}\` into this closure` : `cannot ${what} out of \`${l.name}\``;
+      this.err("E0403", `${subject}: ${why}`, e.span, prune(l.type).k === "fn" ? "" :
+        what === "move" ? "use `.clone()` to copy it" :
+        "a closure that is stored, returned or passed to an `own` parameter owns what it captures: capture a `.clone()` made before it");
       return;
     }
     this.checkFrozen({ root: l, path: [] }, "move", e.span, l.name);

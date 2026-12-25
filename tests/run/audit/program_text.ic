@@ -1,0 +1,82 @@
+fn numerals() -> List<(i64, str)> {
+    [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"),
+     (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+}
+fn roman(n: i64) -> str {
+    var left = n
+    var out = ""
+    for (v, s) in numerals() {
+        while left >= v { out += s; left -= v }
+    }
+    out
+}
+fn wrap(text: str, width: u64) -> List<str> {
+    var lines: List<str> = []
+    var cur = ""
+    for w in text.split(" ") {
+        if !cur.is_empty() && cur.len() + 1 + w.len() > width {
+            lines.push(replace(&cur, ""))
+        }
+        if !cur.is_empty() { cur.push(" ") }
+        cur.push(w)
+    }
+    if !cur.is_empty() { lines.push(cur) }
+    lines
+}
+fn caesar(s: str, k: u32) -> str {
+    str.from_chars(s.chars().map(c => match c {
+        'a'..='z' => char(u8.wrap((u32(c) - u32('a') + k) % 26 + u32('a')))
+        'A'..='Z' => char(u8.wrap((u32(c) - u32('A') + k) % 26 + 65))
+        other => other
+    }))
+}
+fn is_pal(s: str) -> bool {
+    let cs = s.to_lower().chars().filter(c => c >= 'a' && c <= 'z')
+    var rev = cs.clone()
+    rev.reverse()
+    rev == cs
+}
+fn rle(s: str) -> List<(char, u64)> {
+    var out: List<(char, u64)> = []
+    for c in s.chars() {
+        let n = out.len()
+        if n > 0 && out[n - 1].0 == c { out[n - 1].1 += 1 } else { out.push((c, 1)) }
+    }
+    out
+}
+fn unrle(xs: List<(char, u64)>) -> str {
+    var s = ""
+    for (c, n) in xs { for _ in 0..n { s.push_char(c) } }
+    s
+}
+struct Matrix { rows: u64, cols: u64, data: List<i64> } deriving Eq, Show
+impl Matrix {
+    fn new(rows: u64, cols: u64, f: fn(u64, u64) -> i64) -> Matrix {
+        var data: List<i64> = List.with_capacity(rows * cols)
+        for r in 0..rows { for c in 0..cols { data.push(f(r, c)) } }
+        Matrix { rows, cols, data }
+    }
+    fn at(self, r: u64, c: u64) -> i64 { self.data[r * self.cols + c] }
+}
+impl Mul for Matrix {
+    fn mul(self, rhs: Matrix) -> Matrix {
+        assert self.cols == rhs.rows, "shapes do not match"
+        Matrix.new(self.rows, rhs.cols, (r, c) => {
+            (0..self.cols).fold(0, (acc, k) => acc + self.at(r, k) * rhs.at(k, c))
+        })
+    }
+}
+prop "run-length coding round-trips" (s: str) { assert unrle(rle(s)) == s }
+prop "caesar undoes" (s: str, k: u32 in 0..26) { assert caesar(caesar(s, k), 26 - k) == s }
+fn main() {
+    println([1994, 2026, 49].map(n => roman(n)))
+    for l in wrap("the quick brown fox jumps over the lazy dog", 12) { println("|{l}|") }
+    println(caesar("Hello, World", 3))
+    println("{is_pal("A man, a plan, a canal: Panama")} {is_pal("nope")}")
+    println(rle("aaabccd"))
+    let m = Matrix.new(2, 2, (r, c) => i64.try(r * 2 + c) else 0)
+    println(m * m)
+    let id = Matrix.new(2, 2, (r, c) => if r == c { 1 } else { 0 })
+    println(m * id == m)
+
+}

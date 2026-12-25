@@ -236,6 +236,7 @@ keeps the order of the rest. Hashing is SipHash with a per-process random seed.
 | `m[k]` | read: panics if the key is missing |
 | `m[k] = v` | insert or overwrite |
 | `m[k] += 1` | update in place; the key must exist |
+| `update(k, own default, f: fn(inout V))` | insert `default` if the key is missing, then let `f` modify the value in place; one lookup. The key is copied only when it is inserted |
 | `for (k, v) in m` | in insertion order |
 
 ```ichor
@@ -249,6 +250,8 @@ fn main() {
     let removed = stock.remove("screws")
     println("{removed} {stock.keys()} {stock.len()}")    // Some(150) [nails, glue] 2
     println(stock.get("tape") else 0)                    // 0
+    for item in ["glue", "tape", "tape"] { stock.update(item, 0, n => { n += 1 }) }
+    println(stock)                                       // {nails: 375, glue: 4, tape: 2}
 }
 ```
 

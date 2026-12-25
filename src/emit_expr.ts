@@ -290,6 +290,7 @@ export function emitPlace(f: FnGen, e: TExpr): string {
         const i = exprClass(e.index) === CONST || f.isTemp(v) ? v : f.spill(U64, v);
         return `(*(${ct} *)ic_list_at(&${base}, ${i}, sizeof(${ct}), ${loc}))`;
       }
+      if (e.coll === "slot") return `(*(${ct} *)(uintptr_t)${v})`;
       const k = f.isTemp(v) ? v : f.alias(e.index.type, v); // the key is only borrowed
       const key = f.g.derive.keyFns(e.index.type);
       return `(*(${ct} *)ic_map_at(${base}, ${key.hash}(&${k}), &${k}, ${key.eq}, ${loc}))`;
@@ -838,15 +839,17 @@ const EMIT: Handlers = {
     f.open("{");
     const i = f.fresh("i");
     const end = f.fresh("end");
+    // the surrogates U+D800..U+DFFF are not chars: a range of `char` steps over them
+    const step = prune(e.local.type).k === "char" ? `(${i} == 0xD7FF ? (${i} = 0xE000) : ${i}++)` : `${i}++`;
     f.line(`${ct} ${i} = ${lo};`);
     f.line(`${ct} ${end} = ${hi};`);
     if (e.inclusive) {
       // `i++` after the last value could overflow, so the step checks for the end first
       const done = f.fresh("done");
       f.line(`bool ${done} = !(${i} <= ${end});`);
-      f.open(`for (; !${done}; ${i} == ${end} ? (void)(${done} = true) : (void)${i}++) {`);
+      f.open(`for (; !${done}; ${i} == ${end} ? (void)(${done} = true) : (void)${step}) {`);
     } else {
-      f.open(`for (; ${i} < ${end}; ${i}++) {`);
+      f.open(`for (; ${i} < ${end}; ${step}) {`);
     }
     enterScope(f, "loop");
     f.declLocal(e.local, i);

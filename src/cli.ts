@@ -16,10 +16,10 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, chmodSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { constants as osConstants, machine } from "node:os";
-import { InternalError, renderDiagnostic } from "./diag.ts";
+import { InternalError, fileProblem, renderDiagnostic } from "./diag.ts";
 import type { Diagnostics } from "./diag.ts";
 import { astToJson } from "./ast.ts";
-import { BuildError, buildExecutable, checkFile, generateC, parseFile, version } from "./driver.ts";
+import { BuildError, SetupError, buildExecutable, checkFile, generateC, parseFile, version } from "./driver.ts";
 
 const USAGE = `ichor ${version()} - the Ichor compiler
 
@@ -160,7 +160,7 @@ function cmdTest(a: Args): number {
   try {
     collectTestFiles(target, files);
   } catch (e) {
-    err(`error: cannot read \`${target}\`: ${(e as Error).message}\n`);
+    err(`error: cannot read \`${target}\`: ${fileProblem(e)}\n`);
     return 1;
   }
   let passed = 0;
@@ -236,8 +236,12 @@ function main(argv: string[]): number {
       if (exe === null) return 1;
       const out = a.out ?? basename(file).replace(/\.ic$/, "");
       if (out === file) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
-      copyFileSync(exe, out);
-      chmodSync(out, 0o755);
+      try {
+        copyFileSync(exe, out);
+        chmodSync(out, 0o755);
+      } catch (e) {
+        throw new SetupError(`cannot write \`${out}\`: ${fileProblem(e)}`);
+      }
       return 0;
     }
     case "run": {
@@ -258,6 +262,9 @@ try {
   if (e instanceof UsageError) {
     err(`error: ${e.message}\n\n${USAGE}`);
     process.exitCode = 2;
+  } else if (e instanceof SetupError) {
+    err(`error: ${e.message}\n`);
+    process.exitCode = 1;
   } else if (e instanceof BuildError) {
     err(`internal compiler error: ${e.message}\n`);
     process.exitCode = 101;

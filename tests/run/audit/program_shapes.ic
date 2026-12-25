@@ -1,0 +1,64 @@
+trait Shape {
+    fn area(self) -> f64
+    fn name(self) -> str
+    fn describe(self) -> str { "{self.name()} of area {self.area()}" }
+}
+struct Circle { r: f64 }
+struct Square { side: f64 }
+enum Any { C(Circle), S(Square) }
+impl Shape for Circle { fn area(self) -> f64 { 3.0 * self.r * self.r }
+    fn name(self) -> str { "circle" } }
+impl Shape for Square {
+    fn area(self) -> f64 { self.side * self.side }
+    fn name(self) -> str { "square" }
+    fn describe(self) -> str { "a square!" }
+}
+impl Shape for Any {
+    fn area(self) -> f64 { match self { C(c) => c.area(), S(s) => s.area() } }
+    fn name(self) -> str { match self { C(c) => c.name(), S(s) => s.name() } }
+}
+struct Vec2 { x: f64, y: f64 } deriving Copy, Eq, Show, Default
+impl Add for Vec2 { fn add(self, rhs: Vec2) -> Vec2 { Vec2 { x: self.x + rhs.x, y: self.y + rhs.y } } }
+impl Neg for Vec2 { fn neg(self) -> Vec2 { Vec2 { x: -self.x, y: -self.y } } }
+impl Mul for Vec2 { fn mul(self, rhs: Vec2) -> Vec2 { Vec2 { x: self.x * rhs.x, y: self.y * rhs.y } } }
+struct Fib { a: u64, b: u64 }
+impl Iterator for Fib {
+    type Item = u64
+    fn next(inout self) -> u64? {
+        let r = self.a
+        self.a = self.b
+        self.b += r
+        Some(r)
+    }
+}
+struct Ver { major: u32, minor: u32 } deriving Eq, Hash, Show
+impl Ord for Ver { fn cmp(self, other: Ver) -> Ordering {
+    match self.major.cmp(other.major) { Equal => self.minor.cmp(other.minor), o => o }
+} }
+fn biggest<T: Shape>(xs: List<T>) -> str {
+    var best = 0.0
+    var name = "none"
+    for x in xs { if x.area() > best { best = x.area(); name = x.describe() } }
+    name
+}
+fn sum_all<I: Iterator>(own it: I, f: fn(I.Item) -> u64) -> u64 {
+    var t: u64 = 0
+    for x in it { t += f(x) }
+    t
+}
+fn compose<A, B, C>(own f: fn(A) -> B, own g: fn(B) -> C) -> fn(A) -> C { x => g(f(x)) }
+fn main() {
+    println(biggest([C(Circle { r: 1.0 }), S(Square { side: 5.0 })]))
+    println(biggest([Square { side: 1.0 }]))
+    var p = Vec2 { x: 1.0, y: 2.0 } + -Vec2.default() * Vec2 { x: 3.0, y: 3.0 }
+    p = p + p
+    println(p)
+    println(Fib { a: 0, b: 1 }.take(10).filter(x => x % 2 == 0).collect())
+    println(sum_all(Fib { a: 0, b: 1 }.take(5), x => x * 10))
+    var vs = [Ver { major: 1, minor: 2 }, Ver { major: 0, minor: 9 }, Ver { major: 1, minor: 0 }]
+    vs.sort()
+    println(vs.map(v => "{v.major}.{v.minor}").join(" < "))
+    println(max(Ver { major: 1, minor: 2 }, Ver { major: 3, minor: 2 }))
+    let h = compose((x: i64) => x + 1, (y: i64) => "<{y}>")
+    println(h(4))
+}

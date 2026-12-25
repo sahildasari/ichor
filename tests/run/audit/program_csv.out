@@ -1,0 +1,6 @@
+eng     | 2 | 75.25 | 50.0..100.5
+ops     | 1 | 80.0 | 80.0..80.0
+line 4: age xx
+line 6: expected 4 fields, got 1
+oldest Bob 41
+none.csv: no such file

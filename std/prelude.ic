@@ -487,6 +487,13 @@ impl<K: Hash + Eq, V> Map<K, V> {
         if self.has(k) { Some(self[k].clone()) } else { None }
     }
 
+    // Inserts `default` if the key is missing, then lets `f` modify the value where it is. The
+    // key is looked up once; it is copied only when it is inserted.
+    fn update<E>(inout self, k: K, own default: V, f: fn(inout V) -> () ! E) ! E {
+        let __at = self.__slot(k, default)
+        f(&self[__at])?
+    }
+
     fn remove(inout self, k: K) -> V? {
         if self.has(k) { Some(self.__take(k)) } else { None }
     }

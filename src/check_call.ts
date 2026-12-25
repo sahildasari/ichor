@@ -21,6 +21,7 @@ import {
   BUILTIN_FNS, BUILTIN_STATICS, FUTURE_METHODS, findOwnMethod, findAnyMethod,
   typeKeyOf, builtinMethodNames,
 } from "./builtins.ts";
+import { didYouMean, nameHint } from "./suggest.ts";
 import type { TExpr, TArg, FieldInitT } from "./tast.ts";
 import { placePath, pathsOverlap } from "./tast.ts";
 import type { PlacePath } from "./tast.ts";
@@ -496,7 +497,7 @@ function staticCall(
   if (viaTrait !== null) return viaTrait;
   checkLoose(cx, args);
   if (missingTraitMethod(cx, nominalOf(decl), name)) return cx.errorExpr(span);
-  cx.error("E0201", `\`${decl.name}\` has no function${decl.kind === "enum" ? " or variant" : ""} \`${name.name}\``, name.span);
+  cx.error("E0201", `\`${decl.name}\` has no function${decl.kind === "enum" ? " or variant" : ""} \`${name.name}\``, name.span, staticHint(decl, name.name));
   return cx.errorExpr(span);
 }
 
@@ -567,9 +568,37 @@ export function methodCall(
   if (t.k === "struct" && t.decl.fields.some((f) => f.name === name.name)) {
     cx.error("E0305", `\`${name.name}\` is a field of \`${t.decl.name}\`, not a method`, name.span);
   } else {
-    cx.error("E0305", `no method \`${name.name}\` on type \`${typeStr(t0)}\``, name.span);
+    cx.error("E0305", `no method \`${name.name}\` on type \`${typeStr(t0)}\``, name.span, interfaceHint(cx, name.name) ?? didYouMean(name.name, methodNames(cx, t)));
   }
   return cx.errorExpr(span);
+}
+
+/** The methods of an interface impl are not methods of the type (SPEC.md §9). */
+function interfaceHint(cx: Checker, name: string): string | null {
+  for (const [n, item] of cx.mod.scope) {
+    if (item.kind === "interface" && item.methods.has(name)) {
+      return `\`${name}\` belongs to the interface \`${n}\`: call \`${n}.${name}(..)\` where a handler is in scope`;
+    }
+  }
+  return null;
+}
+
+/** Names that can be called on a value of type `t`, for suggestions. */
+function methodNames(cx: Checker, t: Type): string[] {
+  const names = builtinMethodNames(t);
+  if (t.k === "struct" || t.k === "enum") names.push(...t.decl.methods.keys());
+  const key = typeKeyOf(t);
+  if (key !== null) for (const [n, m] of cx.program.ext.get(key) ?? []) if (m.self !== null) names.push(n);
+  return names;
+}
+
+function staticHint(decl: NominalInfo, name: string): string {
+  if (decl.kind === "struct" && decl.fields.length === 0 && findAnyMethod(name) !== null) {
+    return `\`${decl.name}\` names the type here; to call a method on the value, bind it first: \`let x = ${decl.name}\``;
+  }
+  const names = [...decl.methods].filter(([, m]) => m.self === null).map(([n]) => n);
+  if (decl.kind === "enum") names.push(...decl.variants.map((v) => v.name));
+  return didYouMean(name, names);
 }
 
 export const exprHandlers: ExprHandlers = {
@@ -637,7 +666,7 @@ export const exprHandlers: ExprHandlers = {
       }
       const future = futureName(name);
       if (future) return cx.unimpl(future, callee.span);
-      cx.error("E0201", `unknown function \`${name}\``, callee.span, "not found in this scope");
+      cx.error("E0201", `unknown function \`${name}\``, callee.span, nameHint(cx, name));
       return cx.errorExpr(e.span);
     }
     // `(value.field)(args)` calls the function value held in the field (SPEC.md §10); the

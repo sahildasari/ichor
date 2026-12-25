@@ -6,7 +6,8 @@ import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
 import { typeRefOf, requireBounds } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
-import { BUILTIN_FNS } from "./builtins.ts";
+import { BUILTIN_FNS, findBuiltinMethod } from "./builtins.ts";
+import { conversionHint, didYouMean, nameHint, variantHint } from "./suggest.ts";
 import { fnValue } from "./check_closure.ts";
 import { hasOperator } from "./check_traits.ts";
 import type { TExpr } from "./tast.ts";
@@ -105,7 +106,7 @@ export function resolvePath(cx: Checker, path: A.Ident[], what: string): ItemInf
     if (v) return v;
     const future = futureName(first.name);
     if (future) cx.diags.unimplemented(future, first.span);
-    else cx.error("E0201", `unknown ${what} \`${first.name}\``, first.span);
+    else cx.error("E0201", `unknown ${what} \`${first.name}\``, first.span, variantHint(cx, first.name));
     return null;
   }
   if (rest === 1) {
@@ -114,7 +115,7 @@ export function resolvePath(cx: Checker, path: A.Ident[], what: string): ItemInf
     if (item && item.kind === "enum") {
       const v = findVariant(item, path[i + 1]!.name);
       if (v) return v;
-      cx.error("E0201", `enum \`${item.name}\` has no variant \`${path[i + 1]!.name}\``, path[i + 1]!.span);
+      cx.error("E0201", `enum \`${item.name}\` has no variant \`${path[i + 1]!.name}\``, path[i + 1]!.span, didYouMean(path[i + 1]!.name, item.variants.map((v) => v.name)));
       return null;
     }
     if (item) {
@@ -203,7 +204,7 @@ function checkArith(cx: Checker, e: Extract<A.Expr, { kind: "Binary" }>, expecte
       "E0301",
       `mismatched operand types for \`${op}\`: \`${typeStr(lhs.type)}\` and \`${typeStr(rhs.type)}\``,
       e.span,
-      "both operands must have the same type",
+      operandHint(cx, lhs.type, rhs.type),
     );
     return { kind: "Error", type: cmp ? BOOL : ERROR, span: e.span };
   }
@@ -328,9 +329,9 @@ export const exprHandlers: ExprHandlers = {
         return cx.errorExpr(e.span);
       }
       if (cx.item(e.name)?.kind === "fn" || BUILTIN_FNS.has(e.name)) {
-        return cx.unimpl("function values (using a function without calling it)", e.span);
+        return cx.unimpl("a built-in function or method used as a value; wrap the call in a closure, `x => f(x)`", e.span);
       }
-      cx.error("E0201", `unknown name \`${e.name}\``, e.span, "not found in this scope");
+      cx.error("E0201", `unknown name \`${e.name}\``, e.span, nameHint(cx, e.name));
       return cx.errorExpr(e.span);
     }
     if (cx.typeParams.has(e.name)) {
@@ -343,7 +344,7 @@ export const exprHandlers: ExprHandlers = {
     if (v === "ambiguous") return cx.errorExpr(e.span);
     if (v) return unitVariant(cx, v, e.span, null, expected);
     if (BUILTIN_FNS.has(e.name)) {
-      return cx.unimpl("function values (using a function without calling it)", e.span);
+      return cx.unimpl("a built-in function or method used as a value; wrap the call in a closure, `x => f(x)`", e.span);
     }
     const tr = typeRefOf(cx, e);
     if (tr) {
@@ -356,7 +357,7 @@ export const exprHandlers: ExprHandlers = {
       return cx.errorExpr(e.span);
     }
     if (FUTURE_NAMES[e.name]) return cx.unimpl(FUTURE_NAMES[e.name]!, e.span);
-    cx.error("E0201", `unknown name \`${e.name}\``, e.span, "not found in this scope");
+    cx.error("E0201", `unknown name \`${e.name}\``, e.span, nameHint(cx, e.name));
     return cx.errorExpr(e.span);
   },
 
@@ -460,6 +461,11 @@ export const exprHandlers: ExprHandlers = {
       return { kind: "Index", obj, index, coll: "list", type: t.args[0]!, span: e.span };
     }
     if (t.k === "app" && t.name === "Map") {
+      // only in the prelude (no other module can name `__at`): the address that `Map.__slot`
+      // yielded is used in place of a key, so that `Map.update` looks the key up once
+      if (e.index.kind === "Name" && e.index.name === "__at" && cx.mod.isPrelude) {
+        return { kind: "Index", obj, index: cx.expect(e.index, U64), coll: "slot", type: t.args[1]!, span: e.span };
+      }
       const index = cx.expect(e.index, t.args[0]!);
       return { kind: "Index", obj, index, coll: "map", type: t.args[1]!, span: e.span };
     }
@@ -499,7 +505,7 @@ export const exprHandlers: ExprHandlers = {
     if (e.obj.kind === "Name" && e.obj.typeArgs === null) {
       const mod = cx.moduleAlias(e.obj.name);
       if (mod !== null) {
-        if (e.typeArgs !== null) return cx.unimpl("function values (using a function without calling it)", e.span);
+        if (e.typeArgs !== null) return cx.unimpl("a built-in function or method used as a value; wrap the call in a closure, `x => f(x)`", e.span);
         if (!mod.items.has(e.name.name)) {
           const v = variantOfModule(mod, e.name.name);
           if (v) return unitVariant(cx, v, e.span, null, expected);
@@ -512,7 +518,7 @@ export const exprHandlers: ExprHandlers = {
     // `Type.NAME`: integer limits and enum variants
     const tr = typeRefOf(cx, e.obj);
     if (tr !== null) {
-      if (e.typeArgs !== null) return cx.unimpl("function values (using a function without calling it)", e.span);
+      if (e.typeArgs !== null) return cx.unimpl("a built-in function or method used as a value; wrap the call in a closure, `x => f(x)`", e.span);
       if (tr.k === "future") return cx.unimpl(tr.what, e.obj.span);
       if (tr.k === "prim") {
         const t = tr.type;
@@ -533,7 +539,7 @@ export const exprHandlers: ExprHandlers = {
       const v = findVariant(tr.decl, e.name.name);
       if (v) return unitVariant(cx, v, e.span, tr.args, expected);
       if (tr.decl.methods.has(e.name.name)) {
-        return cx.unimpl("function values (using a function without calling it)", e.span);
+        return cx.unimpl("a built-in function or method used as a value; wrap the call in a closure, `x => f(x)`", e.span);
       }
       cx.error(
         "E0201",
@@ -541,12 +547,13 @@ export const exprHandlers: ExprHandlers = {
           ? `enum \`${tr.decl.name}\` has no variant \`${e.name.name}\``
           : `struct \`${tr.decl.name}\` has no associated item \`${e.name.name}\``,
         e.name.span,
+        didYouMean(e.name.name, tr.decl.kind === "enum" ? tr.decl.variants.map((v) => v.name) : tr.decl.methods.keys()),
       );
       return cx.errorExpr(e.span);
     }
     if (e.typeArgs !== null) {
       cx.checkExpr(e.obj, null);
-      return cx.unimpl("function values (using a function without calling it)", e.span);
+      return cx.unimpl("a built-in function or method used as a value; wrap the call in a closure, `x => f(x)`", e.span);
     }
     const obj = autoDeref(cx, cx.checkExpr(e.obj, null));
     const t = cx.known(obj.type, e.obj.span);
@@ -559,15 +566,35 @@ export const exprHandlers: ExprHandlers = {
         return cx.errorExpr(e.span);
       }
     }
-    cx.error("E0305", `no field \`${e.name.name}\` on type \`${typeStr(t)}\``, e.name.span);
+    cx.error("E0305", `no field \`${e.name.name}\` on type \`${typeStr(t)}\``, e.name.span, memberHint(t, e.name.name));
     return cx.errorExpr(e.span);
   },
 };
 
 /** Prelude names of SPEC.md §12 that are not implemented yet. */
 const FUTURE_NAMES: Record<string, string> = {
-  assume: "property tests",
+  assume: "`assume` used as a value",
 };
+
+/** For a field that does not exist: a similar field, or the method of that name. */
+function memberHint(t: Type, name: string): string {
+  if (findBuiltinMethod(t, name) !== null && !name.startsWith("__")) return `\`${name}\` is a method; call it with \`()\``;
+  return t.k === "struct" ? didYouMean(name, [...t.decl.fields.map((f) => f.name), ...t.decl.methods.keys()]) : "";
+}
+
+function operandHint(cx: Checker, a: Type, b: Type): string {
+  const ta = prune(a);
+  const tb = prune(b);
+  // text on one side: the other has to become text; else convert the literal or the narrower one
+  const hint = ta.k === "str" ? conversionHint(cx, tb, ta) : tb.k === "str" ? conversionHint(cx, ta, tb) : null;
+  if (hint !== null) return hint;
+  for (const [x, y] of [[ta, tb], [tb, ta]] as const) {
+    if (x.k === "enum" && x.decl === cx.lang.option && y.k !== "enum") return conversionHint(cx, x, y) ?? "both operands must have the same type";
+  }
+  const widerFirst = ta.k === "int" && tb.k === "int" ? ta.bits > tb.bits : isFloatLike(ta);
+  const other = widerFirst ? conversionHint(cx, tb, ta) : conversionHint(cx, ta, tb);
+  return other === null || other.startsWith("wrap") ? "both operands must have the same type" : `both operands must have the same type; ${other}`;
+}
 
 export function futureName(name: string): string | null {
   return FUTURE_NAMES[name] ?? null;

@@ -12,10 +12,12 @@ import { parseBlock, parseExpr } from "./parse_expr.ts";
 export class ParseError extends Error {
   code: string;
   span: Span;
-  constructor(code: string, message: string, span: Span) {
+  label: string;
+  constructor(code: string, message: string, span: Span, label = "") {
     super(message);
     this.code = code;
     this.span = span;
+    this.label = label;
   }
 }
 
@@ -37,6 +39,8 @@ export class Parser {
   // Context flags; all are cleared inside brackets and blocks.
   /** In the header of if/while/for/match: `Name {` is not a struct literal. */
   noStruct = false;
+  /** In a handler of `with I = H { .. }`: the `{` may start a struct literal or the body. */
+  inWith = false;
   /** In a match guard: `x => ...` is the arm arrow, not a closure. */
   noClosure = false;
   /** In the initialiser of `let PATTERN = e else { .. }`: `else` belongs to the `let`. */
@@ -107,6 +111,33 @@ export class Parser {
     this.half = m.half;
   }
 
+  /**
+   * After a type name: does a struct literal body start here? Not in the header of an `if` or
+   * `match`. A handler of `with` may be a literal (`with Log = File { .. } { body }`) or the
+   * name of a unit struct followed by the body (`with Log = Silent { body }`).
+   */
+  atStructBody(): boolean {
+    if (!this.at("{") || this.peek().nl || this.noStruct) return false;
+    if (!this.inWith) return true;
+    // `{ name: ..` and `{ ..base` are fields; `{ f(x)` is not
+    if (this.at("..", 1)) return true;
+    if (this.at("}", 1)) return this.atWithBody(2);
+    if (this.peek(1).kind !== "ident") return false;
+    if (this.at(":", 2)) return true;
+    if (!this.at(",", 2) && !this.at("}", 2) && !this.peek(2).nl) return false;
+    // `{ a, b }`: fields if something that goes on with the header follows the `}`
+    let depth = 0;
+    for (let i = 0; this.peek(i).kind !== "eof"; i++) {
+      if (this.at("{", i)) depth++;
+      else if (this.at("}", i) && --depth === 0) return this.atWithBody(i + 1);
+    }
+    return false;
+  }
+
+  private atWithBody(n: number): boolean {
+    return !this.peek(n).nl && (this.at("{", n) || this.at(",", n) || this.at(".", n));
+  }
+
   /** Is the current token the operator or keyword `text`? */
   at(text: string, n = 0): boolean {
     const t = this.peek(n);
@@ -134,7 +165,7 @@ export class Parser {
   /** Token index where the statement or item being parsed starts (see `error`). */
   stmtStart = 0;
 
-  error(message: string, span?: Span, code = "E0101"): never {
+  error(message: string, span?: Span, code = "E0101", label = ""): never {
     if (span === undefined) {
       const t = this.peek();
       const prev = this.toks[this.pos - 1];
@@ -144,7 +175,7 @@ export class Parser {
         span = { file: prev.span.file, start: prev.span.end, end: prev.span.end + 1 };
       }
     }
-    throw new ParseError(code, message, span);
+    throw new ParseError(code, message, span, label);
   }
 
   expect(text: string, context = ""): Token {
@@ -197,15 +228,18 @@ export class Parser {
   /** Runs `f` with the context flags cleared (inside brackets and blocks). */
   fresh<T>(f: () => T): T {
     const s = this.noStruct;
+    const w = this.inWith;
     const c = this.noClosure;
     const e = this.noElse;
     this.noStruct = false;
+    this.inWith = false;
     this.noClosure = false;
     this.noElse = false;
     try {
       return f();
     } finally {
       this.noStruct = s;
+      this.inWith = w;
       this.noClosure = c;
       this.noElse = e;
     }
@@ -269,9 +303,23 @@ export class Parser {
     // the file: whatever is missing at the end of the file is a consequence of that.
     const t = this.peek();
     if (t.kind === "eof" && t.truncated) return;
-    this.diags.error(e.code, e.message, e.span);
+    this.diags.error(e.code, e.message, e.span, e.label);
   }
 }
+
+/** What other languages call the items of a module. */
+const ITEM_HINTS: Record<string, string> = Object.assign(Object.create(null), {
+  def: "a function is `fn name(x: T) -> R { .. }`",
+  func: "a function is `fn name(x: T) -> R { .. }`",
+  function: "a function is `fn name(x: T) -> R { .. }`",
+  class: "use `struct` for the data and `impl` for the methods",
+  use: "write `import a.b`",
+  from: "write `import a.b.{X, f}`",
+  include: "write `import a.b`",
+  let: "a module holds only constants: `const NAME: T = ..`",
+  var: "there are no mutable globals; a constant is `const NAME: T = ..`",
+  mod: "one file is one module; write `import name`",
+});
 
 const ITEM_START = new Set([
   "fn", "pub", "struct", "enum", "trait", "impl", "interface", "import", "const", "type", "test", "prop",
@@ -328,7 +376,7 @@ export function parseItem(p: Parser): A.Item {
   }
   const t = p.peek();
   if (t.kind !== "kw") {
-    p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`);
+    p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`, undefined, "E0101", ITEM_HINTS[t.text] ?? "");
   }
   switch (t.text) {
     case "fn":
@@ -451,7 +499,7 @@ export function parseItem(p: Parser): A.Item {
       return { kind: "Prop", span: p.spanFrom(start), name, params, body };
     }
   }
-  return p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`);
+  return p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`, undefined, "E0101", ITEM_HINTS[t.text] ?? "");
 }
 
 function parseDeriving(p: Parser): A.Ident[] {

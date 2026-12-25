@@ -1,0 +1,6 @@
+//! error: E0410 @5
+fn main() {
+    var m: Map<str, List<str>> = Map.new()
+    m.update("a", [], xs => {})
+    m.update("a", [], xs => { m.clear() })
+}

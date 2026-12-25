@@ -25,7 +25,7 @@ Design pillars:
 
 ## 1. Lexical structure
 
-- Source is UTF-8. Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
+- Source is UTF-8 (a byte order mark at the start is ignored). Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
 - **Case rule (enforced, `E0105`):** type names, trait names, interface names, enum variants,
   generic parameters and constants start with an uppercase letter. Functions, variables,
   parameters, fields and modules start with a lowercase letter or `_`.
@@ -55,10 +55,14 @@ A statement ends at a newline, a `;`, or before a closing `}`. Newlines are igno
 
 So a binary operator that continues an expression goes at the **end** of the line.
 Inside `{ ... }` lists (struct fields, enum variants, struct literals, match arms), items are
-separated by `,` or by newlines; a trailing comma is allowed.
+separated by `,` or by newlines; a trailing comma is allowed. The members of an `impl`, `trait`
+or `interface` body each start on a new line.
 
 A struct literal `Name { ... }` may not appear unparenthesised in the header of `if`,
-`while`, `for` or `match` (the `{` would be read as the body).
+`while`, `for` or `match` (the `{` would be read as the body). A handler in the header of a
+`with` may be a struct literal or the name of a unit struct followed by the body
+(`with Log = Silent { f() }`): `{ name: ..` and `{ ..base` start a literal, and `{ }` and
+`{ a, b }` do when a `{`, `,` or `.` follows the closing brace; anything else is the body.
 
 `f<T>(x)`: after a name, `<` starts a generic argument list if what follows parses as a
 comma-separated type list, a `>`, and then one of `(`, `{`, `.`. Otherwise it is "less than".
@@ -232,15 +236,18 @@ for i in 0..n { ... }                   // also 0..=n
 for x in xs { ... }                     // List: x borrows each element
 for (k, v) in map { ... }               // Map, insertion order
 for c in s.chars() { ... }
+for c in 'a'..='z' { ... }              // chars; steps over the surrogates
 for (i, x) in xs.enumerate() { ... }
-for x in &xs { x += 1 }                 // mutable iteration, see §6
+for x in &xs { x += 1 }                 // mutable iteration (List only), see §6
 ```
 
 `break` and `continue` apply to the innermost loop. Labels: **(stretch)**.
 
 ### Patterns
 
-Used in `match`, `if let`, `while let`, `let`, `let ... else`, `for`, closure parameters.
+Used in `match`, `if let`, `while let`, `let`, `let ... else`, `for`, closure parameters. A
+pattern as a closure parameter must be irrefutable and works like a one-armed `match` on the
+argument (§6 rule 5): `ps.map(((n, s)) => "{n}{s}")` only borrows the parts of each pair.
 
 | Pattern | Example |
 |---|---|
@@ -408,7 +415,8 @@ fn total<T: Shape>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()
   target types can overlap are rejected (`E0604`), as is a hand-written impl of a trait the
   type also derives.
 - Not in v1 (rejected with `E0999`): generic traits (`trait Into<T>`), supertraits, default
-  associated types, hand-written impls of `Copy` and `Arbitrary`.
+  associated types, hand-written impls of `Copy` and `Arbitrary`, generic type aliases
+  (`type Table<T> = ..`).
 
 ### Built-in traits
 
@@ -438,7 +446,7 @@ and `Show`, not `Ord`; `Default` is `0`, `0.0`, `false`, `'\0'`, `""`, an empty 
 `None`, or a box of the default. `Hasher.new()` makes a hasher, `h.finish() -> u64` reads it.
 
 Derived / built-in `Show` formats: integers in decimal; floats in the shortest form that
-round-trips, always with a `.` or exponent (`1.0`, `0.1`, `1e21`); `true`/`false`; `str` and
+round-trips, always with a `.` or exponent (`1.0`, `0.1`, `1e21`), or `inf`, `-inf`, `NaN`; `true`/`false`; `str` and
 `char` as themselves (no quotes, also inside containers); `()` as `()`;
 `Some(3)`, `None`, `Ok(1)`, `Err(x)`; lists `[1, 2, 3]`; tuples `(1, a)`; maps `{k: v, k2: v2}`;
 sets `{a, b}`; structs `Point { x: 1.0, y: 2.0 }`; enum variants `Circle(1.5)`,
@@ -498,7 +506,9 @@ fn lenient(s: str) -> u64 { parse_small(s) else 0 }
   A plain binding `name` is allowed when the set has exactly one type. Arms may have guards.
   Arms must cover the whole error set (`E0320`). Arm bodies may `raise` or `return`; an arm
   that yields a value yields one of the type of `e`'s value, like the fallback of `else`.
-  `else` and `catch` are left-associative: `a() else b() else 0` handles `a()`, then the result.
+  `else` and `catch` are left-associative: `a() else b() else 0` handles `a()`, then the result
+  (which must be an `Option` for the second `else`). To try one thing after another, write
+  `a() else (b() else 0)`.
 - `try e` — converts a fallible `T ! E` into a first-class `Result<T, E>` (the set must have
   exactly one type, else `E0503`). `?` also works on a `Result<T, E>` (propagates `Err`) and on
   an `Option<T>` inside a function returning an `Option` (propagates `None`).
@@ -681,7 +691,7 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
   names what a function passed there is expected to use; it does not change which handlers
   run, since scoping is lexical, and calling the parameter needs no capability.
 - The prelude's eager closure-taking methods (`List` `map filter fold each any all find count
-  sort_by`, `Option.map`, `Iterator.fold`) have an error parameter. The lazy adapters
+  sort_by`, `Map.update`, `Option.map`, `Iterator.fold`) have an error parameter. The lazy adapters
   `Iterator.map` and `filter` do not: their closures cannot fail.
 - `return` inside a closure returns from the closure. `break` and `continue` cannot reach a
   loop outside the closure (`E0305`).
@@ -692,7 +702,7 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
 - An escaping closure, and a named function used as a value in an escaping position, may not
   use capabilities (`E0512`): its type has nowhere to record them.
 - Methods and built-in functions are not values in v1; wrap them in a closure
-  (`x => x.len()`).
+  (`x => x.len()`); using one as a value is `E0999`.
 
 ---
 
@@ -831,8 +841,9 @@ let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest
 ceil round trunc sin cos tan ln exp is_nan`. `T.parse(s: str) -> T ! ParseError`:
 the whole text must be the number, with no spaces, `_` or radix prefix. Integers are an
 optional `+`/`-` and decimal digits, and must fit `T`; floats are decimal with an optional
-fraction and exponent (`inf` and `nan` are not accepted). The error carries the text.
-`std.math`: `PI`, `E`.
+fraction and exponent; digits may be missing on one side of the `.` (`inf` and `nan` are not
+accepted). The error carries the text.
+`std.math`: `PI`, `E` (the only `std.*` module in v1).
 
 **`str`** (byte-indexed, always valid UTF-8): `len() -> u64` (bytes), `is_empty()`,
 `chars() -> List<char>`, `bytes() -> List<u8>`, `byte(i) -> u8`, `contains(s)`,
@@ -841,6 +852,9 @@ fraction and exponent (`inf` and `nan` are not accepted). The error carries the 
 `slice(a, b) -> str` (panics off a char boundary), `repeat(n)`, `push(inout self, s: str)`,
 `push_char(inout self, c: char)`, `clear()`, `str.from_chars(cs: List<char>) -> str`,
 `str.from_utf8(bs: List<u8>) -> str ! ParseError` (the error's text is `invalid UTF-8`). `+` concatenates. `==`, `<` compare bytes.
+`split` yields one more piece than there are separators (`"".split(",")` is one empty string);
+an empty separator splits into characters. `lines` accepts `\n` and `\r\n`; a final newline
+does not add an empty line. `to_upper` and `to_lower` change ASCII letters only.
 
 **`List<T>`:** `List.new()`, `List.with_capacity(n)`, `List.filled(n, v)`, `len()`, `is_empty()`,
 `push(own v)`, `pop() -> T?`, `insert(i, own v)`, `remove(i) -> T`, `clear()`, `truncate(n)`,
@@ -852,8 +866,12 @@ fraction and exponent (`inf` and `nan` are not accepted). The error carries the 
 
 **`Map<K, V>`:** `Map.new()`, `len()`, `is_empty()`, `insert(own k, own v) -> V?`,
 `get(k) -> V?` (clone), `has(k)`, `remove(k) -> V?`, `clear()`, `keys() -> List<K>`,
-`values() -> List<V>`, `m[k]` (read: panics if missing; assignment `m[k] = v` inserts or
-overwrites; `m[k] += 1` requires the key to exist). Hashing is SipHash with a per-process
+`values() -> List<V>`, `update(k, own default: V, f: fn(inout V))`, `m[k]` (read: panics if missing; assignment `m[k] = v` inserts or
+overwrites; `m[k] += 1` requires the key to exist). `update` is "insert or modify" with a single
+lookup: if `k` is missing it is inserted (a copy of it) with `default`, and then in either case
+`f` modifies the value in place: `counts.update(word, 0, n => { n += 1 })`,
+`groups.update(key, [], xs => xs.push(v))`. `f` may fail (`update` then fails the same way, and
+the entry keeps what it holds at that point); it cannot use the map itself (`E0410`). Hashing is SipHash with a per-process
 random seed. Iteration order is insertion order (removal preserves the order of the rest).
 
 **`Set<T>`:** `Set.new()`, `insert(own v) -> bool`, `has(v)`, `remove(v) -> bool`, `len()`,
@@ -880,9 +898,13 @@ the eager `List` methods borrow theirs.
 - `ichor run FILE [-- ARGS]` — compile and run. `ichor build FILE [-o OUT] [--release]` —
   produce an executable (`--release` uses `-O3` with link-time optimisation; default is a fast debug build).
   `ichor check FILE` — type and ownership check only. `ichor test [FILE|DIR] [-k TEXT]
-  [--seed N] [--cases N]` — run `test`/`prop` items. `ichor emit-c FILE` — print generated C.
+  [--seed N] [--cases N]` — run `test`/`prop` items (of every `.ic` file below a directory; `-k`
+  selects the names that contain `TEXT`). `ichor emit-c FILE [--test]` — print generated C.
+  `ichor parse FILE` — print the syntax tree as JSON. `ichor --version`, `ichor help`.
+  `run` and `test` accept `--release` too.
 - Exit status: 0 on success; 1 for compile errors, failing tests, or an error escaping `main`;
-  70 for a panic.
+  70 for a panic; `exit(n)` exits with `n`. The compiler itself exits with 2 for a bad command
+  line and 101 for an internal error; a program killed by signal `n` gives 128 + `n`.
 
 ### Diagnostics
 
@@ -905,7 +927,7 @@ error[E0401]: use of moved value `name`
 | `E0106` | expression, block, type or pattern nested too deeply for the compiler (more than 1000 levels) |
 | `E0201` | unknown name (variable, function, type, module, variant, or `Type.member`); a missing field or method of a *value* is `E0305` |
 | `E0202` | duplicate definition |
-| `E0203` | import not found / import of private item |
+| `E0203` | import not found / import of private item; a source file that cannot be read or is not UTF-8 |
 | `E0204` | ambiguous name |
 | `E0301` | type mismatch |
 | `E0302` | assignment to an immutable binding or through a read borrow |

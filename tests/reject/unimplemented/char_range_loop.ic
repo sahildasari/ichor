@@ -1,6 +1,0 @@
-//! error: E0999 @3
-fn main() {
-    for c in 'a'..'e' { // E0999
-        println("{c}")
-    }
-}

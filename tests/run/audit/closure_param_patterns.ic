@@ -1,0 +1,20 @@
+// A pattern as a closure parameter borrows, modifies or takes the parts like a match does.
+struct P { name: str, n: i64 }
+fn each_mut(inout xs: List<(i64, str)>, f: fn(inout (i64, str))) { for x in &xs { f(&x) } }
+fn eat(own t: (str, i64), f: fn(own (str, i64)) -> str) -> str { f(t) }
+fn main() {
+    var xs = [(1, "a"), (2, "b")]
+    println(xs.map(((n, s)) => "{n}{s}"))
+    println(xs.map(((n, _)) => n * 2))
+    println(xs.fold("", (acc, (n, s)) => "{acc}{s}{n}"))
+    each_mut(&xs, ((n, s)) => { n += 1; s.push("!") })
+    println(xs)
+    println(eat(("q", 1), ((s, _)) => s))
+    println([P { name: "z", n: 3 }].map((P { name, n }) => "{name}{n}"))
+    var m: Map<str, i64> = Map.new(); m["a"] = 2
+    var ps: List<(str, i64)> = []
+    for (k, v) in m { ps.push((k.clone(), v)) }
+    ps.sort_by(((a, x), (b, y)) => y.cmp(x))
+    println(ps)
+    println((0..3).zip(4..7).map(((a, b)) => a * b).collect())
+}

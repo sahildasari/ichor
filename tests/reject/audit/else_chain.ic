@@ -1,0 +1,5 @@
+//! error: E0301 @4
+fn main() {
+    // `a() else b() else c` is `(a() else b()) else c`: the first `else` leaves nothing to handle
+    let n = i64.parse("x") else 1 else 0
+}

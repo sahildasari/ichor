@@ -1,0 +1,90 @@
+// Weighted graph: Dijkstra with a hand-written heap, BFS, topological sort.
+struct Edge { to: u64, w: u64 } deriving Show, Copy
+struct Graph { adj: List<List<Edge>> }
+struct Heap<T> { items: List<T> }
+struct Cycle deriving Show
+impl<T: Ord> Heap<T> {
+    fn new() -> Heap<T> { Heap { items: [] } }
+    fn push(inout self, own v: T) {
+        self.items.push(v)
+        var i = self.items.len() - 1
+        while i > 0 {
+            let parent = (i - 1) / 2
+            if self.items[i] >= self.items[parent] { break }
+            self.items.swap(i, parent)
+            i = parent
+        }
+    }
+    fn pop(inout self) -> T? {
+        let n = self.items.len()
+        if n == 0 { return None }
+        self.items.swap(0, n - 1)
+        let top = self.items.pop()
+        var i: u64 = 0
+        loop {
+            let l = 2 * i + 1
+            let r = l + 1
+            var m = i
+            if l < self.items.len() && self.items[l] < self.items[m] { m = l }
+            if r < self.items.len() && self.items[r] < self.items[m] { m = r }
+            if m == i { break }
+            self.items.swap(i, m)
+            i = m
+        }
+        top
+    }
+}
+impl Graph {
+    fn new(n: u64) -> Graph { Graph { adj: List.filled(n, []) } }
+    fn edge(inout self, a: u64, b: u64, w: u64) { self.adj[a].push(Edge { to: b, w }) }
+    fn dijkstra(self, src: u64) -> List<u64?> {
+        var dist: List<u64?> = List.filled(self.adj.len(), None)
+        var h: Heap<(u64, u64)> = Heap.new()
+        dist[src] = Some(0)
+        h.push((0, src))
+        while let Some((d, u)) = h.pop() {
+            if let Some(best) = dist[u] { if d > best { continue } }
+            for e in self.adj[u] {
+                let nd = d + e.w
+                let better = match dist[e.to] { None => true, Some(old) => nd < old }
+                if better {
+                    dist[e.to] = Some(nd)
+                    h.push((nd, e.to))
+                }
+            }
+        }
+        dist
+    }
+    fn topo(self) -> List<u64> ! Cycle {
+        var indeg = List.filled(self.adj.len(), 0)
+        for es in self.adj { for e in es { indeg[e.to] += 1 } }
+        var ready: List<u64> = []
+        for (i, d) in indeg.enumerate() { if d == 0 { ready.push(i) } }
+        var order: List<u64> = []
+        while let Some(u) = ready.pop() {
+            order.push(u)
+            for e in self.adj[u] {
+                indeg[e.to] -= 1
+                if indeg[e.to] == 0 { ready.push(e.to) }
+            }
+        }
+        if order.len() < self.adj.len() { raise Cycle }
+        order
+    }
+}
+fn main() {
+    var g = Graph.new(6)
+    let es: List<(u64, u64, u64)> = [(0, 1, 7), (0, 2, 9), (0, 5, 14), (1, 2, 10), (1, 3, 15), (2, 3, 11), (2, 5, 2), (3, 4, 6)]
+    for (a, b, w) in es {
+        g.edge(a, b, w)
+    }
+    println(g.dijkstra(0))
+    println(g.topo() catch { Cycle => [] })
+    g.edge(4, 0, 1)
+    println(try g.topo())
+    for (i, d) in g.dijkstra(3).enumerate() {
+        let text = match d { Some(n) => "{n}", None => "-" }
+        print("{i}:{text} ")
+    }
+    println("")
+}

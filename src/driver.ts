@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, rmSync 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Diagnostics, SourceFile } from "./diag.ts";
+import { Diagnostics, SourceFile, fileProblem, readSourceText } from "./diag.ts";
 import { parseSource } from "./parser.ts";
 import type { Module } from "./ast.ts";
 import { checkProgram } from "./check_decl.ts";
@@ -55,9 +55,9 @@ export interface Frontend {
 export function readSource(path: string, diags: Diagnostics): SourceFile | null {
   let text: string;
   try {
-    text = readFileSync(path, "utf8");
+    text = readSourceText(path);
   } catch (e) {
-    diags.error("E0203", `cannot read \`${path}\`: ${(e as Error).message}`, null);
+    diags.error("E0203", `cannot read \`${path}\`: ${fileProblem(e)}`, null);
     return null;
   }
   return new SourceFile(path, text);
@@ -100,6 +100,8 @@ export function generateC(program: Program, mode: "program" | "test"): string {
 // ---------------------------------------------------------------- C compiler and cache
 
 export class BuildError extends Error {}
+/** Something is wrong with the machine, not with the compiler: no C compiler, no place to write. */
+export class SetupError extends Error {}
 
 let cacheDirMemo: string | null = null;
 
@@ -120,7 +122,7 @@ export function cacheDir(): string {
       // try the next candidate
     }
   }
-  throw new BuildError("cannot create a cache directory (set ICHOR_CACHE_DIR)");
+  throw new SetupError("cannot create a cache directory (set ICHOR_CACHE_DIR)");
 }
 
 function cc(): string {
@@ -138,7 +140,9 @@ function hash(...parts: string[]): string {
 
 function runCc(args: string[], what: string): void {
   const r = spawnSync(cc(), args, { encoding: "utf8" });
-  if (r.error) throw new BuildError(`cannot run the C compiler \`${cc()}\`: ${r.error.message}`);
+  if (r.error) {
+    throw new SetupError(`cannot run the C compiler \`${cc()}\`: ${fileProblem(r.error)} (install gcc or clang, or name one in the variable CC)`);
+  }
   if (r.status !== 0) {
     throw new BuildError(`the C compiler failed on ${what}:\n${r.stderr}`);
   }
