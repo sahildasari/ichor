@@ -1,0 +1,8 @@
+//! error: E0301 @4
+fn attempt<E>(f: fn() ! E) {
+    f() catch {
+        e: E => {}
+    }
+}
+
+fn main() {}

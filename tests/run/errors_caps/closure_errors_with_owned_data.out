@@ -1,0 +1,20 @@
+[AB, CD] after [saw ab, saw cd]
+[bad no [a no]] after [saw ab, saw no]
+[short 1] after [saw ab, saw c]
+Hey!+hey
+failed
+plain+PLAIN
+bad no
+[x??, y??]
+[no]
+[A, B]
+[1]
+abc
+long
+Short { len: 5 }
+[1, 2, 3]
+sort stopped 1
+3
+-1
+2
+Some(caught 1)

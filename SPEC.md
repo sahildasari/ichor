@@ -658,6 +658,22 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
   parameter lets failures flow through: `fn map<U, E>(self, f: fn(T) -> U ! E) -> List<U> ! E`.
   When the closure cannot fail, `E` is `Never` and `T ! Never` is just `T`.
   Inside a closure literal, `?` and `raise` refer to the closure's own error set.
+- A closure's error set is the one of the `fn` type it is written for; a `fn` type without
+  `!` cannot fail (`E0501`). Where that type names a generic error parameter, or there is no
+  `fn` type to fit, the set is inferred from the body. A generic parameter that appears only
+  in error sets is an *error parameter*: at a call it is the union of what all the arguments
+  can fail with, and it may be left out of explicit generic arguments. Inside the generic
+  function its errors can only be propagated, or handled by `_` or `else` (not named in
+  `catch`, not converted with `try`).
+- A named function fits a `fn` type whose error set is larger than its own. A function
+  *value* (a variable, parameter or field) has exactly its type's set; wrap it in a closure
+  to widen it.
+- `uses C` may be written in the type of a non-`own` parameter only (`E0512` elsewhere). It
+  names what a function passed there is expected to use; it does not change which handlers
+  run, since scoping is lexical, and calling the parameter needs no capability.
+- The prelude's eager closure-taking methods (`List` `map filter fold each any all find count
+  sort_by`, `Option.map`, `Iterator.fold`) have an error parameter. The lazy adapters
+  `Iterator.map` and `filter` do not: their closures cannot fail.
 - `return` inside a closure returns from the closure. `break` and `continue` cannot reach a
   loop outside the closure (`E0305`).
 - A function value held in a field is called with the field access in parentheses:
