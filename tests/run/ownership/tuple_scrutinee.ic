@@ -1,0 +1,51 @@
+// A tuple literal as scrutinee borrows its places; it only takes them when an arm moves a binding.
+enum Side { Left(str), Right(str), Neither }
+
+fn eat(own s: str) -> u64 { s.len() }
+
+fn compare(a: str, b: str, n: i64) -> str {
+    match (a, b, n) {
+        ("", "", _) => "both empty" + "",
+        (x, "", _) | ("", x, _) => "only " + x,
+        (x, y, 0) => x + y,
+        (x, _, k) => "{x}*{k}",
+    }
+}
+
+fn sides(l: Side, r: Side) -> u64 {
+    match (l, r) {
+        (Left(a), Right(b)) => a.len() + b.len(),
+        (Left(a), _) | (_, Right(a)) if a.len() > 3 => 100,
+        (Neither, Neither) => 0,
+        _ => 1,
+    }
+}
+
+fn main() {
+    println("{compare("", "", 1)} {compare("a", "", 1)} {compare("", "b", 1)} {compare("a", "b", 0)} {compare("a", "b", 7)}")
+    let l = Left("ab" + "")
+    let r = Right("cde" + "")
+    println("{sides(l, r)} {sides(Left("long!" + ""), Neither)} {sides(Neither, Neither)} {sides(r, l)}")
+    let a = "own" + ""
+    let b = "ed" + ""
+    // an arm moves a binding: the tuple takes a and b
+    let n = match (a, b) {
+        (x, y) if y.len() > 5 => x.len(),
+        (x, _) => eat(x),
+    }
+    println(n)
+    let c = "keep" + ""
+    if let (s, 1) = (c, 1) { println(s) }
+    println(c)
+    var count = 0
+    let name = "n" + ""
+    match (name, count) {
+        (s, 0) => println("zero {s}"),
+        _ => {},
+    }
+    match (name.clone(), "tmp" + name) {
+        (x, y) => println("{x} {y}"),
+    }
+    count += 1
+    println("{name} {count}")
+}

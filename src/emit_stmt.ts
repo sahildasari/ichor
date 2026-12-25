@@ -2,6 +2,7 @@
 
 import { ice } from "./diag.ts";
 import type { TStmt } from "./tast.ts";
+import { isPlace } from "./tast.ts";
 import { hasTrait, prune } from "./types.ts";
 import type { FnGen } from "./emit.ts";
 import { cStrZ } from "./emit_types.ts";
@@ -26,7 +27,7 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
       return;
     }
     // destructuring takes the value apart (a place only when the ownership pass said so)
-    const sc = emitScrut(f, s.init, s.consume ? "consume" : "borrow");
+    const sc = emitScrut(f, s.init, !isPlace(s.init) ? undefined : s.consume ? "consume" : "borrow");
     if (s.else !== null) {
       const test = patTest(f, s.pat, sc.v);
       if (test !== "1") {

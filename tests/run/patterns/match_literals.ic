@@ -41,7 +41,7 @@ const LIMIT: i64 = 100
 const WORD: str = "magic"
 
 fn consts(n: i64, s: str) -> str {
-    match (n, s.clone()) {
+    match (n, s) {
         (LIMIT, WORD) => "both",
         (LIMIT, _) => "limit",
         (_, WORD) => "word",

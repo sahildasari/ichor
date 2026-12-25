@@ -628,7 +628,10 @@ export class Own {
     arms: { pat: TPat; guard: TExpr | null; body: TExpr }[],
     ctx: Ctx,
   ): MatchMode | null {
-    if (!isPlace(scrut)) {
+    // a tuple literal of places is matched element by element: `match (a, b) { .. }` borrows
+    // `a` and `b` unless an arm moves a binding
+    const tuple = borrowableTuple(scrut);
+    if (!isPlace(scrut) && !tuple) {
       this.expr(scrut, "own");
       return null;
     }
@@ -657,6 +660,14 @@ export class Own {
         this.watchHit = savedHit;
       }
       node.mode = mode;
+    }
+    if (scrut.kind === "Tuple" && tuple) {
+      if (mode === "consume") {
+        this.expr(scrut, "own");
+        return null;
+      }
+      this.operands(scrut.elems.map((expr) => ({ mode: "read" as const, expr })));
+      return "borrow";
     }
     if (mode === "consume") {
       const what = node.kind === "Match" ? "match" : node.kind === "IfLet" ? "if let" : "while let";
@@ -692,15 +703,19 @@ export class Own {
   private arm(scrut: TExpr, mode: MatchMode | null, pat: TPat, guard: TExpr | null, body: TExpr, ctx: Ctx): State | null {
     const locals = patLocals(pat);
     const owned = mode === null || mode === "consume";
-    const path = placePath(scrut);
+    // the places the bindings may borrow from
+    const sources = scrut.kind === "Tuple" && borrowableTuple(scrut) ? scrut.elems.filter((el) => !copies(el.type)) : [scrut];
+    const paths = sources.flatMap((el) => {
+      const path = placePath(el);
+      return path === null ? [] : [{ path, name: text(el) }];
+    });
     const mark = this.frozen.length;
-    const name = text(scrut);
     this.pushScope();
     let afterGuard: State | null = null;
     if (guard !== null) {
       // in a guard the bindings are only borrowed, and the scrutinee may not change
       for (const l of locals) this.introduce(l, mode === "ref" ? "ref" : "borrowed");
-      if (path !== null) {
+      for (const { path, name } of paths) {
         this.frozen.push({
           path,
           mode: mode === "ref" ? "exclusive" : "read",
@@ -713,11 +728,13 @@ export class Own {
       afterGuard = this.clone(this.st);
     }
     for (const l of locals) this.introduce(l, mode === "ref" ? "ref" : owned ? "owned" : "borrowed");
-    if (path !== null && mode === "ref") {
-      this.frozen.push({ path, mode: "exclusive", code: "E0411", why: `the pattern borrows \`${name}\` mutably` });
-    } else if (path !== null && mode === "borrow" && locals.some((l) => !copies(l.type))) {
-      const b = locals.find((l) => !copies(l.type))!;
-      this.frozen.push({ path, mode: "read", code: "E0411", why: `\`${b.name}\` still borrows from \`${name}\`` });
+    const b = locals.find((l) => !copies(l.type));
+    for (const { path, name } of paths) {
+      if (mode === "ref") {
+        this.frozen.push({ path, mode: "exclusive", code: "E0411", why: `the pattern borrows \`${name}\` mutably` });
+      } else if (mode === "borrow" && b !== undefined) {
+        this.frozen.push({ path, mode: "read", code: "E0411", why: `\`${b.name}\` still borrows from \`${name}\`` });
+      }
     }
     this.expr(body, ctx);
     this.frozen.length = mark;
@@ -821,6 +838,14 @@ export class Own {
     const path = placePath(place);
     if (path !== null) this.checkLive(path.root, place.span);
   }
+}
+
+/**
+ * Is `e` a tuple literal with an element that is a place of a move type? As a scrutinee it is
+ * matched element by element, so that the places need not be moved into a tuple first.
+ */
+export function borrowableTuple(e: TExpr): boolean {
+  return e.kind === "Tuple" && e.elems.some((el) => isPlace(el) && !copies(el.type));
 }
 
 /** Every variable an expression mentions. */

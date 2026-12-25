@@ -329,6 +329,9 @@ Rules:
    - *mutable match*: `match &place { Some(v) => v += 1, None => {} }` — bindings are mutable
      borrows; the scrutinee is inaccessible inside the arms.
    When the scrutinee is not a place (a call result, a literal), bindings own their parts.
+   A tuple literal as scrutinee is matched element by element: `match (a, b) { .. }`
+   borrows the places `a` and `b` like a borrowing match (and moves them into the tuple
+   only if an arm moves a binding).
    `if let` and `while let` follow the same rules as a one-armed `match` (a consuming
    `while let` needs the scrutinee assigned again before the next iteration, like any move in
    a loop). In a guard, bindings are only borrowed and the scrutinee may not be modified.

@@ -39,9 +39,9 @@ import type { FnGen } from "./emit.ts";
 import { fieldName, variantMember, localCName } from "./emit.ts";
 import type { EScope } from "./emit_scope.ts";
 import { unwindTo } from "./emit_scope.ts";
-import { emitExpr, emitPlace, isUnitLike } from "./emit_expr.ts";
+import { emitExpr, emitOperands, emitPlace, isUnitLike } from "./emit_expr.ts";
 import { patTest } from "./emit_pattern.ts";
-import { patLocals } from "./own.ts";
+import { patLocals, borrowableTuple } from "./own.ts";
 
 /** Does a value of this type own anything that must be destroyed? */
 export function needsDrop(f: FnGen, t: Type): boolean {
@@ -323,6 +323,14 @@ export function emitScrut(f: FnGen, e: TExpr, mode: "borrow" | "consume" | "ref"
   if (isUnitLike(type)) {
     emitExpr(f, e);
     return { v: "0", type, owned: null, local: null };
+  }
+  if (mode === "borrow" && borrowableTuple(e) && e.kind === "Tuple") {
+    // a tuple of places matched without moving them: the tuple is a shallow copy that owns
+    // nothing (elements that are not places stay owned by their temporaries)
+    const elems = emitOperands(f, e.elems);
+    const t = f.alias(type, `((${f.g.ctype(type)}){${elems.join(", ")}})`);
+    f.line(`(void)${t};`);
+    return { v: t, type, owned: null, local: null };
   }
   const s = needsDrop(f, type) ? ownedValue(f, e) : emitExpr(f, e);
   const t = f.isTemp(s) ? s : f.spill(type, s);
