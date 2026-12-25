@@ -74,6 +74,8 @@ export function lex(file: SourceFile, diags: Diagnostics): Token[] {
   return toks;
 }
 
+const ITEM_AT_LINE_START = /(?:fn\s+\w|(?:pub|struct|enum|trait|impl|interface|import|const|type|test|prop)\b)/y;
+
 class Lexer {
   file: SourceFile;
   src: string;
@@ -92,6 +94,13 @@ class Lexer {
 
   span(start: number, end: number = this.pos): Span {
     return { file: this.file, start, end };
+  }
+
+  /** Does `fn name`, `struct`, `test`, ... start here, in the first column? */
+  private itemAtLineStart(): boolean {
+    if (this.pos > 0 && this.src[this.pos - 1] !== "\n") return false;
+    ITEM_AT_LINE_START.lastIndex = this.pos;
+    return ITEM_AT_LINE_START.test(this.src);
   }
 
   /** Lex tokens to end of input, or (inside an interpolation) to the unmatched `}`. */
@@ -119,6 +128,10 @@ class Lexer {
       const ch = this.src[this.pos]!;
       if (inInterp && ch === "}" && this.brackets.length === depth0) {
         return out;
+      }
+      if (!inInterp && this.itemAtLineStart()) {
+        // only a missing `)` or `]` can put an item inside parentheses: newlines count again
+        while (this.brackets.length > 0 && this.brackets[this.brackets.length - 1] !== "{") this.brackets.pop();
       }
       const top = this.brackets[this.brackets.length - 1];
       const significant = top === undefined || top === "{";
@@ -185,7 +198,11 @@ class Lexer {
       this.pos += matched.length;
       if (matched === "(" || matched === "[" || matched === "{") this.brackets.push(matched);
       else if (matched === ")" || matched === "]" || matched === "}") {
-        if (this.brackets.length > depth0) this.brackets.pop();
+        const open = matched === ")" ? "(" : matched === "]" ? "[" : "{";
+        // a bracket that does not fit closes what it can: `}` ends the block around an unclosed
+        // `(`, a stray `)` ends nothing
+        const at = this.brackets.lastIndexOf(open);
+        if (at >= depth0 && (matched === "}" || at === this.brackets.length - 1)) this.brackets.length = at;
       }
       out.push({ kind: "op", text: matched, span: this.span(start), nl, glued });
     }

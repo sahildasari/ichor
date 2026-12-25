@@ -1,0 +1,10 @@
+[MCMXCIV, MMXXVI, XLIX]
+|the quick|
+|brown fox|
+|jumps over|
+|the lazy dog|
+Khoor, Zruog
+true false
+[(a, 3), (b, 1), (c, 2), (d, 1)]
+Matrix { rows: 2, cols: 2, data: [2, 3, 6, 11] }
+true

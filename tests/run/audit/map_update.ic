@@ -1,0 +1,68 @@
+// `Map.update`: insert a default if the key is missing, then modify in place.
+struct Bad { why: str } deriving Show
+
+struct Stats { n: u64, sum: i64 } deriving Show
+
+fn count(words: List<str>) -> Map<str, i64> {
+    var m: Map<str, i64> = Map.new()
+    for w in words { m.update(w, 0, n => { n += 1 }) }
+    m
+}
+
+// the closure's error passes through; the entry keeps what it holds at that point
+fn add_once(inout m: Map<str, List<str>>, k: str) ! Bad {
+    m.update(k, [], xs => {
+        if !xs.is_empty() { raise Bad { why: "twice {k}" } }
+        xs.push("x")
+    })?
+}
+
+fn main() {
+    println(count("a b a c b a".split(" ")))
+
+    // values that own memory, keys that are temporaries
+    var groups: Map<u64, List<str>> = Map.new()
+    for w in ["one", "two", "three", "four"] { groups.update(w.len(), [], xs => xs.push(w.clone())) }
+    println(groups)
+
+    // the default is used only for a missing key, and destroyed otherwise
+    var names: Map<str, str> = Map.new()
+    names.update("k", "first", s => s.push("+"))
+    names.update("k", "second", s => s.push("+"))
+    println(names)
+
+    var once: Map<str, List<str>> = Map.new()
+    add_once(&once, "k") catch { e => println(e) }
+    add_once(&once, "k") catch { e => println(e) }
+    println(once)
+
+    // struct values; the closure borrows locals
+    var stats: Map<bool, Stats> = Map.new()
+    for x in [3, 4, 5, 6] {
+        stats.update(x % 2 == 0, Stats { n: 0, sum: 0 }, s => {
+            s.n += 1
+            s.sum += x
+        })
+    }
+    println(stats)
+
+    // nested, growing through several resizes, and after removals
+    var nested: Map<str, Map<i64, i64>> = Map.new()
+    for i in 0..300 { nested.update("m{i % 3}", Map.new(), inner => inner.update(i % 50, 0, n => { n += i })) }
+    println("{nested.keys()} {nested["m1"].len()} {nested["m0"][0]}")
+    var big: Map<str, i64> = Map.new()
+    for i in 0..500 { big.update("{i % 100}", 0, n => { n += 1 }) }
+    for i in 0..99 { big.remove("{i}") }
+    for i in 95..100 { big.update("{i}", 0, n => { n += 1 }) }
+    println(big)
+
+    // a named function, a unit value, a result that is thrown away
+    var u: Map<str, ()> = Map.new()
+    u.update("q", (), x => {})
+    println(u)
+    var d: Map<str, i64> = Map.new()
+    d.update("z", 21, double)
+    println(d)
+}
+
+fn double(inout n: i64) { n *= 2 }

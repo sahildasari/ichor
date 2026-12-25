@@ -90,6 +90,24 @@ method("Map", "__take", "inout", [elem], val, "effect", (a, cx) => {
   return `(ic_map_take(*(${a[0]}), ${probe(cx, kt, k)}, &${oldKey}, &${out}, ${cx.loc}), ${dk === "0" ? "" : `${dk}(&${oldKey}), `}${out})`;
 }, false, { hidden: true });
 
+// the address of the value of a key, as a number: the entry is made if the key is missing (from a
+// copy of the key and the default), else the default is destroyed. Valid until the map changes.
+method("Map", "__slot", "inout", [elem, { own: val }], U64, "effect", (a, cx) => {
+  const kt = targ(cx.recv, 0);
+  const vt = targ(cx.recv, 1);
+  const fns = cx.key(kt);
+  const k = cx.tmp(kt, a[1]!);
+  const v = cx.tmp(vt, a[2]!);
+  const found = cx.scratch(BOOL);
+  const at = cx.scratch(U64);
+  const m = `*(${a[0]})`;
+  const dv = cx.drop(vt);
+  const slot = `(void *)(uintptr_t)${at}`;
+  const lookup = `${at} = (uint64_t)(uintptr_t)ic_map_entry(${m}, ${fns.hash}(&${k}), &${k}, ${fns.eq}, 0, &${found})`;
+  const fill = `(*(${cx.ctype(kt)} *)ic_map_key_of(${m}, ${slot}) = ${cx.clone(kt, k)}, *(${cx.ctype(vt)} *)${slot} = ${v}, (void)0)`;
+  return `(${lookup}, ${found} ? ${dv === "0" ? "(void)0" : `${dv}(&${v})`} : ${fill}, ${at})`;
+}, false, { hidden: true });
+
 // ---------------------------------------------------------------- Set<T>
 
 stat("Set", "new", [], "Self", "pure", (_a, cx) => `ic_map_new(sizeof(${cx.ctype(targ(cx.ret))}), 0)`, false, { needs: keyNeeds });

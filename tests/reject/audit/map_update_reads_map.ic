@@ -1,0 +1,5 @@
+//! error: E0410 @4
+fn main() {
+    var m: Map<str, i64> = Map.new()
+    m.update("a", 0, n => { n += i64.wrap(m.len()) }) // the map is borrowed for the call
+}

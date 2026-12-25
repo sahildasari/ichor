@@ -11,7 +11,7 @@ import { typeRefOf, resolveType, requireKey } from "./check_types.ts";
 import type { TypeRef } from "./check_types.ts";
 import { lookupBareVariant, findVariant, futureName, instNominal, resolvePath, variantOfModule, autoDeref } from "./check_expr.ts";
 import { conversion, primStatic } from "./check_conv.ts";
-import { noteBorrowedClosure, callValue } from "./check_closure.ts";
+import { checkLooseArg, noteBorrowedClosure, callValue } from "./check_closure.ts";
 import { traitMethodCall, traitStaticCall, missingTraitMethod } from "./check_traits.ts";
 import { markFallible, parseBuiltin, setStr } from "./check_errors.ts";
 import { flattenErrs, openErrSet, closeErrSet } from "./errsets.ts";
@@ -21,6 +21,7 @@ import {
   BUILTIN_FNS, BUILTIN_STATICS, FUTURE_METHODS, findOwnMethod, findAnyMethod,
   typeKeyOf, builtinMethodNames,
 } from "./builtins.ts";
+import { didYouMean, nameHint } from "./suggest.ts";
 import type { TExpr, TArg, FieldInitT } from "./tast.ts";
 import { placePath, pathsOverlap } from "./tast.ts";
 import type { PlacePath } from "./tast.ts";
@@ -59,7 +60,7 @@ export function checkArgs(
   args.forEach((arg, i) => {
     const p = params[i];
     if (!p) {
-      cx.checkExpr(arg.kind === "Ref" ? arg.operand : arg, null);
+      checkLooseArg(cx, arg);
       return;
     }
     out.push(checkArg(cx, p, arg));
@@ -256,7 +257,7 @@ function errorParams(fn: FnInfo): Set<TypeParam> {
 
 function variantCall(cx: Checker, v: VariantInfo, args: A.Expr[], span: Span, targs: Type[] | null, expected: Type | null): TExpr {
   if (v.shape !== "tuple") {
-    for (const a of args) cx.checkExpr(a, null);
+    for (const a of args) checkLooseArg(cx, a);
     cx.error(
       "E0303",
       v.shape === "unit"
@@ -310,13 +311,13 @@ export function callBuiltin(
   };
   if (def.params.length !== args.length) {
     cx.error("E0303", `\`${def.name}\` takes ${plural(def.params.length, "argument")}, found ${args.length}`, span);
-    for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+    for (const a of args) checkLooseArg(cx, a);
     return { kind: "Error", type: def.ret === "Self" || typeof def.ret === "function" ? ERROR : def.ret, span };
   }
   if (selfType !== null && def.check) {
     const complaint = def.check(selfType);
     if (complaint !== null) {
-      for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+      for (const a of args) checkLooseArg(cx, a);
       cx.error("E0305", `${complaint}, not on \`${typeStr(selfType)}\``, span);
       return { kind: "Error", type: retOf(), span };
     }
@@ -408,7 +409,7 @@ function explicitArgs(cx: Checker, decl: NominalInfo, args: A.TypeExpr[] | null,
 // ---------------------------------------------------------------- handlers
 
 function checkLoose(cx: Checker, args: A.Expr[]): void {
-  for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+  for (const a of args) checkLooseArg(cx, a);
 }
 
 /** `Type.default()` (trait `Default`). */
@@ -496,7 +497,7 @@ function staticCall(
   if (viaTrait !== null) return viaTrait;
   checkLoose(cx, args);
   if (missingTraitMethod(cx, nominalOf(decl), name)) return cx.errorExpr(span);
-  cx.error("E0201", `\`${decl.name}\` has no function${decl.kind === "enum" ? " or variant" : ""} \`${name.name}\``, name.span);
+  cx.error("E0201", `\`${decl.name}\` has no function${decl.kind === "enum" ? " or variant" : ""} \`${name.name}\``, name.span, staticHint(decl, name.name));
   return cx.errorExpr(span);
 }
 
@@ -567,9 +568,37 @@ export function methodCall(
   if (t.k === "struct" && t.decl.fields.some((f) => f.name === name.name)) {
     cx.error("E0305", `\`${name.name}\` is a field of \`${t.decl.name}\`, not a method`, name.span);
   } else {
-    cx.error("E0305", `no method \`${name.name}\` on type \`${typeStr(t0)}\``, name.span);
+    cx.error("E0305", `no method \`${name.name}\` on type \`${typeStr(t0)}\``, name.span, interfaceHint(cx, name.name) ?? didYouMean(name.name, methodNames(cx, t)));
   }
   return cx.errorExpr(span);
+}
+
+/** The methods of an interface impl are not methods of the type (SPEC.md §9). */
+function interfaceHint(cx: Checker, name: string): string | null {
+  for (const [n, item] of cx.mod.scope) {
+    if (item.kind === "interface" && item.methods.has(name)) {
+      return `\`${name}\` belongs to the interface \`${n}\`: call \`${n}.${name}(..)\` where a handler is in scope`;
+    }
+  }
+  return null;
+}
+
+/** Names that can be called on a value of type `t`, for suggestions. */
+function methodNames(cx: Checker, t: Type): string[] {
+  const names = builtinMethodNames(t);
+  if (t.k === "struct" || t.k === "enum") names.push(...t.decl.methods.keys());
+  const key = typeKeyOf(t);
+  if (key !== null) for (const [n, m] of cx.program.ext.get(key) ?? []) if (m.self !== null) names.push(n);
+  return names;
+}
+
+function staticHint(decl: NominalInfo, name: string): string {
+  if (decl.kind === "struct" && decl.fields.length === 0 && findAnyMethod(name) !== null) {
+    return `\`${decl.name}\` names the type here; to call a method on the value, bind it first: \`let x = ${decl.name}\``;
+  }
+  const names = [...decl.methods].filter(([, m]) => m.self === null).map(([n]) => n);
+  if (decl.kind === "enum") names.push(...decl.variants.map((v) => v.name));
+  return didYouMean(name, names);
 }
 
 export const exprHandlers: ExprHandlers = {
@@ -637,7 +666,7 @@ export const exprHandlers: ExprHandlers = {
       }
       const future = futureName(name);
       if (future) return cx.unimpl(future, callee.span);
-      cx.error("E0201", `unknown function \`${name}\``, callee.span, "not found in this scope");
+      cx.error("E0201", `unknown function \`${name}\``, callee.span, nameHint(cx, name));
       return cx.errorExpr(e.span);
     }
     // `(value.field)(args)` calls the function value held in the field (SPEC.md §10); the

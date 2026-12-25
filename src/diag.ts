@@ -1,5 +1,7 @@
 // Diagnostics: source files, spans, and rendering in the format of SPEC.md §13.
 
+import { readFileSync } from "node:fs";
+
 export class SourceFile {
   path: string;
   text: string;
@@ -138,4 +140,36 @@ export class InternalError extends Error {
 
 export function ice(message: string, span: Span | null = null): never {
   throw new InternalError(message, span);
+}
+
+/** What went wrong with a file, without the system's `ENOENT: .., open '/abs/path'` around it. */
+export function fileProblem(e: unknown): string {
+  const err = e as { code?: string; message: string };
+  return err.code === "ENOENT" ? "no such file or directory" :
+    err.code === "EACCES" ? "permission denied" :
+    err.code === "EISDIR" ? "it is a directory" :
+    err.message;
+}
+
+/** Reads a source file: UTF-8, with or without a byte order mark. Invalid bytes are an error, not U+FFFD. */
+export function readSourceText(path: string): string {
+  const bytes = readFileSync(path);
+  const decode = (b: Uint8Array): string => new TextDecoder("utf-8", { fatal: true }).decode(b);
+  try {
+    return decode(bytes);
+  } catch {
+    // a newline byte never occurs inside a longer UTF-8 sequence, so lines can be tried one by one
+    let line = 1;
+    for (let at = 0; at <= bytes.length; line++) {
+      const nl = bytes.indexOf(10, at);
+      const end = nl < 0 ? bytes.length : nl;
+      try {
+        decode(bytes.subarray(at, end));
+      } catch {
+        break;
+      }
+      at = end + 1;
+    }
+    throw new Error(`it is not valid UTF-8 (line ${line})`);
+  }
 }

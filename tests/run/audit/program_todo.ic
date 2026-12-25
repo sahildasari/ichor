@@ -1,0 +1,64 @@
+import std.math
+enum Status { Todo, Doing, Done } deriving Show, Eq, Copy, Hash, Ord
+struct Task { id: u64, title: str, status: Status, tags: Set<str>, prio: u8? } deriving Show
+struct Board { tasks: List<Task>, next_id: u64 }
+struct NotFound { id: u64 } deriving Show
+struct Illegal { from: Status, to: Status } deriving Show
+impl Status {
+    fn can_go(self, to: Status) -> bool {
+        match (self, to) {
+            (Todo, Doing) | (Doing, Done) | (Doing, Todo) => true,
+            _ => false,
+        }
+    }
+}
+impl Board {
+    fn add(inout self, title: str, tags: List<str>, prio: u8?) -> u64 {
+        var set: Set<str> = Set.new()
+        for t in tags { set.insert(t.clone()) }
+        let id = self.next_id
+        self.next_id += 1
+        self.tasks.push(Task { id, title: title.clone(), status: Todo, tags: set, prio })
+        id
+    }
+    fn index(self, id: u64) -> u64 ! NotFound {
+        for (i, t) in self.tasks.enumerate() {
+            if t.id == id { return i }
+        }
+        raise NotFound { id }
+    }
+    fn move_to(inout self, id: u64, to: Status) ! NotFound | Illegal {
+        let i = self.index(id)?
+        let from = self.tasks[i].status
+        if !from.can_go(to) { raise Illegal { from, to } }
+        self.tasks[i].status = to
+    }
+    fn by_status(self) -> Map<Status, List<str>> {
+        var m: Map<Status, List<str>> = Map.new()
+        for t in self.tasks { m.update(t.status, [], l => l.push(t.title.clone())) }
+        m
+    }
+    fn tagged(self, tag: str) -> List<u64> {
+        self.tasks.filter(t => t.tags.has(tag)).map(t => t.id)
+    }
+}
+fn main() {
+    var b = Board { tasks: [], next_id: 1 }
+    let a = b.add("write spec", ["docs", "v1"], Some(3))
+    let c = b.add("fix bug", ["v1"], None)
+    b.add("party", [], Some(1))
+    b.move_to(a, Doing) else println("?")
+    b.move_to(a, Done) else println("?")
+    b.move_to(c, Done) catch {
+        NotFound { id } => println("no {id}")
+        Illegal { from, to } => println("cannot go from {from} to {to}")
+    }
+    b.move_to(99, Done) catch { e: NotFound => println(e), _ => {} }
+    println(b.by_status())
+    println(b.tagged("v1"))
+    b.tasks.sort_by((x, y) => (y.prio else 0).cmp(x.prio else 0))
+    for t in b.tasks { println("{t.id} {t.title} {t.prio else 0} {t.status}") }
+    let done = b.tasks.count(t => t.status == Done)
+    let pct = f64(done) / f64.from(b.tasks.len()) * 100.0
+    println("{pct.round()}% of tau {(2.0 * math.PI).floor()}")
+}

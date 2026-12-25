@@ -21,7 +21,7 @@ import { resolveType } from "./check_types.ts";
 import { checkArgs } from "./check_call.ts";
 import { checkPattern, declareBindings } from "./check_pattern.ts";
 import { isIrrefutable } from "./exhaust.ts";
-import type { TExpr, TStmt, TPat, LocalVar, Capture } from "./tast.ts";
+import type { TExpr, TPat, LocalVar, Capture } from "./tast.ts";
 import { childExprs, placeRoot } from "./tast.ts";
 import type { Type, FnType, FnInfo, Subst, BuiltinTrait, TypeVar } from "./types.ts";
 import { flattenErrs, openErrSet, isOpenErrSet, addErrs, closeErrSet } from "./errsets.ts";
@@ -47,6 +47,16 @@ export function noteBorrowedClosure(arg: A.Expr, mode: A.ParamMode, paramType: T
   if (mode !== "read" || prune(paramType).k !== "fn") return;
   if (arg.kind === "Closure") borrowed.add(arg);
   borrowedSpans.add(arg.span);
+}
+
+/** An argument of a call that already failed: nothing is known about how it would be used. */
+export function checkLooseArg(cx: Checker, arg: A.Expr): void {
+  const e = arg.kind === "Ref" ? arg.operand : arg;
+  if (e.kind === "Closure") {
+    // no complaints about a parameter type that cannot be inferred, or about escaping
+    borrowed.add(e);
+    cx.checkExpr(e, ERROR);
+  } else cx.checkExpr(e, null);
 }
 
 // ---------------------------------------------------------------- captures
@@ -155,7 +165,7 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
   const outer = cx.body;
   return cx.scoped(() => {
     const params: LocalVar[] = [];
-    const lets: TStmt[] = [];
+    const destructured: { local: LocalVar; pat: TPat; byRef: boolean }[] = [];
     const sig: FnType["params"] = [];
     e.params.forEach((p, i) => {
       const w = want?.params[i] ?? null;
@@ -189,16 +199,20 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
         return;
       }
       // a pattern parameter: `((a, b)) => ..` takes one value and destructures it
-      const local = cx.newLocal("arg", type, false, "param", p.pat.span, mode);
+      // like a one-armed `match` on it: parts of a borrowed argument are borrowed, those of an
+      // `inout` argument can be modified, those of an `own` one can be moved
+      const byRef = mode === "inout";
+      const local = cx.newLocal("argument", type, byRef, "param", p.pat.span, mode);
       params.push(local);
       const binds = new Map<string, LocalVar>();
-      const pat = checkPattern(cx, p.pat, type, binds, false, "let");
+      const pat = checkPattern(cx, p.pat, type, binds, byRef);
+      if (byRef) for (const l of binds.values()) l.mode = "inout";
       const k = prune(type).k;
       if (k !== "error" && k !== "never" && !isIrrefutable(cx, pat)) {
         cx.error("E0322", "refutable pattern in a closure parameter: the argument might not match", p.pat.span, "match inside the closure body instead");
       }
       declareBindings(cx, binds);
-      lets.push({ kind: "Let", span: p.pat.span, pat, init: { kind: "Local", local, type, span: p.pat.span }, else: null });
+      destructured.push({ local, pat, byRef });
     });
     const ret: Type = want?.ret ?? freshVar(null);
     // The closure's error set. With a `fn` type to fit, that type's set, open where it names a
@@ -241,7 +255,11 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
     // a closure that never produces a value (`() => panic("..")`) returns `()`
     const r = prune(ret);
     if (r.k === "var" && r.lit === null && prune(body.type).k === "never") r.ref = UNIT;
-    if (lets.length > 0) body = { kind: "Block", stmts: [...lets], tail: body, type: body.type, span: body.span };
+    for (const { local, pat, byRef } of destructured.reverse()) {
+      const scrut: TExpr = { kind: "Local", local, type: local.type, span: pat.span };
+      const arm = { pat, guard: null, body, span: body.span };
+      body = { kind: "Match", scrut, arms: [arm], type: body.type, span: body.span, ...(byRef ? { mode: "ref" as const } : {}) };
+    }
     const captures = capturesOf(params, body);
     const type: FnType = { k: "fn", params: sig, ret, errs };
     if (mismatch) return cx.errorExpr(e.span);

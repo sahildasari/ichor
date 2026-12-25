@@ -4,7 +4,7 @@ import type { Span } from "./diag.ts";
 import type { Token } from "./lexer.ts";
 import { CONTEXTUAL } from "./lexer.ts";
 import type * as A from "./ast.ts";
-import { Parser, ParseError } from "./parser.ts";
+import { Parser, ParseError, UnclosedBlock } from "./parser.ts";
 import { parseType, parseTypeArgs } from "./parse_type.ts";
 import { parsePattern, parseCatchPattern, parsePatternNoOr, isUpper, syntacticallyIrrefutable } from "./parse_pattern.ts";
 
@@ -202,7 +202,7 @@ function parsePostfix(p: Parser): A.Expr {
       const name = p.memberName();
       const typeArgs = tryTypeArgs(p, name.name);
       const field: A.Expr = { kind: "Field", span: p.spanFrom(e.span), obj: e, name, typeArgs };
-      if (isUpper(name.name) && p.at("{") && !p.peek().nl && !p.noStruct) {
+      if (isUpper(name.name) && p.atStructBody()) {
         const head = asPath(e);
         if (head !== null) {
           e = parseStructLitBody(p, e.span, [...head, name], typeArgs);
@@ -309,7 +309,7 @@ function parsePrimary(p: Parser): A.Expr {
       }
       p.next();
       const typeArgs = tryTypeArgs(p, t.text);
-      if (isUpper(t.text) && p.at("{") && !p.peek().nl && !p.noStruct) {
+      if (isUpper(t.text) && p.atStructBody()) {
         return parseStructLitBody(p, t.span, [{ name: t.text, span: t.span }], typeArgs);
       }
       return { kind: "Name", span: p.spanFrom(t.span), name: t.text, typeArgs };
@@ -354,7 +354,9 @@ function parsePrimary(p: Parser): A.Expr {
     return { kind: "List", span: p.spanFrom(t.span), elems };
   }
   if (t.text === "{") return parseBlock(p);
-  return p.error(`expected an expression, found ${p.describe(t)}`);
+  const prev = p.toks[p.pos - 1]?.text;
+  const step = (t.text === "+" || prev === "-") && prev !== undefined && "+-".includes(prev) && !(t.nl && t.text === "+");
+  return p.error(`expected an expression, found ${p.describe(t)}`, undefined, "E0101", step ? `there is no \`${prev}${prev}\`; write \`x ${prev}= 1\`` : "");
 }
 
 /** A header expression: `Name {` is not a struct literal here. */
@@ -385,7 +387,7 @@ function parseKeywordExpr(p: Parser, t: Token): A.Expr {
       return { kind: "Name", span: t.span, name: "self", typeArgs: null };
     case "Self": {
       p.next();
-      if (p.at("{") && !p.peek().nl && !p.noStruct) {
+      if (p.atStructBody()) {
         return parseStructLitBody(p, t.span, [{ name: "Self", span: t.span }], null);
       }
       return { kind: "Name", span: t.span, name: "Self", typeArgs: null };
@@ -472,7 +474,10 @@ function parseKeywordExpr(p: Parser, t: Token): A.Expr {
         const iface = parseType(p);
         p.expect("=", "after the interface name in `with`");
         // struct literals are allowed here: `with Store = MemStore { .. } { body }`
-        const handler = p.fresh(() => parseBinary(p, 2));
+        const handler = p.fresh(() => {
+          p.inWith = true;
+          return parseBinary(p, 2);
+        });
         bindings.push({ iface, handler });
       } while (p.eat(","));
       const body = parseBlock(p);
@@ -516,23 +521,25 @@ function parseArm(p: Parser, isCatch: boolean): A.MatchArm {
 
 // ---------------------------------------------------------------- blocks and statements
 
-export function parseBlock(p: Parser): A.Block {
-  const open = p.expect("{", "to start a block");
+export function parseBlock(p: Parser, context = "to start a block"): A.Block {
+  const open = p.openBrace(context);
   return p.fresh(() => {
     const stmts: A.Stmt[] = [];
     for (;;) {
       p.acceptSemi();
       if (p.at("}")) break;
-      if (p.peek().kind === "eof") p.error("expected `}` to close the block, found end of file", open.span);
+      p.checkUnclosed(open.span);
       const before = p.pos;
       p.stmtStart = before;
       try {
         stmts.push(parseStmt(p));
         const t = p.peek();
         if (!(t.kind === "op" && t.text === "}") && !t.nl) {
-          p.error(`expected a newline or \`;\` after the statement, found ${p.describe(t)}`);
+          p.error(`expected a newline or \`;\` after the statement, found ${p.describe(t)}`, undefined, "E0101",
+            t.text === "as" ? "conversions are written `i64(x)`, `i64.wrap(x)`, `i64.sat(x)`, `i64.try(x)` or `f64.from(x)`" : "");
         }
       } catch (e) {
+        if (e instanceof UnclosedBlock) throw e;
         p.report(e);
         p.recover(true, before);
         if (p.pos === before && !p.at("}")) {
@@ -541,7 +548,7 @@ export function parseBlock(p: Parser): A.Block {
         }
       }
     }
-    p.expect("}");
+    p.closing(open.span, p.expect("}"));
     return { kind: "Block", span: p.spanFrom(open.span), stmts };
   });
 }
@@ -556,7 +563,8 @@ export function parseStmt(p: Parser): A.Stmt {
         const pat = parsePattern(p);
         const type = p.eat(":") ? parseType(p) : null;
         if (!p.at("=")) {
-          p.error(`expected \`=\` in \`${t.text}\` (a binding needs an initial value), found ${p.describe(p.peek())}`);
+          p.error(`expected \`=\` in \`${t.text}\` (a binding needs an initial value), found ${p.describe(p.peek())}`, undefined, "E0101",
+            pat.kind === "PBind" && pat.name.name === "mut" ? "a mutable variable is `var x = ..`" : "");
         }
         p.next();
         // With a refutable-looking pattern a trailing `else` is the let-else block;

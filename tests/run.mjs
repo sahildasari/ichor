@@ -8,7 +8,8 @@
 //
 //   tests/run/**     must compile and run with status 0; stdout must equal NAME.out (main.out)
 //   tests/reject/**  `//! error: E0401` or `//! error: E0401 @LINE` : `ichor check` must fail
-//                    with status 1 and report that code (at that line, if given)
+//                    with status 1 and report that code (at that line, if given; with a final
+//                    `only`, as the only error)
 //   tests/panic/**   `//! panic: <substring>` : must compile, exit with status 70 and print
 //                    the substring on stderr
 //                    `//! exit: 1 <substring>` in the same directory: an error escaping `main`
@@ -16,6 +17,8 @@
 //   tests/itest/**   `//! tests: N passed, M failed` : the last line `ichor test` prints. With a
 //                    NAME.out (main.out) the whole of stdout must equal it.
 //   tests/parse/**   `ichor parse` must succeed; if NAME.ast exists its JSON must match
+//
+//   tests/cli/cases.mjs  the command line itself: options, exit statuses, unreadable files
 //
 // The same five kinds are looked for under tests/spec/<kind>/ and tests/found/<kind>/.
 //
@@ -35,10 +38,11 @@
 // Exit status 1 if F > 0.
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import cliCases from "./cli/cases.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MAIN = join(ROOT, "src", "main.ts");
@@ -96,6 +100,8 @@ const all = [];
 for (const base of ["tests", "tests/spec", "tests/found"]) {
   for (const kind of KINDS) collect(join(ROOT, base, kind), kind, all);
 }
+// the command line itself: tests/cli/cases.mjs
+for (const c of cliCases) all.push({ kind: "cli", path: `tests/cli/${c.name}`, entry: "", expectBase: "", cli: c });
 const tests = all.filter(
   (t) => (filters.length === 0 || filters.some((f) => t.path.includes(f))) && (!(asan || tsan) || ["run", "panic", "itest"].includes(t.kind)),
 );
@@ -219,8 +225,8 @@ async function runTest(t) {
       return null;
     }
     case "reject": {
-      const m = /^\/\/!\s*error:\s*(E\d{4})(?:\s+@\s*(\d+))?\s*$/.exec(first);
-      if (!m) return "first line must be `//! error: E0000` or `//! error: E0000 @LINE`";
+      const m = /^\/\/!\s*error:\s*(E\d{4})(?:\s+@\s*(\d+))?(\s+only)?\s*$/.exec(first);
+      if (!m) return "first line must be `//! error: E0000` or `//! error: E0000 @LINE`, and may end in `only`";
       const r = await ichor(["check", t.entry]);
       const c = crashed(r);
       if (c) return c;
@@ -234,6 +240,7 @@ async function runTest(t) {
         const got = found.map((d) => d.code + (d.line !== null ? ` @${d.line}` : "")).join(", ") || "no error code";
         return `expected ${m[1]}${m[2] ? ` @${m[2]}` : ""}, got ${got}\n${indent(clip(r.stderr))}`;
       }
+      if (m[3] && found.length !== 1) return `expected this error only, got ${found.length} errors\n${indent(clip(r.stderr))}`;
       return null;
     }
     case "panic": {
@@ -297,6 +304,41 @@ async function runTest(t) {
   return `unknown test kind ${t.kind}`;
 }
 
+/** One case of tests/cli/cases.mjs. */
+async function runCli(c) {
+  const dir = mkdtempSync(join(tmpdir(), "ichor-cli-"));
+  try {
+    for (const [name, text] of Object.entries(c.files ?? {})) {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), text);
+    }
+    const r = await new Promise((done) => {
+      const child = spawn(process.execPath, [MAIN, ...c.args], { cwd: dir, env: { ...process.env, ICHOR_STRICT_C: "1", ...c.env } });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+      child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+      child.stdin.on("error", () => {});
+      child.stdin.end(c.stdin ?? "");
+      const timer = setTimeout(() => child.kill("SIGKILL"), TIMEOUT_MS);
+      child.on("close", (status, signal) => {
+        clearTimeout(timer);
+        done({ status, signal, stdout, stderr });
+      });
+    });
+    const output = indent(clip(r.stdout + r.stderr));
+    if (r.status !== c.status) return `exit status ${r.status ?? r.signal}, expected ${c.status}\n${output}`;
+    for (const s of ["stdout", "stderr"]) {
+      const want = c[s];
+      if (want !== undefined && !(want instanceof RegExp ? want.test(r[s]) : r[s] === want)) return `unexpected ${s}\n${output}`;
+    }
+    if (c.creates && !(statSync(join(dir, c.creates), { throwIfNoEntry: false })?.mode & 0o100)) return `no executable \`${c.creates}\``;
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // ------------------------------------------------------------------ main
 
 const started = Date.now();
@@ -309,7 +351,7 @@ const unexpected = [];
 async function one(t) {
   let why;
   try {
-    why = await runTest(t);
+    why = t.kind === "cli" ? await runCli(t.cli) : await runTest(t);
   } catch (e) {
     why = `test driver error: ${e && e.stack ? e.stack : e}`;
   }

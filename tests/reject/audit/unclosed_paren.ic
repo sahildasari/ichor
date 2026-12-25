@@ -1,0 +1,8 @@
+//! error: E0101 @4 only
+fn a(x: i64) {
+    a((x)
+    let y = 1
+    a(y)
+}
+fn b() -> i64 { 1 }
+fn main() { a(b()) }

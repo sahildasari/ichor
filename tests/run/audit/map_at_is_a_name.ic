@@ -1,0 +1,7 @@
+// `__at` means something only inside the prelude
+fn main() {
+    var m: Map<u64, str> = Map.new()
+    m[7] = "seven"
+    let __at: u64 = 7
+    println(m[__at])
+}

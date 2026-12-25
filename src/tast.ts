@@ -64,7 +64,7 @@ export type TExpr =
   | (Node & { kind: "Conv"; mode: ConvMode; operand: TExpr })
   | (Node & { kind: "Tuple"; elems: TExpr[] })
   | (Node & { kind: "ListLit"; elems: TExpr[] }) // `[a, b, c]`; `type` is `List<T>`
-  | (Node & { kind: "Index"; obj: TExpr; index: TExpr; coll: "list" | "map" }) // `xs[i]`, `m[k]`
+  | (Node & { kind: "Index"; obj: TExpr; index: TExpr; coll: "list" | "map" | "slot" }) // `xs[i]`, `m[k]`; "slot": see check_expr.ts
   | (Node & { kind: "Deref"; obj: TExpr }) // `*b` (also inserted by auto-dereference of a `Box`)
   | (Node & { kind: "Default" }) // `T.default()`
   | (Node & { kind: "TupleField"; obj: TExpr; index: number })

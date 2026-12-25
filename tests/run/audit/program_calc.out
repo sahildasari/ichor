@@ -1,0 +1,7 @@
+1 + 2 * 3 = 7.0
+(1 + 2) * -x = -12.0
+10 / (5 - 5): DivZero
+2 * y: Unbound(y)
+3 $ 4: BadChar($, 2)
+(1 + 2: Unexpected(None)
+1 2: Unexpected(Num(2.0))

@@ -18,6 +18,7 @@
 import { resolveInterface } from "./check_caps.ts";
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
+import { checkLooseArg } from "./check_closure.ts";
 import type { Checker } from "./check.ts";
 import type { Decls } from "./check_decl.ts";
 import { checkCase } from "./check_decl.ts";
@@ -470,7 +471,7 @@ export function resolveAssoc(cx: Checker, base0: Type, name: A.Ident, span: Span
 }
 
 function loose(cx: Checker, args: A.Expr[]): void {
-  for (const a of args) cx.checkExpr(a.kind === "Ref" ? a.operand : a, null);
+  for (const a of args) checkLooseArg(cx, a);
 }
 
 /** `obj.name(args)` through a trait of the receiver type `t`; null if no trait gives it that method. */

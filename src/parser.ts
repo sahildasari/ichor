@@ -12,12 +12,20 @@ import { parseBlock, parseExpr } from "./parse_expr.ts";
 export class ParseError extends Error {
   code: string;
   span: Span;
-  constructor(code: string, message: string, span: Span) {
+  label: string;
+  constructor(code: string, message: string, span: Span, label = "") {
     super(message);
     this.code = code;
     this.span = span;
+    this.label = label;
   }
 }
+
+/**
+ * A block that is never closed: the next item, in the first column, or the end of the file comes
+ * first. Not something to recover from inside the blocks around it: it ends them all.
+ */
+export class UnclosedBlock extends ParseError {}
 
 export interface Mark {
   pos: number;
@@ -37,6 +45,8 @@ export class Parser {
   // Context flags; all are cleared inside brackets and blocks.
   /** In the header of if/while/for/match: `Name {` is not a struct literal. */
   noStruct = false;
+  /** In a handler of `with I = H { .. }`: the `{` may start a struct literal or the body. */
+  inWith = false;
   /** In a match guard: `x => ...` is the arm arrow, not a closure. */
   noClosure = false;
   /** In the initialiser of `let PATTERN = e else { .. }`: `else` belongs to the `let`. */
@@ -107,6 +117,33 @@ export class Parser {
     this.half = m.half;
   }
 
+  /**
+   * After a type name: does a struct literal body start here? Not in the header of an `if` or
+   * `match`. A handler of `with` may be a literal (`with Log = File { .. } { body }`) or the
+   * name of a unit struct followed by the body (`with Log = Silent { body }`).
+   */
+  atStructBody(): boolean {
+    if (!this.at("{") || this.peek().nl || this.noStruct) return false;
+    if (!this.inWith) return true;
+    // `{ name: ..` and `{ ..base` are fields; `{ f(x)` is not
+    if (this.at("..", 1)) return true;
+    if (this.at("}", 1)) return this.atWithBody(2);
+    if (this.peek(1).kind !== "ident") return false;
+    if (this.at(":", 2)) return true;
+    if (!this.at(",", 2) && !this.at("}", 2) && !this.peek(2).nl) return false;
+    // `{ a, b }`: fields if something that goes on with the header follows the `}`
+    let depth = 0;
+    for (let i = 0; this.peek(i).kind !== "eof"; i++) {
+      if (this.at("{", i)) depth++;
+      else if (this.at("}", i) && --depth === 0) return this.atWithBody(i + 1);
+    }
+    return false;
+  }
+
+  private atWithBody(n: number): boolean {
+    return !this.peek(n).nl && (this.at("{", n) || this.at(",", n) || this.at(".", n));
+  }
+
   /** Is the current token the operator or keyword `text`? */
   at(text: string, n = 0): boolean {
     const t = this.peek(n);
@@ -134,7 +171,7 @@ export class Parser {
   /** Token index where the statement or item being parsed starts (see `error`). */
   stmtStart = 0;
 
-  error(message: string, span?: Span, code = "E0101"): never {
+  error(message: string, span?: Span, code = "E0101", label = ""): never {
     if (span === undefined) {
       const t = this.peek();
       const prev = this.toks[this.pos - 1];
@@ -144,7 +181,7 @@ export class Parser {
         span = { file: prev.span.file, start: prev.span.end, end: prev.span.end + 1 };
       }
     }
-    throw new ParseError(code, message, span);
+    throw new ParseError(code, message, span, label);
   }
 
   expect(text: string, context = ""): Token {
@@ -197,15 +234,18 @@ export class Parser {
   /** Runs `f` with the context flags cleared (inside brackets and blocks). */
   fresh<T>(f: () => T): T {
     const s = this.noStruct;
+    const w = this.inWith;
     const c = this.noClosure;
     const e = this.noElse;
     this.noStruct = false;
+    this.inWith = false;
     this.noClosure = false;
     this.noElse = false;
     try {
       return f();
     } finally {
       this.noStruct = s;
+      this.inWith = w;
       this.noClosure = c;
       this.noElse = e;
     }
@@ -234,33 +274,79 @@ export class Parser {
    * to the closing `}`. At top level: skips to the next line that starts with an item keyword.
    */
   recover(inBraces: boolean, from: number = this.pos): void {
-    // brackets opened between the start of the failed statement and the error position
-    let depth = 0;
-    for (let i = from; i < this.pos; i++) {
-      const t = this.toks[i]!;
-      if (t.kind !== "op") continue;
-      if (t.text === "(" || t.text === "[" || t.text === "{") depth++;
-      else if ((t.text === ")" || t.text === "]" || t.text === "}") && depth > 0) depth--;
-    }
+    // brackets opened between the start of the failed statement and here
+    const open: string[] = [];
+    const track = (t: Token): void => {
+      if (t.kind !== "op") return;
+      if (t.text === "(" || t.text === "[" || t.text === "{") open.push(t.text);
+      else if (t.text === ")" || t.text === "]" || t.text === "}") {
+        const at = open.lastIndexOf(t.text === ")" ? "(" : t.text === "]" ? "[" : "{");
+        if (at >= 0 && (t.text === "}" || at === open.length - 1)) open.length = at;
+      }
+    };
+    for (let i = from; i < this.pos; i++) track(this.toks[i]!);
     let first = true;
     this.half = null;
     for (;;) {
       const t = this.peek();
       if (t.kind === "eof") return;
-      const isOp = t.kind === "op";
-      if (depth === 0) {
-        if (inBraces && isOp && t.text === "}") return;
-        if (!first) {
-          if (inBraces && t.nl) return;
-          if (!inBraces && t.nl && t.kind === "kw" && ITEM_START.has(t.text)) return;
-        }
+      // the `}` of the enclosing block, also from inside an unclosed `(`
+      if (inBraces && t.kind === "op" && t.text === "}" && !open.includes("{")) return;
+      if ((inBraces || !first) && atLineStart(t) && t.kind === "kw" && ITEM_START.has(t.text)) return;
+      if (open.length === 0 && !first) {
+        if (inBraces && t.nl) return;
+        if (!inBraces && t.nl && t.kind === "kw" && ITEM_START.has(t.text)) return;
       }
-      if (isOp && (t.text === "(" || t.text === "[" || t.text === "{")) depth++;
-      else if (isOp && (t.text === ")" || t.text === "]" || t.text === "}") && depth > 0) depth--;
+      track(t);
       t.semi = undefined;
       this.next();
       first = false;
     }
+  }
+
+  /** The `{` of a body. If the line ends without one, reports that and goes on as if it were there. */
+  openBrace(context: string, members = false): Token {
+    const t = this.peek();
+    const item = t.kind === "kw" && ITEM_START.has(t.text);
+    if (this.at("{") || this.at("}") || (!t.nl && t.kind !== "kw") || t.kind === "eof" || atLineStart(t) || (item && !members)) return this.expect("{", context);
+    const end = this.prevEnd();
+    const span = { file: t.span.file, start: end, end: end + 1 };
+    this.diags.error("E0101", `expected \`{\` ${context}, found ${this.describe(t)}`, span);
+    return { kind: "op", text: "{", span, nl: false };
+  }
+
+  /** Has an error been reported since the current item started? */
+  private errorsBefore = 0;
+
+  startItem(): void {
+    this.errorsBefore = this.diags.errorCount();
+    this.suspect = null;
+  }
+
+  /**
+   * The opening `{` of a block whose `}` stands further left than the line of the `{`: if a `}`
+   * turns out to be missing, it is most likely this block's.
+   */
+  private suspect: Span | null = null;
+
+  closing(open: Span, close: Token): void {
+    if (this.suspect === null && close.nl && column(close.span) < indentOf(open)) this.suspect = open;
+  }
+
+  /** At an item in the first column, or the end of the file. */
+  atItem(): boolean {
+    const t = this.peek();
+    return t.kind === "eof" || (t.kind === "kw" && ITEM_START.has(t.text) && atLineStart(t));
+  }
+
+  /** Inside the block opened at `open`: does the block go on? Throws if it is never closed. */
+  checkUnclosed(open: Span, members = false): void {
+    const t = this.peek();
+    // in a method: the next `fn`, no deeper than the line of the `{`
+    const member = !members && t.nl && t.kind === "kw" && t.text === "fn" && column(t.span) <= indentOf(open);
+    if ((!this.atItem() && !member) || (members && (this.at("fn") || this.at("type") || this.at("pub")))) return;
+    const what = t.kind === "eof" ? "the end of the file" : `\`${t.text}\` on line ${t.span.file.lineCol(t.span.start).line}`;
+    throw new UnclosedBlock("E0101", `this \`{\` is not closed before ${what}`, this.suspect ?? open, "missing `}`");
   }
 
   report(e: unknown): void {
@@ -269,9 +355,42 @@ export class Parser {
     // the file: whatever is missing at the end of the file is a consequence of that.
     const t = this.peek();
     if (t.kind === "eof" && t.truncated) return;
-    this.diags.error(e.code, e.message, e.span);
+    // a missing `}` is most often a consequence of an error before it
+    if (e instanceof UnclosedBlock && this.diags.errorCount() > this.errorsBefore) return;
+    this.diags.error(e.code, e.message, e.span, e.label);
   }
 }
+
+/** Is the token the first of its line, in the first column? */
+function atLineStart(t: Token): boolean {
+  return column(t.span) === 0;
+}
+
+function column(s: Span): number {
+  return s.start - (s.file.text.lastIndexOf("\n", s.start - 1) + 1);
+}
+
+/** The indentation of the line that holds `s`. */
+function indentOf(s: Span): number {
+  let at = s.start - column(s);
+  const line = at;
+  while (s.file.text[at] === " " || s.file.text[at] === "\t") at++;
+  return at - line;
+}
+
+/** What other languages call the items of a module. */
+const ITEM_HINTS: Record<string, string> = Object.assign(Object.create(null), {
+  def: "a function is `fn name(x: T) -> R { .. }`",
+  func: "a function is `fn name(x: T) -> R { .. }`",
+  function: "a function is `fn name(x: T) -> R { .. }`",
+  class: "use `struct` for the data and `impl` for the methods",
+  use: "write `import a.b`",
+  from: "write `import a.b.{X, f}`",
+  include: "write `import a.b`",
+  let: "a module holds only constants: `const NAME: T = ..`",
+  var: "there are no mutable globals; a constant is `const NAME: T = ..`",
+  mod: "one file is one module; write `import name`",
+});
 
 const ITEM_START = new Set([
   "fn", "pub", "struct", "enum", "trait", "impl", "interface", "import", "const", "type", "test", "prop",
@@ -289,6 +408,7 @@ export function parseModule(p: Parser, file: SourceFile): A.Module {
     if (p.peek().kind === "eof") break;
     const before = p.pos;
     p.stmtStart = before;
+    p.startItem();
     try {
       const item = parseItem(p);
       items.push(item);
@@ -298,6 +418,7 @@ export function parseModule(p: Parser, file: SourceFile): A.Module {
       }
     } catch (e) {
       p.report(e);
+      if (e instanceof UnclosedBlock) continue; // at the next item
       p.recover(false, before);
       if (p.pos === before) {
         p.acceptSemi();
@@ -328,7 +449,7 @@ export function parseItem(p: Parser): A.Item {
   }
   const t = p.peek();
   if (t.kind !== "kw") {
-    p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`);
+    p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`, undefined, "E0101", ITEM_HINTS[t.text] ?? "");
   }
   switch (t.text) {
     case "fn":
@@ -451,7 +572,7 @@ export function parseItem(p: Parser): A.Item {
       return { kind: "Prop", span: p.spanFrom(start), name, params, body };
     }
   }
-  return p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`);
+  return p.error(`expected an item (\`fn\`, \`struct\`, \`enum\`, \`const\`, ...), found ${p.describe(t)}`, undefined, "E0101", ITEM_HINTS[t.text] ?? "");
 }
 
 function parseDeriving(p: Parser): A.Ident[] {
@@ -488,10 +609,11 @@ function parseVariant(p: Parser): A.VariantDecl {
 
 /** The `{ ... }` body of a trait, impl or interface. */
 function parseMembers(p: Parser, owner: "trait" | "impl" | "interface"): (A.FnDecl | A.AssocType)[] {
-  p.expect("{", `to start the ${owner} body`);
+  const open = p.openBrace(`to start the ${owner} body`, true).span;
   const items: (A.FnDecl | A.AssocType)[] = [];
   while (!p.at("}")) {
-    if (p.peek().kind === "eof") p.error("expected `}`, found end of file");
+    p.checkUnclosed(open, true);
+    p.startItem();
     const before = p.pos;
     p.stmtStart = before;
     try {
@@ -512,12 +634,23 @@ function parseMembers(p: Parser, owner: "trait" | "impl" | "interface"): (A.FnDe
         p.error(`expected a newline after the member, found ${p.describe(p.peek())}`);
       }
     } catch (e) {
+      if (e instanceof UnclosedBlock && p.atItem()) throw e;
       p.report(e);
+      if (e instanceof UnclosedBlock) continue; // at the next member
       p.recover(true, before);
       if (p.pos === before && !p.at("}")) p.next();
+      // the rest of what is not a member belongs to the same mistake
+      while (!p.at("}") && !p.at("fn") && !p.at("type") && !p.at("pub") && !p.atItem()) {
+        const at = p.pos;
+        p.recover(true, at);
+        if (p.pos === at) {
+          p.acceptSemi();
+          p.next();
+        }
+      }
     }
   }
-  p.expect("}");
+  p.closing(open, p.expect("}"));
   return items;
 }
 
@@ -591,7 +724,7 @@ export function parseFn(p: Parser, pub: boolean, start: Span, owner: "free" | "t
     // allow the brace on its own line after a long signature
     body = parseBlock(p);
   } else if (owner === "free" || owner === "impl") {
-    p.error(`expected \`{\` to start the body of \`${name.name}\`, found ${p.describe(p.peek())}`);
+    body = parseBlock(p, `to start the body of \`${name.name}\``);
   }
   if (owner === "interface" && body !== null) {
     p.error("interface methods cannot have a body", body.span);

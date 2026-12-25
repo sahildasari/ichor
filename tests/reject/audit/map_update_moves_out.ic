@@ -1,0 +1,6 @@
+//! error: E0403 @5
+fn main() {
+    var m: Map<str, str> = Map.new()
+    var kept: List<str> = []
+    m.update("a", "x", s => kept.push(s))
+}

@@ -1,0 +1,133 @@
+// Tokeniser, recursive-descent parser and evaluator.
+enum Token { Num(f64), Op(char), LParen, RParen, Ident(str) } deriving Show, Eq
+enum Expr {
+    Lit(f64),
+    Var(str),
+    Bin { op: char, l: Box<Expr>, r: Box<Expr> },
+    Neg(Box<Expr>),
+} deriving Show
+enum CalcError { BadChar(char, u64), Unexpected(str), Unbound(str), DivZero } deriving Show
+
+fn tokenize(src: str) -> List<Token> ! CalcError {
+    let cs = src.chars()
+    var i: u64 = 0
+    var out: List<Token> = []
+    while i < cs.len() {
+        let c = cs[i]
+        match c {
+            ' ' | '\t' => { i += 1 }
+            '0'..='9' => {
+                var num = ""
+                while i < cs.len() && (cs[i] >= '0' && cs[i] <= '9' || cs[i] == '.') {
+                    num.push_char(cs[i])
+                    i += 1
+                }
+                out.push(Num(f64.parse(num) else raise Unexpected(num)))
+            }
+            '+' | '-' | '*' | '/' => {
+                out.push(Op(c))
+                i += 1
+            }
+            '(' => { out.push(LParen); i += 1 }
+            ')' => { out.push(RParen); i += 1 }
+            'a'..='z' => {
+                var name = ""
+                while i < cs.len() && cs[i] >= 'a' && cs[i] <= 'z' {
+                    name.push_char(cs[i])
+                    i += 1
+                }
+                out.push(Ident(name))
+            }
+            _ => raise BadChar(c, i)
+        }
+    }
+    out
+}
+
+struct Parser { toks: List<Token>, pos: u64 }
+
+impl Parser {
+    fn peek(self) -> Token? { self.toks.get(self.pos) }
+    fn next(inout self) -> Token? {
+        let t = self.peek()
+        self.pos += 1
+        t
+    }
+    fn expr(inout self) -> Expr ! CalcError {
+        var l = self.term()?
+        while let Some(Op(c)) = self.peek() {
+            if c != '+' && c != '-' { break }
+            self.pos += 1
+            let r = self.term()?
+            l = Bin { op: c, l: Box.new(l), r: Box.new(r) }
+        }
+        l
+    }
+    fn term(inout self) -> Expr ! CalcError {
+        var l = self.factor()?
+        loop {
+            match self.peek() {
+                Some(Op(c)) if c == '*' || c == '/' => {
+                    self.next()
+                    let r = self.factor()?
+                    l = Bin { op: c, l: Box.new(l), r: Box.new(r) }
+                }
+                _ => break
+            }
+        }
+        l
+    }
+    fn factor(inout self) -> Expr ! CalcError {
+        match self.next() {
+            Some(Num(n)) => Lit(n)
+            Some(Ident(s)) => Var(s)
+            Some(Op('-')) => Neg(Box.new(self.factor()?))
+            Some(LParen) => {
+                let e = self.expr()?
+                match self.next() {
+                    Some(RParen) => e
+                    other => raise Unexpected("{other}")
+                }
+            }
+            t => raise Unexpected("{t}")
+        }
+    }
+}
+
+fn eval(e: Expr, env: Map<str, f64>) -> f64 ! CalcError {
+    match e {
+        Lit(n) => n
+        Var(s) => env.get(s) else raise Unbound(s.clone())
+        Neg(x) => -eval(*x, env)?
+        Bin { op, l, r } => {
+            let a = eval(*l, env)?
+            let b = eval(*r, env)?
+            match op {
+                '+' => a + b
+                '-' => a - b
+                '*' => a * b
+                '/' => if b == 0.0 { raise DivZero } else { a / b }
+                _ => unreachable()
+            }
+        }
+    }
+}
+
+fn run(src: str, env: Map<str, f64>) -> f64 ! CalcError {
+    let toks = tokenize(src)?
+    var p = Parser { toks, pos: 0 }
+    let e = p.expr()?
+    if let Some(t) = p.peek() { raise Unexpected("{t}") }
+    eval(e, env)?
+}
+
+fn main() {
+    var env: Map<str, f64> = Map.new()
+    env["x"] = 4.0
+    for src in ["1 + 2 * 3", "(1 + 2) * -x", "10 / (5 - 5)", "2 * y", "3 $ 4", "(1 + 2", "1 2"] {
+        match try run(src, env) {
+            Ok(v) => println("{src} = {v}")
+            Err(e) => println("{src}: {e}")
+        }
+    }
+}

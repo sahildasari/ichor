@@ -6,10 +6,10 @@
 // The result is the list of parsed modules plus, for each `import` item, the module it names;
 // name resolution itself happens in check_decl.ts.
 
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Diagnostics } from "./diag.ts";
-import { SourceFile } from "./diag.ts";
+import { SourceFile, fileProblem, readSourceText } from "./diag.ts";
 import type * as A from "./ast.ts";
 import { parseSource } from "./parser.ts";
 
@@ -72,9 +72,9 @@ export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostic
     let real: string;
     try {
       real = realpathSync(displayPath);
-      text = readFileSync(real, "utf8");
+      text = readSourceText(real);
     } catch (e) {
-      diags.error("E0203", `cannot read \`${displayPath}\`: ${(e as Error).message}`, null);
+      diags.error("E0203", `cannot read \`${displayPath}\`: ${fileProblem(e)}`, null);
       return null;
     }
     const known = byPath.get(real);

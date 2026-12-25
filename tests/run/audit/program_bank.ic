@@ -1,0 +1,105 @@
+// A tiny bank with an audit log, error sets and property tests.
+enum TxError {
+    Insufficient { need: i64, have: i64 }
+    NoAccount(str)
+    Frozen
+} deriving Show, Eq
+
+struct InvalidAmount { amount: i64 } deriving Show, Eq
+
+struct Account {
+    id: str
+    owner: str
+    balance: i64
+    frozen: bool
+} deriving Show, Eq
+
+enum Entry {
+    Deposit(str, i64)
+    Transfer { from: str, to: str, amount: i64 }
+} deriving Show
+
+struct Bank {
+    accounts: Map<str, Account>
+    log: List<Entry>
+}
+
+impl Bank {
+    fn new() -> Bank { Bank { accounts: Map.new(), log: [] } }
+
+    fn open(inout self, id: str, owner: str) {
+        self.accounts.insert(id.clone(), Account { id: id.clone(), owner: owner.clone(), balance: 0, frozen: false })
+    }
+
+    fn balance(self, id: str) -> i64 ! TxError {
+        let acc = self.accounts.get(id) else raise NoAccount(id.clone())
+        acc.balance
+    }
+
+    fn deposit(inout self, id: str, amount: i64) ! TxError | InvalidAmount {
+        if amount <= 0 { raise InvalidAmount { amount } }
+        if !self.accounts.has(id) { raise NoAccount(id.clone()) }
+        self.accounts[id].balance += amount
+        self.log.push(Deposit(id.clone(), amount))
+    }
+
+    fn transfer(inout self, from: str, to: str, amount: i64) ! TxError | InvalidAmount {
+        if amount <= 0 { raise InvalidAmount { amount } }
+        let have = self.balance(from)?
+        self.balance(to)?
+        if self.accounts[from].frozen { raise Frozen }
+        if have < amount { raise Insufficient { need: amount, have } }
+        self.accounts[from].balance -= amount
+        self.accounts[to].balance += amount
+        self.log.push(Transfer { from: from.clone(), to: to.clone(), amount })
+    }
+
+    fn total(self) -> i64 {
+        var t = 0
+        for (_, acc) in self.accounts { t += acc.balance }
+        t
+    }
+}
+
+fn describe(e: Entry) -> str {
+    match e {
+        Deposit(id, n) => "+{n} -> {id}"
+        Transfer { from, to, amount } => "{from} -> {to}: {amount}"
+    }
+}
+
+fn attempt(inout bank: Bank, from: str, to: str, n: i64) uses Console {
+    bank.transfer(from, to, n) catch {
+        Insufficient { need, have } => println("need {need}, have {have}")
+        NoAccount(id) => println("no account {id}")
+        Frozen => println("frozen")
+        e: InvalidAmount => println("bad amount {e.amount}")
+    }
+}
+
+fn main() ! TxError | InvalidAmount {
+    var bank = Bank.new()
+    bank.open("a", "Ann")
+    bank.open("b", "Bob")
+    bank.deposit("a", 100)?
+    attempt(&bank, "a", "b", 30)
+    attempt(&bank, "a", "b", 300)
+    attempt(&bank, "a", "z", 3)
+    attempt(&bank, "a", "b", -3)
+    bank.accounts["a"].frozen = true
+    attempt(&bank, "a", "b", 1)
+    for (i, e) in bank.log.enumerate() { println("{i + 1}. {describe(e)}") }
+    let rich = bank.accounts.values().filter(a => a.balance > 50).map(a => a.owner.clone())
+    println("rich: {rich.join(", ")}; total {bank.total()}")
+}
+
+prop "transfers keep the total" (moves: List<(bool, i64)>) {
+    var bank = Bank.new()
+    bank.open("a", "A"); bank.open("b", "B")
+    bank.deposit("a", 1000)?
+    for (dir, n) in moves {
+        let (f, t) = if dir { ("a", "b") } else { ("b", "a") }
+        bank.transfer(f, t, n) else {}
+    }
+    assert bank.total() == 1000
+}

@@ -1,0 +1,5 @@
+//! error: E0403 @4
+fn main() {
+    let xs = [(1, "a")]
+    println(xs.map(((n, s)) => s))
+}

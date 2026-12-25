@@ -1,0 +1,7 @@
+Out { id: 0, words: 4, longest: quick }
+Out { id: 1, words: 1, longest: jumps }
+Out { id: 2, words: 4, longest: over }
+Out { id: 3, words: 0, longest:  }
+2 4
+(3, 0, 0)
+fast

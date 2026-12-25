@@ -6,6 +6,7 @@ import type { Checker } from "./check.ts";
 import type { Type, BuiltinTrait, NominalInfo, AppName, TypeParam, ItemInfo, StructType, EnumType, AppType } from "./types.ts";
 import { PRIMITIVES, ERROR, UNIT, APP_ARITY, nominalType, optionOf, prune } from "./types.ts";
 import { fnTypeOf } from "./check_closure.ts";
+import { typeHint } from "./suggest.ts";
 import { resolveAssoc } from "./check_traits.ts";
 
 /** Library types of SPEC.md §2/§12 that this compiler version does not have yet. */
@@ -143,7 +144,7 @@ export function resolveType(cx: Checker, t: A.TypeExpr): Type {
         return ERROR;
       }
       for (const a of t.args) resolveType(cx, a);
-      cx.error("E0201", `unknown type \`${name}\``, t.span);
+      cx.error("E0201", `unknown type \`${name}\``, t.span, typeHint(cx, name));
       return ERROR;
     }
   }

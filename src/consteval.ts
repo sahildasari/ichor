@@ -52,7 +52,7 @@ export function evalConst(cx: Checker, c: ConstInfo): void {
           c.value = evalExpr(cx, te);
         } catch (e) {
           if (!(e instanceof ConstError)) throw e;
-          cx.error(e.code, e.message, e.span);
+          cx.error(e.code, e.message, e.span, e.code === "E0301" ? "a constant is built from literals, operators and other constants; for anything else write a function" : "");
           c.type = ERROR;
         }
       } else {

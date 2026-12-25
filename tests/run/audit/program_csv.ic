@@ -1,0 +1,68 @@
+struct Row { name: str, dept: str, salary: f64, age: u32 } deriving Show, Eq
+struct BadRow { line: u64, why: str } deriving Show
+struct Stats { n: u64, sum: f64, lo: f64, hi: f64 } deriving Show, Copy, Default
+
+fn parse_row(line: str, no: u64) -> Row ! BadRow {
+    let parts = line.split(",").map(p => p.trim())
+    if parts.len() != 4 { raise BadRow { line: no, why: "expected 4 fields, got {parts.len()}" } }
+    let salary = f64.parse(parts[2]) else raise BadRow { line: no, why: "salary" }
+    let age = u32.parse(parts[3]) catch { e => raise BadRow { line: no, why: "age {e.text}" } }
+    Row { name: parts[0].clone(), dept: parts[1].clone(), salary, age }
+}
+fn load(path: str) -> (List<Row>, List<BadRow>) ! IoError uses Fs {
+    let text = Fs.read(path)?
+    var rows: List<Row> = []
+    var bad: List<BadRow> = []
+    for (i, line) in text.lines().enumerate() {
+        if i == 0 || line.is_empty() { continue }
+        match try parse_row(line, i + 1) {
+            Ok(r) => rows.push(r)
+            Err(e) => bad.push(e)
+        }
+    }
+    (rows, bad)
+}
+fn stats(rows: List<Row>) -> Map<str, Stats> {
+    var out: Map<str, Stats> = Map.new()
+    for r in rows {
+        let first = Stats { n: 0, sum: 0.0, lo: r.salary, hi: r.salary }
+        out.update(r.dept, first, s => {
+            s.n += 1
+            s.sum += r.salary
+            s.lo = s.lo.min(r.salary)
+            s.hi = s.hi.max(r.salary)
+        })
+    }
+    out
+}
+fn pad(s: str, n: u64) -> str {
+    let len = s.chars().len()
+    if len >= n { s.clone() } else { s + " ".repeat(n - len) }
+}
+fn report(rows: List<Row>) -> str {
+    var out = ""
+    let st = stats(rows)
+    var names = st.keys()
+    names.sort()
+    for d in names {
+        let s = st[d]
+        out += "{pad(d, 8)}| {s.n} | {s.sum / f64.from(s.n)} | {s.lo}..{s.hi}\n"
+    }
+    out
+}
+fn main() ! IoError {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("staff.csv", "name,dept,salary,age\nAnn, eng ,100.5,30\nBob,eng,50,41\nCy,ops,70,xx\nDee,ops,80,22\nshort\n")?
+        let (rows, bad) = load("staff.csv")?
+        print(report(rows))
+        for b in bad { println("line {b.line}: {b.why}") }
+        let oldest = rows.fold(None, (acc: (str, u32)?, r) => match acc {
+            Some((_, a)) if a >= r.age => acc.clone()
+            _ => Some((r.name.clone(), r.age))
+        })
+        if let Some((name, age)) = oldest { println("oldest {name} {age}") }
+        load("none.csv") catch { e => { println("{e.path}: {e.reason}"); return } }
+        println("unreachable")
+    }
+}
