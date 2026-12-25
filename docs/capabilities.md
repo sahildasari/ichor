@@ -214,20 +214,16 @@ fn main() {
 
 ### Test doubles in the standard library
 
-The specification names one test double for each host interface:
+There is one test double for each host interface. They are in the prelude, so they need no
+import:
 
-| Interface | Double | Behaviour stated by the specification |
+| Interface | Made with | Behaviour and extra methods |
 |---|---|---|
-| `Console` | `BufferConsole` | |
-| `Fs` | `MemFs` | |
-| `Clock` | `FakeClock` | `sleep` advances virtual time at once |
-| `Env` | `FakeEnv` | |
-| `Random` | `SeededRandom` | |
-
-The specification does not yet spell out their constructors or the methods for inspecting
-them. The conformance tests construct them with `BufferConsole.new()`, `MemFs.new()`,
-`FakeClock.new()`, `FakeEnv.new()` and `SeededRandom.new(seed)`, without an import, and the
-examples here do the same.
+| `Console` | `BufferConsole.new()`, `BufferConsole.with_input(lines)` | `output()` is what `print` and `println` wrote, `errors()` what `eprintln` wrote; `push_input(line)` queues a line for `read_line`, which gives `None` when none are left |
+| `Fs` | `MemFs.new()` | files in memory; reading a missing file is an `IoError` with the reason `no such file` |
+| `Clock` | `FakeClock.new()`, `FakeClock.at(ms)` | starts at 0 or at `ms`; `sleep` advances virtual time at once, and so does `advance(ms)` |
+| `Env` | `FakeEnv.new()` | no arguments and no variables until `set_args(args)` and `set(name, value)` |
+| `Random` | `SeededRandom.new(seed)` | the same seed gives the same sequence |
 
 ```ichor
 fn log_line(path: str, text: str) ! IoError uses Fs, Clock {
@@ -257,7 +253,7 @@ test "the same seed rolls the same dice" {
 }
 ```
 
-When you need to assert on what a handler saw, and the library double does not expose it,
+When you need to assert on something the library double does not record,
 write your own as in [A handler with state](#a-handler-with-state-the-test-double): a
 handler is an ordinary struct with an `impl`.
 

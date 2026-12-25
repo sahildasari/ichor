@@ -33,12 +33,18 @@ fn main() {
     let price = book(30, 2, 10) else 0
     println(price)                                  // 90
 
-    let message = book(9, 2, 10) catch {
-        SoldOut => "sold out",
-        TooYoung(age) => "too young at {age}",
-        e: BadSeat => "there is no row {e.row}",
+    let refused = book(9, 2, 10) catch {
+        SoldOut => 0,
+        TooYoung(age) => {
+            println("too young at {age}")           // too young at 9
+            0
+        },
+        e: BadSeat => {
+            println("there is no row {e.row}")
+            0
+        },
     }
-    println(message)                                // too young at 9
+    println(refused)                                // 0
 }
 ```
 
@@ -46,7 +52,7 @@ fn main() {
   enum can be an error — and its order and duplicates do not matter.
 - `fn f() ! E` returns `()` or fails.
 - A fallible result appears only as a function return type or inside a `fn` type. It is not a
-  value you can put in a variable (see [`try`](#try-a-first-class-result) for that).
+  value you can put in a variable (see [`try`](#try--a-first-class-result) for that).
 
 There is no error supertype and no implicit conversion between error types. If `book` can
 fail in three ways, its signature shows three ways, and a caller that handles them with
@@ -110,8 +116,11 @@ fn main() {
 - a typed binding `name: Type`, which catches every value of that type;
 - `_`, which catches everything left.
 
-The arms must cover the whole error set (`E0320`). An arm body may produce a value, `raise`
-(to translate the error into one of the enclosing function's), or `return`.
+The arms must cover the whole error set (`E0320`). An arm that produces a value must produce
+one of the call's own type: the `catch` stands where the successful value would have been. An
+arm may also `raise` (to translate the error into one of the enclosing function's) or
+`return`. To turn success and failure into some other type, use `try` and `match` on the
+`Result`.
 
 ```ichor
 struct Timeout { after_ms: u64 } deriving Show
@@ -210,10 +219,13 @@ struct Usage { hint: str } deriving Show
 
 fn main() ! Usage {
     let args = Env.args()
-    if args.len() < 2 { raise Usage { hint: "give a file name" } }
-    println("processing {args[1]}")
+    if args.is_empty() { raise Usage { hint: "give a file name" } }
+    println("processing {args[0]}")
 }
 ```
+
+`Env.args()` does not include the program's own name. With `ichor run FILE -- ARGS` it is what
+follows the `--`.
 
 ## Errors in tests and closures
 

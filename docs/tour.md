@@ -4,8 +4,8 @@ This page walks through the whole language in the order you would meet it when w
 program. It follows [`SPEC.md`](../SPEC.md); where a topic has its own page, the tour gives the
 short version and links to the long one.
 
-The compiler is under development. The README's Status section lists what currently runs;
-everything else on this page is the specified behaviour.
+Every sample here compiles and runs with version 0.0.4. The README's
+[Status](../README.md#status) section lists the parts of the language that version rejects.
 
 Contents: [Hello](#hello) · [Bindings and types](#bindings-and-types) ·
 [Numbers](#numbers) · [Text](#text) · [Functions](#functions) ·
@@ -576,12 +576,14 @@ There are two kinds, and the difference matters for ownership:
   no borrows. It works on its own copies. It may not use capabilities (`E0512`).
 
 A `fn` type can declare errors, `fn(str) -> i64 ! ParseError`, and a generic error parameter
-lets a caller's failures pass through a higher-order function.
+lets a caller's failures pass through a higher-order function. The type of a parameter without
+`own` can also name capabilities, `f: fn(i64) uses Console`.
 
 ## Errors
 
 A function lists what can go wrong after `!`. The caller must do something with a failure:
-pass it on with `?`, replace it with `else`, or take it apart with `catch`.
+pass it on with `?`, replace it with `else`, or take it apart with `catch`. The fallback and
+the `catch` arms yield the same type as the call.
 
 ```ichor
 enum RecipeError { NoSuchDish(str), Burnt } deriving Show
@@ -601,11 +603,14 @@ fn dinner(first_dish: str, second_dish: str) -> i64 ! RecipeError {
 
 fn main() {
     println(dinner("toast", "stew") else 0)             // 93
-    let report = dinner("toast", "caramel") catch {
-        NoSuchDish(name) => "no recipe for {name}",
-        Burnt => "burnt it",
+    let planned = dinner("toast", "caramel") catch {
+        NoSuchDish(name) => {
+            println("no recipe for {name}")
+            0
+        },
+        Burnt => 3,                                     // the toast is still fine
     }
-    println(report)
+    println(planned)                                    // 3
 }
 ```
 

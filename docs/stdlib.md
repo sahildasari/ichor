@@ -5,8 +5,8 @@ other sections define (conversions from §2, built-in traits from §7, host inte
 concurrency types from §11) gathered in one place.
 
 Where the specification gives a full signature, it is shown. Where it gives only a name, only
-the name is shown; the examples use those operations in the obvious way. The README's Status
-section says which parts the current compiler implements.
+the name is shown; the examples use those operations in the obvious way. Version 0.0.4
+implements everything listed here except the last section, `std.json`.
 
 Reading the signatures: a plain parameter reads its argument, `own` takes it, and `inout`
 modifies it ([ownership.md](ownership.md)). A method that changes its receiver needs a
@@ -29,6 +29,7 @@ Always in scope, without an import:
 | values | `swap`, `replace`, `take`, `min(a, b)`, `max(a, b)` |
 | property tests | `assume` |
 | error types | `ParseError`, `IoError`, `Closed` |
+| test doubles | `BufferConsole`, `MemFs`, `FakeClock`, `FakeEnv`, `SeededRandom` |
 
 ### Functions
 
@@ -372,7 +373,7 @@ See [concurrency.md](concurrency.md).
 | `Mutex<T>` | `Mutex.new(own v: T)`; `lock(f: fn(inout T) -> R) -> R` |
 | `Atomic` | `Atomic.new(v: i64)`; `load()`; `store(v)`; `add(v) -> i64` (returns the new value) |
 
-## Stretch: `std.json`
+## Not implemented: `std.json`
 
 The specification marks `std.json` (a `Json` enum, `parse`, `encode`, `deriving Json`) as a
-stretch goal that is not required for 1.0.
+stretch goal that is not required for 1.0. It does not exist yet.

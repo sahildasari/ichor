@@ -39,10 +39,11 @@ Every value has exactly one owner. When the owner goes out of scope the value is
 deterministically, in reverse order of declaration.
 
 - **`Copy` types** are duplicated when used: all integers and floats, `bool`, `char`, `()`,
-  tuples of `Copy` types, `fn` values that capture nothing, and structs and enums that say
-  `deriving Copy`. Every field of a `deriving Copy` type must itself be `Copy` (`E0408`).
-- **Everything else is a move type**: `str`, `List`, `Map`, `Set`, `Box`, closures with
-  captures, and other structs and enums.
+  tuples of `Copy` types, and structs and enums that say `deriving Copy`. Every field of a
+  `deriving Copy` type must itself be `Copy` (`E0408`).
+- **Everything else is a move type**: `str`, `List`, `Map`, `Set`, `Box`, function values,
+  and other structs and enums. One exception costs nothing: a `let` bound directly to a named
+  function (`let f = double`) owns nothing and may be used any number of times.
 
 Using a move-type variable *as a value* moves it: `let b = a`, passing it to an `own`
 parameter, returning it, putting it in a struct or collection, capturing it in an escaping
@@ -405,6 +406,6 @@ Collecting the changes during the loop and applying them after it is the standar
 reference counts. Sharing between tasks goes through `Channel`, `Mutex` and `Atomic`.
 
 What you get in exchange: no lifetime annotations, no garbage collector, signatures that say
-exactly what a call may do to each argument, and a checker whose rules fit on this page. No
-measurements of the performance consequences of these choices have been made, in either
-direction.
+exactly what a call may do to each argument, and a checker whose rules fit on this page. The
+[benchmarks](../README.md#benchmarks) compare whole programs with C. They do not separate out
+what these ownership rules cost or save, and that has not been measured.

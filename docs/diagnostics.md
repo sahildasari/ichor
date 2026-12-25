@@ -82,6 +82,11 @@ Types, traits, interfaces, enum variants, generic parameters and constants start
 uppercase letter. Functions, variables, parameters, fields and modules start with a lowercase
 letter or `_`. **Fix:** `fn double(n: i64) -> i64`.
 
+### E0106 — nested too deeply
+
+An expression, block, type or pattern is nested more than 1000 levels deep. In practice only
+generated code gets there. **Fix:** split it up with intermediate `let` bindings or functions.
+
 ## E02xx — names
 
 ### E0201 — unknown name
@@ -325,6 +330,23 @@ fn main() {
 
 A `Link` would contain a `Link`, without end. **Fix:** put the recursion behind `Box`,
 `List` or `Map`: `next: Option<Box<Link>>`.
+
+### E0331 — a generic needs endlessly many instances
+
+```ichor
+fn grow<T>(x: T, n: i64) -> i64 {
+    if n == 0 { 0 } else { grow([x.clone()], n - 1) }
+}
+
+fn main() {
+    println(grow(1, 3))
+}
+```
+
+Each generic instance is compiled separately, and here every call needs an instance for a
+longer list type: `i64`, `List<i64>`, `List<List<i64>>` and so on. **Fix:** make the recursive
+call at the same type, or wrap the growing part in an enum. The same code is reported for a
+type that contains itself at an ever larger type argument.
 
 ## E04xx — ownership
 

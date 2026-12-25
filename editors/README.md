@@ -106,9 +106,8 @@ is a sanity check of the rules, not a test of VS Code itself; the grammar only u
 syntax that both engines share. The grammar has not yet been looked at inside a running
 VS Code.
 
-`test/sample.ic` is written to `SPEC.md` and is accepted by `ichor parse`. It uses features
-the compiler does not implement yet (traits, closures, error sets, capabilities, property
-tests, concurrency), so `ichor check` and `ichor run` do not accept it at this time.
+`test/sample.ic` is a valid program as well: `ichor run` runs it, and `ichor test` passes its
+tests.
 
 ## Vim and Neovim
 

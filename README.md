@@ -9,8 +9,8 @@ where a function's signature says what can go wrong and what it may touch.
 [![Ichor demo video](media/out/ichor-demo-preview.webp)](media/out/ichor-demo.mp4)
 
 Source files end in `.ic`. The compiler translates them to C11 and uses the system C compiler
-to build a native executable. The language is defined in [SPEC.md](SPEC.md). This page
-describes the language as specified; [Status](#status) says what runs today.
+to build a native executable. The language is defined in [SPEC.md](SPEC.md);
+[Status](#status) says how much of it the compiler accepts.
 
 ## Features
 
@@ -139,7 +139,6 @@ reached the same way.
 
 ### Property tests
 
-<!-- VERIFY -->
 ```ichor
 fn dedup(xs: List<i64>) -> List<i64> {
     var out: List<i64> = List.new()
@@ -160,7 +159,6 @@ the seed that replays it.
 
 ### Concurrency
 
-<!-- VERIFY -->
 ```ichor
 fn sum(lo: u64, hi: u64) -> u64 {
     var n: u64 = 0
@@ -199,30 +197,64 @@ fn main() {
 ## Status
 
 <!-- STATUS:BEGIN -->
-**Version 0.0.4.** The test suite (`node tests/run.mjs`, 1501 passing tests) covers:
+The current version is 0.0.4. It is an early release. The language can still change, and there
+is no package manager or language server.
 
-- the core language, generics, patterns, modules, collections and the prelude;
-- ownership: move and borrow checking, and destruction on every way out of a scope. The run,
-  panic and `ichor test` tests also pass under AddressSanitizer and
-  UndefinedBehaviorSanitizer (`node tests/run.mjs --asan`);
-- traits, closures, function values (with error sets) and iterators;
-- error sets and capabilities, including the standard test doubles;
-- property tests with shrinking;
-- structured concurrency (`group`, `spawn`, `gather`, `first`, `Channel`, `Mutex`, `Atomic`).
-  The concurrency tests also pass under ThreadSanitizer.
+What works, and is covered by the test suite (1502 tests, all passing):
 
-Not implemented yet: function types with a `uses` clause, fallible methods as function values,
-generic traits, supertraits and generic interface impls. The compiler rejects these; it does
-not accept and miscompile them. The closure passed to `Mutex.lock` cannot fail.
+- the core language: structs, enums, patterns, generics, modules, `List`, `Map`, `Set` and `str`;
+- move and borrow checking, and destruction of values on every way out of a scope;
+- traits, closures, function values and iterators;
+- error sets and capabilities, with a test double for each host service;
+- `test` and `prop` blocks, with shrinking;
+- tasks (`group`, `spawn`, `gather`, `first`), channels, mutexes and atomics.
 
-The programs in `examples/` print their expected output, and their tests pass.
+The tests that execute programs also pass under AddressSanitizer and
+UndefinedBehaviorSanitizer (`node tests/run.mjs --asan`), and the concurrency tests pass under
+ThreadSanitizer (`--tsan`).
+
+What the compiler does not accept yet: generic traits, supertraits, generic type aliases,
+interfaces implemented for generic or built-in types, and `for x in &xs` over anything but a
+list. Methods cannot be passed as function values; wrap them in a closure. All of these are
+compile errors, most of them `E0999`.
+
+The programs in [`examples/`](examples/) print their expected output, and their own tests pass.
 <!-- STATUS:END -->
 
 ## Benchmarks
 
 <!-- BENCH:BEGIN -->
-Benchmark programs, each in Ichor and C, are in [`bench/`](bench/) and are run with
-`node bench/run.mjs`. No results are published here.
+Six small programs, each written once in Ichor and once in C, in [`bench/`](bench/). Both
+versions of a program must print the same result before they are timed.
+
+| Program | C (ms) | Ichor (ms) | Ichor / C |
+|---|---:|---:|---:|
+| binary_trees | 221.6 | 246.2 | 1.11 |
+| fannkuch | 132.0 | 155.0 | 1.17 |
+| nbody | 192.1 | 210.8 | 1.10 |
+| sieve | 283.8 | 327.2 | 1.15 |
+| spectral_norm | 142.7 | 171.3 | 1.20 |
+| word_count | 155.6 | 358.7 | 2.31 |
+
+Lower is better, and Ichor is slower than C in all six: by 10 to 20 percent in five of them,
+and by a factor of 2.3 in word_count.
+
+The likely cost in the first five is the checking that C does not do: array bounds and integer
+overflow are tested at run time in every build. We have not measured each check on its own.
+
+word_count is mostly hash map work, and the two versions do not use the same map. Ichor's
+built-in `Map` hashes with SipHash and keeps insertion order. The C program has a hand-written
+table with FNV-1a, a cheaper hash. The Ichor program also looks up each repeated word twice,
+once to see whether it is there and once to add to its count. Those are the likely reasons for
+the gap; how much each contributes has not been isolated.
+
+Measured on 2026-12-25 with version 0.0.4 on an Intel Core i7-1165G7 with gcc 13.3.0. Times are
+wall clock, start-up included, best of five runs. Both sides were compiled with `-O3`; the
+Ichor build also uses link-time optimisation. To run them on your machine:
+
+```sh
+node bench/run.mjs
+```
 <!-- BENCH:END -->
 
 ## Tools
