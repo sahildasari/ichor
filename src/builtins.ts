@@ -221,7 +221,10 @@ export const FITS: BuiltinDef = {
 // `show` yields a new owned string, so showing a `str` copies it
 method("any", "show", "read", [], STR, "pure", (a, cx) =>
   cx.recv.k === "str" ? `ic_str_clone(${a[0]})` : cx.show(cx.recv, a[0]!), false, { needs: (t) => [[t, "Show"]] });
-method("any", "clone", "read", [], "Self", "pure", (a, cx) => cx.clone(cx.recv, a[0]!));
+// (not for function values, SPEC.md §6; a struct that holds one still copies its environment)
+method("any", "clone", "read", [], "Self", "pure", (a, cx) => cx.clone(cx.recv, a[0]!), false, {
+  check: (t) => (t.k === "fn" ? "`clone` works on data values" : null),
+});
 // the method behind `==` (trait `Eq`)
 method("any", "eq", "read", ["Self"], BOOL, "pure", (a, cx) => cx.eq(cx.recv, a[0]!, a[1]!), true, {
   needs: (t) => [[t, "Eq"]],

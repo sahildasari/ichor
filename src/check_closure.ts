@@ -127,6 +127,7 @@ export function capturesOf(params: LocalVar[], body: TExpr): Capture[] {
 function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expected: Type | null): TExpr {
   const ex = expected ? prune(expected) : null;
   let want: FnType | null = null;
+  let mismatch = false;
   if (ex !== null && ex.k === "fn") {
     if (ex.params.length === e.params.length) want = ex;
     else {
@@ -135,6 +136,7 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
         `type mismatch: expected \`${typeStr(ex)}\`, found a closure with ${e.params.length} parameter${e.params.length === 1 ? "" : "s"}`,
         e.span,
       );
+      mismatch = true;
     }
   }
   const escaping = !borrowed.has(e);
@@ -150,11 +152,12 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
         type = resolveType(cx, p.type);
         if (w !== null && !unify(type, w.type)) {
           cx.error("E0301", `type mismatch: expected \`${typeStr(w.type)}\`, found \`${typeStr(type)}\``, p.type.span, "the parameter type of this closure");
+          type = ERROR;
         }
       } else if (w !== null) {
         type = w.type;
       } else {
-        if (ex === null || ex.k !== "error") {
+        if (!mismatch && (ex === null || ex.k !== "error")) {
           cx.error(
             "E0304",
             "cannot infer the type of this closure parameter",
@@ -211,6 +214,7 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
     if (lets.length > 0) body = { kind: "Block", stmts: [...lets], tail: body, type: body.type, span: body.span };
     const captures = capturesOf(params, body);
     const type: FnType = { k: "fn", params: sig, ret };
+    if (mismatch) return cx.errorExpr(e.span);
     return { kind: "Closure", params, body, ret, captures, escaping, type, span: e.span };
   });
 }

@@ -1,4 +1,3 @@
-tests/spec/itest/testing_concurrency/comparison_asserts_on_show_values.ic  # not implemented yet: closures
 tests/spec/itest/testing_concurrency/concurrency_inside_tests.ic  # not implemented yet: the `Channel` type
 tests/spec/itest/testing_concurrency/prop_assume.ic  # not implemented yet: property tests
 tests/spec/itest/testing_concurrency/prop_bool_char_str_float.ic  # not implemented yet: property tests

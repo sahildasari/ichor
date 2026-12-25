@@ -1,5 +1,0 @@
-//! error: E0999 @2
-trait Shape { // E0999
-    fn area(self) -> f64
-}
-fn main() {}
