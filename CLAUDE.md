@@ -27,13 +27,18 @@ src/                 the compiler, TypeScript
 runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic
 tests/
-  run.mjs            test driver:  node tests/run.mjs [filter]
-  run/<area>/*.ic    must compile and run; expected stdout in the sibling `*.out` file
-  reject/<area>/*.ic must fail to compile; first line `//! error: E0401` (optionally `@LINE`)
-  panic/<area>/*.ic  must compile, then panic: first line `//! panic: <substring of stderr>`; exit status 70
-  itest/<area>/*.ic  files run with `ichor test`; first line `//! tests: N passed, M failed`
-  spec/              same four kinds, written from SPEC.md by independent authors
-  found/             regression tests for bugs found by reviewers
+  run.mjs            test driver:  node tests/run.mjs [path-substring-filter]
+  run/<area>/        must compile and run; expected stdout in the sibling `NAME.out` file
+  reject/<area>/     must fail to compile; first line `//! error: E0401` (optionally `E0401 @LINE`)
+  panic/<area>/      must compile, then panic: first line `//! panic: <substring of stderr>`; exit status 70
+  itest/<area>/      run with `ichor test`; first line `//! tests: N passed, M failed`
+  spec/{run,reject,panic,itest}/<area>/   same four kinds, written from SPEC.md by independent authors
+  found/{run,reject,panic,itest}/<area>/  regression tests for bugs found by reviewers
+  known_failing/<area>.txt                tests not passing yet: one repo-relative path per line, then `# reason`
+```
+A test case is a file `NAME.ic`, or a directory `NAME/` holding `main.ic` (plus other modules
+it imports, and `main.out` for run tests). Directives are the first line of the entry file.
+```
 examples/            example programs
 docs/                user documentation
 ```
@@ -43,9 +48,9 @@ docs/                user documentation
 1. **Never break the suite.** `npx tsc --noEmit && node tests/run.mjs` must pass before you
    finish. If a test in `tests/spec/` is wrong according to `SPEC.md`, fix the test and note
    it; if the compiler is wrong, fix the compiler. Never delete or weaken a test to get green.
-   A feature not implemented yet may be listed in `tests/KNOWN_FAILING.txt` (one path per
-   line, with a `# reason`); the driver reports these separately. Remove entries as you
-   make them pass.
+   A test for a feature not implemented yet may be listed in `tests/known_failing/<area>.txt`;
+   the driver reports these separately (and reports listed tests that now pass, so the entry
+   can be removed). Remove entries as you make them pass.
 2. **Other agents are working in this tree at the same time.** Touch only the paths your task
    names. Commit only your own paths (`git add <paths>`, never `git add -A` or `git commit -a`).
    If `git` reports an index lock, wait a few seconds and retry. Never rewrite history,

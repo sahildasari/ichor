@@ -558,6 +558,9 @@ test "area of a rectangle" {
   runner continues with the next. When `cond` is a comparison `a OP b` whose operands implement
   `Show`, the failure message shows both values. Outside tests a failed assert panics.
 - A panic inside a test fails that test (the runner survives it).
+- Runner output: one line per test, `ok   <name>` or `FAIL <name>` (followed by indented
+  detail lines for a failure), then a final summary line exactly of the form
+  `tests: N passed, M failed`. Exit status is 0 if nothing failed, else 1.
 
 ### Property tests
 
@@ -732,5 +735,6 @@ error[E0401]: use of moved value `name`
 | `E0603` | orphan impl |
 | `E0604` | duplicate impl |
 | `E0701` | invalid `test`/`prop` item (e.g. non-`Arbitrary` property parameter) |
+| `E0999` | construct is valid Ichor but not implemented by this compiler version yet |
 
 Warnings use `warning[W....]` and never fail the build.
