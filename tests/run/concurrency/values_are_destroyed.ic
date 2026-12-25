@@ -1,0 +1,31 @@
+// Owned results of losing and failing branches, unsent and undelivered values are destroyed.
+struct Boom {}
+
+fn text(n: i64) -> str { "value {n}" }
+fn fails() -> str ! Boom { raise Boom {} }
+fn works(n: i64) -> List<str> ! Boom { [text(n)] }
+
+fn main() {
+    let w = first { text(1), text(1) }
+    println(w)
+    let r = gather { works(1), fails(), works(2) } catch { _ => {
+        println("failed")
+        ([text(0)], text(0), [text(0)])
+    } }
+    let (a, b, c) = r
+    println("{a} {b} {c}")
+    let (d, e) = gather { works(3), works(4) } else ([text(5)], [text(6)])
+    println("{d} {e}")
+    let ch: Channel<str> = Channel.new(0)
+    ch.send(text(7)) else {}
+    ch.send(text(8)) else {}
+    println("{ch.recv() else text(0)}")
+    ch.close()
+    ch.send(text(9)) else { println("closed") }
+    let nested: Channel<Channel<str>> = Channel.new(0)
+    nested.send(ch.clone()) else {}
+    let m = Mutex.new([text(10)])
+    let copy = m.clone()
+    copy.lock(xs => xs.push(text(11)))
+    println("{m.lock(xs => xs.len())} {copy.lock(xs => xs.len())}")
+}

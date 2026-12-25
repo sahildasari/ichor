@@ -1,0 +1,7 @@
+//! error: E0410
+interface S { fn add() }
+struct C { n: str }
+impl S for C { fn add(inout self) { self.n.push("x") } }
+fn look(s: C) {}
+fn f(a: C, g: fn()) { group { spawn look(a); g() } }
+fn main() { var c = C { n: "a" + "" }; f(c, () => { with S = &c { S.add() } }) }

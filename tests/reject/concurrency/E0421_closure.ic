@@ -1,0 +1,9 @@
+//! error: E0421
+fn main() {
+    var n = 0
+    let bump = () => { n += 1; n }
+    group {
+        spawn bump()
+        spawn bump()
+    }
+}

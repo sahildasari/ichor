@@ -186,6 +186,11 @@ static ic__parker *ic__self_parker(void) {
     return p;
 }
 
+bool ic_task_is_task(void) { return ic__cur_task != NULL; }
+
+static atomic_size_t ic__live_count;
+size_t ic_task_live(void) { return atomic_load(&ic__live_count); }
+
 bool ic_task_cancelled(void) {
     ic_task *t = ic__cur_task;
     return t != NULL && atomic_load(&t->cancelled);
@@ -263,6 +268,7 @@ void ic_group_spawn(ic_group *g, ic_task_fn fn, void *arg) {
         if (g->tail) g->tail->next = t;
         else g->head = t;
         g->tail = t;
+        atomic_fetch_add(&ic__live_count, 1);
     }
     pthread_mutex_unlock(&g->mu);
     pthread_attr_destroy(&attr);
@@ -294,6 +300,7 @@ void ic_group_wait(ic_group *g) {
         /* `t` stays in the list while we join it, so a cancel can still reach it, and any
          * task it spawns into this group is appended behind it. */
         pthread_join(t->thread, NULL);
+        atomic_fetch_sub(&ic__live_count, 1);
         pthread_mutex_lock(&g->mu);
         g->head = t->next;
         if (!g->head) g->tail = NULL;

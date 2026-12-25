@@ -1,2 +1,0 @@
-tests/spec/reject/ownership/group_mutates_borrowed_capture.ic  # not implemented yet: `group` blocks
-tests/spec/reject/ownership/task_mutates_capture.ic  # not implemented yet: `group` blocks

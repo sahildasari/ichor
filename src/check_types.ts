@@ -9,11 +9,7 @@ import { fnTypeOf } from "./check_closure.ts";
 import { resolveAssoc } from "./check_traits.ts";
 
 /** Library types of SPEC.md §2/§12 that this compiler version does not have yet. */
-export const FUTURE_TYPES: Record<string, string> = {
-  Channel: "the `Channel` type",
-  Mutex: "the `Mutex` type",
-  Atomic: "the `Atomic` type",
-};
+export const FUTURE_TYPES: Record<string, string> = {};
 
 const plural = (n: number): string => `${n} generic argument${n === 1 ? "" : "s"}`;
 

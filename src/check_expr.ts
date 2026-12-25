@@ -567,7 +567,6 @@ export const exprHandlers: ExprHandlers = {
 /** Prelude names of SPEC.md §12 that are not implemented yet. */
 const FUTURE_NAMES: Record<string, string> = {
   assume: "property tests",
-  cancelled: "structured concurrency",
 };
 
 export function futureName(name: string): string | null {

@@ -500,6 +500,9 @@ typedef struct {
 
 /* Runs the tests (honouring `-k TEXT`), prints `ok`/`FAIL` lines and the summary line
  * `tests: N passed, M failed`; returns the exit status. */
+/* Called by programs that start tasks, before ic_test_main: run each test in its own process.
+ * `on_task_thread` says whether the caller is a task. */
+void ic_test_isolate(bool (*on_task_thread)(void), size_t (*live_tasks)(void));
 int ic_test_main(int argc, char **argv, const ic_test_case *cases, int count);
 
 #endif

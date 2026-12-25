@@ -55,7 +55,7 @@ export interface TypeParam {
   traits?: TraitInfo[];
   span: Span;
 }
-export type AppName = "List" | "Map" | "Set" | "Box";
+export type AppName = "List" | "Map" | "Set" | "Box" | "Channel" | "Mutex" | "Atomic";
 /** A built-in generic type applied to its arguments: `List<T>`, `Map<K, V>`, `Set<T>`, `Box<T>`. */
 export interface AppType {
   k: "app";
@@ -131,7 +131,7 @@ export function appType(name: AppName, args: Type[]): AppType {
   return { k: "app", name, args };
 }
 /** Number of type arguments of each built-in generic type. */
-export const APP_ARITY: Record<AppName, number> = { List: 1, Map: 2, Set: 1, Box: 1 };
+export const APP_ARITY: Record<AppName, number> = { List: 1, Map: 2, Set: 1, Box: 1, Channel: 1, Mutex: 1, Atomic: 0 };
 
 /** Primitive types by their source name. */
 export const PRIMITIVES: Record<string, Type> = {
@@ -193,7 +193,7 @@ export function typeStr(t0: Type): string {
     case "enum":
       return t.decl.name + (t.args.length ? "<" + t.args.map(typeStr).join(", ") + ">" : "");
     case "app":
-      return `${t.name}<${t.args.map(typeStr).join(", ")}>`;
+      return t.args.length === 0 ? t.name : `${t.name}<${t.args.map(typeStr).join(", ")}>`;
     case "hasher":
       return "Hasher";
     case "param":
@@ -565,6 +565,8 @@ export function hasTrait(t0: Type, trait: BuiltinTrait, assumeParams = false): b
       return typeHooks.hand !== null && typeHooks.hand(t, trait, assumeParams);
     case "app":
       if (trait === "Copy" || trait === "Num") return false;
+      // handles to shared, synchronised state: nothing to compare, show, default or generate
+      if (t.name === "Channel" || t.name === "Mutex" || t.name === "Atomic") return false;
       if (trait === "Arbitrary" && t.name !== "List" && t.name !== "Map" && t.name !== "Set" && t.name !== "Box") return false;
       if (trait === "Default") return t.name !== "Box" || hasTrait(t.args[0]!, trait, assumeParams);
       // maps and sets compare without regard to order, so they have no ordering

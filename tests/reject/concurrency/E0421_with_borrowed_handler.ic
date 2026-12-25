@@ -1,0 +1,8 @@
+//! error: E0421
+interface S { fn add() }
+struct C { n: i64 }
+impl S for C { fn add(inout self) { self.n += 1 } }
+fn main() {
+    var c = C { n: 0 }
+    group { spawn { with S = &c { S.add() } } }
+}

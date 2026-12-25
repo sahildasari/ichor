@@ -153,6 +153,9 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
     const call = `${g.fnName(m)}(${args.join(", ")})`;
     const ret = methodRet(g, want);
     const body: string[] = ["  (void)ev;"];
+    // calls of one handler from several tasks take turns (the real host handlers hold no
+    // state and are thread-safe: locking them would make concurrent sleeps wait in line)
+    const locked = g.concurrent && !(impl.decl.module.isPrelude && impl.decl.name.startsWith("Host"));
     if (want.errors.length === 0) {
       body.push(isUnitLike(want.ret) ? `  ${call};` : `  return ${call};`);
     } else if (m.errors.length === 0) {
@@ -169,7 +172,13 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
         body.push("  }", "  return r;");
       }
     }
-    out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
+    if (locked) {
+      out.push(`static ${ret} ${thunk}_unlocked(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
+      const pass = ["ev", ...want.params.map((_p, i) => `a${i}`)].join(", ");
+      const call = `${thunk}_unlocked(${pass})`;
+      const inner = isUnitLike(want.ret) && want.errors.length === 0 ? [`  ${call};`, "  ic_handler_unlock(ev->self);"] : [`  ${ret} v = ${call};`, "  ic_handler_unlock(ev->self);", "  return v;"];
+      out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n  ic_handler_lock(ev->self);\n${inner.join("\n")}\n}`);
+    } else out.push(`static ${ret} ${thunk}(${ps.join(", ")}) {\n${body.join("\n")}\n}`);
   }
   out.push(`static const ${VT} ${name} = {${thunks.length ? thunks.join(", ") : "0"}};`);
   g.bodies.push(out.join("\n"));

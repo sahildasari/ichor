@@ -1,0 +1,4 @@
+//! error: E0410
+fn look(s: str) {}
+fn f(a: str?, g: fn()) { match a { Some(v) => group { spawn look(v); g() }, None => {} } }
+fn main() { var o: str? = Some("a" + "b"); f(o, () => { match &o { Some(v) => v.push("zzzzzzzzzzzzzzzzzz"), None => {} } }) }

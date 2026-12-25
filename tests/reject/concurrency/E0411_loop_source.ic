@@ -1,0 +1,9 @@
+//! error: E0411
+fn look(s: str) {}
+fn main() {
+    var names = ["a", "b"]
+    group {
+        for n in names { spawn look(n) }
+        names.clear()
+    }
+}

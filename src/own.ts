@@ -28,7 +28,7 @@
 //   Own.expr(e, "own")                    "this expression moves the place `e`"
 
 import type { Span, Diagnostics } from "./diag.ts";
-import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, PlacePath } from "./tast.ts";
+import type { TExpr, TStmt, TPat, TArg, TArm, LocalVar, PlacePath, TTask } from "./tast.ts";
 import { isPlace, placePath, pathsOverlap, childExprs } from "./tast.ts";
 import type { Type } from "./types.ts";
 import { prune, isCopy } from "./types.ts";
@@ -554,6 +554,23 @@ export class Own {
       case "Closure":
         this.closure(e);
         return;
+      // ---- structured concurrency (SPEC.md §11); see check_task.ts
+      case "Group": {
+        const mark = this.frozen.length;
+        for (const l of e.frozen ?? []) {
+          this.frozen.push({ path: { root: l, path: [] }, mode: "read", code: "E0411", why: "a task of this `group` borrows it until the block ends" });
+        }
+        this.expr(e.body, inner);
+        this.frozen.length = mark;
+        return;
+      }
+      case "Spawn":
+        this.task(e.task, "discard");
+        return;
+      case "Gather":
+      case "First":
+        for (const t of e.tasks) this.task(t, "own");
+        return;
       // ---- errors (SPEC.md §8); the emitter side is emit_errors.ts
       case "Raise":
         // the error value is moved into the function's result
@@ -646,6 +663,21 @@ export class Own {
       };
     }
     inner.body(e.body, e.params, "own");
+  }
+
+  /** A task borrows what it captures; it may run beside others, so it never moves a capture out. */
+  private task(t: TTask, ctx: Ctx): void {
+    for (const c of t.captures) this.use({ kind: "Local", local: c.local, type: c.local.type, span: t.span }, "read");
+    const inner = new Own(this.diags);
+    inner.silent = this.silent;
+    inner.plainFn = this.plainFn;
+    inner.capturedVars = new Set(t.captures.map((c) => c.local));
+    if (this.observer !== null) {
+      inner.observer = (l, access, span) => {
+        if (!inner.declared.has(l)) this.observer?.(l, access, span);
+      };
+    }
+    inner.body(t.body, [], ctx);
   }
 
   /**

@@ -26,6 +26,7 @@ import { operatorFn } from "./emit_traits.ts";
 import { Taken, takeNow, emitScrut, takeScrut, ownPattern, dropValue, needsDrop } from "./emit_own.ts";
 import { callString, emitFallibleReturn, emitRaise, emitQuestion, emitCatch, emitTry } from "./emit_errors.ts";
 import { emitIfaceCall, emitWith } from "./emit_caps.ts";
+import { emitSpawn, emitGroup, emitGather, emitFirst } from "./emit_task.ts";
 
 type Handler<K extends TExpr["kind"]> = (f: FnGen, e: Extract<TExpr, { kind: K }>) => string;
 type Handlers = { [K in TExpr["kind"]]: Handler<K> };
@@ -244,6 +245,9 @@ export function emitInto(f: FnGen, e: TExpr, dest: string | null): void {
       return;
     case "Loop":
       loopInto(f, e, dest);
+      return;
+    case "Group":
+      emitGroup(f, e, dest);
       return;
   }
   // a value that is stored is taken (moved); an unused one is only evaluated
@@ -592,6 +596,10 @@ function viaTemp(f: FnGen, e: TExpr): string {
 // ---------------------------------------------------------------- handlers
 
 const EMIT: Handlers = {
+  Group: (f, e) => viaTemp(f, e),
+  Spawn: (f, e) => emitSpawn(f, e),
+  Gather: (f, e) => emitGather(f, e),
+  First: (f, e) => emitFirst(f, e),
   IntLit(_f, e) {
     const t = prune(e.type);
     if (t.k !== "int") return ice("integer literal without an integer type", e.span);

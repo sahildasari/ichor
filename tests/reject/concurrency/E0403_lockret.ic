@@ -1,0 +1,2 @@
+//! error: E0403
+fn main() { let m = Mutex.new([1]); let y = m.lock(x => x) }
