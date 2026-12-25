@@ -5,7 +5,7 @@ fn main() {
     println("{queue}")
     queue.insert(0, "zed")
     println("{queue}")
-    queue.insert(queue.len(), "eve")
+    queue.insert(queue.len() - 1, "eve")
     println("{queue}")
     let gone = queue.remove(0)
     println("{gone}")
