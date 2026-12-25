@@ -1,0 +1,22 @@
+//! error: E0512 @19
+interface Bell { fn ring(times: i64) -> i64 }
+
+struct Tower { rung: i64 }
+
+impl Bell for Tower {
+    fn ring(inout self, times: i64) -> i64 {
+        self.rung += times
+        self.rung
+    }
+}
+
+fn tower() -> Tower { Tower { rung: 0 } }
+
+fn run_later(own job: fn(i64) -> i64) -> i64 { job(2) }
+
+fn main() {
+    with Bell = tower() {
+        let total = run_later(n => Bell.ring(n))
+        println("{total}")
+    }
+}

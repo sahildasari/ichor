@@ -1,0 +1,14 @@
+//! error: E0511 @11
+interface Anchor { fn hold() -> bool }
+
+struct Rope { metres: i64 }
+
+fn hold_fast() -> bool uses Anchor { Anchor.hold() }
+
+fn main() {
+    let rope = Rope { metres: 30 }
+    // Rope has no `impl Anchor`.
+    with Anchor = rope {
+        println("{hold_fast()}")
+    }
+}

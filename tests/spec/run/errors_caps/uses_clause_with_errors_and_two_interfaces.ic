@@ -1,0 +1,41 @@
+interface Odometer { fn km() -> i64 }
+interface Tank { fn litres() -> i64 }
+
+struct Dash { reading: i64 }
+
+impl Odometer for Dash {
+    fn km(self) -> i64 { self.reading }
+}
+
+struct Gauge { litres_left: i64 }
+
+impl Tank for Gauge {
+    fn litres(self) -> i64 { self.litres_left }
+}
+
+struct EmptyTank { km: i64 } deriving Show
+
+fn dash(reading: i64) -> Dash { Dash { reading: reading } }
+
+fn gauge(litres_left: i64) -> Gauge { Gauge { litres_left: litres_left } }
+
+fn distance() -> i64 uses Odometer { Odometer.km() }
+
+fn economy() -> i64 ! EmptyTank uses Odometer, Tank {
+    let fuel = Tank.litres()
+    if fuel == 0 { raise EmptyTank { km: distance() } }
+    distance() / fuel
+}
+
+fn main() {
+    with Odometer = dash(480), Tank = gauge(40) {
+        let e = economy() else -1
+        println("{e}")
+    }
+    with Odometer = dash(75), Tank = gauge(0) {
+        let e = economy() catch {
+            EmptyTank { km } => -km,
+        }
+        println("{e}")
+    }
+}

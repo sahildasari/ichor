@@ -1,0 +1,18 @@
+//! error: E0411 @15
+interface Ledger { fn post(amount: i64) }
+
+struct Book { total: i64 }
+
+impl Ledger for Book {
+    fn post(inout self, amount: i64) { self.total += amount }
+}
+
+fn main() {
+    var book = Book { total: 0 }
+    with Ledger = &book {
+        Ledger.post(5)
+        // `book` is lent to the `with` until the block ends.
+        println("{book.total}")
+    }
+    println("{book.total}")
+}

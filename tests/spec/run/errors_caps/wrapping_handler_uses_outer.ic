@@ -1,0 +1,40 @@
+interface Pricing { fn price(item: str) -> i64 }
+
+struct Menu { coffee: i64, tea: i64 }
+
+impl Pricing for Menu {
+    fn price(self, item: str) -> i64 {
+        if item == "coffee" { self.coffee } else { self.tea }
+    }
+}
+
+struct HappyHour { percent_off: i64 }
+
+// This handler asks whichever Pricing handler was in scope where it was installed.
+impl Pricing for HappyHour {
+    fn price(self, item: str) -> i64 uses Pricing {
+        let full = Pricing.price(item)
+        full - full * self.percent_off / 100
+    }
+}
+
+fn menu() -> Menu { Menu { coffee: 300, tea: 200 } }
+
+fn happy_hour(percent_off: i64) -> HappyHour { HappyHour { percent_off: percent_off } }
+
+fn bill(items: List<str>) -> i64 uses Pricing {
+    var total = 0
+    for item in items { total += Pricing.price(item) }
+    total
+}
+
+fn main() {
+    let order = ["coffee", "tea", "coffee"]
+    with Pricing = menu() {
+        println("{bill(order)}")
+        with Pricing = happy_hour(25) {
+            println("{bill(order)}")
+        }
+        println("{bill(order)}")
+    }
+}

@@ -1,0 +1,11 @@
+//! error: E0501 @5
+struct Stuck { floor: i64 }
+
+fn ride(floor: i64) -> i64 {
+    if floor > 9 { raise Stuck { floor: floor } }
+    floor
+}
+
+fn main() {
+    println("{ride(3)}")
+}

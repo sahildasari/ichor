@@ -1,0 +1,67 @@
+//! tests: 3 passed, 1 failed
+interface Inventory {
+    fn take_out(item: str, count: i64) ! OutOfStock
+    fn stock(item: str) -> i64
+}
+
+struct OutOfStock { item: str, short_by: i64 } deriving Show
+
+struct Shelves { items: Map<str, i64> }
+
+impl Inventory for Shelves {
+    fn take_out(inout self, item: str, count: i64) ! OutOfStock {
+        let have = self.items.get(item) else 0
+        if have < count {
+            raise OutOfStock { item: item.clone(), short_by: count - have }
+        }
+        self.items[item.clone()] = have - count
+    }
+    fn stock(self, item: str) -> i64 { self.items.get(item) else 0 }
+}
+
+fn pack_order(item: str, count: i64) -> i64 ! OutOfStock uses Inventory {
+    Inventory.take_out(item, count)?
+    Inventory.stock(item)
+}
+
+fn shelves() -> Shelves {
+    var items: Map<str, i64> = Map.new()
+    items["bolt"] = 10
+    Shelves { items: items }
+}
+
+fn main() {}
+
+test "packing reduces the stock" {
+    var s = shelves()
+    with Inventory = &s {
+        assert pack_order("bolt", 4)? == 6
+        assert pack_order("bolt", 6)? == 0
+    }
+    assert s.items["bolt"] == 0
+}
+
+test "running out raises OutOfStock and changes nothing" {
+    var s = shelves()
+    with Inventory = &s {
+        let short = pack_order("bolt", 12) catch {
+            OutOfStock { short_by, .. } => -short_by,
+        }
+        assert short == -2
+    }
+    assert s.items["bolt"] == 10
+}
+
+test "an escaping OutOfStock fails the test" {
+    var s = shelves()
+    with Inventory = &s {
+        assert pack_order("nut", 1)? == 0
+    }
+}
+
+test "every test starts from fresh shelves" {
+    var s = shelves()
+    with Inventory = &s {
+        assert Inventory.stock("bolt") == 10
+    }
+}

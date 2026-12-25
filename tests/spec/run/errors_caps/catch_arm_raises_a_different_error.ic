@@ -1,0 +1,31 @@
+enum DiskError { Full, Unplugged }
+struct SaveFailed { reason: str } deriving Show
+
+fn write_block(n: i64) -> i64 ! DiskError {
+    if n > 8 { raise Full }
+    if n == 0 { raise Unplugged }
+    n * 512
+}
+
+fn save(n: i64) -> i64 ! SaveFailed {
+    write_block(n) catch {
+        Full => raise SaveFailed { reason: "no space" },
+        Unplugged => 0,
+    }
+}
+
+fn show_save(n: i64) uses Console {
+    let bytes = save(n) catch {
+        SaveFailed { reason } => {
+            println("save failed: {reason}")
+            return
+        }
+    }
+    println("saved {bytes}")
+}
+
+fn main() {
+    show_save(4)
+    show_save(0)
+    show_save(9)
+}

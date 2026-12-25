@@ -1,0 +1,29 @@
+interface Phonebook {
+    fn number(name: str) -> i64 ! Unlisted
+}
+
+struct Unlisted { name: str } deriving Show
+
+struct Directory { entries: Map<str, i64> }
+
+impl Phonebook for Directory {
+    fn number(self, name: str) -> i64 ! Unlisted {
+        self.entries.get(name) else raise Unlisted { name: name.clone() }
+    }
+}
+
+fn dial(name: str) -> str uses Phonebook {
+    let n = Phonebook.number(name) catch {
+        e: Unlisted => return "cannot reach {e.name}",
+    }
+    "dialling {n}"
+}
+
+fn main() {
+    var book = Directory { entries: Map.new() }
+    book.entries["ines"] = 5550101
+    with Phonebook = &book {
+        println(dial("ines"))
+        println(dial("otto"))
+    }
+}

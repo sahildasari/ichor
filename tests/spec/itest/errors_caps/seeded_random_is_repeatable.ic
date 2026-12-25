@@ -1,0 +1,29 @@
+//! tests: 2 passed, 0 failed
+fn roll_dice(count: u64) -> List<u64> uses Random {
+    var rolls: List<u64> = List.new()
+    var i: u64 = 0
+    while i < count {
+        rolls.push(Random.next_u64() % 6 + 1)
+        i += 1
+    }
+    rolls
+}
+
+fn main() {}
+
+test "the same seed gives the same rolls" {
+    var a = SeededRandom.new(2024)
+    var b = SeededRandom.new(2024)
+    let rolls_a = with Random = &a { roll_dice(8) }
+    let rolls_b = with Random = &b { roll_dice(8) }
+    assert rolls_a == rolls_b
+}
+
+test "every roll is on the die" {
+    var rng = SeededRandom.new(7)
+    with Random = &rng {
+        let rolls = roll_dice(20)
+        assert rolls.len() == 20
+        assert rolls.all(r => r >= 1 && r <= 6)
+    }
+}

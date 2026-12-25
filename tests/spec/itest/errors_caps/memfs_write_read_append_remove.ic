@@ -1,0 +1,49 @@
+//! tests: 4 passed, 0 failed
+fn save_note(name: str, body: str) ! IoError uses Fs {
+    Fs.write(name, body)?
+}
+
+fn count_lines(path: str) -> u64 ! IoError uses Fs {
+    let text = Fs.read(path)?
+    text.lines().len()
+}
+
+fn main() {}
+
+test "write then read back" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("todo.txt", "buy milk")?
+        assert Fs.exists("todo.txt")
+        assert Fs.read("todo.txt")? == "buy milk"
+    }
+}
+
+test "a second write replaces the contents" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("mood.txt", "grumpy")?
+        Fs.write("mood.txt", "cheerful")?
+        assert Fs.read("mood.txt")? == "cheerful"
+    }
+}
+
+test "append adds to the end" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        save_note("log.txt", "one\n")?
+        Fs.append("log.txt", "two\n")?
+        Fs.append("log.txt", "three")?
+        assert Fs.read("log.txt")? == "one\ntwo\nthree"
+        assert count_lines("log.txt")? == 3
+    }
+}
+
+test "remove deletes the file" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("scratch.txt", "x")?
+        Fs.remove("scratch.txt")?
+        assert !Fs.exists("scratch.txt")
+    }
+}

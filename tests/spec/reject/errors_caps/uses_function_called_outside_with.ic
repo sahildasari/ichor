@@ -1,0 +1,18 @@
+//! error: E0510 @16
+interface Compass { fn heading() -> i64 }
+
+struct Needle { degrees: i64 }
+
+impl Compass for Needle {
+    fn heading(self) -> i64 { self.degrees }
+}
+
+fn needle(degrees: i64) -> Needle { Needle { degrees: degrees } }
+
+fn opposite() -> i64 uses Compass { (Compass.heading() + 180) % 360 }
+
+// `main` gets the host interfaces for free, but not user interfaces.
+fn main() {
+    let back = opposite()
+    println("{back}")
+}

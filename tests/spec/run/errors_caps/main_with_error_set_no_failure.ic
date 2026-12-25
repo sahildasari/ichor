@@ -1,0 +1,12 @@
+struct BadConfig { line: i64 } deriving Show
+
+fn setting(line: i64) -> i64 ! BadConfig {
+    if line > 10 { raise BadConfig { line: line } }
+    line * 3
+}
+
+fn main() ! BadConfig {
+    let a = setting(2)?
+    let b = setting(5)?
+    println("{a + b}")
+}

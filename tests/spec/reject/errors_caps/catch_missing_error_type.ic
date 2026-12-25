@@ -1,0 +1,16 @@
+//! error: E0320
+struct Sunk { depth: i64 }
+struct Adrift { hours: i64 }
+
+fn sail(knots: i64) -> i64 ! Sunk | Adrift {
+    if knots > 40 { raise Sunk { depth: 90 } }
+    if knots == 0 { raise Adrift { hours: 6 } }
+    knots * 24
+}
+
+fn main() {
+    let miles = sail(10) catch {
+        e: Sunk => -e.depth,
+    }
+    println("{miles}")
+}

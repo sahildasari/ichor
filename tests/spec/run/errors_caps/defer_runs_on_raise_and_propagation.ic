@@ -1,0 +1,22 @@
+struct Tripped { amps: i64 } deriving Show
+
+fn draw(amps: i64) -> i64 ! Tripped uses Console {
+    defer println("meter released")
+    if amps > 16 { raise Tripped { amps: amps } }
+    println("drawing {amps}")
+    amps * 230
+}
+
+fn circuit(amps: i64) -> i64 ! Tripped uses Console {
+    defer println("circuit closed")
+    let watts = draw(amps)?
+    println("watts {watts}")
+    watts
+}
+
+fn main() {
+    let a = circuit(10) else 0
+    println("{a}")
+    let b = circuit(20) else 0
+    println("{b}")
+}

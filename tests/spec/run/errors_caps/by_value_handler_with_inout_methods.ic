@@ -1,0 +1,32 @@
+interface Ticket { fn issue() -> i64 }
+
+struct Roll { issued: i64 }
+
+impl Ticket for Roll {
+    fn issue(inout self) -> i64 {
+        self.issued += 1
+        self.issued
+    }
+}
+
+fn new_roll(start: i64) -> Roll { Roll { issued: start } }
+
+fn seat_group(size: i64) -> List<i64> uses Ticket {
+    var seats: List<i64> = List.new()
+    var remaining = size
+    while remaining > 0 {
+        seats.push(Ticket.issue())
+        remaining -= 1
+    }
+    seats
+}
+
+fn main() {
+    with Ticket = new_roll(100) {
+        println("{seat_group(2)}")
+        println("{seat_group(3)}")
+    }
+    with Ticket = new_roll(0) {
+        println("{Ticket.issue()}")
+    }
+}

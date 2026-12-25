@@ -1,0 +1,39 @@
+struct Timeout { ms: i64 } deriving Show
+struct Refused { port: i64 } deriving Show
+enum Corrupt { BadChecksum, Truncated(i64) } deriving Show
+
+fn connect(port: i64) -> i64 ! Refused {
+    if port < 1024 { raise Refused { port: port } }
+    port + 1
+}
+
+fn receive(handle: i64) -> i64 ! Timeout | Corrupt {
+    if handle == 8081 { raise Timeout { ms: 500 } }
+    if handle == 9001 { raise Truncated(12) }
+    if handle == 7001 { raise BadChecksum }
+    handle * 2
+}
+
+// Both smaller sets flow into the larger one through `?`.
+fn fetch(port: i64) -> i64 ! Refused | Timeout | Corrupt {
+    let handle = connect(port)?
+    receive(handle)?
+}
+
+fn outcome(port: i64) -> str {
+    let bytes = fetch(port) catch {
+        e: Refused => return "refused on {e.port}",
+        e: Timeout => return "timed out after {e.ms}",
+        BadChecksum => return "bad checksum",
+        Truncated(n) => return "truncated at {n}",
+    }
+    "got {bytes}"
+}
+
+fn main() {
+    println(outcome(80))
+    println(outcome(8080))
+    println(outcome(9000))
+    println(outcome(7000))
+    println(outcome(3000))
+}

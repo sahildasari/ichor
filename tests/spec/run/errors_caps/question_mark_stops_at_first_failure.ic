@@ -1,0 +1,23 @@
+struct Stall { at: i64 } deriving Show
+
+fn advance(n: i64) -> i64 ! Stall uses Console {
+    println("step {n}")
+    if n == 3 { raise Stall { at: n } }
+    n * 10
+}
+
+fn run_all() -> i64 ! Stall uses Console {
+    var sum = 0
+    for i in 1..6 {
+        sum += advance(i)?
+    }
+    println("finished")
+    sum
+}
+
+fn main() {
+    let total = run_all() catch {
+        e: Stall => -e.at,
+    }
+    println("total {total}")
+}

@@ -1,0 +1,11 @@
+//! error: E0502 @9
+struct Jam { sheet: i64 }
+
+fn feed(sheet: i64) ! Jam {
+    if sheet > 100 { raise Jam { sheet: sheet } }
+}
+
+fn main() {
+    feed(7)
+    println("fed")
+}

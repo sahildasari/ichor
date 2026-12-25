@@ -1,0 +1,16 @@
+//! error: E0501 @10
+struct Flat { wheel: i64 }
+
+fn inflate(wheel: i64) -> i64 ! Flat {
+    if wheel == 3 { raise Flat { wheel: wheel } }
+    32
+}
+
+fn service(wheel: i64) -> i64 {
+    let psi = inflate(wheel)?
+    psi + 1
+}
+
+fn main() {
+    println("{service(1)}")
+}

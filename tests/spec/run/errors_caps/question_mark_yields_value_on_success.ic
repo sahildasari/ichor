@@ -1,0 +1,21 @@
+struct Sold { seat: i64 } deriving Show
+
+fn reserve(seat: i64) -> i64 ! Sold {
+    if seat == 13 { raise Sold { seat: seat } }
+    seat + 100
+}
+
+fn reserve_pair(a: i64, b: i64) -> i64 ! Sold {
+    let x = reserve(a)?
+    let y = reserve(b)?
+    x + y
+}
+
+fn main() {
+    let pair = reserve_pair(1, 2) else 0
+    println("{pair}")
+    let unlucky = reserve_pair(4, 13) catch {
+        Sold { seat } => seat,
+    }
+    println("{unlucky}")
+}

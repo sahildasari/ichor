@@ -1,0 +1,15 @@
+fn banner(title: str) uses Console {
+    println("== {title} ==")
+}
+
+fn report(items: List<str>) uses Console {
+    banner("inventory")
+    for item in items { println("- {item}") }
+    print("count: ")
+    println("{items.len()}")
+    Console.println("end")
+}
+
+fn main() {
+    report(["rope", "lantern"])
+}

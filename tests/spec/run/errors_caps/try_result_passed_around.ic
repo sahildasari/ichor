@@ -1,0 +1,25 @@
+enum Fault { Short, Open } deriving Show
+
+fn probe(ohms: i64) -> i64 ! Fault {
+    if ohms == 0 { raise Short }
+    if ohms > 1000 { raise Open }
+    ohms
+}
+
+fn summarise(reading: Result<i64, Fault>) -> str {
+    match reading {
+        Ok(ohms) => "ok {ohms}",
+        Err(Short) => "short circuit",
+        Err(Open) => "open circuit",
+    }
+}
+
+fn main() {
+    var readings: List<Result<i64, Fault>> = List.new()
+    readings.push(try probe(470))
+    readings.push(try probe(0))
+    readings.push(try probe(5000))
+    for r in readings {
+        println(summarise(r))
+    }
+}

@@ -1,0 +1,37 @@
+interface Thermometer { fn celsius() -> i64 }
+interface Journal { fn note(text: str) }
+
+struct Probe { reading: i64 }
+
+impl Thermometer for Probe {
+    fn celsius(self) -> i64 { self.reading }
+}
+
+struct Pages { lines: List<str> }
+
+impl Journal for Pages {
+    fn note(inout self, text: str) { self.lines.push(text.clone()) }
+}
+
+fn probe(reading: i64) -> Probe { Probe { reading: reading } }
+
+fn record_weather() uses Thermometer, Journal {
+    let c = Thermometer.celsius()
+    if c < 0 {
+        Journal.note("frost at {c}")
+    } else {
+        Journal.note("mild at {c}")
+    }
+}
+
+fn main() {
+    var pages = Pages { lines: List.new() }
+    with Thermometer = probe(-3), Journal = &pages {
+        record_weather()
+        Journal.note("checked")
+    }
+    with Journal = &pages, Thermometer = probe(12) {
+        record_weather()
+    }
+    println("{pages.lines}")
+}

@@ -1,0 +1,19 @@
+struct OffTheScale { score: i64 } deriving Show
+
+fn grade(score: i64) -> char ! OffTheScale {
+    let letter = if score > 100 {
+        raise OffTheScale { score: score }
+    } else if score >= 50 {
+        'P'
+    } else {
+        'F'
+    }
+    letter
+}
+
+fn main() {
+    let a = grade(72) else '?'
+    let b = grade(31) else '?'
+    let c = grade(140) else '?'
+    println("{a}{b}{c}")
+}

@@ -1,0 +1,18 @@
+//! error: E0510 @16
+interface Lamp { fn lumens() -> i64 }
+
+struct Bulb { watts: i64 }
+
+impl Lamp for Bulb {
+    fn lumens(self) -> i64 { self.watts * 15 }
+}
+
+fn bulb(watts: i64) -> Bulb { Bulb { watts: watts } }
+
+fn main() {
+    with Lamp = bulb(60) {
+        println("{Lamp.lumens()}")
+    }
+    let late = Lamp.lumens()
+    println("{late}")
+}

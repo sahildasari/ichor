@@ -1,0 +1,17 @@
+struct Overweight { limit: i64, actual: i64 } deriving Show
+
+fn load_lift(kg: i64) -> i64 ! Overweight {
+    if kg > 600 { raise Overweight { limit: 600, actual: kg } }
+    600 - kg
+}
+
+fn main() {
+    let spare = load_lift(450) catch {
+        Overweight { limit, actual } => limit - actual,
+    }
+    println("spare {spare}")
+    let over = load_lift(725) catch {
+        Overweight { limit, actual } => limit - actual,
+    }
+    println("spare {over}")
+}

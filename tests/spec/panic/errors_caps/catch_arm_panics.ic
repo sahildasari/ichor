@@ -1,0 +1,18 @@
+//! panic: cannot start without setting 12
+struct MissingSetting { id: i64 } deriving Show
+
+fn setting(id: i64) -> i64 ! MissingSetting {
+    if id > 10 { raise MissingSetting { id: id } }
+    id * 2
+}
+
+fn required(id: i64) -> i64 {
+    setting(id) catch {
+        e: MissingSetting => panic("cannot start without setting {e.id}"),
+    }
+}
+
+fn main() {
+    println("{required(3)}")
+    println("{required(12)}")
+}

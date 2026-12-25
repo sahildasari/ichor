@@ -1,0 +1,15 @@
+//! panic: overflow
+struct EmptyStack { height: u8 }
+
+fn stack_more(height: u8) -> u8 ! EmptyStack {
+    if height == 0 { raise EmptyStack { height: height } }
+    height + 200
+}
+
+fn main() {
+    let a = stack_more(0) else 1
+    println("{a}")
+    // 100 + 200 does not fit in a u8: that is a panic, not an EmptyStack error.
+    let b = stack_more(100) else 1
+    println("{b}")
+}

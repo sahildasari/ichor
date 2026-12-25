@@ -1,0 +1,9 @@
+//! error: E0510 @3
+fn guard(level: i64) -> i64 {
+    if level < 0 { exit(2) }
+    level
+}
+
+fn main() {
+    println("{guard(5)}")
+}

@@ -1,0 +1,26 @@
+//! tests: 2 passed, 0 failed
+fn announce(n: i64) -> i64 uses Console {
+    println("announcing {n}")
+    eprintln("and warning about {n}")
+    n + 1
+}
+
+fn ask_name() -> str uses Console {
+    print("name? ")
+    Console.read_line() else "nobody"
+}
+
+fn main() {}
+
+test "helpers run against the buffer" {
+    var con = BufferConsole.new()
+    let n = with Console = &con { announce(4) }
+    assert n == 5
+}
+
+test "an empty buffer has no input lines" {
+    var con = BufferConsole.new()
+    with Console = &con {
+        assert ask_name() == "nobody"
+    }
+}

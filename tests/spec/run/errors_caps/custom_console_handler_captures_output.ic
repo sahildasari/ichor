@@ -1,0 +1,24 @@
+struct Tape { lines: List<str> }
+
+impl Console for Tape {
+    fn print(inout self, s: str) { self.lines.push("print:{s}") }
+    fn println(inout self, s: str) { self.lines.push("println:{s}") }
+    fn eprintln(inout self, s: str) { self.lines.push("eprintln:{s}") }
+    fn read_line(inout self) -> str? { None }
+}
+
+fn greet(name: str) uses Console {
+    println("hello {name}")
+}
+
+fn main() {
+    var tape = Tape { lines: List.new() }
+    with Console = &tape {
+        greet("ada")
+        print("no newline")
+        eprintln("warned")
+        Console.println("direct")
+    }
+    for line in tape.lines { println(line) }
+    println("{tape.lines.len()}")
+}

@@ -1,0 +1,31 @@
+interface Ledger {
+    fn post(amount: i64)
+    fn balance() -> i64
+}
+
+struct Book { entries: List<i64> }
+
+impl Ledger for Book {
+    fn post(inout self, amount: i64) { self.entries.push(amount) }
+    fn balance(self) -> i64 {
+        var total = 0
+        for e in self.entries { total += e }
+        total
+    }
+}
+
+fn pay_rent() uses Ledger {
+    Ledger.post(-900)
+}
+
+fn main() {
+    var book = Book { entries: List.new() }
+    with Ledger = &book {
+        Ledger.post(2500)
+        pay_rent()
+        Ledger.post(-45)
+        println("inside {Ledger.balance()}")
+    }
+    println("{book.entries}")
+    println("after {book.entries.len()}")
+}

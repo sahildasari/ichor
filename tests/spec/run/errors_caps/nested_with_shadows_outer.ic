@@ -1,0 +1,24 @@
+interface Currency { fn symbol() -> str }
+
+struct Code { text: str }
+
+impl Currency for Code {
+    fn symbol(self) -> str { self.text.clone() }
+}
+
+fn code(text: str) -> Code { Code { text: text.clone() } }
+
+fn price_tag(amount: i64) -> str uses Currency {
+    let symbol = Currency.symbol()
+    "{amount} {symbol}"
+}
+
+fn main() {
+    with Currency = code("EUR") {
+        println(price_tag(5))
+        with Currency = code("JPY") {
+            println(price_tag(700))
+        }
+        println(price_tag(6))
+    }
+}

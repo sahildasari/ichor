@@ -1,0 +1,20 @@
+//! error: E0501 @13
+struct NoPaper { tray: i64 }
+struct NoToner { level: i64 }
+
+fn print_job(pages: i64) -> i64 ! NoPaper | NoToner {
+    if pages > 500 { raise NoPaper { tray: 1 } }
+    if pages == 0 { raise NoToner { level: 0 } }
+    pages
+}
+
+// NoToner can come out of print_job but is not in this function's set.
+fn batch(pages: i64) -> i64 ! NoPaper {
+    let done = print_job(pages)?
+    done + 1
+}
+
+fn main() {
+    let n = batch(3) else 0
+    println("{n}")
+}

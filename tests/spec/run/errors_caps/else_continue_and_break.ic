@@ -1,0 +1,22 @@
+struct Spoiled { crate_id: i64 }
+
+fn weigh(crate_id: i64) -> i64 ! Spoiled {
+    if crate_id % 3 == 0 { raise Spoiled { crate_id: crate_id } }
+    crate_id * 5
+}
+
+fn main() {
+    var total = 0
+    for id in 1..8 {
+        let kg = weigh(id) else { continue }
+        total += kg
+    }
+    println("total {total}")
+
+    var loaded = 0
+    for id in 1..8 {
+        let kg = weigh(id) else { break }
+        loaded += kg
+    }
+    println("loaded {loaded}")
+}

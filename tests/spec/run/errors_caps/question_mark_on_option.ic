@@ -1,0 +1,15 @@
+fn half(n: i64) -> Option<i64> {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+fn quarter(n: i64) -> i64? {
+    let h = half(n)?
+    let q = half(h)?
+    Some(q)
+}
+
+fn main() {
+    println("{quarter(20)}")
+    println("{quarter(6)}")
+    println("{quarter(7)}")
+}

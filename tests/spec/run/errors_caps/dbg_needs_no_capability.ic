@@ -1,0 +1,9 @@
+// `dbg` writes to stderr and needs no `uses` clause.
+fn square(n: i64) -> i64 {
+    dbg(n)
+    n * n
+}
+
+fn main() {
+    println("{square(7)}")
+}

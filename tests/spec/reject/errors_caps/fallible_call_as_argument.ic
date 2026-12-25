@@ -1,0 +1,14 @@
+//! error: E0502 @12
+struct Cloudy { cover: i64 }
+
+fn sunlight(cover: i64) -> i64 ! Cloudy {
+    if cover > 80 { raise Cloudy { cover: cover } }
+    100 - cover
+}
+
+fn double(n: i64) -> i64 { n * 2 }
+
+fn main() {
+    let watts = double(sunlight(30))
+    println("{watts}")
+}

@@ -1,0 +1,5 @@
+println:hello ada
+print:no newline
+eprintln:warned
+println:direct
+4

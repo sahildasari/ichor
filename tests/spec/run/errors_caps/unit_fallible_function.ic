@@ -1,0 +1,17 @@
+struct Leak { valve: i64 } deriving Show
+
+fn pressurise(valve: i64) ! Leak uses Console {
+    if valve == 2 { raise Leak { valve: valve } }
+    println("valve {valve} holds")
+}
+
+fn main() {
+    pressurise(1) else {}
+    pressurise(2) else {}
+    pressurise(2) catch {
+        Leak { valve } => println("leak at valve {valve}"),
+    }
+    pressurise(3) catch {
+        e: Leak => println("unexpected {e}"),
+    }
+}

@@ -1,0 +1,22 @@
+interface Tariff {
+    fn rate(kwh: i64) -> i64
+}
+
+struct FlatTariff { cents: i64 }
+
+impl Tariff for FlatTariff {
+    fn rate(self, kwh: i64) -> i64 { kwh * self.cents }
+}
+
+fn flat(cents: i64) -> FlatTariff { FlatTariff { cents: cents } }
+
+fn monthly_bill(kwh: i64) -> i64 uses Tariff {
+    500 + Tariff.rate(kwh)
+}
+
+fn main() {
+    with Tariff = flat(30) {
+        println("{monthly_bill(100)}")
+        println("{Tariff.rate(2)}")
+    }
+}

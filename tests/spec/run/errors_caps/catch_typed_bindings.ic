@@ -1,0 +1,30 @@
+enum FuelError { TankEmpty, WrongGrade(i64) } deriving Show
+struct PumpOffline { pump: i64 } deriving Show
+
+fn refuel(pump: i64, grade: i64) -> i64 ! FuelError | PumpOffline {
+    if pump == 0 { raise PumpOffline { pump: pump } }
+    if grade < 90 { raise WrongGrade(grade) }
+    if pump == 4 { raise TankEmpty }
+    grade * 2
+}
+
+fn attempt(pump: i64, grade: i64) uses Console {
+    let litres = refuel(pump, grade) catch {
+        e: FuelError => {
+            println("fuel problem: {e}")
+            return
+        }
+        e: PumpOffline => {
+            println("pump problem: {e}")
+            return
+        }
+    }
+    println("pumped {litres}")
+}
+
+fn main() {
+    attempt(1, 95)
+    attempt(0, 95)
+    attempt(2, 85)
+    attempt(4, 98)
+}

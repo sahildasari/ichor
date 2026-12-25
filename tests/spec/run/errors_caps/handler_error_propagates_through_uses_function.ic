@@ -1,0 +1,31 @@
+interface Sensor { fn sample(port: i64) -> i64 ! Disconnected }
+
+struct Disconnected { port: i64 } deriving Show
+
+struct Rig { live_ports: i64 }
+
+impl Sensor for Rig {
+    fn sample(self, port: i64) -> i64 ! Disconnected {
+        if port >= self.live_ports { raise Disconnected { port: port } }
+        port * 11
+    }
+}
+
+fn rig(live_ports: i64) -> Rig { Rig { live_ports: live_ports } }
+
+fn average(ports: i64) -> i64 ! Disconnected uses Sensor {
+    var sum = 0
+    for p in 0..ports { sum += Sensor.sample(p)? }
+    sum / ports
+}
+
+fn main() {
+    with Sensor = rig(4) {
+        let a = average(3) else -1
+        println("{a}")
+        let b = average(6) catch {
+            Disconnected { port } => -port,
+        }
+        println("{b}")
+    }
+}

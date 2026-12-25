@@ -1,0 +1,13 @@
+fn main() {
+    var stock: Map<str, i64> = Map.new()
+    stock["nails"] = 40
+    stock["screws"] = 12
+    let nails = stock.get("nails") else 0
+    let bolts = stock.get("bolts") else 0
+    println("{nails} {bolts}")
+
+    let sizes = [3, 5, 8]
+    let third = sizes.get(2) else -1
+    let ninth = sizes.get(8) else -1
+    println("{third} {ninth}")
+}

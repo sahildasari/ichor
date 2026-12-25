@@ -1,0 +1,16 @@
+fn area(width: str, height: str) -> i64 ! ParseError {
+    let w = i64.parse(width)?
+    let h = i64.parse(height)?
+    w * h
+}
+
+fn main() {
+    let a = area("6", "7") else 0
+    println("{a}")
+    let b = area("6", "seven") catch {
+        e: ParseError => -1,
+    }
+    println("{b}")
+    let c = i64.parse("") else -2
+    println("{c}")
+}

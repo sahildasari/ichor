@@ -1,0 +1,22 @@
+//! panic: scale overloaded
+interface Scale { fn weigh(grams: i64) -> i64 }
+
+struct Kitchen { max: i64 }
+
+impl Scale for Kitchen {
+    fn weigh(self, grams: i64) -> i64 {
+        if grams > self.max { panic("scale overloaded") }
+        grams
+    }
+}
+
+fn kitchen() -> Kitchen { Kitchen { max: 5000 } }
+
+fn portion(grams: i64) -> i64 uses Scale { Scale.weigh(grams) / 4 }
+
+fn main() {
+    with Scale = kitchen() {
+        println("{portion(1000)}")
+        println("{portion(9000)}")
+    }
+}

@@ -1,0 +1,18 @@
+enum ReadError { Blank, NotNumber }
+
+fn read_age(text: str) -> i64 ! ReadError {
+    if text.is_empty() { raise Blank }
+    i64.parse(text) else raise NotNumber
+}
+
+fn birth_year(text: str, now: i64) -> i64 {
+    let age = read_age(text) else return 0
+    now - age
+}
+
+fn main() {
+    let a = birth_year("34", 2024)
+    let b = birth_year("", 2024)
+    let c = birth_year("old", 2024)
+    println("{a} {b} {c}")
+}

@@ -1,0 +1,40 @@
+//! tests: 3 passed, 1 failed
+fn motto() -> str uses Fs {
+    Fs.read("motto.txt") else "no motto yet"
+}
+
+fn main() {}
+
+test "a missing file does not exist" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        assert !Fs.exists("motto.txt")
+    }
+}
+
+test "else supplies a fallback for the IoError" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        assert motto() == "no motto yet"
+        Fs.write("motto.txt", "measure twice")?
+        assert motto() == "measure twice"
+    }
+}
+
+test "catch sees the IoError value" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        let seen = Fs.read("ghost.txt") catch {
+            IoError { path, .. } => path,
+        }
+        assert seen == "ghost.txt"
+    }
+}
+
+test "an unhandled IoError fails the test" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        let text = Fs.read("ghost.txt")?
+        assert text == ""
+    }
+}

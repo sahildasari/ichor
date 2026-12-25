@@ -1,0 +1,15 @@
+//! panic: guidance failure
+struct Hold { seconds: i64 } deriving Show
+
+fn launch(stage: i64) -> i64 ! Hold {
+    if stage == 1 { raise Hold { seconds: 30 } }
+    if stage == 3 { panic("guidance failure") }
+    stage * 1000
+}
+
+fn main() {
+    let held = try launch(1)
+    println("{held}")
+    let lost = try launch(3)
+    println("{lost}")
+}

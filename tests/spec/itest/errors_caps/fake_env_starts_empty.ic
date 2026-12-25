@@ -1,0 +1,21 @@
+//! tests: 2 passed, 0 failed
+fn port() -> i64 uses Env {
+    let text = Env.get("PORT") else "8080"
+    i64.parse(text) else 0
+}
+
+fn main() {}
+
+test "an unset variable is None" {
+    var env = FakeEnv.new()
+    with Env = &env {
+        assert Env.get("PORT").is_none()
+    }
+}
+
+test "helpers fall back to their defaults" {
+    var env = FakeEnv.new()
+    with Env = &env {
+        assert port() == 8080
+    }
+}

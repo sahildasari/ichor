@@ -1,0 +1,16 @@
+//! tests: 2 passed, 0 failed
+fn announce(n: i64) -> i64 uses Console {
+    println("announcing {n}")
+    n + 1
+}
+
+fn main() {}
+
+test "a test body may print directly" {
+    println("from the test body")
+    assert 1 + 1 == 2
+}
+
+test "a test body may call helpers that use Console" {
+    assert announce(4) == 5
+}

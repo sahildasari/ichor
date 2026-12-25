@@ -1,0 +1,8 @@
+//! error: E0510 @3
+fn announce(floor: i64) {
+    println("arriving at floor {floor}")
+}
+
+fn main() {
+    announce(4)
+}

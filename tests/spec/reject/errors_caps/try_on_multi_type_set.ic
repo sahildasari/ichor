@@ -1,0 +1,14 @@
+//! error: E0503 @12
+struct Shallow { depth: i64 }
+struct Rocky { depth: i64 }
+
+fn anchor(depth: i64) -> i64 ! Shallow | Rocky {
+    if depth < 2 { raise Shallow { depth: depth } }
+    if depth > 40 { raise Rocky { depth: depth } }
+    depth * 3
+}
+
+fn main() {
+    let chain = try anchor(12)
+    println("anchored")
+}

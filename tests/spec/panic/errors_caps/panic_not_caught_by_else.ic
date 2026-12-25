@@ -1,0 +1,16 @@
+//! panic: reactor scrammed
+struct LowPower { rods: i64 }
+
+fn output(rods: i64) -> i64 ! LowPower {
+    if rods < 2 { raise LowPower { rods: rods } }
+    if rods > 8 { panic("reactor scrammed") }
+    rods * 100
+}
+
+fn main() {
+    let a = output(1) else 0
+    println("{a}")
+    // A panic is not an error value: `else` does not see it.
+    let b = output(9) else 0
+    println("{b}")
+}

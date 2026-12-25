@@ -1,0 +1,18 @@
+struct Miss { key: i64 }
+
+fn lookup(key: i64) -> i64 ! Miss {
+    if key % 2 == 1 { raise Miss { key: key } }
+    key * 100
+}
+
+fn slow_default() -> i64 uses Console {
+    println("computing default")
+    -1
+}
+
+fn main() {
+    let a = lookup(4) else slow_default()
+    println("{a}")
+    let b = lookup(5) else slow_default()
+    println("{b}")
+}

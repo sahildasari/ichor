@@ -1,0 +1,28 @@
+//! error: E0510 @21
+interface Bell { fn ring() -> i64 }
+interface Horn { fn honk() -> i64 }
+
+struct Brass { pitch: i64 }
+
+impl Bell for Brass {
+    fn ring(self) -> i64 { self.pitch }
+}
+
+impl Horn for Brass {
+    fn honk(self) -> i64 { self.pitch * 2 }
+}
+
+fn brass(pitch: i64) -> Brass { Brass { pitch: pitch } }
+
+fn chime() -> i64 uses Bell { Bell.ring() }
+
+// Declares Bell, calls Horn.
+fn fanfare() -> i64 uses Bell {
+    chime() + Horn.honk()
+}
+
+fn main() {
+    with Bell = brass(440), Horn = brass(110) {
+        println("{fanfare()}")
+    }
+}

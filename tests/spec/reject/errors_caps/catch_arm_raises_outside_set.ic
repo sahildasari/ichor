@@ -1,0 +1,20 @@
+//! error: E0501 @14
+enum LookupError { Missing, Stale }
+struct Fatal { code: i64 }
+
+fn find(key: i64) -> i64 ! LookupError {
+    if key == 0 { raise Missing }
+    if key < 0 { raise Stale }
+    key
+}
+
+fn fetch(key: i64) -> i64 {
+    find(key) catch {
+        Missing => 0,
+        Stale => raise Fatal { code: 2 },
+    }
+}
+
+fn main() {
+    println("{fetch(5)}")
+}

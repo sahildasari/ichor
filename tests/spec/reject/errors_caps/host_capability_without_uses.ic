@@ -1,0 +1,9 @@
+//! error: E0510 @3
+fn stamp() -> u64 {
+    Clock.now_ms()
+}
+
+fn main() {
+    let t = stamp()
+    println("{t}")
+}

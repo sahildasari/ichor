@@ -1,0 +1,30 @@
+//! tests: 2 passed, 0 failed
+fn timed_copy(source: str, target: str) -> u64 ! IoError uses Fs, Clock {
+    let started = Clock.now_ms()
+    let data = Fs.read(source)?
+    Clock.sleep(40)
+    Fs.write(target, data)?
+    Clock.now_ms() - started
+}
+
+fn main() {}
+
+test "copying takes forty virtual milliseconds" {
+    var fs = MemFs.new()
+    var clock = FakeClock.new()
+    with Fs = &fs, Clock = &clock {
+        Fs.write("a.txt", "payload")?
+        assert timed_copy("a.txt", "b.txt")? == 40
+        assert Fs.read("b.txt")? == "payload"
+    }
+}
+
+test "a failed copy can be handled" {
+    var fs = MemFs.new()
+    var clock = FakeClock.new()
+    with Fs = &fs, Clock = &clock {
+        let took = timed_copy("missing.txt", "b.txt") else 0
+        assert took == 0
+        assert !Fs.exists("b.txt")
+    }
+}

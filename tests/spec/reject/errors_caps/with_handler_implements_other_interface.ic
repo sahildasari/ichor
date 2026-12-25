@@ -1,0 +1,20 @@
+//! error: E0511 @17
+interface Oven { fn degrees() -> i64 }
+interface Fridge { fn degrees() -> i64 }
+
+struct Cooler { setting: i64 }
+
+impl Fridge for Cooler {
+    fn degrees(self) -> i64 { self.setting }
+}
+
+fn cooler(setting: i64) -> Cooler { Cooler { setting: setting } }
+
+fn bake_time() -> i64 uses Oven { 4000 / Oven.degrees() }
+
+fn main() {
+    // Cooler implements Fridge, not Oven.
+    with Oven = cooler(4) {
+        println("{bake_time()}")
+    }
+}

@@ -1,0 +1,14 @@
+struct NoSignal { channel: i64 }
+
+fn volume(channel: i64) -> i64 ! NoSignal {
+    if channel > 3 { raise NoSignal { channel: channel } }
+    channel * 25
+}
+
+fn main() {
+    let a = volume(2) else 0
+    let b = volume(7) else -1
+    println("{a} {b}")
+    let sum = (volume(1) else 0) + (volume(9) else 100)
+    println("{sum}")
+}

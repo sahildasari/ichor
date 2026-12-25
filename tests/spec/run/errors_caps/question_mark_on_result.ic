@@ -1,0 +1,27 @@
+struct Negative { value: i64 } deriving Show
+
+fn checked_root(n: i64) -> Result<i64, Negative> {
+    if n < 0 { return Err(Negative { value: n }) }
+    var r = 0
+    while (r + 1) * (r + 1) <= n { r += 1 }
+    Ok(r)
+}
+
+fn root_sum(a: i64, b: i64) -> i64 ! Negative {
+    let ra = checked_root(a)?
+    let rb = checked_root(b)?
+    ra + rb
+}
+
+fn main() {
+    let x = root_sum(16, 81) else -1
+    println("{x}")
+    let y = root_sum(25, -4) catch {
+        Negative { value } => value,
+    }
+    println("{y}")
+    let z = root_sum(-9, -1) catch {
+        Negative { value } => value,
+    }
+    println("{z}")
+}

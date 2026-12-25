@@ -1,0 +1,10 @@
+//! error: E0511 @7
+interface Budget { fn limit() -> i64 }
+
+fn spendable() -> i64 uses Budget { Budget.limit() - 10 }
+
+fn main() {
+    with Budget = 250 {
+        println("{spendable()}")
+    }
+}

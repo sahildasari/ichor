@@ -1,0 +1,31 @@
+enum SyntaxError { EmptyInput, BadChar(char) } deriving Show
+struct OutOfRange { max: i64 } deriving Show
+
+fn digit_value(c: char) -> i64 ! SyntaxError {
+    if c < '0' || c > '9' { raise BadChar(c) }
+    i64(u32(c) - u32('0'))
+}
+
+fn read_percent(text: str) -> i64 ! SyntaxError | OutOfRange {
+    if text.is_empty() { raise EmptyInput }
+    var n = 0
+    for c in text.chars() { n = n * 10 + digit_value(c)? }
+    if n > 100 { raise OutOfRange { max: 100 } }
+    n
+}
+
+fn percent_or_code(text: str) -> i64 {
+    read_percent(text) catch {
+        EmptyInput => -1,
+        BadChar(_) => -2,
+        e: OutOfRange => e.max,
+    }
+}
+
+fn main() {
+    let a = percent_or_code("75")
+    let b = percent_or_code("")
+    let c = percent_or_code("7x")
+    let d = percent_or_code("250")
+    println("{a} {b} {c} {d}")
+}

@@ -1,0 +1,23 @@
+struct StepClock { now: u64, naps: u64 }
+
+impl Clock for StepClock {
+    fn now_ms(self) -> u64 { self.now }
+    fn sleep(inout self, ms: u64) {
+        self.now += ms
+        self.naps += 1
+    }
+}
+
+fn wait_for_kettle() -> u64 uses Clock {
+    let started = Clock.now_ms()
+    Clock.sleep(90_000)
+    Clock.sleep(30_000)
+    Clock.now_ms() - started
+}
+
+fn main() {
+    var clock = StepClock { now: 5_000, naps: 0 }
+    let waited = with Clock = &clock { wait_for_kettle() }
+    println("waited {waited} ms")
+    println("clock at {clock.now} after {clock.naps} naps")
+}

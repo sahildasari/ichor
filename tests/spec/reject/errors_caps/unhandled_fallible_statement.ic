@@ -1,0 +1,12 @@
+//! error: E0502 @10
+struct Bust { hand: i64 }
+
+fn draw_card(hand: i64) -> i64 ! Bust {
+    if hand > 21 { raise Bust { hand: hand } }
+    hand + 5
+}
+
+fn main() {
+    draw_card(15)
+    println("drawn")
+}

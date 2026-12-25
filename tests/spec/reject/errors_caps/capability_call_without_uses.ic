@@ -1,0 +1,23 @@
+//! error: E0510 @14
+interface Mailer { fn deliver(to: str) -> i64 }
+
+struct Outbox { sent: i64 }
+
+impl Mailer for Outbox {
+    fn deliver(inout self, to: str) -> i64 {
+        self.sent += 1
+        self.sent
+    }
+}
+
+fn notify(user: str) -> i64 {
+    Mailer.deliver(user)
+}
+
+fn main() {
+    var outbox = Outbox { sent: 0 }
+    with Mailer = &outbox {
+        let count = notify("root")
+        println("{count}")
+    }
+}

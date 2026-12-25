@@ -1,0 +1,19 @@
+struct Bounced { amount: i64 } deriving Show
+
+fn withdraw(balance: i64, amount: i64) -> i64 ! Bounced {
+    if amount > balance { raise Bounced { amount: amount } }
+    balance - amount
+}
+
+fn main() {
+    let good = try withdraw(100, 30)
+    let bad = try withdraw(100, 130)
+    println("{good.is_ok()} {good.is_err()}")
+    println("{bad.is_ok()} {bad.is_err()}")
+    println("{good}")
+    println("{bad}")
+    match bad {
+        Ok(left) => println("left {left}"),
+        Err(e) => println("bounced {e.amount}"),
+    }
+}

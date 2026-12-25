@@ -1,0 +1,15 @@
+//! error: E0501 @8
+struct TooCold { degrees: i64 }
+struct TooHot { degrees: i64 }
+
+fn check(degrees: i64) -> i64 ! TooCold {
+    if degrees < 0 { raise TooCold { degrees: degrees } }
+    // TooHot is not listed after `!`.
+    if degrees > 40 { raise TooHot { degrees: degrees } }
+    degrees
+}
+
+fn main() {
+    let d = check(20) else 0
+    println("{d}")
+}

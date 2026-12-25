@@ -1,0 +1,5 @@
+true false
+false true
+Ok(70)
+Err(Bounced { amount: 130 })
+bounced 130

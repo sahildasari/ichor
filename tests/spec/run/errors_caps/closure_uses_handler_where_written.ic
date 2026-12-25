@@ -1,0 +1,26 @@
+interface Voice { fn say(text: str) -> str }
+
+struct Tone { prefix: str }
+
+impl Voice for Tone {
+    fn say(self, text: str) -> str { "{self.prefix} {text}" }
+}
+
+fn tone(prefix: str) -> Tone { Tone { prefix: prefix.clone() } }
+
+// `f` was written under another handler and keeps using that one,
+// even though it is called inside this `with`.
+fn through_quiet_room(f: fn() -> str) -> str {
+    with Voice = tone("whisper") {
+        let carried = f()
+        let local = Voice.say("fire")
+        "{carried} / {local}"
+    }
+}
+
+fn main() {
+    with Voice = tone("shout") {
+        let heard = through_quiet_room(() => Voice.say("fire"))
+        println(heard)
+    }
+}

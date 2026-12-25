@@ -1,0 +1,28 @@
+//! tests: 2 passed, 0 failed
+fn brew_tea() -> u64 uses Clock {
+    let started = Clock.now_ms()
+    Clock.sleep(180_000)
+    Clock.now_ms() - started
+}
+
+fn main() {}
+
+test "sleep advances virtual time at once" {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        assert brew_tea() == 180_000
+        let before = Clock.now_ms()
+        Clock.sleep(250)
+        Clock.sleep(750)
+        assert Clock.now_ms() - before == 1000
+    }
+}
+
+test "time stands still without sleep" {
+    var clock = FakeClock.new()
+    with Clock = &clock {
+        let a = Clock.now_ms()
+        let b = Clock.now_ms()
+        assert a == b
+    }
+}

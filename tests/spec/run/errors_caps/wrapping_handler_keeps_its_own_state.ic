@@ -1,0 +1,39 @@
+interface Vault {
+    fn put(coins: i64)
+    fn total() -> i64
+}
+
+struct Chest { coins: i64 }
+
+impl Vault for Chest {
+    fn put(inout self, coins: i64) { self.coins += coins }
+    fn total(self) -> i64 { self.coins }
+}
+
+struct Audited { deposits: i64 }
+
+impl Vault for Audited {
+    fn put(inout self, coins: i64) uses Vault {
+        self.deposits += 1
+        Vault.put(coins)
+    }
+    fn total(self) -> i64 uses Vault { Vault.total() }
+}
+
+fn stash_loot() uses Vault {
+    Vault.put(10)
+    Vault.put(32)
+}
+
+fn main() {
+    var chest = Chest { coins: 0 }
+    var audit = Audited { deposits: 0 }
+    with Vault = &chest {
+        Vault.put(100)
+        with Vault = &audit {
+            stash_loot()
+            println("seen through audit {Vault.total()}")
+        }
+    }
+    println("chest {chest.coins} deposits {audit.deposits}")
+}

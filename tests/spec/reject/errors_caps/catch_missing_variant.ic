@@ -1,0 +1,17 @@
+//! error: E0320
+enum Signal { Red, Amber, Flashing(i64) }
+
+fn cross(lane: i64) -> i64 ! Signal {
+    if lane == 1 { raise Red }
+    if lane == 2 { raise Amber }
+    if lane == 3 { raise Flashing(2) }
+    lane
+}
+
+fn main() {
+    let lane = cross(4) catch {
+        Red => 0,
+        Amber => 1,
+    }
+    println("{lane}")
+}

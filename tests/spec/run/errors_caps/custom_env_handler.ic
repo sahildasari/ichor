@@ -1,0 +1,23 @@
+struct FixedEnv { home: str }
+
+impl Env for FixedEnv {
+    fn args(self) -> List<str> { ["prog", "--fast"] }
+    fn get(self, name: str) -> str? {
+        if name == "HOME" { Some(self.home.clone()) } else { None }
+    }
+}
+
+fn fixed_env() -> FixedEnv { FixedEnv { home: "/home/pilot" } }
+
+fn describe() -> str uses Env {
+    let count = Env.args().len()
+    let home = Env.get("HOME") else "nowhere"
+    let shell = Env.get("SHELL") else "no shell"
+    "{count} args, {home}, {shell}"
+}
+
+fn main() {
+    with Env = fixed_env() {
+        println(describe())
+    }
+}

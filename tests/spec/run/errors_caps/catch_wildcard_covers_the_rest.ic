@@ -1,0 +1,24 @@
+enum BrewError { NoWater, NoBeans, TooHot(i64), Descale }
+struct PowerCut { minutes: i64 }
+
+fn brew(cup: i64) -> str ! BrewError | PowerCut {
+    if cup == 0 { raise PowerCut { minutes: 5 } }
+    if cup == 1 { raise NoWater }
+    if cup == 2 { raise NoBeans }
+    if cup == 3 { raise TooHot(98) }
+    if cup == 4 { raise Descale }
+    "espresso"
+}
+
+fn serve(cup: i64) -> str {
+    brew(cup) catch {
+        TooHot(degrees) => "cooling down from {degrees}",
+        _ => "out of order",
+    }
+}
+
+fn main() {
+    for cup in 0..6 {
+        println(serve(cup))
+    }
+}

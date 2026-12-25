@@ -1,0 +1,12 @@
+//! error: E0502 @10
+struct Frozen { pipe: i64 }
+
+fn flow(pipe: i64) -> i64 ! Frozen {
+    if pipe == 0 { raise Frozen { pipe: pipe } }
+    pipe * 12
+}
+
+fn main() {
+    let rate = flow(3)
+    println("measured")
+}

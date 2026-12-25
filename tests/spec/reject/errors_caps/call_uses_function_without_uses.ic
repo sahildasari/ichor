@@ -1,0 +1,23 @@
+//! error: E0510 @16
+interface Dice { fn roll() -> i64 }
+
+struct Loaded { face: i64 }
+
+impl Dice for Loaded {
+    fn roll(self) -> i64 { self.face }
+}
+
+fn loaded(face: i64) -> Loaded { Loaded { face: face } }
+
+fn roll_two() -> i64 uses Dice { Dice.roll() + Dice.roll() }
+
+// Calls a function that uses Dice, but does not say `uses Dice` itself.
+fn take_turn() -> i64 {
+    roll_two() + 1
+}
+
+fn main() {
+    with Dice = loaded(6) {
+        println("{take_turn()}")
+    }
+}

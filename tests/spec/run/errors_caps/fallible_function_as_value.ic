@@ -1,0 +1,17 @@
+struct Odd { value: i64 } deriving Show
+
+fn halve(n: i64) -> i64 ! Odd {
+    if n % 2 != 0 { raise Odd { value: n } }
+    n / 2
+}
+
+fn twice(f: fn(i64) -> i64 ! Odd, n: i64) -> i64 ! Odd {
+    let once = f(n)?
+    f(once)?
+}
+
+fn main() {
+    let a = twice(halve, 12) else -1
+    let b = twice(halve, 10) else -1
+    println("{a} {b}")
+}

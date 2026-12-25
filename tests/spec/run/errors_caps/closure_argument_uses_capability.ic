@@ -1,0 +1,22 @@
+interface Tally { fn add(n: i64) }
+
+struct Abacus { beads: i64 }
+
+impl Tally for Abacus {
+    fn add(inout self, n: i64) { self.beads += n }
+}
+
+// The closure is passed straight to `each`, so its effects count as count_all's.
+fn count_all(xs: List<i64>) uses Tally {
+    xs.each(x => Tally.add(x))
+}
+
+fn main() {
+    var abacus = Abacus { beads: 0 }
+    with Tally = &abacus {
+        count_all([3, 4, 5])
+        let more = [10, 20]
+        more.each(x => Tally.add(x))
+    }
+    println("{abacus.beads}")
+}

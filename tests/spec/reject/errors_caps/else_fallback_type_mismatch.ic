@@ -1,0 +1,12 @@
+//! error: E0301 @10
+struct Unreadable { dial: i64 }
+
+fn read_dial(dial: i64) -> i64 ! Unreadable {
+    if dial > 9 { raise Unreadable { dial: dial } }
+    dial * 10
+}
+
+fn main() {
+    let level = read_dial(3) else "none"
+    println("{level}")
+}

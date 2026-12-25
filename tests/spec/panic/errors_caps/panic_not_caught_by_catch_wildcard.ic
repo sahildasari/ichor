@@ -1,0 +1,19 @@
+//! panic: bridge collapsed
+enum Crossing { TollUnpaid, Barrier(i64) }
+
+fn cross(tonnes: i64) -> i64 ! Crossing {
+    if tonnes == 0 { raise TollUnpaid }
+    if tonnes > 40 { panic("bridge collapsed") }
+    tonnes
+}
+
+fn main() {
+    let light = cross(0) catch {
+        _ => -1,
+    }
+    println("{light}")
+    let heavy = cross(90) catch {
+        _ => -1,
+    }
+    println("{heavy}")
+}

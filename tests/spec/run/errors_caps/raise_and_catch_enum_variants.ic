@@ -1,0 +1,20 @@
+enum DoorError { Locked, Jammed(i64) } deriving Show
+
+fn open_door(id: i64) -> str ! DoorError {
+    if id == 2 { raise Locked }
+    if id == 3 { raise Jammed(40) }
+    "door {id} open"
+}
+
+fn describe(id: i64) -> str {
+    open_door(id) catch {
+        Locked => "door is locked",
+        Jammed(force) => "door needs force {force}",
+    }
+}
+
+fn main() {
+    println(describe(1))
+    println(describe(2))
+    println(describe(3))
+}

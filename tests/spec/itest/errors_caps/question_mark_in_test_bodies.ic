@@ -1,0 +1,34 @@
+//! tests: 3 passed, 0 failed
+struct Composite { divisor: i64 } deriving Show
+enum RangeError { TooSmall, TooLarge } deriving Show
+
+fn check_prime(n: i64) -> i64 ! Composite | RangeError {
+    if n < 2 { raise TooSmall }
+    if n > 100 { raise TooLarge }
+    var d = 2
+    while d * d <= n {
+        if n % d == 0 { raise Composite { divisor: d } }
+        d += 1
+    }
+    n
+}
+
+fn main() {}
+
+test "question mark unwraps a success" {
+    assert check_prime(13)? == 13
+}
+
+test "several question marks in one body" {
+    let a = check_prime(2)?
+    let b = check_prime(97)?
+    assert a + b == 99
+}
+
+test "errors can still be handled inside a test" {
+    let d = check_prime(91) catch {
+        Composite { divisor } => divisor,
+        e: RangeError => 0,
+    }
+    assert d == 7
+}

@@ -1,0 +1,10 @@
+fn warn(what: str) uses Console {
+    eprintln("warning: {what}")
+}
+
+fn main() {
+    println("before")
+    warn("low battery")
+    eprintln("still on stderr")
+    println("after")
+}

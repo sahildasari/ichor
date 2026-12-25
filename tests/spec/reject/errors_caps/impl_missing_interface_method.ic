@@ -1,0 +1,19 @@
+//! error: E0601
+interface Kettle {
+    fn fill(ml: i64)
+    fn boil() -> i64
+}
+
+struct Electric { ml: i64 }
+
+impl Kettle for Electric {
+    fn fill(inout self, ml: i64) { self.ml += ml }
+}
+
+fn main() {
+    var kettle = Electric { ml: 0 }
+    with Kettle = &kettle {
+        Kettle.fill(500)
+    }
+    println("{kettle.ml}")
+}

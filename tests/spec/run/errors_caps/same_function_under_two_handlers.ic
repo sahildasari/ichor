@@ -1,0 +1,30 @@
+interface Rounding { fn apply(cents: i64) -> i64 }
+
+struct Down { step: i64 }
+struct Up { step: i64 }
+
+impl Rounding for Down {
+    fn apply(self, cents: i64) -> i64 { cents - cents % self.step }
+}
+
+impl Rounding for Up {
+    fn apply(self, cents: i64) -> i64 {
+        let rest = cents % self.step
+        if rest == 0 { cents } else { cents + self.step - rest }
+    }
+}
+
+fn checkout(cents: i64) -> i64 uses Rounding {
+    Rounding.apply(cents + 99)
+}
+
+fn main() {
+    let down = Down { step: 5 }
+    let up = Up { step: 5 }
+    with Rounding = down {
+        println("{checkout(1234)}")
+    }
+    with Rounding = up {
+        println("{checkout(1234)}")
+    }
+}

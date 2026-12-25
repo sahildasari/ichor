@@ -1,0 +1,32 @@
+interface Hits { fn bump() }
+
+struct Meter { count: i64 }
+
+impl Hits for Meter {
+    fn bump(inout self) { self.count += 1 }
+}
+
+fn visit(pages: i64) uses Hits {
+    var left = pages
+    while left > 0 {
+        Hits.bump()
+        left -= 1
+    }
+}
+
+// No `uses` here: every call that needs Hits is inside the `with`.
+fn simulate(visitors: i64) -> i64 {
+    var meter = Meter { count: 0 }
+    with Hits = &meter {
+        var v = 0
+        while v < visitors {
+            visit(3)
+            v += 1
+        }
+    }
+    meter.count
+}
+
+fn main() {
+    println("{simulate(4)}")
+}

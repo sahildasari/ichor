@@ -1,0 +1,34 @@
+//! tests: 2 passed, 2 failed
+struct Sour { ph: i64 } deriving Show
+enum Bottling { CorkMissing, Overfilled(i64) } deriving Show
+
+fn taste(ph: i64) -> i64 ! Sour {
+    if ph < 3 { raise Sour { ph: ph } }
+    ph
+}
+
+fn bottle(ml: i64) -> i64 ! Sour | Bottling {
+    if ml == 0 { raise CorkMissing }
+    if ml > 750 { raise Overfilled(ml - 750) }
+    taste(ml / 100)?
+}
+
+fn main() {}
+
+test "good wine passes" {
+    assert taste(4)? == 4
+}
+
+test "a single-type error fails the test" {
+    let ph = taste(2)?
+    assert ph == 2
+}
+
+test "an error from a larger set fails the test" {
+    let ph = bottle(800)?
+    assert ph == 8
+}
+
+test "the runner keeps going afterwards" {
+    assert bottle(700)? == 7
+}

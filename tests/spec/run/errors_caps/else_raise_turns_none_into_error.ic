@@ -1,0 +1,20 @@
+struct UnknownPlanet { name: str } deriving Show
+
+fn moons(planet: str) -> i64 ! UnknownPlanet {
+    var table: Map<str, i64> = Map.new()
+    table["earth"] = 1
+    table["mars"] = 2
+    table.get(planet) else raise UnknownPlanet { name: planet.clone() }
+}
+
+fn main() {
+    let a = moons("mars") else -1
+    println("{a}")
+    let b = moons("vulcan") catch {
+        e: UnknownPlanet => {
+            println("no planet called {e.name}")
+            0
+        }
+    }
+    println("{b}")
+}

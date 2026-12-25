@@ -1,0 +1,4 @@
+pumped 190
+pump problem: PumpOffline { pump: 0 }
+fuel problem: WrongGrade(85)
+fuel problem: TankEmpty

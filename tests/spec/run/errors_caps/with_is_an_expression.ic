@@ -1,0 +1,21 @@
+interface Scale { fn factor() -> i64 }
+
+struct Fixed { by: i64 }
+
+impl Scale for Fixed {
+    fn factor(self) -> i64 { self.by }
+}
+
+fn fixed(by: i64) -> Fixed { Fixed { by: by } }
+
+fn enlarge(n: i64) -> i64 uses Scale { n * Scale.factor() }
+
+fn main() {
+    let big = with Scale = fixed(4) { enlarge(5) + 1 }
+    println("{big}")
+    let label = with Scale = fixed(10) {
+        let n = enlarge(7)
+        "scaled to {n}"
+    }
+    println(label)
+}

@@ -1,0 +1,12 @@
+//! error: E0501 @10
+struct Offline { host: i64 }
+
+fn ping(host: i64) -> i64 ! Offline {
+    if host == 0 { raise Offline { host: host } }
+    host * 3
+}
+
+fn main() {
+    let ms = ping(4)?
+    println("{ms}")
+}
