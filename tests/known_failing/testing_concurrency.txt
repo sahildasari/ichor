@@ -47,4 +47,4 @@ tests/spec/run/testing_concurrency/spawn_block_captures_a_copy.ic  # not impleme
 tests/spec/run/testing_concurrency/spawn_in_a_loop.ic  # not implemented yet: the `Atomic` type
 tests/spec/run/testing_concurrency/spawned_block_finishes_before_group_returns.ic  # not implemented yet: `group` blocks
 tests/spec/run/testing_concurrency/tasks_borrow_a_shared_list.ic  # not implemented yet: `gather` blocks
-tests/spec/reject/testing_concurrency/prop_parameter_is_a_channel.ic  # not implemented yet: property tests
+tests/spec/reject/testing_concurrency/prop_parameter_is_a_channel.ic  # not implemented yet: the `Channel` type (E0999 today; E0701 once it exists)
