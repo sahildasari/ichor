@@ -928,7 +928,7 @@ static void test_float_generation(void)
     bool tiny = false, denorm = false, huge = false, neg = false, frac = false;
     bool fpz = false, fnz = false, fone = false, finf = false, fnan = false;
     bool ftiny = false, fdenorm = false, fhuge = false;
-    int integers = 0;
+    int integers = 0, negatives = 0;
 
     for (i = 0; i < 30000; i++) {
         double d, df;
@@ -955,6 +955,7 @@ static void test_float_generation(void)
             if (d == DBL_TRUE_MIN) denorm = true;
             if (d == DBL_MAX || d == -DBL_MAX) huge = true;
             if (d < 0) neg = true;
+            if (signbit(d)) negatives++;
             if (isfinite(d) && !is_integral(d)) frac = true;
             if (is_integral(d)) integers++;
         }
@@ -976,6 +977,7 @@ static void test_float_generation(void)
     CHECK(pz && nz && one && pinf && ninf && nan_ && tiny && denorm && huge && neg && frac);
     CHECK(fpz && fnz && fone && finf && fnan && ftiny && fdenorm && fhuge);
     CHECK_MSG(integers > 6000 && integers < 21000, "integer-valued: %d of 30000", integers);
+    CHECK_MSG(negatives > 13000 && negatives < 16000, "negative: %d of 30000", negatives);
     ic_tape_free(&t);
 }
 
