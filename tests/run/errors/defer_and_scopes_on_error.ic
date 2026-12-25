@@ -1,0 +1,40 @@
+// Every early exit through `raise` and `?` leaves the scopes it is in: defers run innermost
+// first, also from inside loops, matches and nested blocks.
+struct Stop { at: i64 } deriving Show
+
+fn check(n: i64) -> i64 ! Stop {
+    if n == 3 { raise Stop { at: n } }
+    n
+}
+
+fn walk(limit: i64) -> i64 ! Stop uses Console {
+    defer println("walk done")
+    var total = 0
+    for i in 0..limit {
+        defer println("  step {i} done")
+        {
+            defer println("    inner {i}")
+            total += check(i)?
+        }
+    }
+    total
+}
+
+fn pick(n: i64) -> str ! Stop uses Console {
+    defer println("pick done")
+    match n {
+        0 => {
+            defer println("  arm zero")
+            raise Stop { at: 0 }
+        }
+        _ => "picked {check(n)?}",
+    }
+}
+
+fn main() {
+    println(walk(2) else -1)
+    println(walk(5) catch { Stop { at } => -at })
+    println(pick(0) else "stopped")
+    println(pick(1) else "stopped")
+    println(pick(3) else "stopped")
+}

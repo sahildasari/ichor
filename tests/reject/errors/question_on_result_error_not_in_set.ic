@@ -1,0 +1,10 @@
+//! error: E0501 @7
+struct A {}
+struct B {}
+
+fn f(r: Result<i64, B>) -> i64 ! A {
+    // the `Err` type must be in the error set
+    r?
+}
+
+fn main() {}

@@ -167,6 +167,9 @@ export function itemValue(cx: Checker, item: ItemInfo, name: string, span: Span,
     case "alias":
       cx.error("E0301", `\`${name}\` is a type, not a value`, span);
       return cx.errorExpr(span);
+    case "interface":
+      cx.error("E0301", `\`${name}\` is an interface, not a value`, span, `call its methods as \`${name}.method(..)\``);
+      return cx.errorExpr(span);
   }
 }
 

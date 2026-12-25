@@ -15,6 +15,7 @@
 // argument; which body runs is decided per instance in the emitter (traits.ts
 // `resolveTraitCall`), so the same node works in generic code (`T: Trait`) and on concrete types.
 
+import { resolveInterface } from "./check_caps.ts";
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
@@ -199,10 +200,9 @@ export function declareImpls(d: Decls): void {
     const trait = lookupTrait(cx, traitRef);
     if (trait === null) {
       const name = typeExprName(traitRef);
-      // HOOK(errors+capabilities): `impl Interface for Type` lands here until interfaces exist.
-      if (HOST_CAPS.has(name) || mod.ast.items.some((i) => i.kind === "Interface" && i.name.name === name)) {
-        cx.diags.unimplemented("interface impls", traitRef.span);
-      } else if (name === "Copy" || name === "Arbitrary") {
+      // `impl Interface for Type` is handled by `Decls.signatures` (check_decl.ts)
+      if (resolveInterface(cx, traitRef, true) !== null) continue;
+      if (name === "Copy" || name === "Arbitrary") {
         cx.diags.unimplemented(`hand-written impls of \`${name}\` (use \`deriving ${name}\`)`, traitRef.span);
       } else cx.error("E0201", `unknown trait \`${name}\``, traitRef.span);
       continue;

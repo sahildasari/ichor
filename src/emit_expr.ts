@@ -24,6 +24,8 @@ import type { BuiltinEmitCx } from "./builtins.ts";
 import { emitClosure, emitFnRef, emitCallValue } from "./emit_closure.ts";
 import { operatorFn } from "./emit_traits.ts";
 import { Taken, takeNow, emitScrut, takeScrut, ownPattern, dropValue, needsDrop } from "./emit_own.ts";
+import { callString, emitFallibleReturn, emitRaise, emitQuestion, emitCatch, emitTry } from "./emit_errors.ts";
+import { emitIfaceCall, emitWith } from "./emit_caps.ts";
 
 type Handler<K extends TExpr["kind"]> = (f: FnGen, e: Extract<TExpr, { kind: K }>) => string;
 type Handlers = { [K in TExpr["kind"]]: Handler<K> };
@@ -668,11 +670,7 @@ const EMIT: Handlers = {
   },
 
   Call(f, e) {
-    const name = f.g.fnName(e.fn, e.typeArgs);
-    const args = emitArgs(f, e.args, true);
-    // prelude functions take the location to report panics at
-    if (f.g.takesCallerLoc(e.fn, e.typeArgs)) args.push(f.loc(e.span));
-    const call = `${name}(${args.join(", ")})`;
+    const call = callString(f, e);
     if (isUnitLike(e.type)) {
       f.line(`${call};`);
       return "0";
@@ -929,6 +927,7 @@ const EMIT: Handlers = {
   },
 
   Return(f, e) {
+    if (f.errs.length > 0) return emitFallibleReturn(f, e);
     if (e.value !== null && !isUnitLike(f.ret)) {
       // the value is computed before the scopes are left (defers run after it)
       // (the value is taken first, so leaving the scopes does not destroy it)
@@ -956,4 +955,12 @@ const EMIT: Handlers = {
   Error(_f, e) {
     return ice("an erroneous expression reached code generation", e.span);
   },
+
+  // errors (emit_errors.ts) and capabilities (emit_caps.ts)
+  Raise: (f, e) => emitRaise(f, e),
+  Question: (f, e) => emitQuestion(f, e),
+  Catch: (f, e) => emitCatch(f, e),
+  Try: (f, e) => emitTry(f, e),
+  IfaceCall: (f, e) => emitIfaceCall(f, e),
+  With: (f, e) => emitWith(f, e),
 };

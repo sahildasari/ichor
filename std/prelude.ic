@@ -505,3 +505,260 @@ impl<K: Hash + Eq, V> Map<K, V> {
 impl<T: Hash + Eq> Set<T> {
     fn is_empty(self) -> bool { self.len() == 0 }
 }
+
+// ---------------------------------------------------------------- fallible library functions
+
+// `T.parse(s)` for every numeric type `T`.
+fn __parse_num<T: Num>(s: str) -> T ! ParseError {
+    T.__parse(s) else raise ParseError { text: s.clone() }
+}
+
+impl str {
+    fn from_utf8(bs: List<u8>) -> str ! ParseError {
+        str.__from_utf8(bs) else raise ParseError { text: "invalid UTF-8" }
+    }
+}
+
+// ---------------------------------------------------------------- host interfaces (SPEC.md §9)
+
+pub interface Console {
+    fn print(s: str)
+    fn println(s: str)
+    fn eprintln(s: str)
+    fn read_line() -> str?
+}
+
+pub interface Fs {
+    fn read(path: str) -> str ! IoError
+    fn write(path: str, data: str) ! IoError
+    fn append(path: str, data: str) ! IoError
+    fn exists(path: str) -> bool
+    fn remove(path: str) ! IoError
+    fn list(path: str) -> List<str> ! IoError
+}
+
+pub interface Clock {
+    fn now_ms() -> u64
+    fn sleep(ms: u64)
+}
+
+pub interface Env {
+    fn args() -> List<str>
+    fn get(name: str) -> str?
+}
+
+pub interface Random {
+    fn next_u64() -> u64
+}
+
+// The real implementations: the handlers `main` starts with (and `Console` in tests, where
+// the runtime captures the output).
+
+struct HostConsole
+struct HostFs
+struct HostClock
+struct HostEnv
+struct HostRandom
+
+impl Console for HostConsole {
+    fn print(self, s: str) { __console_print(s) }
+    fn println(self, s: str) { __console_println(s) }
+    fn eprintln(self, s: str) { __console_eprintln(s) }
+    fn read_line(self) -> str? { __console_read_line() }
+}
+
+impl Fs for HostFs {
+    fn read(self, path: str) -> str ! IoError {
+        var reason = ""
+        __fs_read(path, &reason) else raise IoError { path: path.clone(), reason: reason }
+    }
+
+    fn write(self, path: str, data: str) ! IoError {
+        var reason = ""
+        if !__fs_write(path, data, &reason) { raise IoError { path: path.clone(), reason: reason } }
+    }
+
+    fn append(self, path: str, data: str) ! IoError {
+        var reason = ""
+        if !__fs_append(path, data, &reason) { raise IoError { path: path.clone(), reason: reason } }
+    }
+
+    fn exists(self, path: str) -> bool { __fs_exists(path) }
+
+    fn remove(self, path: str) ! IoError {
+        var reason = ""
+        if !__fs_remove(path, &reason) { raise IoError { path: path.clone(), reason: reason } }
+    }
+
+    fn list(self, path: str) -> List<str> ! IoError {
+        var reason = ""
+        __fs_list(path, &reason) else raise IoError { path: path.clone(), reason: reason }
+    }
+}
+
+impl Clock for HostClock {
+    fn now_ms(self) -> u64 { __clock_now_ms() }
+    fn sleep(self, ms: u64) { __clock_sleep(ms) }
+}
+
+impl Env for HostEnv {
+    fn args(self) -> List<str> { __env_args() }
+    fn get(self, name: str) -> str? { __env_get(name) }
+}
+
+impl Random for HostRandom {
+    fn next_u64(self) -> u64 { __random_next_u64() }
+}
+
+// ---------------------------------------------------------------- test doubles (SPEC.md §9)
+
+// A console that records what is written and replays prepared input lines.
+pub struct BufferConsole {
+    out: str,
+    err: str,
+    input: List<str>,
+    next: u64,
+}
+
+impl BufferConsole {
+    fn new() -> BufferConsole {
+        BufferConsole { out: "", err: "", input: List.new(), next: 0 }
+    }
+
+    // A console whose `read_line` yields these lines, then `None`.
+    fn with_input(lines: List<str>) -> BufferConsole {
+        BufferConsole { out: "", err: "", input: lines.clone(), next: 0 }
+    }
+
+    fn push_input(inout self, line: str) { self.input.push(line.clone()) }
+
+    // Everything written with `print` and `println`.
+    fn output(self) -> str { self.out.clone() }
+
+    // Everything written with `eprintln`.
+    fn errors(self) -> str { self.err.clone() }
+}
+
+impl Console for BufferConsole {
+    fn print(inout self, s: str) { self.out.push(s) }
+
+    fn println(inout self, s: str) {
+        self.out.push(s)
+        self.out.push("\n")
+    }
+
+    fn eprintln(inout self, s: str) {
+        self.err.push(s)
+        self.err.push("\n")
+    }
+
+    fn read_line(inout self) -> str? {
+        if self.next >= self.input.len() { return None }
+        self.next += 1
+        Some(self.input[self.next - 1].clone())
+    }
+}
+
+// A file system held in memory: a flat map from path to contents.
+pub struct MemFs {
+    files: Map<str, str>,
+}
+
+impl MemFs {
+    fn new() -> MemFs { MemFs { files: Map.new() } }
+}
+
+impl Fs for MemFs {
+    fn read(self, path: str) -> str ! IoError {
+        self.files.get(path) else raise IoError { path: path.clone(), reason: "no such file" }
+    }
+
+    fn write(inout self, path: str, data: str) ! IoError {
+        self.files[path.clone()] = data.clone()
+    }
+
+    fn append(inout self, path: str, data: str) ! IoError {
+        if self.files.has(path) {
+            self.files[path].push(data)
+        } else {
+            self.files[path.clone()] = data.clone()
+        }
+    }
+
+    fn exists(self, path: str) -> bool { self.files.has(path) }
+
+    fn remove(inout self, path: str) ! IoError {
+        if !self.files.has(path) { raise IoError { path: path.clone(), reason: "no such file" } }
+        self.files.remove(path)
+    }
+
+    // The files whose path starts with `path` followed by `/` (every file for `""`), in the
+    // order they were first written.
+    fn list(self, path: str) -> List<str> ! IoError {
+        var out: List<str> = List.new()
+        for (name, _) in self.files {
+            if path.is_empty() {
+                out.push(name.clone())
+            } else if name.starts_with(path) && name.len() > path.len() && name.byte(path.len()) == 47 {
+                out.push(name.slice(path.len() + 1, name.len()))
+            }
+        }
+        out
+    }
+}
+
+// A clock with virtual time: `sleep` advances it at once.
+pub struct FakeClock {
+    now: u64,
+}
+
+impl FakeClock {
+    fn new() -> FakeClock { FakeClock { now: 0 } }
+
+    fn at(ms: u64) -> FakeClock { FakeClock { now: ms } }
+
+    fn advance(inout self, ms: u64) { self.now += ms }
+}
+
+impl Clock for FakeClock {
+    fn now_ms(self) -> u64 { self.now }
+    fn sleep(inout self, ms: u64) { self.now += ms }
+}
+
+// An environment with no arguments and no variables until some are set.
+pub struct FakeEnv {
+    argv: List<str>,
+    vars: Map<str, str>,
+}
+
+impl FakeEnv {
+    fn new() -> FakeEnv { FakeEnv { argv: List.new(), vars: Map.new() } }
+
+    fn set(inout self, name: str, value: str) { self.vars[name.clone()] = value.clone() }
+
+    fn set_args(inout self, args: List<str>) { self.argv = args.clone() }
+}
+
+impl Env for FakeEnv {
+    fn args(self) -> List<str> { self.argv.clone() }
+    fn get(self, name: str) -> str? { self.vars.get(name) }
+}
+
+// A deterministic generator (splitmix64): the same seed gives the same sequence.
+pub struct SeededRandom {
+    state: u64,
+}
+
+impl SeededRandom {
+    fn new(seed: u64) -> SeededRandom { SeededRandom { state: seed } }
+}
+
+impl Random for SeededRandom {
+    fn next_u64(inout self) -> u64 {
+        self.state = self.state +% 0x9e3779b97f4a7c15
+        var z = self.state
+        z = (z ^ (z >> 30)) *% 0xbf58476d1ce4e5b9
+        z = (z ^ (z >> 27)) *% 0x94d049bb133111eb
+        z ^ (z >> 31)
+    }
+}

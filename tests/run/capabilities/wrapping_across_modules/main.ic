@@ -1,0 +1,71 @@
+// Interfaces and handlers from another module; a wrapping handler that uses two outer
+// handlers; `uses` on methods and generic functions; nested and by-value `with`.
+import m.svc
+import m.svc.{Store, Missing}
+
+struct Mem { data: Map<str, str> }
+impl Store for Mem {
+    fn load(self, key: str) -> str ! Missing {
+        self.data.get(key) else raise Missing { what: key.clone() }
+    }
+    fn save(inout self, key: str, own value: str) { self.data[key.clone()] = value }
+    fn bump(self, inout n: i64) { n += 1 }
+}
+
+// logs every access through the Log in scope where it is installed, and forwards to the outer Store
+struct Logged { hits: i64 }
+impl Store for Logged {
+    fn load(inout self, key: str) -> str ! Missing uses Store, svc.Log {
+        self.hits += 1
+        svc.Log.note("load {key}")
+        Store.load(key)?
+    }
+    fn save(inout self, key: str, own value: str) uses Store, svc.Log {
+        svc.audit("save {key}")
+        Store.save(key, value)
+    }
+    fn bump(self, inout n: i64) uses Store { Store.bump(&n); Store.bump(&n) }
+}
+
+fn get_or<T: Show>(key: str, own fallback: T) -> str uses Store {
+    Store.load(key) else "{fallback}"
+}
+
+struct Counter { n: i64 }
+impl Counter {
+    fn tick(inout self) -> i64 uses Store {
+        Store.bump(&self.n)
+        self.n
+    }
+}
+
+fn main() {
+    var mem = Mem { data: Map.new() }
+    var log = svc.new_log()
+    var c = Counter { n: 0 }
+    let hits = with Store = &mem, svc.Log = &log {
+        Store.save("a", "1")
+        println(get_or("a", 0))
+        println(get_or("zz", 99))
+        var wrapped = Logged { hits: 0 }
+        with Store = &wrapped {
+            Store.save("b", "2")
+            println(get_or("b", 'x'))
+            println(get_or("nope", 'x'))
+            println(c.tick())
+            with Store = Logged { hits: 100 } {
+                println(c.tick())
+                println(Store.load("a") else "?")
+            }
+        }
+        println(c.tick())
+        wrapped.hits
+    }
+    println("hits {hits} logged {log.lines.len()}")
+    for l in log.lines { println(l) }
+    println(mem.data.len())
+    with svc.Log = svc.new_log() {
+        svc.audit("x")
+        println(svc.Log.count())
+    }
+}

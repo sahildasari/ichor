@@ -1,0 +1,15 @@
+//! panic: integer overflow
+struct Soft {} deriving Show
+
+fn f(n: i64) -> i64 ! Soft {
+    if n < 0 { raise Soft {} }
+    n
+}
+
+fn g() -> i64 ! Soft {
+    f(9223372036854775807)? + f(1)?
+}
+
+fn main() {
+    println(g() else 0)
+}

@@ -1,0 +1,8 @@
+//! error: E0601 @5
+interface Store { fn put(own v: str) }
+struct Mem { s: str }
+impl Store for Mem {
+    fn put(inout self, v: str) { self.s = v.clone() }
+}
+
+fn main() {}

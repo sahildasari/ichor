@@ -1,0 +1,4 @@
+//! error: E0502 @3
+fn main() {
+    let n = i64.parse("12")
+}

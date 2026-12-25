@@ -1,0 +1,7 @@
+//! error: E0201 @4
+// the real console is reachable only through the `Console` handler in scope
+fn sneaky() {
+    __console_println("no capability needed?")
+}
+
+fn main() {}

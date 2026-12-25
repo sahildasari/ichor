@@ -1,0 +1,78 @@
+// `with` as an expression, several handlers at once, shadowing, early exits out of a `with`,
+// by-value handlers that are modified through `inout self` methods.
+interface Counter {
+    fn next() -> i64
+}
+
+interface Label {
+    fn text() -> str
+}
+
+struct Up { n: i64 }
+impl Counter for Up {
+    fn next(inout self) -> i64 {
+        self.n += 1
+        self.n
+    }
+}
+
+struct Fixed { n: i64 }
+impl Counter for Fixed {
+    fn next(self) -> i64 { self.n }
+}
+
+struct Name { s: str }
+impl Label for Name {
+    fn text(self) -> str { self.s.clone() }
+}
+
+fn tagged() -> str uses Counter, Label {
+    "{Label.text()}#{Counter.next()}"
+}
+
+fn first_over(limit: i64) -> i64 {
+    with Counter = Up { n: 0 } {
+        loop {
+            let n = Counter.next()
+            if n * n > limit { return n }
+        }
+    }
+}
+
+fn count_to(limit: i64) -> i64 {
+    var seen = 0
+    var up = Up { n: 0 }
+    for _ in 0..100 {
+        with Counter = &up {
+            if Counter.next() > limit { break }
+            seen += 1
+        }
+    }
+    seen + up.n
+}
+
+fn main() {
+    let a = with Counter = Up { n: 10 }, Label = Name { s: "a" } {
+        let x = tagged()
+        let y = tagged()
+        "{x} {y}"
+    }
+    println(a)
+    var up = Up { n: 0 }
+    with Counter = &up, Label = Name { s: "outer" } {
+        println(tagged())
+        with Counter = Fixed { n: 99 } {
+            println(tagged())
+            with Label = Name { s: "inner" } { println(tagged()) }
+            println(tagged())
+        }
+        println(tagged())
+    }
+    println(up.n)
+    println(first_over(50))
+    println(count_to(3))
+    // the value of a `with` block may be unit, or unused
+    with Label = Name { s: "unused" } { Label.text() }
+    let n = with Counter = Fixed { n: 7 } { Counter.next() } + 1
+    println(n)
+}

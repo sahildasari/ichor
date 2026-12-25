@@ -1,0 +1,11 @@
+//! error: E0510 @6
+interface Store { fn get() -> i64 }
+struct Loud { n: i64 }
+impl Store for Loud {
+    fn get(self) -> i64 {
+        println("getting")
+        self.n
+    }
+}
+
+fn main() {}

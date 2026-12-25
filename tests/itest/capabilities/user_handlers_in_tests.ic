@@ -1,0 +1,69 @@
+//! tests: 3 passed, 0 failed
+interface Mailer {
+    fn send(to: str, body: str) ! Bounced
+    fn sent() -> u64
+}
+
+struct Bounced { to: str } deriving Show, Eq
+
+struct Outbox { letters: List<str>, blocked: str }
+
+impl Mailer for Outbox {
+    fn send(inout self, to: str, body: str) ! Bounced {
+        if to == self.blocked { raise Bounced { to: to.clone() } }
+        self.letters.push("{to}: {body}")
+    }
+    fn sent(self) -> u64 { self.letters.len() }
+}
+
+// Counts every attempt, then passes it on to the Mailer installed outside.
+struct Metered { attempts: u64 }
+
+impl Mailer for Metered {
+    fn send(inout self, to: str, body: str) ! Bounced uses Mailer {
+        self.attempts += 1
+        Mailer.send(to, body)?
+    }
+    fn sent(self) -> u64 uses Mailer { Mailer.sent() }
+}
+
+fn notify(people: List<str>) -> u64 uses Mailer {
+    var failed: u64 = 0
+    for p in people {
+        Mailer.send(p, "hello") else { failed += 1 }
+    }
+    failed
+}
+
+fn outbox() -> Outbox { Outbox { letters: List.new(), blocked: "mallory" } }
+
+fn main() {}
+
+test "letters land in the outbox" {
+    var box = outbox()
+    let failed = with Mailer = &box { notify(["alice", "bob"]) }
+    assert failed == 0
+    assert box.letters == ["alice: hello", "bob: hello"]
+}
+
+test "a bounce is an error value" {
+    var box = outbox()
+    with Mailer = &box {
+        assert notify(["mallory", "carol"]) == 1
+        assert (try Mailer.send("mallory", "again")) == Err(Bounced { to: "mallory" })
+        assert Mailer.sent() == 1
+    }
+}
+
+test "a wrapping handler forwards to the outer one" {
+    var box = outbox()
+    var meter = Metered { attempts: 0 }
+    with Mailer = &box {
+        with Mailer = &meter {
+            assert notify(["alice", "mallory", "bob"]) == 1
+            assert Mailer.sent() == 2
+        }
+    }
+    assert meter.attempts == 3
+    assert box.letters.len() == 2
+}

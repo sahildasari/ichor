@@ -1,0 +1,12 @@
+//! error: E0501 @9
+struct A {}
+struct B {}
+
+fn inner() -> i64 ! A | B { 1 }
+
+fn outer() -> i64 ! A {
+    // `B` is not in the set of `outer`
+    inner()? + 1
+}
+
+fn main() {}

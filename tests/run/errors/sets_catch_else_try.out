@@ -1,0 +1,19 @@
+a
+b7
+e2 two
+ok 3!
+5
+xcaught
+1.5
+fallback
+wild
+Some(8) None
+Ok(1) Err(E2 { msg: neg })
+early done 5
+55
+early done -5
+0
+early done 3
+3
+Err(Wrap { v: 1 })
+13

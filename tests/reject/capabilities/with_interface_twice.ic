@@ -1,0 +1,6 @@
+//! error: E0202 @6
+interface Store { fn get() -> i64 }
+struct Mem { n: i64 }
+impl Store for Mem { fn get(self) -> i64 { self.n } }
+
+fn main() { with Store = Mem { n: 1 }, Store = Mem { n: 2 } { println(Store.get()) } }

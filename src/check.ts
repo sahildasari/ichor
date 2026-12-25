@@ -16,7 +16,9 @@ import { Diagnostics, ice } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { TExpr, TStmt, LocalVar } from "./tast.ts";
 import { isPlace, placeRoot } from "./tast.ts";
-import type { Type, FnInfo, ModuleInfo, Program, TestInfo, TypeVar, TypeParam, ItemInfo, AliasInfo, BuiltinTrait, Lang, TraitInfo } from "./types.ts";
+import type { Type, FnInfo, ModuleInfo, Program, TestInfo, TypeVar, TypeParam, ItemInfo, AliasInfo, BuiltinTrait, Lang, TraitInfo, InterfaceInfo } from "./types.ts";
+import { requireCapability } from "./check_caps.ts";
+import { rejectUnhandled } from "./check_errors.ts";
 import {
   prune, unify, tryUnify, typeStr, I64, F64, ERROR, UNIT, intMin, intMax, freshVar, hasTrait, containsVar,
 } from "./types.ts";
@@ -27,6 +29,8 @@ import { exprHandlers as unimplHandlers } from "./check_unimpl.ts";
 import { exprHandlers as closureHandlers } from "./check_closure.ts";
 import { exprHandlers as iterHandlers } from "./check_iter.ts";
 import { implementsTrait } from "./traits.ts";
+import { exprHandlers as errorHandlers } from "./check_errors.ts";
+import { exprHandlers as capHandlers } from "./check_caps.ts";
 import { stmtHandlers } from "./check_stmt.ts";
 import { resolveType } from "./check_types.ts";
 import { checkOwnership } from "./own.ts";
@@ -43,14 +47,20 @@ export type ExprHandlers = { [K in A.Expr["kind"]]?: ExprHandler<K> };
 export type StmtHandler<K extends A.Stmt["kind"]> = (cx: Checker, s: Extract<A.Stmt, { kind: K }>) => TStmt | null;
 export type StmtHandlers = { [K in A.Stmt["kind"]]?: StmtHandler<K> };
 
-const EXPR_HANDLERS: ExprHandlers = {
-  ...basicHandlers,
-  ...callHandlers,
-  ...controlHandlers,
-  ...unimplHandlers,
-  ...closureHandlers,
-  ...iterHandlers,
-};
+// built on first use: the handler modules and this one import each other
+let exprHandlerTable: ExprHandlers | null = null;
+function exprHandlers(): ExprHandlers {
+  return (exprHandlerTable ??= {
+    ...basicHandlers,
+    ...callHandlers,
+    ...controlHandlers,
+    ...unimplHandlers,
+    ...errorHandlers,
+    ...capHandlers,
+    ...closureHandlers,
+    ...iterHandlers,
+  });
+}
 
 export interface Scope {
   vars: Map<string, LocalVar>;
@@ -72,11 +82,21 @@ export interface BodyCx {
   loops: LoopCx[];
   /** the type named by `Self` here, if any */
   selfType: Type | null;
-  /** capabilities usable here: the `uses` clause; every host one in `main`; `Console` in tests */
-  caps: Set<string>;
+  /**
+   * The capability context (SPEC.md §9): the interfaces usable here. The `uses` clause; every
+   * host one in `main`; `Console` in tests; `with` checks its body under a larger set. Treat the
+   * set as a value: replace it, never mutate it (see check_caps.ts `withCaps`).
+   */
+  caps: ReadonlySet<InterfaceInfo>;
+  /** set while checking an escaping closure: any capability use is E0512 instead of E0510 */
+  capsEscaping?: boolean;
+  /** the error set `raise` and `?` propagate into (SPEC.md §8); absent: none */
+  errors?: Type[];
+  /** `test` / `prop` bodies: `?` and `raise` accept any error type, an error fails the test */
+  anyError?: boolean;
   /**
    * Set while checking the body of a closure literal (check_closure.ts). An escaping closure
-   * has no capabilities of its own: using one inside it is E0512 rather than E0510.
+   * has no capabilities of its own (`capsEscaping` is set with it).
    */
   closure?: { escaping: boolean };
 }
@@ -134,20 +154,17 @@ export class Checker {
 
   /** Reports E0999 and returns an error node so checking can go on. */
   /** E0510 unless the body being checked may use capability `cap` (SPEC.md §9). */
-  requireCap(cap: string, what: string, span: Span): void {
-    const body = this.body;
-    if (body === null || body.caps.has(cap)) return;
-    if (body.closure?.escaping) {
-      this.error(
-        "E0512",
-        `${what} needs the \`${cap}\` capability, which an escaping closure cannot use`,
-        span,
-        "a closure that is stored, returned or passed to an `own` parameter may outlive the handler",
-      );
-      return;
-    }
-    const where = body.fn ? `add \`uses ${cap}\` to \`fn ${body.fn.name}\`` : `tests may only use \`Console\``;
-    this.error("E0510", `${what} needs the \`${cap}\` capability`, span, where);
+  requireCap(cap: InterfaceInfo | string, what: string, span: Span): void {
+    requireCapability(this, cap, what, span);
+  }
+
+  /** the expression that is allowed to be a fallible operand: the operand of `?`, `else`, `catch`, `try` */
+  fallibleOk: A.Expr | null = null;
+
+  /** Checks the operand of `?` / `else` / `catch` / `try`, which may be a fallible call. */
+  checkOperand(e: A.Expr, expected: Type | null = null): TExpr {
+    this.fallibleOk = e;
+    return this.checkExpr(e, expected);
   }
 
   unimpl(feature: string, span: Span): TExpr {
@@ -388,9 +405,13 @@ export class Checker {
    * branches need not agree and block-like expressions get type `()` (or `Never`).
    */
   checkExpr(e: A.Expr, expected: Type | null = null, discard = false): TExpr {
-    const h = EXPR_HANDLERS[e.kind] as ExprHandler<A.Expr["kind"]> | undefined;
+    const h = exprHandlers()[e.kind] as ExprHandler<A.Expr["kind"]> | undefined;
     if (!h) return ice(`no checker for expression kind ${e.kind}`, e.span);
-    return h(this, e, expected, discard);
+    const operand = this.fallibleOk === e;
+    this.fallibleOk = null;
+    const te = h(this, e, expected, discard);
+    // a fallible result that is neither propagated nor handled (E0502)
+    return operand ? te : rejectUnhandled(this, te);
   }
 
   /** Checks an expression that must have type `expected` (E0301 otherwise). */

@@ -1,0 +1,6 @@
+//! error: E0201 @3
+fn sneaky() {
+    with Console = HostConsole {} { println("no capability needed?") }
+}
+
+fn main() {}

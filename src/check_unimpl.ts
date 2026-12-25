@@ -6,11 +6,6 @@
 import type { ExprHandlers } from "./check.ts";
 
 export const exprHandlers: ExprHandlers = {
-  Question: (cx, e) => cx.unimpl("error propagation (`?`)", e.span),
-  Try: (cx, e) => cx.unimpl("`try` expressions", e.span),
-  Catch: (cx, e) => cx.unimpl("`catch` expressions", e.span),
-  Raise: (cx, e) => cx.unimpl("`raise`", e.span),
-  With: (cx, e) => cx.unimpl("`with` handlers", e.span),
   Group: (cx, e) => cx.unimpl("`group` blocks", e.span),
   Spawn: (cx, e) => cx.unimpl("`spawn`", e.span),
   Gather: (cx, e) => cx.unimpl("`gather` blocks", e.span),

@@ -1,0 +1,9 @@
+//! error: E0511 @8
+interface Store { fn get() -> i64 }
+struct Mem { n: i64 }
+struct Other { n: i64 }
+impl Store for Mem { fn get(self) -> i64 { self.n } }
+
+fn main() {
+    with Store = Other { n: 1 } { println(Store.get()) }
+}

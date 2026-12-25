@@ -1,0 +1,6 @@
+//! error: E0301 @5
+fn f() -> i64 { 1 }
+
+fn main() {
+    let x = f() catch { _ => 0 }
+}

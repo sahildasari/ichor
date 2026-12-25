@@ -13,7 +13,15 @@ import { placePath, pathsOverlap, childExprs } from "./tast.ts";
 /** "read": the place may be read but not modified; "exclusive": it may not be used at all. */
 export type FreezeMode = "read" | "exclusive";
 
-export function checkFrozen(cx: Checker, body: TExpr, frozen: PlacePath, mode: FreezeMode, source: A.Expr): void {
+export function checkFrozen(
+  cx: Checker,
+  body: TExpr,
+  frozen: PlacePath,
+  mode: FreezeMode,
+  source: A.Expr,
+  /** why an exclusively frozen place cannot be used (default: a `for .. in &xs` loop) */
+  why: string | null = null,
+): void {
   const name = source.span.file.text.slice(source.span.start, source.span.end);
   const visit = (e: TExpr, writes: boolean): void => {
     const place = placePath(e);
@@ -21,11 +29,13 @@ export function checkFrozen(cx: Checker, body: TExpr, frozen: PlacePath, mode: F
       if (pathsOverlap(place, frozen) && (writes || mode === "exclusive")) {
         cx.error(
           "E0411",
-          mode === "exclusive"
+          why !== null
+            ? `cannot use \`${name}\` here: ${why}`
+            : mode === "exclusive"
             ? `cannot use \`${name}\` here: the enclosing \`for\` loop is iterating over it mutably`
             : `cannot modify \`${name}\` here: the enclosing \`for\` loop is iterating over it`,
           e.span,
-          "frozen by the loop",
+          why !== null ? "frozen by `with`" : "frozen by the loop",
         );
       }
       // index expressions inside the place are ordinary reads
@@ -39,6 +49,7 @@ export function checkFrozen(cx: Checker, body: TExpr, frozen: PlacePath, mode: F
     switch (e.kind) {
       case "Call":
       case "Builtin":
+      case "IfaceCall":
         for (const a of e.args) visit(a.expr, a.mode === "inout");
         return;
       case "Block":

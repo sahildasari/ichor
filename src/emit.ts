@@ -26,6 +26,8 @@ import { emitBlockInto } from "./emit_expr.ts";
 import { DeriveGen } from "./emit_derive.ts";
 import { resolveTraitCall } from "./traits.ts";
 import { ownLocal } from "./emit_own.ts";
+import { errsOfFn, resultCType, emitFallibleBody, emitEntry } from "./emit_errors.ts";
+import { evidenceParams, bindFnEvidence, hostEvidence } from "./emit_caps.ts";
 
 export interface EmitOptions {
   /** "program": call `main`; "test": run the `test` blocks */
@@ -124,12 +126,16 @@ export class CGen {
   }
 
   private signature(inst: FnInstance, body: FnBody): string {
-    const ret = this.retType(body.ret);
+    // a function with an error set returns a tagged result (emit_errors.ts)
+    const errs = errsOfFn(inst.fn, inst.typeArgs);
+    const ret = errs.length > 0 ? resultCType(this, body.ret, errs) : this.retType(body.ret);
     const params: string[] = [];
     if (body.selfLocal) params.push(this.paramDecl(body.selfLocal));
     for (const p of body.paramLocals) params.push(this.paramDecl(p));
     // prelude functions report panics at their caller: see FnGen.loc
     if (inst.fn.module.isPrelude) params.push("const char *ic_caller");
+    // handler evidence for the `uses` clause (emit_caps.ts)
+    params.push(...evidenceParams(inst.fn));
     // not `static`: an unused user function must not produce a C warning
     return `${ret} ${inst.cname}(${params.length ? params.join(", ") : "void"})`;
   }
@@ -151,6 +157,8 @@ export class CGen {
     const sig = this.signature(inst, body);
     this.protos.push(`${sig};`);
     const f = new FnGen(this, body.ret, fn.module.file.path, fn.module.isPrelude);
+    f.errs = errsOfFn(fn, inst.typeArgs);
+    bindFnEvidence(f, fn);
     if (body.selfLocal) f.scope.locals.push(body.selfLocal);
     for (const p of body.paramLocals) f.scope.locals.push(p);
     // an `own` parameter belongs to the callee, which destroys it unless it moves it on
@@ -168,6 +176,10 @@ export class CGen {
     const sig = `static void ${cname}(void)`;
     this.protos.push(`${sig};`);
     const f = new FnGen(this, { k: "unit" }, t.module.file.path);
+    f.isTest = true;
+    // a test body implicitly uses `Console` (captured by the runner)
+    const console = this.program.prelude?.items.get("Console");
+    if (console && console.kind === "interface") hostEvidence(f, [console]);
     f.emitBody(t.body!);
     this.bodies.push(`${sig} { /* test ${cStrZ(t.name)} */\n${f.out.join("\n")}\n}`);
     return cname;
@@ -207,7 +219,7 @@ export class CGen {
       if (!program.main) ice("no main function");
       entry =
         `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n` +
-        `  ${this.fnName(program.main)}();\n  return ic_rt_finish();\n}\n`;
+        `  return ${emitEntry(this)}();\n}\n`;
       this.drain();
     }
     const parts = [
@@ -286,6 +298,10 @@ export class FnGen {
   callerLoc: boolean;
   /** drop flags of the owned locals of types that need destroying (emit_own.ts) */
   flags = new Map<LocalVar, string>();
+  /** the error set of the function (SPEC.md §8); non-empty: it returns a tagged result */
+  errs: Type[] = [];
+  /** a test body: an error escaping through `?` / `raise` fails the test */
+  isTest = false;
 
   constructor(g: CGen, ret: Type, path: string, callerLoc = false) {
     this.g = g;
@@ -403,6 +419,10 @@ export class FnGen {
   }
 
   emitBody(body: TExpr): void {
+    if (this.errs.length > 0) {
+      emitFallibleBody(this, body);
+      return;
+    }
     const rk = prune(this.ret).k;
     const hasValue = rk !== "unit" && rk !== "never" && rk !== "error";
     const diverges = prune(body.type).k === "never";

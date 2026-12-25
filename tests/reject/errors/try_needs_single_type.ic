@@ -1,0 +1,9 @@
+//! error: E0503 @8
+struct A {}
+struct B {}
+
+fn f() -> i64 ! A | B { 1 }
+
+fn main() {
+    let r = try f()
+}

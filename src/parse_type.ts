@@ -101,7 +101,9 @@ export function parseTypeList(p: Parser): A.TypeExpr[] {
   const out: A.TypeExpr[] = [];
   out.push(parseType(p));
   // Interface names are uppercase, so in `f: fn() uses A, x: i64` the list ends before `x`.
-  while (p.at(",") && p.atIdent(1) && /^[A-Z]/.test(p.peek(1).text)) {
+  // A module-qualified name (`uses A, svc.Log`) continues it too.
+  const qualified = (): boolean => p.at(".", 2) && p.atIdent(3) && /^[A-Z]/.test(p.peek(3).text);
+  while (p.at(",") && p.atIdent(1) && (/^[A-Z]/.test(p.peek(1).text) || qualified())) {
     p.next();
     out.push(parseType(p));
   }

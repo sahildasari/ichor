@@ -1,0 +1,6 @@
+//! error: E0602 @4
+struct Quiet {}
+
+fn main() ! Quiet {
+    raise Quiet {}
+}

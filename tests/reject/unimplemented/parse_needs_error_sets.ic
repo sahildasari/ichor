@@ -1,4 +1,0 @@
-//! error: E0999 @3
-fn main() {
-    let n = i64.parse("12") else 0 // E0999
-}

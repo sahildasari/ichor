@@ -476,18 +476,30 @@ fn lenient(s: str) -> u64 { parse_small(s) else 0 }
   value. Every error type of `e` must be in the enclosing function's set (`E0501`).
 - A fallible call whose result is neither propagated nor handled is `E0502`. You may not
   bind a fallible result to a variable directly; handle it or convert it with `try`.
+  `?`, `else`, `catch` and `try` apply to the call itself (a function call, a method call or
+  an `Interface.method` call), not to a block or another expression around it. This also
+  holds for the last expression of a fallible function: write `inner()?`, not `inner()`.
 - `e else fallback` — the value of `e`, or `fallback` (evaluated lazily) if it failed.
   `fallback` may diverge (`else return`, `else { continue }`).
 - `e catch { arms }` — arms match on the error value. An arm is either a pattern of one of
   the error types (`BadDigit(c)`, `TooBig { limit }`), or a typed binding `name: Type`, or `_`.
-  Arms must cover the whole error set (`E0320`). Arm bodies may `raise` or `return`.
+  A plain binding `name` is allowed when the set has exactly one type. Arms may have guards.
+  Arms must cover the whole error set (`E0320`). Arm bodies may `raise` or `return`; an arm
+  that yields a value yields one of the type of `e`'s value, like the fallback of `else`.
+  `else` and `catch` are left-associative: `a() else b() else 0` handles `a()`, then the result.
 - `try e` — converts a fallible `T ! E` into a first-class `Result<T, E>` (the set must have
   exactly one type, else `E0503`). `?` also works on a `Result<T, E>` (propagates `Err`) and on
   an `Option<T>` inside a function returning an `Option` (propagates `None`).
+  On a `Result<T, E>`, `E` must be in the enclosing function's error set (`E0501`); in a
+  function without an error set that returns a `Result<U, E>`, `?` returns the `Err` instead.
+  `?` on an `Option` anywhere else is `E0501`.
   `else` also works on `Option`: `map.get(k) else 0`.
 - `fn main() ! E` is allowed. An error escaping `main` prints `error: {e.show()}` to stderr and
   exits with status 1 (error types reaching `main` must implement `Show`).
-- In `test` and `prop` bodies `?` is allowed for any error type; an error fails the test.
+- In `test` and `prop` bodies `?` and `raise` are allowed for any error type; an error fails
+  the test, and the failure shows `error: ` and the error's `Show` text (its type name if it
+  has no `Show`). `?` on a `None` fails the test as well.
+- Error types are struct and enum types (`E0301` otherwise). `T ! Never` is `T`.
 - Closures infer their error set from their body; see §10.
 
 **Panics** are for bugs, not errors: overflow, out-of-bounds index, missing `Map` key via
@@ -535,9 +547,16 @@ test "bump counts up" {
 ```
 
 - Interface methods have no receiver in the `interface`; each method in an
-  `impl Interface for Type` adds a receiver (`self` or `inout self`).
+  `impl Interface for Type` adds a receiver (`self` or `inout self`). Apart from the receiver
+  the signatures must agree (`E0601`): the same parameters and return type; the impl's method
+  may declare fewer error types than the interface's, never more. Missing and extra methods are
+  `E0601`; a second impl of the interface for the type is `E0604`.
+- `Type` is a non-generic struct or enum. The impl must be in the module that declares the
+  interface or the type (`E0603`). The impl's methods are reached only through the interface
+  (`Interface.method(..)` under a `with`), they are not methods of the type.
 - Calls are written `Interface.method(args)`.
 - `uses A, B` goes after the return type and error set: `fn f() -> T ! E uses A, B`.
+  An interface of another module may be named with its module: `uses A, store.Log`.
 - **Checking (`E0510`):** calling `I.method` or any function that `uses I` is allowed only if
   the current function declares `uses I`, or the call is lexically inside `with I = ...`.
 - `with I = expr { body }` — evaluates `expr` (its type must implement `I`, else `E0511`),
@@ -545,10 +564,13 @@ test "bump counts up" {
   expression's value is the value of `body`.
 - `with I = &place { body }` — borrows a mutable variable as the handler; `place` is
   inaccessible inside `body` (`E0411`) and usable again afterwards.
-- Several at once: `with A = a, B = &b { ... }`.
+- Several at once: `with A = a, B = &b { ... }`. Each interface at most once (`E0202`), and
+  two `&place` handlers of one `with` must not overlap (`E0410`).
 - **Scoping is lexical.** A closure uses the handlers that were in scope where the closure was
   written. An impl method may itself declare `uses`; it sees the handlers in scope at the
   `with` that installed it (so `with Store = Logged { ... }` can wrap an outer `Store`).
+  Every interface such an impl uses must therefore be available at the `with` (`E0510`);
+  the other handlers of the same `with` do not count, they are installed together.
 - Owned (escaping) closures may not use capabilities (`E0512`), because a handler must not
   outlive its `with` block. Task bodies in `group`/`gather`/`first` may (they are scoped).
   Handler calls from several tasks are serialised per handler.
@@ -573,6 +595,19 @@ The prelude functions `print`, `println`, `eprintln` are shorthands for the `Con
 (`println(42)` prints its `Show` text); the `Console` methods themselves take a `str`. `dbg(x)` prints `[file:line] x = <show>`
 to stderr, returns nothing, needs no capability, and is meant for debugging only.
 `exit(code: i32) -> Never` needs `uses Env`.
+
+The test doubles are in the prelude:
+
+| Double | Made with | Extras |
+|---|---|---|
+| `BufferConsole` | `BufferConsole.new()`, `BufferConsole.with_input(lines: List<str>)` | `push_input(line)`, `output() -> str` (what `print`/`println` wrote), `errors() -> str` (what `eprintln` wrote); `read_line` yields the input lines in order, then `None` |
+| `MemFs` | `MemFs.new()` | a flat map from path to contents; a missing file is an `IoError` with reason `no such file`; `list(dir)` yields the names under `dir/` (every path for `""`), in the order they were first written |
+| `FakeClock` | `FakeClock.new()` (time 0), `FakeClock.at(ms)` | `advance(ms)` |
+| `FakeEnv` | `FakeEnv.new()` (no arguments, no variables) | `set(name, value)`, `set_args(args: List<str>)` |
+| `SeededRandom` | `SeededRandom.new(seed: u64)` | the same seed gives the same sequence |
+
+The real `Fs` reads and writes UTF-8 text files; `IoError.reason` is the operating system's
+message. `Fs.list` yields the names in a directory, sorted.
 
 ---
 
@@ -703,7 +738,10 @@ let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest
 `Closed` is a unit struct.
 
 **Numbers:** `abs`, `pow(exp)`, `min`, `max`, `clamp(lo, hi)`, `show()`; floats add `sqrt floor
-ceil round trunc sin cos tan ln exp is_nan`. `T.parse(s: str) -> T ! ParseError`.
+ceil round trunc sin cos tan ln exp is_nan`. `T.parse(s: str) -> T ! ParseError`:
+the whole text must be the number, with no spaces, `_` or radix prefix. Integers are an
+optional `+`/`-` and decimal digits, and must fit `T`; floats are decimal with an optional
+fraction and exponent (`inf` and `nan` are not accepted). The error carries the text.
 `std.math`: `PI`, `E`.
 
 **`str`** (byte-indexed, always valid UTF-8): `len() -> u64` (bytes), `is_empty()`,
@@ -712,7 +750,7 @@ ceil round trunc sin cos tan ln exp is_nan`. `T.parse(s: str) -> T ! ParseError`
 `lines() -> List<str>`, `trim()`, `to_upper()`, `to_lower()`, `replace(from, to) -> str`,
 `slice(a, b) -> str` (panics off a char boundary), `repeat(n)`, `push(inout self, s: str)`,
 `push_char(inout self, c: char)`, `clear()`, `str.from_chars(cs: List<char>) -> str`,
-`str.from_utf8(bs: List<u8>) -> str ! ParseError`. `+` concatenates. `==`, `<` compare bytes.
+`str.from_utf8(bs: List<u8>) -> str ! ParseError` (the error's text is `invalid UTF-8`). `+` concatenates. `==`, `<` compare bytes.
 
 **`List<T>`:** `List.new()`, `List.with_capacity(n)`, `List.filled(n, v)`, `len()`, `is_empty()`,
 `push(own v)`, `pop() -> T?`, `insert(i, own v)`, `remove(i) -> T`, `clear()`, `truncate(n)`,

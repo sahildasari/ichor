@@ -1,0 +1,46 @@
+// `?` on a `Result` raises its `Err` into the error set, or returns it from a function that
+// itself returns a `Result`; on an `Option` it returns `None`.
+struct Odd { n: i64 } deriving Show
+
+fn half(n: i64) -> Result<i64, Odd> {
+    if n % 2 != 0 { return Err(Odd { n: n }) }
+    Ok(n / 2)
+}
+
+fn quarter_raising(n: i64) -> i64 ! Odd {
+    let h = half(n)?
+    half(h)?
+}
+
+fn quarter_result(n: i64) -> Result<str, Odd> {
+    let h = half(n)?
+    let q = half(h)?
+    Ok("quarter {q}")
+}
+
+fn first_char(s: str) -> char? {
+    let cs = s.chars()
+    if cs.is_empty() { None } else { Some(cs[0]) }
+}
+
+fn initials(a: str, b: str) -> str? {
+    var out = ""
+    out.push_char(first_char(a)?)
+    out.push_char(first_char(b)?)
+    Some(out)
+}
+
+fn main() {
+    println(quarter_raising(12) else -1)
+    println(quarter_raising(6) catch { Odd { n } => -n })
+    println(quarter_raising(7) catch { e => -e.n })
+    println(quarter_result(8))
+    println(quarter_result(10))
+    println(initials("grace", "hopper"))
+    println(initials("grace", ""))
+    // a fallible call becomes a first-class value with `try`, and goes back with `?`
+    let kept = try quarter_raising(40)
+    println(kept)
+    let lost: Result<i64, Odd> = try quarter_raising(2)
+    println(lost.is_err())
+}

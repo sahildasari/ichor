@@ -1,0 +1,10 @@
+//! error: E0601 @7
+struct A {}
+struct B {}
+interface Store { fn get() -> i64 ! A }
+struct Mem { n: i64 }
+impl Store for Mem {
+    fn get(self) -> i64 ! A | B { self.n }
+}
+
+fn main() {}

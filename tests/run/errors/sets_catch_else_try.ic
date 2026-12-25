@@ -1,0 +1,70 @@
+enum E1 { A, B(i64) } deriving Show
+struct E2 { msg: str } deriving Show
+struct Wrap<T> { v: T } deriving Show
+
+fn f(n: i64) -> str ! E1 | E2 {
+    if n == 0 { raise A }
+    if n == 1 { raise B(7) }
+    if n == 2 { raise E2 { msg: "two" } }
+    "ok {n}"
+}
+
+fn g(n: i64) -> str ! E2 | E1 | E1 {
+    let s = f(n)?
+    s + "!"
+}
+
+fn gen<T: Show>(own v: T, fail: bool) -> T ! Wrap<T> {
+    if fail { raise Wrap { v: v } }
+    v
+}
+
+fn unit_f(n: i64) ! E2 {
+    if n > 0 { return }
+    raise E2 { msg: "neg" }
+}
+
+fn opt(n: i64) -> i64? {
+    let m = if n > 0 { Some(n) } else { None }
+    Some(m? * 2)
+}
+
+fn res(n: i64) -> Result<i64, E2> {
+    let v = try unit_f(n)
+    v?
+    Ok(n)
+}
+
+fn early(n: i64) -> i64 ! E2 uses Console {
+    defer println("early done {n}")
+    if n == 5 { return 55 }
+    unit_f(n)?
+    n
+}
+
+fn main() ! E2 uses Console {
+    for i in 0..4 {
+        let s = g(i) catch {
+            A => "a",
+            B(x) if x > 100 => "big",
+            B(x) => "b{x}",
+            e: E2 => "e2 {e.msg}",
+        }
+        println(s)
+    }
+    println(gen(5, false) else 0)
+    println(gen("x", true) catch { Wrap { v } => v + "caught" })
+    println(gen(1.5, true) catch { w => w.v })
+    unit_f(1)?
+    unit_f(-1) else println("fallback")
+    unit_f(-1) catch { _ => println("wild") }
+    println("{opt(4)} {opt(-1)}")
+    println("{res(1)} {res(-1)}")
+    println(early(5) else 0)
+    println(early(-5) else 0)
+    println(early(3) else 0)
+    let r: Result<str, E1> = Ok("z")
+    let t = try gen(1, true)
+    println(t)
+    println((i64.parse("12") else 0) + 1)
+}

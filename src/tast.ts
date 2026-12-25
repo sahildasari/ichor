@@ -7,7 +7,7 @@
 
 import type { Span } from "./diag.ts";
 import type { ParamMode, BinOp } from "./ast.ts";
-import type { Type, FnInfo, ConstInfo, FieldInfo, VariantInfo, StructInfo, ConstValue } from "./types.ts";
+import type { Type, FnInfo, ConstInfo, FieldInfo, VariantInfo, StructInfo, ConstValue, InterfaceInfo, IfaceImpl } from "./types.ts";
 import type { BuiltinDef } from "./builtins.ts";
 
 export interface LocalVar {
@@ -115,6 +115,23 @@ export type TExpr =
       escaping: boolean;
     })
   | (Node & { kind: "NeverTo"; inner: TExpr }) // a diverging expression used where `type` is expected
+  // ---- errors (SPEC.md §8). A *fallible operand* is a `Call` of a function with an error set
+  // or an `IfaceCall` of such a method; its `type` is the success type. It only ever appears
+  // as the `operand` of `Question` (mode "fallible"), `Catch` or `Try`.
+  | (Node & { kind: "Raise"; value: TExpr }) // `raise e`; the error type is `value.type`
+  | (Node & {
+      kind: "Question";
+      operand: TExpr;
+      /** what the operand is: a fallible operand, a `Result<T, E>` value or an `Option<T>` value */
+      mode: "fallible" | "result" | "option";
+      /** on failure: raise into the function's error set, or return `Err(e)` / `None` (in a test: fail it) */
+      via: "raise" | "return";
+    })
+  | (Node & { kind: "Catch"; operand: TExpr; arms: TCatchArm[] }) // `e catch { .. }` and `e else fallback` on a fallible operand
+  | (Node & { kind: "Try"; operand: TExpr }) // `try e`: `type` is `Result<T, E>`
+  // ---- capabilities (SPEC.md §9)
+  | (Node & { kind: "IfaceCall"; iface: InterfaceInfo; method: FnInfo; args: TArg[] }) // `Interface.method(args)`
+  | (Node & { kind: "With"; bindings: TWithBinding[]; body: TExpr })
   | (Node & { kind: "Error" }); // placeholder after a reported error; never reaches the emitter
 
 export type TBlock = Node & { kind: "Block"; stmts: TStmt[]; tail: TExpr | null };
@@ -131,6 +148,26 @@ export interface TArm {
   guard: TExpr | null;
   body: TExpr;
   span: Span;
+}
+
+/** An arm of `catch`. `errType` null: `_`, matching any error; otherwise `pat` matches a value of that error type. */
+export interface TCatchArm {
+  errType: Type | null;
+  pat: TPat;
+  guard: TExpr | null;
+  body: TExpr;
+  span: Span;
+}
+
+/** `I = expr` / `I = &place` in a `with`. */
+export interface TWithBinding {
+  iface: InterfaceInfo;
+  impl: IfaceImpl;
+  /** `&place`: the handler is the place itself (`handler` is a place expression, `local` is null) */
+  byRef: boolean;
+  handler: TExpr;
+  /** by value: the hidden variable that owns the handler for the duration of the block */
+  local: LocalVar | null;
 }
 
 export type TStmt =
@@ -311,5 +348,16 @@ export function childExprs(e: TExpr): TExpr[] {
       return e.value ? [e.value] : [];
     case "NeverTo":
       return [e.inner];
+    case "Raise":
+      return [e.value];
+    case "Question":
+    case "Try":
+      return [e.operand];
+    case "Catch":
+      return [e.operand, ...e.arms.flatMap((a) => (a.guard ? [a.guard, a.body] : [a.body]))];
+    case "IfaceCall":
+      return e.args.map((a) => a.expr);
+    case "With":
+      return [...e.bindings.map((b) => b.handler), e.body];
   }
 }

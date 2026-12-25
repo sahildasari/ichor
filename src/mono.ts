@@ -143,6 +143,33 @@ class Mono {
           ret: this.type(e.ret),
           captures: e.captures.map((c) => ({ local: this.local(c.local), mutated: c.mutated })),
         };
+      case "Raise":
+        return { ...e, type, value: this.expr(e.value) };
+      case "Question":
+      case "Try":
+        return { ...e, type, operand: this.expr(e.operand) };
+      case "Catch":
+        return {
+          ...e,
+          type,
+          operand: this.expr(e.operand),
+          arms: e.arms.map((a) => ({
+            errType: a.errType === null ? null : this.type(a.errType),
+            pat: this.pat(a.pat),
+            guard: this.opt(a.guard),
+            body: this.expr(a.body),
+            span: a.span,
+          })),
+        };
+      case "IfaceCall":
+        return { ...e, type, args: this.args(e.args) };
+      case "With":
+        return {
+          ...e,
+          type,
+          bindings: e.bindings.map((b) => ({ ...b, handler: this.expr(b.handler), local: b.local ? this.local(b.local) : null })),
+          body: this.expr(e.body),
+        };
     }
   }
 

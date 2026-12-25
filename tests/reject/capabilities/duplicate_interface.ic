@@ -1,0 +1,5 @@
+//! error: E0202 @3
+interface Store { fn get() -> i64 }
+interface Store { fn put(v: i64) }
+
+fn main() {}

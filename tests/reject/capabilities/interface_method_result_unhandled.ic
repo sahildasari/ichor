@@ -1,0 +1,9 @@
+//! error: E0502 @6
+struct Missing {}
+interface Store { fn get() -> i64 ! Missing }
+
+fn read() -> i64 uses Store {
+    Store.get()
+}
+
+fn main() {}

@@ -12,7 +12,8 @@ import type { CheckOptions } from "./check.ts";
 import { resolveType } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
 import { isUpper } from "./parse_pattern.ts";
-import { HOST_CAPS } from "./builtins.ts";
+import { resolveErrorSet } from "./check_errors.ts";
+import { resolveUses, resolveInterface, HOST_INTERFACES, hostInterface } from "./check_caps.ts";
 import type { LoadResult, LoadedModule } from "./modules.ts";
 import {
   TraitDecls, collectTrait, importTrait, finishTraitScope, traitBound, declareTraits, declareImpls, traitSignatures, checkImpls,
@@ -20,10 +21,10 @@ import {
 import { checkEscapes } from "./check_closure.ts";
 import type {
   Type, FnInfo, StructInfo, EnumInfo, ConstInfo, ModuleInfo, Program, NominalInfo, FieldInfo, VariantInfo,
-  TypeParam, ItemInfo, AliasInfo, AppName,
+  TypeParam, ItemInfo, AliasInfo, AppName, InterfaceInfo, IfaceImpl,
 } from "./types.ts";
 import {
-  ERROR, UNIT, STR, DERIVABLE, BOUND_TRAITS, APP_ARITY, hasTrait, nominalType, prune, typeStr, substType, makeSubst,
+  ERROR, UNIT, STR, DERIVABLE, BOUND_TRAITS, APP_ARITY, hasTrait, nominalType, prune, typeStr, substType, makeSubst, typeEq,
 } from "./types.ts";
 
 /** Reports E0105 unless `name` starts with the right case. */
@@ -101,6 +102,7 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
   for (const d of decls) declareTraits(d);
   for (const d of decls) declareImpls(d);
   for (const d of decls) d.signatures();
+  for (const d of decls) d.conformance();
   for (const d of decls) checkImpls(d);
   for (const d of decls) d.derives();
   for (const d of decls) d.recursion();
@@ -126,6 +128,11 @@ class Decls {
   freeFns: FnInfo[] = [];
   /** state of the trait passes (check_traits.ts) */
   tr = new TraitDecls();
+  /** `impl X for Type`: X may be an interface (handled here) or a trait */
+  forImpls: ImplItem[] = [];
+  ifaces: InterfaceInfo[] = [];
+  /** interface impls of this module, checked against their interface by `conformance` */
+  ifaceImpls: { info: IfaceImpl; ast: ImplItem }[] = [];
 
   constructor(cx: Checker, mod: ModuleInfo, loaded: LoadedModule, infos: Map<LoadedModule, ModuleInfo>) {
     this.cx = cx;
@@ -274,12 +281,39 @@ class Decls {
         case "Trait":
           collectTrait(this, item);
           break;
-        case "Interface":
+        case "Interface": {
           checkCase(cx, item.name, true, "interface name");
-          cx.diags.unimplemented("interfaces", item.name.span);
+          const info: InterfaceInfo = {
+            kind: "interface",
+            name: item.name.name,
+            module: this.mod,
+            pub: item.pub,
+            span: item.name.span,
+            methods: new Map(),
+            impls: new Map(),
+            ast: item,
+          };
+          if (!this.define(item.name, info)) break;
+          this.ifaces.push(info);
+          for (const m of item.methods) {
+            const fn = this.fnInfo(m, null, []);
+            fn.ownerName = info.name;
+            if (info.methods.has(fn.name)) {
+              cx.error("E0202", `\`${fn.name}\` is declared more than once in \`${info.name}\``, m.name.span);
+              continue;
+            }
+            if (m.body !== null) cx.diags.unimplemented("default bodies of interface methods", m.name.span);
+            if (m.generics.length > 0) cx.diags.unimplemented("generic interface methods", m.generics[0]!.name.span);
+            if (m.uses.length > 0) cx.diags.unimplemented("`uses` on an interface method (put it on the impl's method)", m.uses[0]!.span);
+            info.methods.set(fn.name, fn);
+          }
           break;
+        }
         case "Impl":
           if (item.trait !== null) this.tr.impls.push(item);
+          // `impl X for T`: X is a trait (check_traits.ts `declareImpls`) or an interface
+          // (`signatures` below); each side skips the other's
+          if (item.trait !== null) this.forImpls.push(item);
           else this.impls.push(item);
           break;
         case "Test":
@@ -336,28 +370,12 @@ class Decls {
       params: [],
       ret: UNIT,
       uses: [],
+      errors: [],
       ast: item,
       body: null,
       selfLocal: null,
       paramLocals: [],
     };
-    let skip = false;
-    if (item.errors.length > 0) {
-      cx.diags.unimplemented("error sets (`! E`)", item.errors[0]!.span);
-      skip = true;
-    }
-    for (const u of item.uses) {
-      const name = u.kind === "TName" && u.path.length === 1 && u.args.length === 0 ? u.path[0]!.name : null;
-      if (name !== null && HOST_CAPS.has(name) && !this.mod.items.has(name)) {
-        if (info.uses.includes(name)) cx.error("E0202", `capability \`${name}\` is listed more than once`, u.span);
-        else info.uses.push(name);
-      } else {
-        // a user-defined interface (or a mistake: reported once interfaces exist)
-        cx.diags.unimplemented("interfaces", u.span);
-        skip = true;
-      }
-    }
-    if (skip) this.skip.add(info);
     return info;
   }
 
@@ -483,6 +501,8 @@ class Decls {
         info.params.push({ name: p.name.name, mode: p.mode, type: resolveType(cx, p.type), span: p.name.span });
       }
       info.ret = info.ast.ret ? resolveType(cx, info.ast.ret) : UNIT;
+      info.errors = resolveErrorSet(cx, info.ast.errors);
+      info.uses = resolveUses(cx, info.ast.uses);
     });
   }
 
@@ -564,6 +584,12 @@ class Decls {
       this.signature(f);
       if (f.ast.body) this.mod.fns.push(f);
     }
+    for (const i of this.ifaces) for (const m of i.methods.values()) this.signature(m);
+    for (const impl of this.forImpls) {
+      const iface = resolveInterface(cx, impl.trait!, true);
+      // (an impl of a trait, or of an unknown name, was handled by `declareImpls`)
+      if (iface !== null) this.ifaceImpl(impl, iface);
+    }
     for (const impl of this.impls) {
       const target = this.implTarget(impl);
       if (target === null) continue;
@@ -589,6 +615,107 @@ class Decls {
       }
     }
     traitSignatures(this);
+  }
+
+  /** `impl Interface for Type` (SPEC.md §9): records the impl and its methods. */
+  private ifaceImpl(impl: ImplItem, iface: InterfaceInfo): void {
+    const cx = this.cx;
+    if (impl.generics.length > 0) {
+      cx.diags.unimplemented("generic interface impls", impl.generics[0]!.name.span);
+      return;
+    }
+    const tn = impl.target;
+    const own = tn.kind === "TName" && tn.path.length === 1 ? this.mod.items.get(tn.path[0]!.name) : undefined;
+    if (!(own && (own.kind === "struct" || own.kind === "enum")) && iface.module !== this.mod) {
+      const t = resolveType(cx, tn);
+      if (prune(t).k !== "error") {
+        cx.error(
+          "E0603",
+          `orphan impl: neither the interface \`${iface.name}\` nor the type \`${typeStr(t)}\` is declared in this module`,
+          tn.span,
+        );
+      }
+      return;
+    }
+    const target = this.implTarget(impl);
+    if (target === null) return;
+    if (!("decl" in target) || target.decl.generics.length > 0) {
+      cx.diags.unimplemented("interface impls for built-in or generic types", tn.span);
+      return;
+    }
+    const decl = target.decl;
+    if (iface.impls.has(decl)) {
+      cx.error("E0604", `\`${iface.name}\` is implemented more than once for \`${decl.name}\``, impl.trait!.span, "duplicate impl");
+      return;
+    }
+    const info: IfaceImpl = { iface, decl, methods: new Map(), uses: [], span: impl.trait!.span };
+    iface.impls.set(decl, info);
+    for (const m of impl.items) {
+      if (m.kind === "AssocType") {
+        cx.error("E0601", "an interface impl has no associated types", m.span);
+        continue;
+      }
+      const fn = this.fnInfo(m, target, []);
+      // the impl's methods are not methods of the type: they are reached through the interface
+      fn.ownerName = `${iface.name} for ${decl.name}`;
+      if (info.methods.has(fn.name)) {
+        cx.error("E0202", `\`${fn.name}\` is defined more than once in this impl`, m.name.span, "duplicate definition");
+        continue;
+      }
+      info.methods.set(fn.name, fn);
+      this.signature(fn);
+      if (m.body !== null) this.mod.fns.push(fn);
+      for (const u of fn.uses) if (!info.uses.includes(u)) info.uses.push(u);
+    }
+    this.ifaceImpls.push({ info, ast: impl });
+  }
+
+  /** Pass 3b: every interface impl has exactly the interface's methods, with matching signatures (E0601). */
+  conformance(): void {
+    const cx = this.cx;
+    cx.mod = this.mod;
+    for (const { info, ast } of this.ifaceImpls) {
+      const iface = info.iface;
+      const missing = [...iface.methods.keys()].filter((n) => !info.methods.has(n));
+      if (missing.length > 0) {
+        cx.error(
+          "E0601",
+          `\`impl ${iface.name} for ${info.decl.name}\` is missing ${missing.map((n) => `\`${n}\``).join(", ")}`,
+          ast.trait!.span,
+          "every method of the interface must be implemented",
+        );
+      }
+      for (const m of info.methods.values()) {
+        const want = iface.methods.get(m.name);
+        const bad = (msg: string, label = ""): void => cx.error("E0601", `method \`${m.name}\`: ${msg}`, m.span, label);
+        if (!want) {
+          bad(`the interface \`${iface.name}\` has no such method`);
+          continue;
+        }
+        if (m.ast.body === null) bad("an impl method needs a body");
+        if (m.generics.length > 0) bad("an impl method of an interface cannot be generic");
+        if (m.self !== "read" && m.self !== "inout") {
+          bad("a method of an interface impl takes `self` or `inout self`", m.self === null ? "add a receiver" : "a handler is borrowed, never consumed");
+        }
+        if (m.params.length !== want.params.length) {
+          bad(`the interface declares ${want.params.length} parameter(s), found ${m.params.length}`);
+          continue;
+        }
+        m.params.forEach((p, i) => {
+          const w = want.params[i]!;
+          if (p.mode !== w.mode || !typeEq(p.type, w.type)) {
+            const show = (q: typeof p): string => `${q.mode === "read" ? "" : q.mode + " "}${typeStr(q.type)}`;
+            bad(`parameter \`${p.name}\` is \`${show(p)}\`, the interface declares \`${show(w)}\``);
+          }
+        });
+        if (!typeEq(m.ret, want.ret)) bad(`it returns \`${typeStr(m.ret)}\`, the interface declares \`${typeStr(want.ret)}\``);
+        for (const e of m.errors) {
+          if (!want.errors.some((w) => typeEq(w, e))) {
+            bad(`it can fail with \`${typeStr(e)}\`, which the interface method does not declare`);
+          }
+        }
+      }
+    }
   }
 
   private extTable(key: string): Map<string, FnInfo> {
@@ -721,8 +848,13 @@ class Decls {
       if (this.skip.has(f) || f.ast.body === null) continue;
       const selfType = f.selfType;
       const isMain = isEntry && f.owner === null && f.ownerName === null && f.name === "main";
-      const caps = new Set(isMain ? HOST_CAPS : f.uses);
-      cx.body = { fn: f, test: null, ret: f.ret, loops: [], selfType, caps };
+      if (isMain) {
+        // `main` implicitly uses every host interface; the runtime supplies the handlers
+        const hosts = HOST_INTERFACES.map((n) => hostInterface(cx, n)).filter((h): h is InterfaceInfo => h !== null);
+        f.uses = [...hosts, ...f.uses.filter((u) => !hosts.includes(u))];
+      }
+      const caps = new Set(f.uses);
+      cx.body = { fn: f, test: null, ret: f.ret, loops: [], selfType, caps, errors: f.errors };
       cx.typeParams = new Map(f.generics.map((g) => [g.name, g]));
       cx.scoped(() => {
         if (f.self !== null && selfType !== null) {
@@ -747,7 +879,8 @@ class Decls {
       for (const t of this.mod.tests) {
         if (names.has(t.name)) cx.error("E0202", `test "${t.name}" is defined more than once`, t.span);
         names.add(t.name);
-        cx.body = { fn: null, test: t, ret: UNIT, loops: [], selfType: null, caps: new Set(["Console"]) };
+        const console = hostInterface(cx, "Console");
+        cx.body = { fn: null, test: t, ret: UNIT, loops: [], selfType: null, caps: new Set(console ? [console] : []), anyError: true };
         cx.scoped(() => {
           t.body = cx.checkBody(t.ast.body, UNIT);
           checkEscapes(cx, t.body);
@@ -773,5 +906,16 @@ class Decls {
     if (prune(main.ret).k !== "unit" && prune(main.ret).k !== "error") {
       cx.error("E0307", "`main` must return `()`", main.ast.ret?.span ?? main.span);
     }
+    // an error escaping `main` is printed with its `Show` text (SPEC.md §8)
+    main.errors.forEach((e, i) => {
+      if (!hasTrait(e, "Show")) {
+        cx.error(
+          "E0602",
+          `\`${typeStr(e)}\` does not implement \`Show\`, needed to report an error that escapes \`main\``,
+          main.ast.errors[i]?.span ?? main.span,
+          "add `deriving Show`",
+        );
+      }
+    });
   }
 }

@@ -1,0 +1,9 @@
+//! error: E0601 @6
+interface Store { fn get() -> i64 }
+struct Mem { n: i64 }
+impl Store for Mem {
+    fn get(self) -> i64 { self.n }
+    fn reset(inout self) { self.n = 0 }
+}
+
+fn main() {}

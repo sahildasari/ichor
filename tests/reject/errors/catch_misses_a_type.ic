@@ -1,0 +1,11 @@
+//! error: E0320 @8
+struct A {}
+struct B {}
+
+fn f() -> i64 ! A | B { 1 }
+
+fn main() {
+    let x = f() catch {
+        A {} => 0,
+    }
+}

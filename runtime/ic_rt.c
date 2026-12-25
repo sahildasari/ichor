@@ -2,6 +2,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "ic_rt.h"
 
+#include <dirent.h>
+#include <errno.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -839,6 +841,240 @@ _Noreturn void ic_assert_fail(const char *text, const char *loc, const ic_str *l
   }
   /* outside a test a failed assert is a panic */
   ic_fail(m, loc, !ic_in_test);
+}
+
+_Noreturn void ic_main_error(ic_str shown) {
+  fflush(stdout);
+  fprintf(stderr, "error: %.*s\n", (int)shown.len, (const char *)shown.ptr);
+  fflush(stderr);
+  exit(1);
+}
+
+_Noreturn void ic_test_error(ic_str shown, const char *loc) {
+  ic_str m = {0, 0, 0};
+  ic_push_cstr(&m, "error: ");
+  ic_str_push(&m, shown);
+  ic_fail(m, loc, false);
+}
+
+/* ------------------------------------------------------------------ files */
+
+static void ic_set_reason(ic_str *reason, const char *text) {
+  reason->len = 0;
+  ic_push_cstr(reason, text);
+}
+
+bool ic_fs_read(ic_str path, ic_str *out, ic_str *reason) {
+  char *c = ic_cstring(path);
+  if (!c) {
+    ic_set_reason(reason, "the path contains a NUL byte");
+    return false;
+  }
+  FILE *f = fopen(c, "rb");
+  ic_free(c);
+  if (!f) {
+    ic_set_reason(reason, strerror(errno));
+    return false;
+  }
+  ic_str data = {0, 0, 0};
+  char buf[4096];
+  size_t n;
+  while ((n = fread(buf, 1, sizeof buf, f)) > 0) ic_str_push_bytes(&data, buf, (uint64_t)n);
+  bool failed = ferror(f) != 0;
+  int err = errno;
+  fclose(f);
+  if (failed) {
+    ic_set_reason(reason, strerror(err));
+    return false;
+  }
+  ic_list bytes = {data.ptr, data.len, data.len};
+  ic_str checked;
+  bool valid = ic_str_from_utf8(bytes, &checked);
+  if (data.ptr) ic_free(data.ptr);
+  if (!valid) {
+    ic_set_reason(reason, "the file is not valid UTF-8");
+    return false;
+  }
+  *out = checked;
+  return true;
+}
+
+bool ic_fs_write(ic_str path, ic_str data, bool append, ic_str *reason) {
+  char *c = ic_cstring(path);
+  if (!c) {
+    ic_set_reason(reason, "the path contains a NUL byte");
+    return false;
+  }
+  FILE *f = fopen(c, append ? "ab" : "wb");
+  ic_free(c);
+  if (!f) {
+    ic_set_reason(reason, strerror(errno));
+    return false;
+  }
+  bool ok = data.len == 0 || fwrite(data.ptr, 1, (size_t)data.len, f) == (size_t)data.len;
+  int err = errno;
+  if (fclose(f) != 0 && ok) {
+    ok = false;
+    err = errno;
+  }
+  if (!ok) ic_set_reason(reason, strerror(err));
+  return ok;
+}
+
+bool ic_fs_remove(ic_str path, ic_str *reason) {
+  char *c = ic_cstring(path);
+  if (!c) {
+    ic_set_reason(reason, "the path contains a NUL byte");
+    return false;
+  }
+  bool ok = remove(c) == 0;
+  if (!ok) ic_set_reason(reason, strerror(errno));
+  ic_free(c);
+  return ok;
+}
+
+static int ic_cmp_names(const void *a, const void *b) {
+  const ic_str *x = a, *y = b;
+  uint64_t n = x->len < y->len ? x->len : y->len;
+  int c = n ? memcmp(x->ptr, y->ptr, (size_t)n) : 0;
+  if (c != 0) return c;
+  return x->len < y->len ? -1 : x->len > y->len;
+}
+
+bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason) {
+  char *c = ic_cstring(path);
+  if (!c) {
+    ic_set_reason(reason, "the path contains a NUL byte");
+    return false;
+  }
+  DIR *d = opendir(c);
+  ic_free(c);
+  if (!d) {
+    ic_set_reason(reason, strerror(errno));
+    return false;
+  }
+  ic_list names = {0, 0, 0};
+  struct dirent *ent;
+  while ((ent = readdir(d)) != NULL) {
+    if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
+    ic_str name = ic_str_from_bytes((const uint8_t *)ent->d_name, (uint64_t)strlen(ent->d_name));
+    ic_list_push(&names, &name, sizeof name);
+  }
+  closedir(d);
+  if (names.len > 1) qsort(names.ptr, (size_t)names.len, sizeof(ic_str), ic_cmp_names);
+  *out = names;
+  return true;
+}
+
+/* ------------------------------------------------------------------ parsing */
+
+bool ic_str_from_utf8(ic_list bytes, ic_str *out) {
+  const uint8_t *p = bytes.ptr;
+  uint64_t n = bytes.len, i = 0;
+  while (i < n) {
+    uint8_t b = p[i];
+    uint32_t cp;
+    int extra;
+    if (b < 0x80) {
+      i++;
+      continue;
+    } else if ((b & 0xe0) == 0xc0) {
+      cp = b & 0x1f;
+      extra = 1;
+    } else if ((b & 0xf0) == 0xe0) {
+      cp = b & 0x0f;
+      extra = 2;
+    } else if ((b & 0xf8) == 0xf0) {
+      cp = b & 0x07;
+      extra = 3;
+    } else {
+      return false;
+    }
+    if (n - i <= (uint64_t)extra) return false;
+    for (int k = 1; k <= extra; k++) {
+      if ((p[i + k] & 0xc0) != 0x80) return false;
+      cp = (cp << 6) | (p[i + k] & 0x3f);
+    }
+    /* overlong forms, surrogates, and values past the last scalar value */
+    if ((extra == 1 && cp < 0x80) || (extra == 2 && cp < 0x800) || (extra == 3 && cp < 0x10000)) return false;
+    if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return false;
+    i += (uint64_t)extra + 1;
+  }
+  *out = ic_str_from_bytes(p, n);
+  return true;
+}
+
+/* An optional sign and decimal digits; false if there is anything else or the value does not fit 64 bits. */
+static bool ic_parse_int(ic_str s, bool *negative, uint64_t *magnitude) {
+  uint64_t i = 0;
+  *negative = false;
+  if (i < s.len && (s.ptr[i] == '-' || s.ptr[i] == '+')) {
+    *negative = s.ptr[i] == '-';
+    i++;
+  }
+  if (i == s.len) return false;
+  uint64_t v = 0;
+  for (; i < s.len; i++) {
+    uint8_t ch = s.ptr[i];
+    if (ch < '0' || ch > '9') return false;
+    if (__builtin_mul_overflow(v, (uint64_t)10, &v) || __builtin_add_overflow(v, (uint64_t)(ch - '0'), &v)) return false;
+  }
+  *magnitude = v;
+  return true;
+}
+
+#define IC_PARSE_SIGNED(T, NAME, TMAX)                                                             \
+  bool ic_parse_##NAME(ic_str s, T *out) {                                                         \
+    bool neg;                                                                                      \
+    uint64_t m;                                                                                    \
+    if (!ic_parse_int(s, &neg, &m)) return false;                                                  \
+    if (m > (uint64_t)(TMAX) + (neg ? 1u : 0u)) return false;                                      \
+    *out = neg ? (T)(-(int64_t)(m - 1) - 1) : (T)m;                                                \
+    return true;                                                                                   \
+  }
+#define IC_PARSE_UNSIGNED(T, NAME, TMAX)                                                           \
+  bool ic_parse_##NAME(ic_str s, T *out) {                                                         \
+    bool neg;                                                                                      \
+    uint64_t m;                                                                                    \
+    if (!ic_parse_int(s, &neg, &m)) return false;                                                  \
+    if ((neg && m != 0) || m > (uint64_t)(TMAX)) return false;                                     \
+    *out = (T)m;                                                                                   \
+    return true;                                                                                   \
+  }
+IC_PARSE_SIGNED(int8_t, i8, INT8_MAX)
+IC_PARSE_SIGNED(int16_t, i16, INT16_MAX)
+IC_PARSE_SIGNED(int32_t, i32, INT32_MAX)
+IC_PARSE_SIGNED(int64_t, i64, INT64_MAX)
+IC_PARSE_UNSIGNED(uint8_t, u8, UINT8_MAX)
+IC_PARSE_UNSIGNED(uint16_t, u16, UINT16_MAX)
+IC_PARSE_UNSIGNED(uint32_t, u32, UINT32_MAX)
+IC_PARSE_UNSIGNED(uint64_t, u64, UINT64_MAX)
+
+bool ic_parse_f64(ic_str s, double *out) {
+  /* decimal notation only: digits, one `.`, an exponent; plus `inf` and `nan` are refused */
+  if (s.len == 0 || s.len > 400) return false;
+  bool digits = false;
+  for (uint64_t i = 0; i < s.len; i++) {
+    uint8_t ch = s.ptr[i];
+    if (ch >= '0' && ch <= '9') digits = true;
+    else if (ch != '-' && ch != '+' && ch != '.' && ch != 'e' && ch != 'E') return false;
+  }
+  if (!digits) return false;
+  char buf[401];
+  memcpy(buf, s.ptr, (size_t)s.len);
+  buf[s.len] = 0;
+  char *end = NULL;
+  double v = strtod(buf, &end);
+  if (end != buf + s.len) return false;
+  *out = v;
+  return true;
+}
+
+bool ic_parse_f32(ic_str s, float *out) {
+  double v;
+  if (!ic_parse_f64(s, &v)) return false;
+  *out = (float)v;
+  return true;
 }
 
 /* ------------------------------------------------------------------ program and test entry */

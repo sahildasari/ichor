@@ -1,0 +1,7 @@
+//! error: E0604 @5
+interface Store { fn get() -> i64 }
+struct Mem { n: i64 }
+impl Store for Mem { fn get(self) -> i64 { self.n } }
+impl Store for Mem { fn get(self) -> i64 { 0 } }
+
+fn main() {}

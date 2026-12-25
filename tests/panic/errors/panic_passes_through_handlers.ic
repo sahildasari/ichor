@@ -1,0 +1,16 @@
+//! panic: index out of range: the index is 9
+// A panic is not an error: `else`, `catch` and `try` do not see it.
+struct Soft {} deriving Show
+
+fn at(xs: List<i64>, i: u64) -> i64 ! Soft {
+    if i == 100 { raise Soft {} }
+    xs[i]
+}
+
+fn main() {
+    let xs = [1, 2, 3]
+    println(at(xs, 100) else -1)
+    let r = try at(xs, 1)
+    println(r)
+    println(at(xs, 9) catch { _ => -2 })
+}

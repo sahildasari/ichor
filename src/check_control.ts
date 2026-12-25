@@ -7,6 +7,7 @@ import { autoDeref } from "./check_expr.ts";
 import { checkFrozen } from "./freeze.ts";
 import { isIterator, forIterator } from "./check_iter.ts";
 import { methodCall } from "./check_call.ts";
+import { errorsOf, elseOnFallible } from "./check_errors.ts";
 import { checkMatchExhaustive, isIrrefutable } from "./exhaust.ts";
 import type { TExpr, TStmt, TArm, TBlock, TPat, LocalVar } from "./tast.ts";
 import { placePath } from "./tast.ts";
@@ -201,11 +202,13 @@ function loopBody(cx: Checker, loop: LoopCx, body: A.Block): TExpr {
  * may diverge. Lowered to `match e { Some(v) => v, None => fallback }`. The same operator on a
  * fallible result arrives with error sets.
  */
-function elseFallback(cx: Checker, e: Extract<A.Expr, { kind: "Else" }>, expected: Type | null): TExpr {
+function elseFallback(cx: Checker, e: Extract<A.Expr, { kind: "Else" }>, expected: Type | null, discard: boolean): TExpr {
   const option = cx.lang.option;
   const some = option?.variants.find((v) => v.name === "Some");
   const none = option?.variants.find((v) => v.name === "None");
-  const scrut = cx.checkExpr(e.expr, expected !== null && option ? { k: "enum", decl: option, args: [expected] } : null);
+  const scrut = cx.checkOperand(e.expr, expected !== null && option ? { k: "enum", decl: option, args: [expected] } : null);
+  // a fallible call on the left: SPEC.md §8, see check_errors.ts
+  if (errorsOf(scrut) !== null) return elseOnFallible(cx, e, scrut, discard);
   const st = cx.resolved(scrut.type);
   if (st.k === "error" || st.k === "never") {
     cx.checkExpr(e.fallback, null);
@@ -219,9 +222,9 @@ function elseFallback(cx: Checker, e: Extract<A.Expr, { kind: "Else" }>, expecte
     }
     cx.error(
       "E0301",
-      `\`else\` needs an optional value on its left, found \`${typeStr(st)}\``,
+      `\`else\` needs a fallible call or an optional value on its left, found \`${typeStr(st)}\``,
       e.expr.span,
-      "`e else fallback` yields the contents of a `T?`, or the fallback when it is `None`",
+      "`e else fallback` yields the value of a fallible call or the contents of a `T?`, or the fallback when there is none",
     );
     return cx.errorExpr(e.span);
   }

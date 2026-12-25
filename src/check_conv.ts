@@ -5,6 +5,7 @@ import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
 import type { TypeRef } from "./check_types.ts";
 import { FITS } from "./builtins.ts";
+import { callFn } from "./check_call.ts";
 import type { TExpr } from "./tast.ts";
 import type { Type } from "./types.ts";
 import { prune, unify, typeStr, typeEq, optionOf, I64, I16, U8, F64, BOOL } from "./types.ts";
@@ -107,12 +108,13 @@ export function primStatic(cx: Checker, tr: PrimRef, name: A.Ident, args: A.Expr
   const method = name.name;
   const numericTarget = target.k === "int" || target.k === "float";
   if (numericTarget && method === "parse") {
-    for (const a of args) cx.checkExpr(a, null);
-    return cx.unimpl("`T.parse(s)` (needs error sets)", span);
+    // `T.parse(s) -> T ! ParseError`, written in the prelude
+    const parse = cx.program.prelude?.items.get("__parse_num");
+    if (parse && parse.kind === "fn") return callFn(cx, parse, null, args, span, { owner: null, explicit: null, expected: target });
   }
   if (target.k === "str" && method === "from_utf8") {
-    for (const a of args) cx.checkExpr(a, null);
-    return cx.unimpl("`str.from_utf8` (needs error sets)", span);
+    const f = cx.program.ext.get("str")?.get("from_utf8");
+    if (f) return callFn(cx, f, null, args, span, { owner: null, explicit: null, expected: null });
   }
   const valid =
     (target.k === "int" && (method === "wrap" || method === "sat")) ||

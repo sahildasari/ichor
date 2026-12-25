@@ -1,0 +1,56 @@
+// `else` on fallible calls: values, lazily evaluated fallbacks, diverging fallbacks.
+struct Empty deriving Show
+
+fn pick(xs: List<i64>, i: u64) -> i64 ! Empty {
+    if i >= xs.len() { raise Empty }
+    xs[i]
+}
+
+fn noisy(n: i64) -> i64 uses Console {
+    println("fallback evaluated")
+    n
+}
+
+fn sum_until_missing(xs: List<i64>) -> i64 {
+    var total = 0
+    var i: u64 = 0
+    loop {
+        total += pick(xs, i) else break
+        i += 1
+    }
+    total
+}
+
+fn skip_missing(xs: List<i64>, wanted: List<u64>) -> i64 {
+    var total = 0
+    for i in wanted {
+        let v = pick(xs, i) else { continue }
+        total += v
+    }
+    total
+}
+
+fn or_return(xs: List<i64>) -> str {
+    let v = pick(xs, 9) else return "nothing at 9"
+    "found {v}"
+}
+
+fn log(msg: str) ! Empty uses Console {
+    if msg.is_empty() { raise Empty }
+    println(msg)
+}
+
+fn main() {
+    let xs = [5, 6, 7]
+    println(pick(xs, 1) else noisy(0))
+    println(pick(xs, 8) else noisy(-1))
+    println(sum_until_missing(xs))
+    println(skip_missing(xs, [0, 7, 2, 9]))
+    println(or_return(xs))
+    // a unit fallible call: the fallback is a statement
+    log("first") else println("not printed")
+    log("") else println("empty message")
+    log("") else {}
+    // `else` chains from the left; a fallible fallback needs its own handler
+    println(pick(xs, 4) else (pick(xs, 5) else 42))
+}

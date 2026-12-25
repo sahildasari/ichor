@@ -613,8 +613,10 @@ export interface FnInfo {
   implGenerics: number;
   params: ParamInfo[];
   ret: Type;
-  /** capabilities named by the `uses` clause (host interfaces only, so far) */
-  uses: string[];
+  /** interfaces named by the `uses` clause (SPEC.md §9); passed as hidden evidence parameters */
+  uses: InterfaceInfo[];
+  /** the error set after `!` (SPEC.md §8): distinct struct / enum types, in declaration order; empty = cannot fail */
+  errors: Type[];
   ast: A.FnDecl;
   /**
    * Set on a method declared in a `trait`: `generics[0]` is `Self`. A `Call` of such a function
@@ -708,7 +710,32 @@ export interface ImplInfo {
   methods: Map<string, FnInfo>;
 }
 
-export type ItemInfo = StructInfo | EnumInfo | FnInfo | ConstInfo | AliasInfo;
+/** `interface Name { fn method(..) .. }` (SPEC.md §9). */
+export interface InterfaceInfo {
+  kind: "interface";
+  name: string;
+  module: ModuleInfo;
+  pub: boolean;
+  span: Span;
+  /** the declared methods (no receiver, no body), in declaration order */
+  methods: Map<string, FnInfo>;
+  /** `impl Name for Type`, by the implementing struct or enum */
+  impls: Map<NominalInfo, IfaceImpl>;
+  ast: Extract<A.Item, { kind: "Interface" }>;
+}
+
+/** One `impl Interface for Type`. */
+export interface IfaceImpl {
+  iface: InterfaceInfo;
+  decl: NominalInfo;
+  /** the implementing methods (each with a `self` or `inout self` receiver), by name */
+  methods: Map<string, FnInfo>;
+  /** every interface some method of the impl `uses`: captured where the handler is installed */
+  uses: InterfaceInfo[];
+  span: Span;
+}
+
+export type ItemInfo = StructInfo | EnumInfo | FnInfo | ConstInfo | AliasInfo | InterfaceInfo;
 
 export interface ModuleInfo {
   /** dotted module path; the entry module is "main" */

@@ -1,0 +1,111 @@
+//! tests: 7 passed, 1 failed
+// The test doubles of std: BufferConsole, MemFs, FakeClock, FakeEnv, SeededRandom.
+fn greet() uses Console {
+    print("name? ")
+    let name = Console.read_line() else "nobody"
+    println("hello {name}")
+    eprintln("greeted {name}")
+}
+
+fn main() {}
+
+test "BufferConsole records output and replays input" {
+    var con = BufferConsole.with_input(["ada"])
+    con.push_input("grace")
+    with Console = &con {
+        greet()
+        greet()
+        greet()
+    }
+    assert con.output() == "name? hello ada\nname? hello grace\nname? hello nobody\n"
+    assert con.errors() == "greeted ada\ngreeted grace\ngreeted nobody\n"
+}
+
+test "MemFs keeps files in memory" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("notes/a.txt", "one")?
+        Fs.write("notes/b.txt", "two")?
+        Fs.write("top.txt", "three")?
+        Fs.append("notes/a.txt", "+more")?
+        Fs.append("new.txt", "fresh")?
+        assert Fs.read("notes/a.txt")? == "one+more"
+        assert Fs.read("new.txt")? == "fresh"
+        assert Fs.list("notes")? == ["a.txt", "b.txt"]
+        assert Fs.list("")?.len() == 4
+        Fs.remove("top.txt")?
+        assert !Fs.exists("top.txt")
+        let gone = Fs.read("top.txt") catch { IoError { path, reason } => "{path}: {reason}" }
+        assert gone == "top.txt: no such file"
+        assert (try Fs.remove("top.txt")).is_err()
+    }
+}
+
+test "FakeClock only moves when told to" {
+    var clock = FakeClock.at(1000)
+    with Clock = &clock {
+        assert Clock.now_ms() == 1000
+        Clock.sleep(250)
+        assert Clock.now_ms() == 1250
+    }
+    clock.advance(50)
+    with Clock = &clock { assert Clock.now_ms() == 1300 }
+}
+
+test "FakeEnv has what the test puts in" {
+    var env = FakeEnv.new()
+    with Env = &env {
+        assert Env.args().is_empty()
+        assert Env.get("HOME") == None
+    }
+    env.set("HOME", "/home/test")
+    env.set_args(["--verbose", "in.txt"])
+    with Env = &env {
+        assert Env.get("HOME") == Some("/home/test")
+        assert Env.args() == ["--verbose", "in.txt"]
+    }
+}
+
+test "SeededRandom repeats for a seed and differs between seeds" {
+    var a = SeededRandom.new(42)
+    var b = SeededRandom.new(42)
+    var c = SeededRandom.new(43)
+    var same = true
+    var differs = false
+    for _ in 0..16 {
+        let x = with Random = &a { Random.next_u64() }
+        let y = with Random = &b { Random.next_u64() }
+        let z = with Random = &c { Random.next_u64() }
+        if x != y { same = false }
+        if x != z { differs = true }
+    }
+    assert same
+    assert differs
+}
+
+test "Console is the only capability a test starts with" {
+    println("printed by a passing test: captured, not shown")
+    var fs = MemFs.new()
+    let n = with Fs = &fs, Clock = FakeClock.new(), Random = SeededRandom.new(1), Env = FakeEnv.new() {
+        Clock.sleep(Random.next_u64() % 10)
+        Env.args().len() + (Fs.list("") else []).len()
+    }
+    assert n == 0
+}
+
+test "a by-value double lives for the block" {
+    let text = with Console = BufferConsole.new() {
+        println("into the void")
+        "done"
+    }
+    assert text == "done"
+}
+
+test "an escaping IoError fails the test" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        println("about to read")
+        let text = Fs.read("ghost.txt")?
+        assert text == ""
+    }
+}

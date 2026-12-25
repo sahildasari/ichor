@@ -1,0 +1,10 @@
+//! error: E0502 @7
+struct A {}
+
+fn inner() -> i64 ! A { 1 }
+
+fn outer() -> i64 ! A {
+    inner()
+}
+
+fn main() {}

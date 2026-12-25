@@ -1,0 +1,9 @@
+//! error: E0603 @5
+// neither the interface nor the type is declared in this module
+import kit.{Store, Mem}
+
+impl Store for Mem {
+    fn get(self) -> i64 { self.n }
+}
+
+fn main() {}
