@@ -28,6 +28,7 @@ usage:
   ichor build FILE [-o OUT] [--release]    produce an executable
   ichor check FILE                         check a program without building it
   ichor test [FILE|DIR] [-k TEXT]          run the tests of a file or directory
+        [--cases N] [--seed N]             property tests: cases to try, random seed
   ichor emit-c FILE [--test]               print the generated C
   ichor parse FILE                         print the syntax tree as JSON
   ichor --version
@@ -73,10 +74,12 @@ interface Args {
   release: boolean;
   filter: string | null;
   testMode: boolean;
+  seed: string | null;
+  cases: string | null;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false };
+  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null };
   for (let i = 0; i < argv.length; i++) {
     const s = argv[i]!;
     const value = (): string => {
@@ -91,11 +94,20 @@ function parseArgs(argv: string[]): Args {
     else if (s === "--release") a.release = true;
     else if (s === "-k") a.filter = value();
     else if (s === "--test") a.testMode = true;
-    else if (s === "--seed" || s === "--cases") value(); // property tests: not implemented yet
+    else if (s === "--seed") a.seed = count(s, value(), 0n, (1n << 64n) - 1n);
+    else if (s === "--cases") a.cases = count(s, value(), 1n, 1_000_000_000n);
     else if (s.startsWith("-") && s !== "-") throw new UsageError(`unknown option \`${s}\``);
     else a.positional.push(s);
   }
   return a;
+}
+
+/** The value of `--seed` / `--cases`: a decimal integer in range. */
+function count(option: string, text: string, lo: bigint, hi: bigint): string {
+  if (!/^[0-9]+$/.test(text) || BigInt(text) < lo || BigInt(text) > hi) {
+    throw new UsageError(`option \`${option}\` needs an integer from ${lo} to ${hi}, not \`${text}\``);
+  }
+  return BigInt(text).toString();
 }
 
 function oneFile(a: Args, cmd: string): string {
@@ -155,7 +167,10 @@ function cmdTest(a: Args): number {
       broken = true;
       continue;
     }
-    const r = spawnSync(exe, a.filter !== null ? ["-k", a.filter] : [], {
+    const args = a.filter !== null ? ["-k", a.filter] : [];
+    if (a.seed !== null) args.push("--seed", a.seed);
+    if (a.cases !== null) args.push("--cases", a.cases);
+    const r = spawnSync(exe, args, {
       encoding: "utf8",
       stdio: ["inherit", "pipe", "inherit"],
       maxBuffer: 1 << 28,

@@ -1,0 +1,3 @@
+//! error: E0602 @3
+struct S { n: u8 } deriving Arbitrary
+prop "p" (s: S) { assert true }

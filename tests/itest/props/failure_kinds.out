@@ -1,0 +1,28 @@
+FAIL an index is in bounds
+    property failed after 0 passing cases (shrunk in 0 steps)
+      xs = []
+      i = 0
+    panic: index out of range: the index is 0 but the length is 0
+      at tests/itest/props/failure_kinds.ic:11
+    seed: 6310561530793529328 (replay with `--seed 6310561530793529328`)
+FAIL halving works
+    property failed after 1 passing case (shrunk in 0 steps)
+      n = 11
+    error: Odd { n: 11 }
+      at tests/itest/props/failure_kinds.ic:15
+    seed: 9201574070964492936 (replay with `--seed 9201574070964492936`)
+FAIL a panic with owned values alive
+    property failed after 5 passing cases (shrunk in 3 steps)
+      words = ["", "", ""]
+    panic: too many words
+      at tests/itest/props/failure_kinds.ic:20
+    seed: 9256096274129926777 (replay with `--seed 9256096274129926777`)
+FAIL almost everything is assumed away
+    gave up: `assume` discarded 1001 cases while only 0 passed
+    seed: 15555201793508466698 (replay with `--seed 15555201793508466698`)
+FAIL an empty range
+    property failed after 0 passing cases (shrunk in 0 steps)
+    panic: the range of a property parameter is empty
+      at tests/itest/props/failure_kinds.ic:28
+    seed: 778171426903983161 (replay with `--seed 778171426903983161`)
+tests: 0 passed, 5 failed

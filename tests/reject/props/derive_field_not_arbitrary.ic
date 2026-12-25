@@ -1,0 +1,4 @@
+//! error: E0602
+struct Dial { n: u8 }
+struct S { d: Dial } deriving Arbitrary
+fn main() {}

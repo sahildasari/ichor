@@ -1,0 +1,64 @@
+//! tests: 0 passed, 10 failed
+// Every property here is false and has a known minimal counterexample: see the .out file.
+enum Parcel { Letter, Crate(u16), Pallet { boxes: u8, layers: u8 } } deriving Show, Arbitrary
+struct Order { id: u32, items: List<Parcel>, note: str? } deriving Show, Arbitrary
+enum Tree { Leaf, Node(Box<Tree>, i64, Box<Tree>) } deriving Show, Arbitrary
+
+fn main() {}
+
+fn total(o: Order) -> u64 {
+    var t: u64 = 0
+    for p in o.items {
+        match p {
+            Letter => { t += 1 }
+            Crate(kg) => { t += u64(kg) }
+            Pallet { boxes, layers } => { t += u64(boxes) * u64(layers) }
+        }
+    }
+    t
+}
+
+fn size(t: Tree) -> u64 {
+    match t {
+        Leaf => 0,
+        Node(l, _, r) => 1 + size(*l) + size(*r),
+    }
+}
+
+prop "an order stays light" (o: Order) {
+    println("weighing {o.id}")
+    assert total(o) < 100, "too heavy"
+}
+
+prop "a sum stays below 100" (xs: List<i64>) {
+    var s: i64 = 0
+    for x in xs { s = s +% x }
+    assert s < 100 && s > -1000000
+}
+
+prop "no element is above 7" (xs: List<u32>) {
+    for x in xs { assert x <= 7 }
+}
+
+prop "every list is sorted" (xs: List<i64>) {
+    var ys = xs.clone()
+    ys.sort()
+    assert ys == xs
+}
+
+prop "positive threshold" (n: i64) { assert n < 1234 }
+
+prop "negative threshold" (n: i32) { assert n > -77 }
+
+prop "strings are empty" (s: str, c: char) { assert s.len() == 0 }
+
+prop "trees are tiny" (t: Tree) { assert size(t) < 2 }
+
+prop "no list has a duplicate" (xs: List<u8>) {
+    var seen: Set<u8> = Set.new()
+    for x in xs { assert seen.insert(x) }
+}
+
+prop "maps and sets are small" (m: Map<u8, str>, s: Set<str>, p: (bool, Result<u8, str>, Box<i8>, f64)) {
+    assert m.len() + s.len() < 2
+}

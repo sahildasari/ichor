@@ -179,6 +179,7 @@ function findJump(e: A.Expr, inLoop = false): string | null {
     case "For":
       return sub(e.iter) ?? block(e.body, true);
     case "Call":
+      if (e.callee.kind === "Name" && e.callee.name === "assume") return "assume";
       return sub(e.callee) ?? e.args.map((a) => sub(a)).find((x) => x) ?? null;
     case "Field":
     case "TupleIndex":

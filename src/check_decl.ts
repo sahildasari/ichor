@@ -4,6 +4,7 @@
 // Every pass runs over all modules before the next one starts, so modules may import each
 // other in cycles: names first, then scopes, then signatures, and bodies last.
 
+import { checkProp } from "./check_prop.ts";
 import type { Span } from "./diag.ts";
 import { Diagnostics } from "./diag.ts";
 import type * as A from "./ast.ts";
@@ -323,7 +324,7 @@ class Decls {
           this.mod.tests.push({ kind: "test", name: item.name, module: this.mod, span: item.span, ast: item, body: null });
           break;
         case "Prop":
-          cx.diags.unimplemented("property tests", item.span);
+          this.mod.tests.push({ kind: "test", name: item.name, module: this.mod, span: item.span, ast: item, body: null, prop: { params: [] } });
           break;
       }
     }
@@ -785,7 +786,7 @@ class Decls {
     for (const decl of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
       for (const d of decl.ast.deriving) {
         const trait = d.name;
-        if (trait !== "Copy" && trait !== "Eq" && trait !== "Ord" && trait !== "Show" && trait !== "Hash" && trait !== "Default") continue;
+        if (trait !== "Copy" && trait !== "Eq" && trait !== "Ord" && trait !== "Show" && trait !== "Hash" && trait !== "Default" && trait !== "Arbitrary") continue;
         // `Default` of an enum is its first variant: only that variant's fields matter
         const fields: FieldInfo[] =
           decl.kind === "struct"
@@ -915,9 +916,14 @@ class Decls {
         if (names.has(t.name)) cx.error("E0202", `test "${t.name}" is defined more than once`, t.span);
         names.add(t.name);
         const console = hostInterface(cx, "Console");
+        if (t.ast.kind === "Prop") {
+          checkProp(cx, t, t.ast, console ? [console] : []);
+          continue;
+        }
+        const ast = t.ast;
         cx.body = { fn: null, test: t, ret: UNIT, loops: [], selfType: null, caps: new Set(console ? [console] : []), anyError: true };
         cx.scoped(() => {
-          t.body = cx.checkBody(t.ast.body, UNIT);
+          t.body = cx.checkBody(ast.body, UNIT);
           checkEscapes(cx, t.body);
         });
         cx.body = null;

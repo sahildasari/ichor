@@ -1,0 +1,83 @@
+FAIL an order stays light
+    property failed after 10 passing cases (shrunk in 16 steps)
+      o = Order { id: 0, items: [Crate(100)], note: None }
+    assertion failed: total(o) < 100
+      message: too heavy
+      left:  100
+      right: 100
+      at tests/itest/props/shrinks_to_minimal.ic:30
+    seed: 10922832873278014700 (replay with `--seed 10922832873278014700`)
+    output:
+      weighing 0
+FAIL a sum stays below 100
+    property failed after 8 passing cases (shrunk in 61 steps)
+      xs = [100]
+    assertion failed: s < 100 && s > -1000000
+      at tests/itest/props/shrinks_to_minimal.ic:36
+    seed: 16352411680691911073 (replay with `--seed 16352411680691911073`)
+FAIL no element is above 7
+    property failed after 3 passing cases (shrunk in 29 steps)
+      xs = [8]
+    assertion failed: x <= 7
+      left:  8
+      right: 7
+      at tests/itest/props/shrinks_to_minimal.ic:40
+    seed: 9169258611007872981 (replay with `--seed 9169258611007872981`)
+FAIL every list is sorted
+    property failed after 3 passing cases (shrunk in 19 steps)
+      xs = [1, 0]
+    assertion failed: ys == xs
+      left:  [0, 1]
+      right: [1, 0]
+      at tests/itest/props/shrinks_to_minimal.ic:46
+    seed: 9362778263384726131 (replay with `--seed 9362778263384726131`)
+FAIL positive threshold
+    property failed after 3 passing cases (shrunk in 58 steps)
+      n = 1234
+    assertion failed: n < 1234
+      left:  1234
+      right: 1234
+      at tests/itest/props/shrinks_to_minimal.ic:49
+    seed: 4453921975434002045 (replay with `--seed 4453921975434002045`)
+FAIL negative threshold
+    property failed after 1 passing case (shrunk in 11 steps)
+      n = -77
+    assertion failed: n > -77
+      left:  -77
+      right: -77
+      at tests/itest/props/shrinks_to_minimal.ic:51
+    seed: 8872406874207120977 (replay with `--seed 8872406874207120977`)
+FAIL strings are empty
+    property failed after 2 passing cases (shrunk in 3 steps)
+      s = "a"
+      c = 'a'
+    assertion failed: s.len() == 0
+      left:  1
+      right: 0
+      at tests/itest/props/shrinks_to_minimal.ic:53
+    seed: 5182986881469000906 (replay with `--seed 5182986881469000906`)
+FAIL trees are tiny
+    property failed after 3 passing cases (shrunk in 3 steps)
+      t = Node(Node(Leaf, 0, Leaf), 0, Leaf)
+    assertion failed: size(t) < 2
+      left:  2
+      right: 2
+      at tests/itest/props/shrinks_to_minimal.ic:55
+    seed: 6046406774381046675 (replay with `--seed 6046406774381046675`)
+FAIL no list has a duplicate
+    property failed after 14 passing cases (shrunk in 9 steps)
+      xs = [0, 0]
+    assertion failed: seen.insert(x)
+      at tests/itest/props/shrinks_to_minimal.ic:59
+    seed: 3637906132641456169 (replay with `--seed 3637906132641456169`)
+FAIL maps and sets are small
+    property failed after 5 passing cases (shrunk in 4 steps)
+      m = {0: ""}
+      s = {""}
+      p = (false, Ok(0), 0, 0.0)
+    assertion failed: m.len() + s.len() < 2
+      left:  2
+      right: 2
+      at tests/itest/props/shrinks_to_minimal.ic:63
+    seed: 9303438711487525630 (replay with `--seed 9303438711487525630`)
+tests: 0 passed, 10 failed

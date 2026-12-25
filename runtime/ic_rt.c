@@ -16,6 +16,8 @@
 
 static bool ic_in_test = false;
 static jmp_buf ic_test_jmp;
+/* where a failure goes: the current test, or a trap inside it (ic_test_trap) */
+static jmp_buf *ic_fail_jmp = &ic_test_jmp;
 /* detail lines of the current test's failure */
 static ic_str ic_test_detail = {0, 0, 0};
 /* console output captured while a test runs */
@@ -806,7 +808,7 @@ static _Noreturn void ic_fail(ic_str msg, const char *loc, bool is_panic) {
     ic_push_cstr(&ic_test_detail, "\n  at ");
     ic_push_cstr(&ic_test_detail, loc);
     ic_push_cstr(&ic_test_detail, "\n");
-    longjmp(ic_test_jmp, 1);
+    longjmp(*ic_fail_jmp, 1);
   }
   fflush(stdout);
   fprintf(stderr, "panic: %.*s\n  at %s\n", (int)msg.len, (const char *)msg.ptr, loc);
@@ -855,6 +857,36 @@ _Noreturn void ic_test_error(ic_str shown, const char *loc) {
   ic_push_cstr(&m, "error: ");
   ic_str_push(&m, shown);
   ic_fail(m, loc, false);
+}
+
+bool ic_test_trap(void (*fn)(void *ctx), void *ctx) {
+  jmp_buf here;
+  jmp_buf *outer = ic_fail_jmp;
+  ic_fail_jmp = &here;
+  /* volatile: read after longjmp */
+  volatile bool returned = true;
+  if (setjmp(here) == 0) {
+    fn(ctx);
+  } else {
+    returned = false;
+  }
+  ic_fail_jmp = outer;
+  return returned;
+}
+
+ic_str ic_test_failure(void) { return (ic_str){ic_test_detail.ptr, ic_test_detail.len, 0}; }
+
+uint64_t ic_test_output_length(void) { return ic_test_output.len; }
+
+void ic_test_output_truncate(uint64_t len) {
+  if (len < ic_test_output.len) ic_test_output.len = len;
+}
+
+_Noreturn void ic_test_fail_report(ic_str report) {
+  ic_test_detail.len = 0;
+  ic_str_push(&ic_test_detail, report);
+  ic_str_drop(&report);
+  longjmp(*ic_fail_jmp, 1);
 }
 
 /* ------------------------------------------------------------------ files */

@@ -1,0 +1,3 @@
+//! error: E0307
+fn main() {}
+prop "p" (n: u8) { defer assume(n > 0) }

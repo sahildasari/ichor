@@ -1,0 +1,82 @@
+//! tests: 11 passed, 0 failed
+// Nothing fails here, so under --asan every generated value must also have been destroyed.
+struct Pair<A, B> { a: A, b: B } deriving Eq, Show, Arbitrary
+struct Unit deriving Show, Arbitrary
+struct Rose { name: str, kids: List<Rose> } deriving Eq, Show, Arbitrary
+enum Chain<T> { Link(T, Box<Chain<T>>), End } deriving Show, Arbitrary
+enum Expr { Add(Box<Expr>, Box<Expr>), Neg(Box<Expr>), Lit(i8) } deriving Show, Arbitrary
+enum Loud { Shout(str) } deriving Arbitrary
+
+impl Show for Loud {
+    fn show(self) -> str {
+        match self { Shout(s) => "{s}!" }
+    }
+}
+
+const LIMIT: u64 = 9
+
+fn main() {}
+
+fn count(r: Rose) -> u64 {
+    var n: u64 = 1
+    for k in r.kids { n += count(k) }
+    n
+}
+
+fn length<T>(c: Chain<T>) -> u64 {
+    match c {
+        End => 0,
+        Link(_, rest) => 1 + length(*rest),
+    }
+}
+
+fn eval(e: Expr) -> i64 {
+    match e {
+        Add(a, b) => eval(*a) +% eval(*b),
+        Neg(a) => 0 -% eval(*a),
+        Lit(n) => i64(n),
+    }
+}
+
+fn consume(own xs: List<str>) -> u64 { xs.len() }
+
+prop "generic structs" (p: Pair<str, List<i64>>, q: Pair<u8, Unit>) {
+    assert p.a == p.a.clone()
+}
+
+prop "a tree through a list terminates" (r: Rose) { assert count(r) >= 1 }
+
+prop "a generic recursive enum" (c: Chain<str>) { assert length(c) < 100_000 }
+
+prop "a binary expression tree" (e: Expr) { let _ = eval(e) }
+
+prop "a hand-written Show" (l: Loud) { let _ = l.show() }
+
+prop "a parameter may be moved" (xs: List<str>, keep: bool) {
+    let n = xs.len()
+    if !keep { assert consume(xs) == n }
+}
+
+prop "discarding destroys what is alive" (xs: List<str>, n: u8 in 0..=3) {
+    var copy = xs.clone()
+    copy.push("x")
+    defer println(copy.len())
+    assume(n != 0)
+    assert copy.len() > 0
+}
+
+prop "returning early" (s: str, t: str) {
+    let both = s.clone() + t
+    if both.is_empty() { return }
+    assert both.len() > 0
+}
+
+prop "nested collections" (m: Map<str, List<Set<char>>>, u: ()) {
+    assert m.keys().len() == m.len()
+}
+
+prop "ranges from constants and calls" (a: u64 in 0..=LIMIT, b: i8 in -128..=127, c: u64 in LIMIT..LIMIT + 1) {
+    assert a <= LIMIT && c == LIMIT
+}
+
+test "tests and properties share a runner" { assert true }

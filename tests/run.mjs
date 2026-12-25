@@ -11,7 +11,8 @@
 //                    with status 1 and report that code (at that line, if given)
 //   tests/panic/**   `//! panic: <substring>` : must compile, exit with status 70 and print
 //                    the substring on stderr
-//   tests/itest/**   `//! tests: N passed, M failed` : the last line `ichor test` prints
+//   tests/itest/**   `//! tests: N passed, M failed` : the last line `ichor test` prints. With a
+//                    NAME.out (main.out) the whole of stdout must equal it.
 //   tests/parse/**   `ichor parse` must succeed; if NAME.ast exists its JSON must match
 //
 // The same five kinds are looked for under tests/spec/<kind>/ and tests/found/<kind>/.
@@ -240,7 +241,8 @@ async function runTest(t) {
     case "itest": {
       const m = /^\/\/!\s*(tests: \d+ passed, (\d+) failed)\s*$/.exec(first);
       if (!m) return "first line must be `//! tests: N passed, M failed`";
-      const r = await ichor(["test", t.entry]);
+      // with nothing failing, every test ran to its end: leaks are errors (--asan)
+      const r = await ichor(["test", t.entry], Number(m[2]) === 0);
       const c = crashed(r);
       if (c) return c;
       const lines = r.stdout.trimEnd().split("\n");
@@ -248,6 +250,11 @@ async function runTest(t) {
       if (last !== m[1]) return `last line is ${JSON.stringify(last)}, expected ${JSON.stringify(m[1])}\n${indent(clip(r.stdout + r.stderr))}`;
       const wantStatus = Number(m[2]) > 0 ? 1 : 0;
       if (r.status !== wantStatus) return `exit status ${r.status}, expected ${wantStatus}\n${indent(clip(r.stderr))}`;
+      const outFile = t.expectBase + ".out";
+      if (existsSync(outFile)) {
+        const expected = readFileSync(outFile, "utf8");
+        if (r.stdout !== expected) return `stdout differs from ${relative(ROOT, outFile)}\n${indent(firstDiff(r.stdout, expected))}`;
+      }
       return null;
     }
     case "parse": {
