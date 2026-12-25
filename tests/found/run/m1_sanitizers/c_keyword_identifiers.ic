@@ -1,0 +1,54 @@
+struct Rec { int: i64, char: i64, free: i64, register: i64, errno: i64, stdout: i64 } deriving Show, Eq
+enum Kw { NULL, EOF, INT_MAX, Bool(i64), EINVAL { errno: i64 } } deriving Show, Eq
+fn printf(int: i64) -> i64 { int + 1 }
+fn free(char: i64) -> i64 { char * 2 }
+fn malloc(n: i64) -> i64 { n }
+fn exit2(n: i64) -> i64 { n }
+fn abort() -> i64 { 7 }
+fn register(auto: i64, volatile: i64) -> i64 { auto - volatile }
+fn double(float: f64) -> f64 { float * 2.0 }
+fn signed(unsigned: i64) -> i64 { unsigned }
+fn memcpy(a: i64) -> i64 { a }
+fn strlen(s: str) -> u64 { s.len() }
+fn main() {
+    let int = 1
+    let char = 2
+    let errno = 3
+    let register_ = 4
+    let stdout = 5
+    let stdin = 6
+    let static = 7
+    let void = 8
+    let sizeof = 9
+    let typedef = 10
+    let goto = 11
+    let switch = 12
+    let case = 13
+    let default = 14
+    let do = 15
+    let long = 16
+    let short = 17
+    let union = 18
+    let extern = 19
+    let inline = 20
+    let restrict = 21
+    let _Bool = 22
+    let bool = 23
+    let true_ = 24
+    let assert_ = 25
+    let main = 26
+    let int = int + 0
+    let argc = 27
+    let argv = 28
+    let ic_rt = 29
+    let r = Rec { int, char, free: 3, register: register_, errno, stdout }
+    println(r)
+    println(printf(int) + free(char) + malloc(errno) + exit2(stdin) + abort() + register(static, void))
+    println(double(1.5))
+    println(signed(sizeof + typedef + goto + switch + case + default + do + long + short + union + extern + inline + restrict + _Bool + bool + true_ + assert_ + main + argc + argv + ic_rt))
+    println(memcpy(3))
+    println(strlen("abc"))
+    let ks = [NULL, EOF, INT_MAX, Bool(1), EINVAL { errno: 5 }]
+    println(ks)
+    println(ks[0] == NULL)
+}

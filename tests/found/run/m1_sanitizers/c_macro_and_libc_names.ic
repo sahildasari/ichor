@@ -1,0 +1,32 @@
+struct NULL { x: i64 } deriving Show
+struct FILE { y: i64 } deriving Show
+struct EOF deriving Show
+enum Errno { ERANGE, EDOM } deriving Show
+const INT_MAX: i64 = 5
+const NAN: f64 = 1.5
+const RAND_MAX: i64 = 3
+const CHAR_BIT: i64 = 4
+const SIZE_MAX: u64 = 9
+const UINT64_MAX: u64 = 9
+const EXIT_FAILURE: i64 = 9
+fn id<T>(own x: T) -> T { x }
+fn main() {
+    println(NULL { x: 1 })
+    println(FILE { y: 2 })
+    println(ERANGE)
+    println(INT_MAX + RAND_MAX + CHAR_BIT + EXIT_FAILURE)
+    println(NAN)
+    println(SIZE_MAX + UINT64_MAX)
+    println(id(EDOM))
+    let stderr = 3
+    let environ = 4
+    let signgam = 5
+    let ic_panic = 6
+    let y0 = 7
+    let j1 = 8
+    let time = 9
+    let rand = 10
+    let abs = 11
+    let exit = 12
+    println(stderr + environ + signgam + ic_panic + y0 + j1 + time + rand + abs + exit)
+}

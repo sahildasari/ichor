@@ -1,0 +1,9 @@
+// A generic instance `f<i64>` and a plain function named `f_of1_i64` must be different C
+// functions: the mangled name of an instance may not be spellable as an Ichor identifier.
+fn f<T: Show>(x: T) -> str { "generic {x}" }
+fn f_of1_i64(x: i64) -> str { "plain {x}" }
+
+fn main() {
+    println(f(1))
+    println(f_of1_i64(2))
+}

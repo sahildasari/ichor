@@ -1,0 +1,8 @@
+// Lists of `()`: `List.filled`, `pop` and `==` must generate C that compiles with
+// `gcc -std=c11 -Wall -Werror` (no statements without effect, no unused variables).
+fn main() {
+    var xs: List<()> = List.filled(2, ())
+    println(xs == xs)
+    println(xs.pop())
+    println(xs.len())
+}

@@ -1,0 +1,26 @@
+()
+true
+1
+true
+false
+{()}
+true
+true
+[1, 2]
+2
+true
+false
+{k: [(), ()]}
+Some([(), ()])
+Pair { a: (), b: Unit }
+true
+Pair { a: (), b: Unit }
+()
+s
+Wrap { v: Wrap { v: Wrap { v: () } } }
+X
+true
+0
+Pair { a: 3, b: 4 }
+ab1.5
+Wrap { v: [1] }

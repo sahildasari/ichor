@@ -1,0 +1,32 @@
+struct S { a: i64, b: i64 } deriving Show, Copy, Eq
+enum E { V(i64) } deriving Copy
+impl S { fn sum(self, k: i64) -> i64 { self.a + k } }
+fn bump(inout x: i64) -> i64 { x += 10; x }
+fn bs(inout p: S) -> i64 { p.a += 100; 0 }
+fn bi(inout i: u64) -> u64 { i += 1; i }
+impl S { fn m(self, o: i64) -> i64 { self.a - o } }
+fn main() {
+var x = 1
+println((x, bump(&x), x))
+println([x, bump(&x), x])
+println(S { a: x, b: bump(&x) })
+println("{x}{bump(&x)}{x}")
+println(x == bump(&x))
+println(min(x, bump(&x)))
+println(x.max(bump(&x)))
+println(Some(x) == { bump(&x); Some(x) })
+var p = S { a: 1, b: 2 }
+println(p.a + bs(&p) + p.a)
+println(p.sum(bs(&p)))
+println((p, bs(&p)).0)
+println(p == { bs(&p); p })
+var t = (1, 2)
+println(t.0 + { t = (5, 5); t.0 })
+var xs = [0, 10, 20, 30]; var i: u64 = 0
+xs[bi(&i)] = xs[bi(&i)] + xs[i]
+println(xs)
+println(xs[i] - { i = 0; xs[i] })
+var w = E.V(1)
+println(match w { V(n) => n + { w = E.V(50); 0 } + n })
+
+}

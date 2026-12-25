@@ -1,0 +1,12 @@
+// `B.c__d` and `B__c.d` are different methods: the type/method separator of the mangled
+// name may not be spellable inside an Ichor identifier.
+struct B { x: i64 }
+struct B__c { y: str }
+
+impl B { fn c__d(self) -> i64 { self.x } }
+impl B__c { fn d(self) -> str { self.y.clone() } }
+
+fn main() {
+    println(B { x: 1 }.c__d())
+    println(B__c { y: "s" }.d())
+}

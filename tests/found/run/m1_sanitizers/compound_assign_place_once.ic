@@ -1,0 +1,31 @@
+// `place OP= value` evaluates the place once (SPEC §3: operands are evaluated left to
+// right, each once), also when the place is an index or a map key with side effects.
+fn ix(inout n: i64) -> u64 {
+    n += 1
+    0
+}
+
+fn key(inout n: i64) -> str {
+    n += 1
+    "k"
+}
+
+fn main() {
+    var n = 0
+    var xs = [1]
+    xs[ix(&n)] += 1
+    println("{xs} {n}")
+    n = 0
+    var grid = [[1]]
+    grid[ix(&n)][ix(&n)] *= 5
+    println("{grid} {n}")
+    n = 0
+    var m: Map<str, i64> = Map.new()
+    m["k"] = 1
+    m[key(&n)] += 1
+    println("{m} {n}")
+    n = 0
+    var ts = [(1, 2)]
+    ts[ix(&n)].1 -= 4
+    println("{ts} {n}")
+}

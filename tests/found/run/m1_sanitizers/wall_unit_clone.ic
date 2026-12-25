@@ -1,0 +1,7 @@
+// `.clone()` of a `()` value must not emit a C statement without effect: the generated C
+// has to compile with `gcc -std=c11 -Wall -Werror` (the test driver builds that way).
+fn main() {
+    let u = ()
+    let w = u.clone()
+    println(w)
+}

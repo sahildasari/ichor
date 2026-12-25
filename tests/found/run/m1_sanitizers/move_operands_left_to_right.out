@@ -1,0 +1,14 @@
+ac
+abc
+[abb, c]
+(abbb, c)
+T { a: abbbb, b: c }
+true
+false
+8
+false
+true
+true
+[1, 2]
+6
+false

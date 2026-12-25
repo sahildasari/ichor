@@ -1,0 +1,86 @@
+// A place whose buffer is reallocated while a later operand is evaluated must still be
+// read and written correctly (run under ASan: no stale element pointers).
+struct S { a: i64, b: str } deriving Show, Eq
+
+impl S {
+    fn m(self, x: i64) -> i64 { self.a + x }
+    fn set(inout self, x: i64) { self.a = x }
+}
+
+fn grow(inout xs: List<i64>) -> i64 {
+    var i = 0
+    while i < 100 {
+        xs.push(i)
+        i += 1
+    }
+    7
+}
+
+fn grow_idx(inout xs: List<i64>) -> u64 {
+    grow(&xs)
+    0
+}
+
+fn grow_s(inout u: List<S>) -> i64 {
+    var i = 0
+    while i < 100 {
+        u.push(S { a: i, b: "x" })
+        i += 1
+    }
+    1000
+}
+
+fn grow_t(inout u: List<str>) -> str {
+    var i = 0
+    while i < 100 {
+        u.push("yyyyyyyyyyyyyyyyyyyyyyyyyy")
+        i += 1
+    }
+    "x"
+}
+
+fn cat(a: str, b: str) -> str { a + b }
+
+fn main() {
+    var xs = [1]
+    xs[0] = grow(&xs)
+    println("{xs[0]} {xs.len()}")
+    xs[grow_idx(&xs)] = grow(&xs)
+    println("{xs[0]} {xs.len()}")
+    let v = xs[0] + grow(&xs) + xs[0]
+    println(v)
+    xs.push(grow(&xs))
+    xs.insert(xs.len(), grow(&xs))
+    println(xs.len())
+
+    var u = [S { a: 1, b: "b" }]
+    println(u[0].m(grow_s(&u)))
+    u[0].set(grow_s(&u))
+    println(u[0])
+    println(u[0] == { grow_s(&u); S { a: 1000, b: "b" } })
+
+    var t = ["abc"]
+    println(cat(t[0], grow_t(&t)))
+    println(t[0] + grow_t(&t))
+    t[0].push(grow_t(&t))
+    println(t[0])
+
+    var nested = [[1]]
+    nested[0][0] = {
+        nested.push([2]); nested.push([3]); nested.push([4]); nested.push([5]); nested.push([6])
+        5
+    }
+    println(nested)
+
+    var m: Map<i64, i64> = Map.new()
+    m[1] = 1
+    m[1] = {
+        var i = 2
+        while i < 500 {
+            m[i] = i
+            i += 1
+        }
+        m[1] + 5
+    }
+    println("{m[1]} {m.len()}")
+}

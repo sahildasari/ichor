@@ -1,0 +1,8 @@
+NULL { x: 1 }
+FILE { y: 2 }
+ERANGE
+21
+1.5
+18
+EDOM
+75

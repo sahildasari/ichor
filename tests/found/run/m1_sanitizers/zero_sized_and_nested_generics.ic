@@ -1,0 +1,13 @@
+struct Unit deriving Show, Eq, Ord, Hash, Default, Copy
+struct Pair<A, B> { a: A, b: B } deriving Show, Eq, Ord, Hash, Default
+struct Wrap<T> { v: T } deriving Show, Eq, Default
+enum E<T> { X, Y(T, i64), Z { t: T } } deriving Show, Eq, Ord, Default, Hash
+impl<T> Wrap<T> { fn get(self) -> T { self.v.clone() }
+  fn map2<U>(self, own u: U) -> Pair<T, U> { Pair { a: self.v.clone(), b: u } }
+  fn pair<U: Show, V: Show>(self, u: U, v: V) -> str where T: Show { "{self.v}{u}{v}" } }
+fn id<T>(own x: T) -> T { x }
+fn sz<T>() -> u64 { let xs: List<T> = []; xs.len() }
+fn twice<T>(own x: T) -> Wrap<Wrap<T>> { Wrap { v: Wrap { v: x } } }
+fn main() {
+let b = Box.new(()); println(b); println(*b == ()); var m: Map<(), ()> = Map.new(); m[()] = (); m[()] = (); println(m.len()); var s: Set<()> = Set.new(); println(s.insert(())); println(s.insert(())); println(s); let e: List<Unit> = [Unit, Unit]; println(e == e); println(e.contains(Unit)); var bb = Box.new(Box.new(Box.new([Box.new(1)]))); bb.push(Box.new(2)); println(bb); println(bb.len()); let c = bb.clone(); println(c == bb); println(c < bb); var mb: Map<Box<str>, Box<List<()>>> = Map.new(); mb[Box.new("k")] = Box.new([(), ()]); println(mb); println(mb.get(Box.new("k"))); let p = Pair { a: (), b: Unit }; println(p); println(p == p.clone()); println(Pair<(), Unit>.default()); println(id<()>(())); println(id(Pair { a: id(1), b: [id("s")] }).b[0]); let w: Wrap<Wrap<Wrap<()>>> = Wrap.default(); println(w); println(E<()>.default()); println(E.Y((), 5) < E.Y((), 6)); println(sz<Never>()); println(Wrap { v: 3 }.map2(4)); println(Wrap { v: "a" }.pair("b", 1.5)); println(twice(Wrap { v: [1] }).v.v)
+}

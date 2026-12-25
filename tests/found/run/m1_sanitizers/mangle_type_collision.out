@@ -1,0 +1,2 @@
+Foo { v: 5 }
+Foo_of1_i64 { a: x, b: y }

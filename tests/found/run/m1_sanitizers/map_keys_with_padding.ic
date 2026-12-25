@@ -1,0 +1,53 @@
+enum K { A(u8), B(u64, u8), C { s: str, t: (u8, u64) }, D } deriving Eq, Hash, Show, Ord
+struct P { a: u8, b: u64, c: bool, d: Option<u8>, e: (), f: char } deriving Eq, Hash, Show
+fn junk(n: u64) -> u64 { let a = [n *% 0x0101010101010101, u64.MAX, u64.MAX]; a[0] ^ a[1] }
+fn mk(i: u8) -> K { if i % 4 == 0 { A(i) } else if i % 4 == 1 { B(u64(i), i) } else if i % 4 == 2 { C { s: "s{i}", t: (i, 5) } } else { D } }
+fn mkp(i: u8) -> P { P { a: i, b: u64(i), c: i % 2 == 0, d: if i % 3 == 0 { None } else { Some(i) }, e: (), f: char(i) } }
+fn main() {
+    var m: Map<K, i64> = Map.new()
+    var s: Set<P> = Set.new()
+    var t: Map<(u8, u64, Option<bool>), u8> = Map.new()
+    var i: u8 = 0
+    while i < 200 {
+        junk(u64(i))
+        m[mk(i)] = i64(i)
+        junk(u64(i))
+        s.insert(mkp(i))
+        t.insert((i, 1, if i % 2 == 0 { Some(true) } else { None }), i)
+        i += 1
+    }
+    var miss = 0
+    i = 0
+    while i < 200 {
+        junk(u64(i) + 77)
+        if i % 4 != 3 && m.get(mk(i)) != Some(i64(i)) { miss += 1 }
+        if !s.has(mkp(i)) { miss += 1 }
+        if s.insert(mkp(i)) { miss += 1 }
+        if t.get((i, 1, if i % 2 == 0 { Some(true) } else { None })) != Some(i) { miss += 1 }
+        i += 1
+    }
+    println("{miss} {m.len()} {s.len()} {t.len()}")
+    var a: Map<i64, str> = Map.new()
+    var b: Map<i64, str> = Map.new()
+    a[1] = "x"; a[2] = "y"; b[2] = "y"; b[1] = "x"
+    println(a == b)
+    var sa: Set<Map<i64, str>> = Set.new()
+    sa.insert(a.clone()); println(sa.insert(b.clone())); println(sa.has(b))
+    b.remove(1); println(a == b); println(b); b[1] = "x"; println(b); println(a == b)
+    var sl: Set<List<Set<i64>>> = Set.new()
+    var x1: Set<i64> = Set.new(); x1.insert(1); x1.insert(2)
+    var x2: Set<i64> = Set.new(); x2.insert(2); x2.insert(1)
+    sl.insert([x1]); println(sl.has([x2])); println(sl)
+    var big: Map<u64, u64> = Map.new()
+    var j: u64 = 0
+    while j < 5000 { big[j] = j; j += 1 }
+    j = 0
+    while j < 5000 { if j % 3 != 0 { big.remove(j) }; j += 1 }
+    j = 0
+    while j < 5000 { big[j + 10000] = j; j += 7 }
+    var sum: u64 = 0
+    for (k, v) in big { sum += k + v }
+    println("{big.len()} {sum} {big.keys().len()} {big.values()[1]} {big.has(3)} {big.has(4)}")
+    big.clear(); println(big.len()); big[1] = 1; println(big)
+    var fk: Map<str, ()> = Map.new(); fk[""] = (); fk["\0"] = (); fk["\0\0"] = (); println(fk.len())
+}

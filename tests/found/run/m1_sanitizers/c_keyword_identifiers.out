@@ -1,0 +1,8 @@
+Rec { int: 1, char: 2, free: 3, register: 4, errno: 3, stdout: 5 }
+21
+3.0
+399
+3
+3
+[NULL, EOF, INT_MAX, Bool(1), EINVAL { errno: 5 }]
+true

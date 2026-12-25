@@ -1,0 +1,25 @@
+struct T { a: str, b: str } deriving Show
+fn f(inout s: str) -> str { s.push("b"); "c" }
+fn g(inout s: str) -> str { let old = s.clone(); s.push("b"); old }
+fn h(inout s: str) -> u64 { s.push("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"); 0 }
+fn l(inout xs: List<i64>) -> List<i64> { let old = xs.clone(); xs.push(2); old }
+fn ll(inout xs: List<i64>) -> i64 { xs.push(77); 77 }
+fn main() {
+var s = "a"
+println(s + f(&s))
+println("{s}{f(&s)}")
+println([s, f(&s)])
+println((s, f(&s)))
+println(T { a: s, b: f(&s) })
+println(s == g(&s))
+println(s < g(&s))
+println(s.len() + h(&s))
+println(s.contains(f(&s)))
+println(Some(s) == Some(g(&s)))
+var xs = [1]
+println(xs == l(&xs))
+println((xs, l(&xs)).0)
+println(xs.len() + l(&xs).len())
+println(xs.contains(ll(&xs)))
+
+}

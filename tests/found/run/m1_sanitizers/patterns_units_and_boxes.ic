@@ -1,0 +1,65 @@
+enum Tree { Leaf, Node(Box<Tree>, i64, Box<Tree>) } deriving Show, Eq, Ord, Hash
+enum Sh { C(f64), R { w: f64, h: f64 }, E } deriving Show
+struct Unit deriving Show, Eq, Ord, Hash, Default, Copy
+struct W<T> { v: T, u: () } deriving Show, Eq, Default
+const LIM: u8 = 255
+const NEG: i8 = -128
+fn once(inout n: i64) -> Option<(i64, str)> { n += 1; Some((n, "s")) }
+fn depth(t: Tree) -> i64 {
+    match t {
+        Leaf => 0,
+        Node(l, _, r) => 1 + max(depth(*l), depth(*r)),
+    }
+}
+fn build(n: i64) -> Tree { if n == 0 { Leaf } else { Node(Box.new(build(n - 1)), n, Box.new(Leaf)) } }
+fn nv(x: i64) -> i64 {
+    let y = if x > 0 { x } else { return -1 }
+    let z = match y { 1 => 10, 2 => { return 20 }, _ => panic("no") }
+    z
+}
+fn classify(b: u8) -> str {
+    match b { 0 => "zero", 1..=9 => "small", 10..=254 => "big", LIM => "max" }
+}
+fn cls8(b: i8) -> str {
+    match b { NEG => "min", -127..=-1 => "neg", 0 => "zero", 1..=127 => "pos" }
+}
+fn main() {
+    var n = 0
+    match once(&n) {
+        Some((1, s)) if s == "x" => println("no"),
+        Some((k, "s")) if k > 5 => println("no2"),
+        Some((k, s)) => println("{k} {s} {n}"),
+        None => println("none"),
+    }
+    println(depth(build(50)))
+    println(build(2))
+    println(build(3) == build(3))
+    println(build(3) < build(4))
+    println(nv(1)); println(nv(2)); println(nv(-4))
+    println(classify(0) + classify(9) + classify(254) + classify(255))
+    println(cls8(-128) + cls8(-1) + cls8(0) + cls8(127))
+    let u = Unit
+    println(u == Unit)
+    println(W<i64>.default())
+    let w = W { v: (), u: () }
+    println(w)
+    let xs = [(), ()]
+    for x in xs { println(x) }
+    let t: ((), (), Unit) = ((), (), Unit)
+    println(t)
+    let o: Option<()> = Some(())
+    if let Some(q) = o { println(q) }
+    let r: Result<(), ()> = Err(())
+    println(r)
+    let sh = [C(1.0), R { w: 2.0, h: 3.0 }, E]
+    for s in sh {
+        let a = match s { C(r) | R { w: r, .. } if r > 1.5 => r, C(_) => -1.0, R { h, .. } => h, E => 0.0 }
+        println(a)
+    }
+    let v = loop { n += 1; if n > 5 { break n * 2 } }
+    println(v)
+    var st = [1, 2, 3]
+    while let Some(x) = st.pop() { if x == 2 { continue }; println(x) }
+    let Some(z) = st.pop() else { println("empty"); return }
+    println(z)
+}

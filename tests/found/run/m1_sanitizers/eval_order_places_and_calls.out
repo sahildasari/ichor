@@ -1,0 +1,21 @@
+[1, 2, 3] abc
+V(1, 2) ab
+W { x: 2, y: 1 } yx
+4 recvab
+20 listidx
+true ac
+true ab
+abc abc
+false ab
+[9, 2, 3] iv
+[9, 2, 3] 
+{k: 1} kv
+{k: 1, k2: 1} k2v2
+P { a: 5, b: 2 } abase
+(1, 2, 4) actz
+24 astwoz
+true abcd
+3 abcd
+4 ab
+2 abc
+16 abc

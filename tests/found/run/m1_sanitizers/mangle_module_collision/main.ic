@@ -1,0 +1,9 @@
+// Function `y__f` of module `x` and function `f` of module `x_.y` must be different C
+// functions (both mangle to `ic_f_x__y__f`).
+import x
+import x_.y
+
+fn main() {
+    println(x.y__f())
+    println(y.f())
+}

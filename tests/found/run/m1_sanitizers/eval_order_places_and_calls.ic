@@ -1,0 +1,70 @@
+fn tick(inout log: str, name: str, v: i64) -> i64 {
+    log.push(name)
+    v
+}
+fn tb(inout log: str, name: str, v: bool) -> bool {
+    log.push(name)
+    v
+}
+fn ts(inout log: str, name: str) -> str {
+    log.push(name)
+    name.clone()
+}
+fn tu(inout log: str, name: str, v: u64) -> u64 {
+    log.push(name)
+    v
+}
+struct P { a: i64, b: i64 } deriving Show, Eq
+enum E { V(i64, i64), W { x: i64, y: i64 } } deriving Show
+impl P {
+    fn m(self, x: i64, y: i64) -> i64 { self.a + x + y }
+    fn mk(a: i64, b: i64) -> P { P { a, b } }
+}
+fn mkp(inout log: str, name: str) -> P { log.push(name); P { a: 1, b: 2 } }
+fn mkl(inout log: str, name: str) -> List<i64> { log.push(name); [10, 20, 30] }
+fn main() {
+    var log = ""
+    let l = [tick(&log, "a", 1), tick(&log, "b", 2), tick(&log, "c", 3)]
+    println("{l} {log}"); log.clear()
+    let e = V(tick(&log, "a", 1), tick(&log, "b", 2))
+    println("{e} {log}"); log.clear()
+    let w = W { y: tick(&log, "y", 1), x: tick(&log, "x", 2) }
+    println("{w} {log}"); log.clear()
+    let r = mkp(&log, "recv").m(tick(&log, "a", 1), tick(&log, "b", 2))
+    println("{r} {log}"); log.clear()
+    let i = mkl(&log, "list")[tu(&log, "idx", 1)]
+    println("{i} {log}"); log.clear()
+    let b = tb(&log, "a", false) && tb(&log, "b", true) || tb(&log, "c", true)
+    println("{b} {log}"); log.clear()
+    let c = tick(&log, "a", 1) == tick(&log, "b", 1) 
+    println("{c} {log}"); log.clear()
+    let s = ts(&log, "a") + ts(&log, "b") + ts(&log, "c")
+    println("{s} {log}"); log.clear()
+    let s2 = ts(&log, "a") == ts(&log, "b")
+    println("{s2} {log}"); log.clear()
+    var xs = [1, 2, 3]
+    xs[tu(&log, "i", 0)] = tick(&log, "v", 9)
+    println("{xs} {log}"); log.clear()
+    println("{xs} {log}"); log.clear()
+    var m: Map<str, i64> = Map.new()
+    m[ts(&log, "k")] = tick(&log, "v", 1)
+    println("{m} {log}"); log.clear()
+    m.insert(ts(&log, "k2"), tick(&log, "v2", 1))
+    println("{m} {log}"); log.clear()
+    let pu = P { a: tick(&log, "a", 5), ..mkp(&log, "base") }
+    println("{pu} {log}"); log.clear()
+    let t = (tick(&log, "a", 1), if tb(&log, "c", true) { tick(&log, "t", 2) } else { tick(&log, "e", 3) }, tick(&log, "z", 4))
+    println("{t} {log}"); log.clear()
+    let mm = tick(&log, "a", 1) + match tick(&log, "s", 2) { 2 => tick(&log, "two", 20), _ => 0 } + tick(&log, "z", 3)
+    println("{mm} {log}"); log.clear()
+    let q = P.mk(tick(&log, "a", 1), tick(&log, "b", 2)) == P.mk(tick(&log, "c", 1), tick(&log, "d", 2))
+    println("{q} {log}"); log.clear()
+    let mn = min(tick(&log, "a", 1), tick(&log, "b", 2)) + max(tick(&log, "c", 1), tick(&log, "d", 2))
+    println("{mn} {log}"); log.clear()
+    let sh = tick(&log, "a", 1) << tick(&log, "b", 2)
+    println("{sh} {log}"); log.clear()
+    let dv = tick(&log, "a", 10) / tick(&log, "b", 2) % tick(&log, "c", 3)
+    println("{dv} {log}"); log.clear()
+    let wr = tick(&log, "a", 10) +% tick(&log, "b", 2) *% tick(&log, "c", 3)
+    println("{wr} {log}"); log.clear()
+}

@@ -1,0 +1,19 @@
+// The generated helpers for maps and sets with `()` keys or values (Show, Eq, iteration)
+// must not leave unused C variables or statements without effect behind: the generated C
+// has to compile with `gcc -std=c11 -Wall -Werror`.
+fn main() {
+    var m: Map<i64, ()> = Map.new()
+    m[1] = ()
+    println(m)
+    println(m == m)
+    var s: Set<()> = Set.new()
+    s.insert(())
+    for x in s {
+        println(x)
+    }
+    var k: Map<(), i64> = Map.new()
+    k[()] = 1
+    for (_, v) in k {
+        println(v)
+    }
+}

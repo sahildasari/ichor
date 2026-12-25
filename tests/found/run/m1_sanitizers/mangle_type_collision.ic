@@ -1,0 +1,8 @@
+// The instance `Foo<i64>` and the struct `Foo_of1_i64` must get different C types.
+struct Foo<T> { v: T } deriving Show
+struct Foo_of1_i64 { a: str, b: str } deriving Show
+
+fn main() {
+    println(Foo { v: 5 })
+    println(Foo_of1_i64 { a: "x", b: "y" })
+}
