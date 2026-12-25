@@ -1,0 +1,6 @@
+//! error: E0404 @5
+fn main() {
+    var a = 1
+    var b = 2
+    swap(a, &b)
+}

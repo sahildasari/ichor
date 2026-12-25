@@ -1,0 +1,4 @@
+//! error: E0202 @2
+fn helper() uses Console, Console { println("x") }
+
+fn main() { helper() }

@@ -1,0 +1,6 @@
+//! error: E0301 @5
+fn main() {
+    var a = 1
+    var b = "two"
+    swap(&a, &b)
+}

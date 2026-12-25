@@ -51,6 +51,9 @@ export function unitVariant(cx: Checker, v: VariantInfo, span: A.Ident["span"]):
   return { kind: "Variant", variant: v, inits: [], type: nominalType(v.owner), span };
 }
 
+/** The trait behind each overloadable operator (SPEC.md §7). */
+const OP_TRAITS: Record<string, string> = { "+": "Add", "-": "Sub", "*": "Mul", "/": "Div", "%": "Rem" };
+
 function checkArith(cx: Checker, e: Extract<A.Expr, { kind: "Binary" }>, expected: Type | null): TExpr {
   const op = e.op as Exclude<A.BinOp, "&&" | "||">;
   const cmp = COMPARISONS.has(op);
@@ -74,6 +77,11 @@ function checkArith(cx: Checker, e: Extract<A.Expr, { kind: "Binary" }>, expecte
   }
   const t = prune(lhs.type);
   const bad = (need: string): TExpr => {
+    const opTrait = OP_TRAITS[op];
+    if (opTrait !== undefined && (t.k === "struct" || t.k === "enum")) {
+      cx.error("E0602", `\`${typeStr(t)}\` does not implement \`${opTrait}\`, needed by \`${op}\``, e.span);
+      return { kind: "Error", type: ERROR, span: e.span };
+    }
     cx.error("E0301", `operator \`${op}\` cannot be applied to \`${typeStr(t)}\``, e.span, need);
     return { kind: "Error", type: cmp ? BOOL : ERROR, span: e.span };
   };
@@ -370,11 +378,8 @@ const FUTURE_NAMES: Record<string, string> = {
   Equal: "the `Ordering` type",
   Greater: "the `Ordering` type",
   assume: "property tests",
-  swap: "the `swap` helper",
-  replace: "the `replace` helper",
   take: "the `take` helper",
   cancelled: "structured concurrency",
-  exit: "the `exit` function",
 };
 
 export function futureName(name: string): string | null {

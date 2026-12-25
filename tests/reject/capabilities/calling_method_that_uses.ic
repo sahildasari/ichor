@@ -1,0 +1,10 @@
+//! error: E0510 @8
+struct Log { n: i64 }
+
+impl Log {
+    fn write(self) uses Console { println(self.n) }
+}
+
+fn helper(l: Log) { l.write() }
+
+fn main() { helper(Log { n: 1 }) }

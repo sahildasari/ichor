@@ -16,7 +16,7 @@ fn describe(n: i64) -> str {
     "big"
 }
 
-fn log_until(n: i64) {
+fn log_until(n: i64) uses Console {
     for i in 0..10 {
         if i == n { return }
         print("{i} ")

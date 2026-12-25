@@ -1,0 +1,5 @@
+//! error: E0301 @4
+fn main() {
+    var a = 1
+    let old = replace(&a, "one")
+}

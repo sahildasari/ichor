@@ -1,0 +1,10 @@
+//! error: E0510 @6
+struct Log { n: i64 }
+
+impl Log {
+    fn write(self) {
+        println(self.n)
+    }
+}
+
+fn main() { Log { n: 1 }.write() }

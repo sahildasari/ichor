@@ -63,6 +63,8 @@ export interface BodyCx {
   loops: LoopCx[];
   /** the type named by `Self` here, if any */
   selfType: Type | null;
+  /** capabilities usable here: the `uses` clause; every host one in `main`; `Console` in tests */
+  caps: Set<string>;
 }
 
 export interface AliasInfo {
@@ -106,6 +108,14 @@ export class Checker {
   }
 
   /** Reports E0999 and returns an error node so checking can go on. */
+  /** E0510 unless the body being checked may use capability `cap` (SPEC.md §9). */
+  requireCap(cap: string, what: string, span: Span): void {
+    const body = this.body;
+    if (body === null || body.caps.has(cap)) return;
+    const where = body.fn ? `add \`uses ${cap}\` to \`fn ${body.fn.name}\`` : `tests may only use \`Console\``;
+    this.error("E0510", `${what} needs the \`${cap}\` capability`, span, where);
+  }
+
   unimpl(feature: string, span: Span): TExpr {
     this.diags.unimplemented(feature, span);
     return this.errorExpr(span);

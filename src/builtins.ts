@@ -7,7 +7,7 @@
 
 import type { ParamMode } from "./ast.ts";
 import type { Type, IntType, FloatType } from "./types.ts";
-import { STR, BOOL, U64, U8, U32, NEVER, UNIT, CHAR } from "./types.ts";
+import { STR, BOOL, U64, U8, U32, I32, NEVER, UNIT, CHAR } from "./types.ts";
 
 /**
  * A parameter type: a concrete type, or
@@ -30,6 +30,10 @@ export interface BuiltinEmitCx {
   show(type: Type, expr: string): string;
   /** C expression comparing two values of `type`: negative, zero or positive */
   cmp(type: Type, a: string, b: string): string;
+  /** declares an uninitialised C local of `type` that is not tracked as an owner; returns its name */
+  scratch(type: Type): string;
+  /** C expression of type bool: are two values of `type` equal */
+  eq(type: Type, a: string, b: string): string;
   /** deep copy of a value */
   clone(type: Type, expr: string): string;
 }
@@ -50,6 +54,8 @@ export interface BuiltinDef {
   effect: "pure" | "panic" | "effect";
   /** the C template uses an argument more than once: the emitter passes plain names/literals */
   atoms: boolean;
+  /** host capability the caller must hold (SPEC.md §9), e.g. "Console" for `println` */
+  uses?: string;
   c: (args: string[], cx: BuiltinEmitCx) => string;
 }
 
@@ -57,6 +63,22 @@ export type TypeKey = "int" | "float" | "bool" | "char" | "str" | "any";
 
 export const BUILTIN_FNS = new Map<string, BuiltinDef>();
 export const BUILTIN_METHODS = new Map<TypeKey, Map<string, BuiltinDef>>();
+/** The host interfaces of SPEC.md §9; `main` uses all of them implicitly. */
+export const HOST_CAPS: ReadonlySet<string> = new Set(["Console", "Fs", "Clock", "Env", "Random"]);
+/** Implemented methods of host interfaces, by "Interface.method". */
+export const HOST_METHODS = new Map<string, BuiltinDef>();
+/** Host interface methods that exist in the spec but are not implemented yet, with what they wait for. */
+export const HOST_FUTURE: Record<string, string> = {
+  "Console.read_line": "`Console.read_line` (needs `Option`)",
+  "Fs.read": "the `Fs` capability",
+  "Fs.write": "the `Fs` capability",
+  "Fs.append": "the `Fs` capability",
+  "Fs.exists": "the `Fs` capability",
+  "Fs.remove": "the `Fs` capability",
+  "Fs.list": "the `Fs` capability",
+  "Env.args": "`Env.args` (needs `List`)",
+  "Env.get": "`Env.get` (needs `Option`)",
+};
 
 type Emit = BuiltinDef["c"];
 type Spec = ParamSpec | { inout: ParamSpec } | { own: ParamSpec };
@@ -69,8 +91,14 @@ function params(specs: Spec[]): BuiltinDef["params"] {
   });
 }
 
-function fn(name: string, ps: Spec[], ret: RetSpec, effect: BuiltinDef["effect"], c: Emit, atoms = false): void {
-  BUILTIN_FNS.set(name, { id: name, name, self: null, params: params(ps), ret, effect, atoms, c });
+function fn(name: string, ps: Spec[], ret: RetSpec, effect: BuiltinDef["effect"], c: Emit, atoms = false, uses?: string): void {
+  BUILTIN_FNS.set(name, { id: name, name, self: null, params: params(ps), ret, effect, atoms, uses, c });
+}
+
+/** A method of a host interface: `Clock.now_ms()`. The caller needs `uses <iface>`. */
+function host(iface: string, name: string, ps: Spec[], ret: RetSpec, c: Emit): void {
+  const id = `${iface}.${name}`;
+  HOST_METHODS.set(id, { id, name: id, self: null, params: params(ps), ret, effect: "effect", atoms: false, uses: iface, c });
 }
 
 function method(
@@ -88,17 +116,35 @@ function method(
   table.set(name, { id: `${key}.${name}`, name, self, params: params(ps), ret, effect, atoms, c });
 }
 
+/** Spec methods of built-in types that are not implemented yet, by "<type key>.<name>", with what they wait for. */
+export const FUTURE_METHODS: Record<string, string> = {
+  "str.chars": "`str.chars` (needs `List`)",
+  "str.bytes": "`str.bytes` (needs `List`)",
+  "str.split": "`str.split` (needs `List`)",
+  "str.lines": "`str.lines` (needs `List`)",
+  "str.find": "`str.find` (needs `Option`)",
+  "any.cmp": "the `Ordering` type",
+  "any.hash": "the `Hash` trait",
+};
+
 /** Runtime function suffix of a numeric type: `i64`, `u8`, `f32`. */
 function sfx(t: Type): string {
   return (t as IntType | FloatType).name;
 }
 
 // ---------------------------------------------------------------- prelude functions
-// Capability checking (`uses Console`) for print/println/eprintln arrives with §9.
+// print/println/eprintln are shorthands for the `Console` methods and need `uses Console`.
 
-fn("print", ["Show"], UNIT, "effect", (a, cx) => `ic_print(${cx.show(cx.argTypes[0]!, a[0]!)})`);
-fn("println", ["Show"], UNIT, "effect", (a, cx) => `ic_println(${cx.show(cx.argTypes[0]!, a[0]!)})`);
-fn("eprintln", ["Show"], UNIT, "effect", (a, cx) => `ic_eprintln(${cx.show(cx.argTypes[0]!, a[0]!)})`);
+fn("print", ["Show"], UNIT, "effect", (a, cx) => `ic_print(${cx.show(cx.argTypes[0]!, a[0]!)})`, false, "Console");
+fn("println", ["Show"], UNIT, "effect", (a, cx) => `ic_println(${cx.show(cx.argTypes[0]!, a[0]!)})`, false, "Console");
+fn("eprintln", ["Show"], UNIT, "effect", (a, cx) => `ic_eprintln(${cx.show(cx.argTypes[0]!, a[0]!)})`, false, "Console");
+// swap(&a, &b) and replace(&place, v) -> old value (SPEC.md §6); `take` waits for `Default`
+fn("swap", [{ inout: "Any" }, { inout: "Self" }], UNIT, "effect", (a) => `ic_swap(${a[0]}, ${a[1]}, sizeof *(${a[0]}))`, true);
+fn("replace", [{ inout: "Any" }, { own: "Self" }], "Self", "effect", (a, cx) => {
+  const old = cx.scratch(cx.recv);
+  return `(${old} = *(${a[0]}), *(${a[0]}) = ${a[1]}, ${old})`;
+}, true);
+fn("exit", [I32], NEVER, "effect", (a) => `ic_exit(${a[0]})`, false, "Env");
 fn("dbg", ["Show"], UNIT, "effect", (a, cx) => `ic_dbg(${cx.loc}, ${cx.text}, ${cx.show(cx.argTypes[0]!, a[0]!)})`);
 fn("panic", [STR], NEVER, "effect", (a, cx) => `ic_panic_str(${a[0]}, ${cx.loc})`);
 fn("unreachable", [], NEVER, "effect", (_a, cx) => `ic_panic("entered unreachable code", ${cx.loc})`);
@@ -111,6 +157,17 @@ fn("max", ["Ord", "Self"], "Self", "pure", (a, cx) => `(${cx.cmp(cx.recv, a[1]!,
 method("any", "show", "read", [], STR, "pure", (a, cx) =>
   cx.recv.k === "str" ? `ic_str_clone(${a[0]})` : cx.show(cx.recv, a[0]!));
 method("any", "clone", "read", [], "Self", "pure", (a, cx) => cx.clone(cx.recv, a[0]!));
+// the method behind `==` (trait `Eq`)
+method("any", "eq", "read", ["Self"], BOOL, "pure", (a, cx) => cx.eq(cx.recv, a[0]!, a[1]!), true);
+
+// ---------------------------------------------------------------- host interfaces (SPEC.md §9)
+
+host("Console", "print", [STR], UNIT, (a) => `ic_print(${a[0]})`);
+host("Console", "println", [STR], UNIT, (a) => `ic_println(${a[0]})`);
+host("Console", "eprintln", [STR], UNIT, (a) => `ic_eprintln(${a[0]})`);
+host("Clock", "now_ms", [], U64, () => `ic_clock_now_ms()`);
+host("Clock", "sleep", [U64], UNIT, (a) => `ic_clock_sleep(${a[0]})`);
+host("Random", "next_u64", [], U64, () => `ic_random_u64()`);
 
 // ---------------------------------------------------------------- integers
 

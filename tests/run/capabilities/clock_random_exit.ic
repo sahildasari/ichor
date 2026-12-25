@@ -1,0 +1,30 @@
+fn elapsed() -> u64 uses Clock {
+    let start = Clock.now_ms()
+    Clock.sleep(15)
+    Clock.now_ms() - start
+}
+
+fn roll() -> u64 uses Random { Random.next_u64() % 6 + 1 }
+
+fn stop(code: i32) -> i64 uses Env, Console {
+    println("stopping")
+    exit(code)
+}
+
+fn main() {
+    let ms = elapsed()
+    println(ms >= 10 && ms < 5000)
+    // after year 2020 in milliseconds
+    println(Clock.now_ms() > 1_577_836_800_000)
+    var ok = true
+    var distinct = false
+    let first = Random.next_u64()
+    for _ in 0..200 {
+        let d = roll()
+        if d < 1 || d > 6 { ok = false }
+        if Random.next_u64() != first { distinct = true }
+    }
+    println("{ok} {distinct}")
+    let n = stop(0)
+    println("not reached {n}")
+}

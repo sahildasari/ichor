@@ -1,0 +1,4 @@
+//! error: E0510 @2
+fn roll() -> u64 { Random.next_u64() }
+
+fn main() { println(roll()) }

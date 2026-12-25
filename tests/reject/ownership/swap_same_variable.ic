@@ -1,0 +1,5 @@
+//! error: E0410 @4
+fn main() {
+    var a = 1
+    swap(&a, &a)
+}

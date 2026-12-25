@@ -1,0 +1,5 @@
+//! error: E0410 @4
+fn main() {
+    var s = "ab"
+    s.push(s)
+}

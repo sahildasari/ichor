@@ -9,6 +9,7 @@ import type { CheckOptions } from "./check.ts";
 import { resolveType } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
 import { isUpper } from "./parse_pattern.ts";
+import { HOST_CAPS } from "./builtins.ts";
 import type {
   Type, FnInfo, StructInfo, EnumInfo, ConstInfo, ModuleInfo, Program, NominalInfo, FieldInfo, VariantInfo,
 } from "./types.ts";
@@ -210,6 +211,7 @@ class Decls {
       generics: this.generics(item.generics, "generic functions"),
       params: [],
       ret: UNIT,
+      uses: [],
       ast: item,
       body: null,
       selfLocal: null,
@@ -220,9 +222,16 @@ class Decls {
       cx.diags.unimplemented("error sets (`! E`)", item.errors[0]!.span);
       skip = true;
     }
-    if (item.uses.length > 0) {
-      cx.diags.unimplemented("capabilities (`uses`)", item.uses[0]!.span);
-      skip = true;
+    for (const u of item.uses) {
+      const name = u.kind === "TName" && u.path.length === 1 && u.args.length === 0 ? u.path[0]!.name : null;
+      if (name !== null && HOST_CAPS.has(name) && !this.mod.items.has(name)) {
+        if (info.uses.includes(name)) cx.error("E0202", `capability \`${name}\` is listed more than once`, u.span);
+        else info.uses.push(name);
+      } else {
+        // a user-defined interface (or a mistake: reported once interfaces exist)
+        cx.diags.unimplemented("interfaces", u.span);
+        skip = true;
+      }
     }
     if (item.where.length > 0) {
       cx.diags.unimplemented("`where` clauses", item.where[0]!.name.span);
@@ -432,7 +441,9 @@ class Decls {
     for (const f of this.mod.fns) {
       if (this.skip.has(f) || f.ast.body === null) continue;
       const selfType = f.owner ? nominalType(f.owner) : null;
-      cx.body = { fn: f, test: null, ret: f.ret, loops: [], selfType };
+      const isMain = f.owner === null && f.name === "main";
+      const caps = new Set(isMain ? HOST_CAPS : f.uses);
+      cx.body = { fn: f, test: null, ret: f.ret, loops: [], selfType, caps };
       cx.scoped(() => {
         if (f.self !== null && selfType !== null) {
           f.selfLocal = cx.newLocal("self", selfType, f.self === "inout", "self", f.ast.selfSpan ?? f.span, f.self);
@@ -454,7 +465,7 @@ class Decls {
       for (const t of this.mod.tests) {
         if (names.has(t.name)) cx.error("E0202", `test "${t.name}" is defined more than once`, t.span);
         names.add(t.name);
-        cx.body = { fn: null, test: t, ret: UNIT, loops: [], selfType: null };
+        cx.body = { fn: null, test: t, ret: UNIT, loops: [], selfType: null, caps: new Set(["Console"]) };
         cx.scoped(() => {
           t.body = cx.checkBody(t.ast.body, UNIT);
         });

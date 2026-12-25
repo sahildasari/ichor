@@ -1,0 +1,30 @@
+// Distinct fields do not overlap; Copy arguments are values and never conflict.
+struct Pair { a: i64, b: i64, name: str }
+
+fn add_into(inout dst: i64, src: i64) { dst += src }
+fn both(inout x: i64, inout y: i64) { x += 1; y += 10 }
+fn label(inout n: i64, name: str) -> str { n += 1; "{name}{n}" }
+
+impl Pair {
+    fn bump(inout self, by: i64) { self.a += by }
+}
+
+fn main() {
+    var p = Pair { a: 1, b: 2, name: "p" }
+    both(&p.a, &p.b)
+    println("{p.a} {p.b}")
+    add_into(&p.a, p.a)
+    println(p.a)
+    add_into(&p.a, p.b)
+    println(p.a)
+    println(label(&p.a, p.name))
+    p.bump(p.a)
+    println(p.a)
+    var s = "ab"
+    s.push(s.clone())
+    s.push(s.slice(0, 1))
+    println(s)
+    var t = (1, 2)
+    both(&t.0, &t.1)
+    println("{t.0} {t.1}")
+}

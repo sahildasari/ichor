@@ -1,0 +1,41 @@
+struct Slot { name: str, n: i64 }
+
+fn rotate(inout a: i64, inout b: i64, inout c: i64) {
+    swap(&a, &b)
+    swap(&b, &c)
+}
+
+fn main() {
+    var a = 1
+    var b = 2
+    swap(&a, &b)
+    println("{a} {b}")
+    var s = "left"
+    var t = "right"
+    swap(&s, &t)
+    println("{s} {t}")
+    var p = Slot { name: "p", n: 1 }
+    var q = Slot { name: "q", n: 2 }
+    swap(&p, &q)
+    println("{p.name}{p.n} {q.name}{q.n}")
+    swap(&p.n, &q.n)
+    swap(&p.name, &q.name)
+    println("{p.name}{p.n} {q.name}{q.n}")
+    var pair = (1, 2)
+    swap(&pair.0, &pair.1)
+    println("{pair.0} {pair.1}")
+    var x = 1
+    var y = 2
+    var z = 3
+    rotate(&x, &y, &z)
+    println("{x} {y} {z}")
+
+    var word = "old"
+    let before = replace(&word, "new")
+    println("{before} -> {word}")
+    var count = 10
+    println(replace(&count, count + 1) + replace(&count, 0))
+    println(count)
+    let was = replace(&p.name, "renamed")
+    println("{was} {p.name}")
+}

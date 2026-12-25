@@ -1,0 +1,10 @@
+struct P { x: i64, name: str } deriving Eq
+enum E { A, B(i64) } deriving Eq
+
+fn main() {
+    let a = P { x: 1, name: "n" }
+    let b = P { x: 1, name: "n" }
+    let c = P { x: 2, name: "n" }
+    println("{a.eq(b)} {a.eq(c)} {B(1).eq(B(1))} {A.eq(B(1))}")
+    println("{1.eq(1)} {"x".eq("y")} {'c'.eq('c')} {(1, true).eq((1, true))} {2.5.eq(2.5)}")
+}

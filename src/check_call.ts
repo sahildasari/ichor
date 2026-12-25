@@ -8,10 +8,10 @@ import { typeRefOf } from "./check_types.ts";
 import type { TypeRef } from "./check_types.ts";
 import { lookupBareVariant, findVariant, futureName } from "./check_expr.ts";
 import type { BuiltinDef, ParamSpec } from "./builtins.ts";
-import { BUILTIN_FNS, findBuiltinMethod } from "./builtins.ts";
-import type { TExpr, TArg, FieldInitT } from "./tast.ts";
+import { BUILTIN_FNS, HOST_CAPS, HOST_METHODS, HOST_FUTURE, FUTURE_METHODS, findBuiltinMethod, typeKeyOf } from "./builtins.ts";
+import type { TExpr, TArg, FieldInitT, LocalVar } from "./tast.ts";
 import type { Type, FnInfo, VariantInfo, StructInfo, FieldInfo, NominalInfo } from "./types.ts";
-import { prune, unify, typeStr, typeEq, hasTrait, nominalType, ERROR, I64, I16, U8, F64, UNIT } from "./types.ts";
+import { prune, unify, typeStr, typeEq, hasTrait, isCopy, freshVar, nominalType, ERROR, I64, I16, U8, F64, UNIT } from "./types.ts";
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -81,9 +81,63 @@ function checkArg(cx: Checker, p: { mode: A.ParamMode; type: Type; name?: string
   return { mode: p.mode, expr: cx.expect(arg, p.type) };
 }
 
+/** The path of a place: its root variable and the fields selected from it. */
+function placePath(e: TExpr): { root: LocalVar; path: string[] } | null {
+  switch (e.kind) {
+    case "Local":
+      return { root: e.local, path: [] };
+    case "Field": {
+      const p = placePath(e.obj);
+      return p && { root: p.root, path: [...p.path, e.field.name] };
+    }
+    case "TupleField": {
+      const p = placePath(e.obj);
+      return p && { root: p.root, path: [...p.path, String(e.index)] };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Exclusivity (SPEC.md §6 rule 3): within one call an `&place` argument or `inout self`
+ * receiver must not overlap another argument passed by reference (E0410). Two places overlap
+ * when one is a prefix of the other. `Copy` arguments are values and never conflict.
+ */
+function checkOverlap(cx: Checker, args: TArg[]): void {
+  const refs: { root: LocalVar; path: string[]; excl: boolean; expr: TExpr }[] = [];
+  for (const a of args) {
+    const p = placePath(a.expr);
+    if (p === null) continue;
+    const excl = a.mode === "inout";
+    if (!excl && isCopy(cx.resolved(a.expr.type))) continue;
+    refs.push({ ...p, excl, expr: a.expr });
+  }
+  const text = (e: TExpr): string => e.span.file.text.slice(e.span.start, e.span.end);
+  for (let j = 1; j < refs.length; j++) {
+    for (let i = 0; i < j; i++) {
+      const a = refs[i]!;
+      const b = refs[j]!;
+      if (!(a.excl || b.excl) || a.root !== b.root) continue;
+      const n = Math.min(a.path.length, b.path.length);
+      if (a.path.slice(0, n).join("/") !== b.path.slice(0, n).join("/")) continue;
+      const [ex, other] = a.excl ? [a, b] : [b, a];
+      cx.error(
+        "E0410",
+        `\`${text(other.expr)}\` overlaps \`${text(ex.expr)}\`, which this call accesses exclusively`,
+        b.expr.span,
+        "overlapping access in one call",
+      );
+      break;
+    }
+  }
+}
+
 function callFn(cx: Checker, fn: FnInfo, recv: TExpr | null, args: A.Expr[], span: Span): TExpr {
+  for (const cap of fn.uses) cx.requireCap(cap, `\`${fn.name}\``, span);
   const targs = checkArgs(cx, fn.params, args, span, `\`${fn.name}\``);
   const all = recv ? [{ mode: fn.self!, expr: recv }, ...targs] : targs;
+  checkOverlap(cx, all);
   return { kind: "Call", fn, typeArgs: [], args: all, type: fn.ret, span };
 }
 
@@ -123,6 +177,7 @@ function specOk(cx: Checker, spec: ParamSpec, t: Type, span: Span, name: string)
 export function callBuiltin(cx: Checker, def: BuiltinDef, recv: TExpr | null, args: A.Expr[], span: Span, e: A.Expr): TExpr {
   const out: TArg[] = [];
   let selfType: Type | null = null;
+  if (def.uses !== undefined) cx.requireCap(def.uses, `\`${def.name}\``, span);
   if (recv !== null) {
     selfType = cx.resolved(recv.type);
     if (def.self === "inout") cx.requireMutable(recv, "receiver", def.name);
@@ -138,6 +193,11 @@ export function callBuiltin(cx: Checker, def: BuiltinDef, recv: TExpr | null, ar
     const spec = p.type;
     if (spec === "Self" && selfType !== null) {
       out.push(checkArg(cx, { mode: p.mode, type: selfType }, arg));
+    } else if (typeof spec === "string" && p.mode === "inout") {
+      // `swap(&a, ..)`: any mutable place; later "Self" parameters take its type
+      const a = checkArg(cx, { mode: "inout", type: freshVar(null) }, arg);
+      if (selfType === null) selfType = cx.resolved(a.expr.type);
+      out.push(a);
     } else if (typeof spec === "string") {
       // "Show" / "Ord" / "Any" (or "Self" as the first argument of a function)
       const inner = arg.kind === "Ref" ? arg.operand : arg;
@@ -153,6 +213,7 @@ export function callBuiltin(cx: Checker, def: BuiltinDef, recv: TExpr | null, ar
       out.push(checkArg(cx, { mode: p.mode, type: spec }, arg));
     }
   });
+  checkOverlap(cx, out);
   const type = def.ret === "Self" ? selfType ?? ERROR : def.ret;
   const text = args.length > 0 ? e.span.file.text.slice(args[0]!.span.start, args[0]!.span.end) : "";
   return { kind: "Builtin", def, typeArgs: [], args: out, text, type, span };
@@ -399,6 +460,9 @@ function methodCall(cx: Checker, recv: TExpr, name: A.Ident, args: A.Expr[], spa
     if (def.id === "any.show" && !hasTrait(t, "Show")) {
       cx.error("E0602", `\`${typeStr(t)}\` does not implement \`Show\``, name.span, "add `deriving Show`");
     }
+    if (def.id === "any.eq" && !hasTrait(t, "Eq")) {
+      cx.error("E0602", `\`${typeStr(t)}\` does not implement \`Eq\``, name.span, "add `deriving Eq`");
+    }
     if (def.id === "any.clone" && !cloneable(t)) {
       checkLoose(cx, args);
       return cx.unimpl(`\`clone\` for \`${typeStr(t)}\``, span);
@@ -406,6 +470,8 @@ function methodCall(cx: Checker, recv: TExpr, name: A.Ident, args: A.Expr[], spa
     return callBuiltin(cx, def, recv, args, span, e);
   }
   checkLoose(cx, args);
+  const future = FUTURE_METHODS[`${typeKeyOf(t)}.${name.name}`] ?? FUTURE_METHODS[`any.${name.name}`];
+  if (future !== undefined) return cx.unimpl(future, name.span);
   if (t.k === "struct" && t.decl.fields.some((f) => f.name === name.name)) {
     cx.error("E0305", `\`${name.name}\` is a field of \`${t.decl.name}\`, not a method`, name.span);
   } else {
@@ -502,6 +568,17 @@ export const exprHandlers: ExprHandlers = {
       if (callee.obj.kind === "Name" && callee.obj.typeArgs !== null) {
         checkLoose(cx, e.args);
         return cx.unimpl("generic arguments", callee.obj.span);
+      }
+      if (callee.obj.kind === "Name" && HOST_CAPS.has(callee.obj.name)) {
+        // `Clock.now_ms()`: a method of a host interface (user items of that name were found above)
+        const id = `${callee.obj.name}.${callee.name.name}`;
+        const def = HOST_METHODS.get(id);
+        if (def) return callBuiltin(cx, def, null, e.args, e.span, e);
+        checkLoose(cx, e.args);
+        cx.requireCap(callee.obj.name, `\`${id}\``, e.span);
+        if (HOST_FUTURE[id]) return cx.unimpl(HOST_FUTURE[id]!, callee.span);
+        cx.error("E0201", `interface \`${callee.obj.name}\` has no method \`${callee.name.name}\``, callee.name.span);
+        return cx.errorExpr(e.span);
       }
       const recv = cx.checkExpr(callee.obj, null);
       return methodCall(cx, recv, callee.name, e.args, e.span, e);

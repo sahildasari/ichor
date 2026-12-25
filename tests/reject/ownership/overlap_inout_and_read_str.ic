@@ -1,0 +1,7 @@
+//! error: E0410 @6
+fn add(inout s: str, t: str) { s.push(t) }
+
+fn main() {
+    var s = "ab"
+    add(&s, s)
+}

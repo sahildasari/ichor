@@ -234,6 +234,15 @@ void ic_println(ic_str s);
 void ic_eprintln(ic_str s);
 void ic_dbg(const char *loc, const char *text, ic_str shown);
 
+/* swap(&a, &b): exchanges two values of `size` bytes (the places never partly overlap) */
+void ic_swap(void *a, void *b, size_t size);
+
+/* host interfaces Clock, Random, Env (SPEC.md section 9) */
+uint64_t ic_clock_now_ms(void);
+void ic_clock_sleep(uint64_t ms);
+uint64_t ic_random_u64(void);
+_Noreturn void ic_exit(int32_t code);
+
 /* ------------------------------------------------------------------ program and test entry */
 
 void ic_rt_init(int argc, char **argv);

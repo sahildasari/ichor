@@ -1,0 +1,9 @@
+//! error: E0410 @8
+struct Inner { v: i64 }
+struct Outer { inner: Inner, w: i64 }
+fn touch(inout i: Inner, inout o: Outer) { i.v = o.w }
+
+fn main() {
+    var o = Outer { inner: Inner { v: 1 }, w: 2 }
+    touch(&o.inner, &o)
+}

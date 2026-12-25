@@ -1,4 +1,4 @@
-fn loud(name: str, v: bool) -> bool {
+fn loud(name: str, v: bool) -> bool uses Console {
     println("eval {name}")
     v
 }

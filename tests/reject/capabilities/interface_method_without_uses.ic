@@ -1,0 +1,6 @@
+//! error: E0510 @3
+fn helper() {
+    Console.println("x")
+}
+
+fn main() { helper() }

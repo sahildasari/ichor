@@ -1,7 +1,7 @@
 fn add(a: i64, b: i64) -> i64 { a + b }
 fn nothing() {}
 fn unit_explicit() -> () { () }
-fn greet(name: str, times: u8) {
+fn greet(name: str, times: u8) uses Console {
     for _ in 0..times { println("hi {name}") }
 }
 fn fact(n: u64) -> u64 { if n <= 1 { 1 } else { n * fact(n - 1) } }

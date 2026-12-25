@@ -1,0 +1,7 @@
+//! error: E0602 @6
+struct Blob { n: i64 }
+
+fn main() {
+    let a = Blob { n: 1 }
+    let same = a.eq(Blob { n: 1 })
+}

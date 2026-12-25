@@ -295,6 +295,12 @@ function builtinCx(f: FnGen, e: Extract<TExpr, { kind: "Builtin" }>): BuiltinEmi
     text: cStrZ(e.text),
     show: (type, expr) => showValue(f, type, expr),
     cmp: (type, a, b) => f.g.derive.cmpExpr(type, a, b),
+    eq: (type, a, b) => f.g.derive.eqExpr(type, a, b),
+    scratch: (type) => {
+      const name = f.fresh();
+      f.line(`${f.g.ctype(type)} ${name};`);
+      return name;
+    },
     clone: (type, expr) => f.g.derive.cloneExpr(type, expr),
   };
 }

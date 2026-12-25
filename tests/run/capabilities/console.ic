@@ -1,0 +1,33 @@
+// `print`, `println` and `eprintln` are shorthands for the Console methods.
+fn banner(title: str) uses Console {
+    println("== {title} ==")
+    Console.println("(via the interface)")
+}
+
+fn relay(title: str) uses Console { banner(title) }
+
+struct Report { lines: u32 }
+
+impl Report {
+    fn emit(inout self, text: str) uses Console {
+        self.lines += 1
+        Console.print("{self.lines}: ")
+        Console.println(text)
+    }
+    fn header() uses Console { println("report") }
+}
+
+fn pure_helper(n: i64) -> i64 { n * 2 }
+
+fn main() {
+    relay("start")
+    Report.header()
+    var r = Report { lines: 0 }
+    r.emit("first")
+    r.emit("second")
+    println(pure_helper(21))
+    // dbg needs no capability, so it works in any function
+    quiet()
+}
+
+fn quiet() { dbg(1 + 1) }

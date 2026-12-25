@@ -325,6 +325,8 @@ export interface FnInfo {
   generics: string[];
   params: ParamInfo[];
   ret: Type;
+  /** capabilities named by the `uses` clause (host interfaces only, so far) */
+  uses: string[];
   ast: A.FnDecl;
   // filled in by the body checker:
   body: TExpr | null;

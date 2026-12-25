@@ -1,0 +1,7 @@
+//! error: E0410 @6
+fn both(inout a: i64, inout b: i64) { a += b }
+
+fn main() {
+    var n = 1
+    both(&n, &n)
+}

@@ -1,5 +1,8 @@
 /* Ichor core runtime. See ic_rt.h. */
+#define _POSIX_C_SOURCE 200809L
 #include "ic_rt.h"
+
+#include <time.h>
 
 #include <setjmp.h>
 #include <stdio.h>
@@ -48,14 +51,13 @@ static void ic_str_reserve(ic_str *s, uint64_t extra) {
   if (s->cap >= need && s->cap != 0) return;
   uint64_t cap = s->cap ? s->cap * 2 : 16;
   if (cap < need) cap = need;
-  if (s->cap == 0) {
-    /* not heap-owned (literal or empty): copy out */
-    uint8_t *p = ic_alloc(cap);
-    if (s->len) memcpy(p, s->ptr, (size_t)s->len);
-    s->ptr = p;
-  } else {
-    s->ptr = ic_realloc(s->ptr, cap);
-  }
+  /* Always a fresh buffer; the old one is deliberately NOT released. Until the move checker
+     exists (M2), a program can still read a string after moving it (`let b = a`), and both
+     variables then share one buffer: releasing it here would be a use-after-free. Once moves
+     are checked, a heap-owned buffer (cap != 0) can be grown with ic_realloc instead. */
+  uint8_t *p = ic_alloc(cap);
+  if (s->len) memcpy(p, s->ptr, (size_t)s->len);
+  s->ptr = p;
   s->cap = cap;
 }
 
@@ -364,6 +366,74 @@ void ic_eprintln(ic_str s) {
 void ic_dbg(const char *loc, const char *text, ic_str shown) {
   fflush(stdout);
   fprintf(stderr, "[%s] %s = %.*s\n", loc, text, (int)shown.len, (const char *)shown.ptr);
+}
+
+void ic_swap(void *a, void *b, size_t size) {
+  unsigned char *p = a, *q = b;
+  if (p == q) return;
+  for (size_t i = 0; i < size; i++) {
+    unsigned char t = p[i];
+    p[i] = q[i];
+    q[i] = t;
+  }
+}
+
+/* ------------------------------------------------------------------ host interfaces */
+
+uint64_t ic_clock_now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+void ic_clock_sleep(uint64_t ms) {
+  struct timespec ts;
+  ts.tv_sec = (time_t)(ms / 1000u);
+  ts.tv_nsec = (long)(ms % 1000u) * 1000000L;
+  fflush(stdout);
+  while (nanosleep(&ts, &ts) != 0) {
+  }
+}
+
+/* xoshiro256** seeded once from the operating system */
+static uint64_t ic_rand_state[4];
+static bool ic_rand_seeded = false;
+
+static uint64_t ic_rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
+
+uint64_t ic_random_u64(void) {
+  if (!ic_rand_seeded) {
+    FILE *f = fopen("/dev/urandom", "rb");
+    bool ok = f != NULL && fread(ic_rand_state, sizeof ic_rand_state, 1, f) == 1;
+    if (f != NULL) fclose(f);
+    if (!ok || (ic_rand_state[0] | ic_rand_state[1] | ic_rand_state[2] | ic_rand_state[3]) == 0) {
+      uint64_t z = ic_clock_now_ms() ^ 0x9e3779b97f4a7c15u;
+      for (int i = 0; i < 4; i++) {
+        z += 0x9e3779b97f4a7c15u;
+        uint64_t x = z;
+        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9u;
+        x = (x ^ (x >> 27)) * 0x94d049bb133111ebu;
+        ic_rand_state[i] = x ^ (x >> 31);
+      }
+    }
+    ic_rand_seeded = true;
+  }
+  uint64_t *s = ic_rand_state;
+  uint64_t result = ic_rotl(s[1] * 5, 7) * 9;
+  uint64_t t = s[1] << 17;
+  s[2] ^= s[0];
+  s[3] ^= s[1];
+  s[1] ^= s[2];
+  s[0] ^= s[3];
+  s[2] ^= t;
+  s[3] = ic_rotl(s[3], 45);
+  return result;
+}
+
+_Noreturn void ic_exit(int32_t code) {
+  fflush(stdout);
+  fflush(stderr);
+  exit((int)code);
 }
 
 /* ------------------------------------------------------------------ panics and asserts */

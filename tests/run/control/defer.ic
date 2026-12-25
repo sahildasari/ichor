@@ -1,5 +1,5 @@
 // `defer` runs when the enclosing block exits by any path, last registered first.
-fn early(n: i64) -> i64 {
+fn early(n: i64) -> i64 uses Console {
     defer println("early: exit")
     if n > 0 {
         defer println("early: inner")
@@ -9,7 +9,7 @@ fn early(n: i64) -> i64 {
     0
 }
 
-fn loops() {
+fn loops() uses Console {
     for i in 0..3 {
         defer println("  end of iteration {i}")
         if i == 0 { continue }

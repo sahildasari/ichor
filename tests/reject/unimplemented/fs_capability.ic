@@ -1,0 +1,4 @@
+//! error: E0999 @3
+fn main() {
+    let present = Fs.exists("somewhere")
+}

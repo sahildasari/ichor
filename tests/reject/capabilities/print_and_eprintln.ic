@@ -1,0 +1,8 @@
+//! error: E0510 @4
+//! error: E0510 @5
+fn helper() {
+    print("a")
+    eprintln("b")
+}
+
+fn main() { helper() }

@@ -1,0 +1,6 @@
+//! error: E0510 @3
+fn helper() {
+    println("no capability here")
+}
+
+fn main() { helper() }

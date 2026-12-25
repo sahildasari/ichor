@@ -1,0 +1,11 @@
+//! error: E0410 @10
+struct Bag { label: str, n: i64 }
+
+impl Bag {
+    fn absorb(inout self, other: Bag) { self.n += other.n }
+}
+
+fn main() {
+    var b = Bag { label: "b", n: 1 }
+    b.absorb(b)
+}

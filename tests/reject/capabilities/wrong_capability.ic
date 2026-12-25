@@ -1,0 +1,6 @@
+//! error: E0510 @3
+fn helper() -> u64 uses Console {
+    Clock.now_ms()
+}
+
+fn main() { println(helper()) }

@@ -1,0 +1,7 @@
+//! error: E0602 @6
+struct Money { cents: i64 } deriving Copy
+
+fn main() {
+    let a = Money { cents: 1 }
+    let b = a * a
+}

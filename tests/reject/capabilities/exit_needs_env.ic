@@ -1,0 +1,6 @@
+//! error: E0510 @3
+fn stop() -> i64 uses Console {
+    exit(3)
+}
+
+fn main() { println(stop()) }
