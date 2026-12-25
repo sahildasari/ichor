@@ -11,6 +11,7 @@
 // Exit status: 0 success; 1 compile errors, failing tests; 70 panic (from the program);
 // 2 bad command line; 101 internal compiler error.
 
+import { writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, chmodSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -34,11 +35,35 @@ usage:
 
 class UsageError extends Error {}
 
+// The compiler runs in a worker thread (see main.ts), where `process.stdout` is forwarded to
+// the main thread asynchronously. Writing to the descriptors directly keeps the compiler's
+// output in order with that of the programs it runs (which inherit the same descriptors).
+function writeAll(fd: number, text: string): void {
+  const data = Buffer.from(text, "utf8");
+  let at = 0;
+  while (at < data.length) {
+    try {
+      at += writeSync(fd, data, at);
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === "EAGAIN") continue; // a non-blocking pipe that is full: try again
+      if (code === "EPIPE") return; // the reader went away
+      throw e;
+    }
+  }
+}
+function out(text: string): void {
+  writeAll(1, text);
+}
+function err(text: string): void {
+  writeAll(2, text);
+}
+
 function report(diags: Diagnostics): void {
   const text = diags.render();
-  if (text) process.stderr.write(text + "\n");
+  if (text) err(text + "\n");
   const n = diags.errorCount();
-  if (n > 0) process.stderr.write(`error: could not compile: ${n} error${n === 1 ? "" : "s"}\n`);
+  if (n > 0) err(`error: could not compile: ${n} error${n === 1 ? "" : "s"}\n`);
 }
 
 interface Args {
@@ -83,7 +108,7 @@ function execute(exe: string, args: string[]): number {
   const r = spawnSync(exe, args, { stdio: "inherit" });
   if (r.error) throw new BuildError(`cannot run the compiled program: ${r.error.message}`);
   if (r.signal) {
-    process.stderr.write(`error: the program was terminated by ${r.signal}\n`);
+    err(`error: the program was terminated by ${r.signal}\n`);
     const signo = (osConstants.signals as Record<string, number>)[r.signal] ?? 0;
     return 128 + signo;
   }
@@ -118,7 +143,7 @@ function cmdTest(a: Args): number {
   try {
     collectTestFiles(target, files);
   } catch (e) {
-    process.stderr.write(`error: cannot read \`${target}\`: ${(e as Error).message}\n`);
+    err(`error: cannot read \`${target}\`: ${(e as Error).message}\n`);
     return 1;
   }
   let passed = 0;
@@ -139,27 +164,27 @@ function cmdTest(a: Args): number {
     if (lines[lines.length - 1] === "") lines.pop();
     const summary = /^tests: (\d+) passed, (\d+) failed$/.exec(lines[lines.length - 1] ?? "");
     if (summary) lines.pop();
-    if (lines.length > 0) process.stdout.write(lines.join("\n") + "\n");
+    if (lines.length > 0) out(lines.join("\n") + "\n");
     if (!summary || r.signal) {
-      process.stderr.write(`error: the test program for \`${file}\` crashed${r.signal ? ` (${r.signal})` : ""}\n`);
+      err(`error: the test program for \`${file}\` crashed${r.signal ? ` (${r.signal})` : ""}\n`);
       broken = true;
       continue;
     }
     passed += Number(summary[1]);
     failed += Number(summary[2]);
   }
-  process.stdout.write(`tests: ${passed} passed, ${failed} failed\n`);
+  out(`tests: ${passed} passed, ${failed} failed\n`);
   return failed > 0 || broken ? 1 : 0;
 }
 
 function main(argv: string[]): number {
   const cmd = argv[0];
   if (cmd === undefined || cmd === "help" || cmd === "--help" || cmd === "-h") {
-    process.stdout.write(USAGE);
+    out(USAGE);
     return cmd === undefined ? 2 : 0;
   }
   if (cmd === "--version" || cmd === "-V" || cmd === "version") {
-    process.stdout.write(`ichor ${version()}\n`);
+    out(`ichor ${version()}\n`);
     return 0;
   }
   const a = parseArgs(argv.slice(1));
@@ -170,7 +195,7 @@ function main(argv: string[]): number {
         report(fe.diags);
         return 1;
       }
-      process.stdout.write(astToJson(fe.ast) + "\n");
+      out(astToJson(fe.ast) + "\n");
       return 0;
     }
     case "check": {
@@ -182,7 +207,7 @@ function main(argv: string[]): number {
       const fe = checkFile(oneFile(a, cmd), a.testMode ? "test" : "run");
       report(fe.diags);
       if (fe.diags.hasErrors() || fe.program === null) return 1;
-      process.stdout.write(generateC(fe.program, a.testMode ? "test" : "program"));
+      out(generateC(fe.program, a.testMode ? "test" : "program"));
       return 0;
     }
     case "build": {
@@ -211,20 +236,25 @@ try {
   process.exitCode = main(process.argv.slice(2));
 } catch (e) {
   if (e instanceof UsageError) {
-    process.stderr.write(`error: ${e.message}\n\n${USAGE}`);
+    err(`error: ${e.message}\n\n${USAGE}`);
     process.exitCode = 2;
   } else if (e instanceof BuildError) {
-    process.stderr.write(`internal compiler error: ${e.message}\n`);
+    err(`internal compiler error: ${e.message}\n`);
     process.exitCode = 101;
   } else if (e instanceof InternalError) {
-    process.stderr.write(`internal compiler error: ${e.message}\n`);
+    err(`internal compiler error: ${e.message}\n`);
     if (e.span) {
-      process.stderr.write(renderDiagnostic({ severity: "error", code: "E0000", message: "while compiling this", span: e.span, label: "" }));
+      err(renderDiagnostic({ severity: "error", code: "E0000", message: "while compiling this", span: e.span, label: "" }));
     }
-    process.stderr.write((e.stack ?? "") + "\n");
+    err((e.stack ?? "") + "\n");
     process.exitCode = 101;
+  } else if (e instanceof RangeError && /call stack/i.test(e.message)) {
+    // the parser limits nesting (E0106 with a location); this is the net under it, for a
+    // chain of operators or calls hundreds of thousands long
+    err("error[E0106]: the program is nested too deeply for the compiler\n\nerror: could not compile: 1 error\n");
+    process.exitCode = 1;
   } else {
-    process.stderr.write(`internal compiler error: ${(e as Error).stack ?? String(e)}\n`);
+    err(`internal compiler error: ${(e as Error).stack ?? String(e)}\n`);
     process.exitCode = 101;
   }
 }

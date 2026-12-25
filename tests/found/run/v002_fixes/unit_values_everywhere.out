@@ -1,0 +1,9 @@
+[(), (), ()] 3 () true
+{(): 4} 4
+{()} true
+Wrap { u: (), n: 2 } Wrap { u: (), n: 0 } false true
+Some(()) ((), 1, ()) false true
+() ()
+()
+()
+()

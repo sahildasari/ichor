@@ -1,5 +1,6 @@
 // Checking of literals, names, operators, tuples and field access.
 
+import { f32FromDecimal } from "./f32.ts";
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
@@ -265,7 +266,7 @@ export const exprHandlers: ExprHandlers = {
     if (ex && ex.k === "float") type = ex;
     else if (ex && ex.k === "var" && ex.lit === "float") type = ex;
     else type = cx.literalVar("float");
-    const te: TExpr = { kind: "FloatLit", value: e.value, type, span: e.span };
+    const te: TExpr = { kind: "FloatLit", value: e.value, value32: f32FromDecimal(e.text), type, span: e.span };
     if (type.k === "float") cx.checkLiteralRange(te, type);
     else cx.notePendingLiteral(te);
     return te;

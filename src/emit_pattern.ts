@@ -31,8 +31,36 @@ function parts(p: TPat, v: string): { pat: TPat; value: string }[] {
   }
 }
 
-/** A C condition that is true when the value `v` matches; "1" when it always does. */
-export function patTest(f: FnGen, p: TPat, v: string): string {
+/**
+ * For a guarded arm: which alternative of each or-pattern that binds variables is being tried.
+ * Each such `Or` node has a C variable holding the index of its current alternative.
+ */
+export type Selectors = Map<TPat, string>;
+
+function binds(p: TPat): boolean {
+  if (p.kind === "Bind") return true;
+  if (p.kind === "Or") return p.alts.some(binds);
+  return parts(p, "").some((x) => binds(x.pat));
+}
+
+/** The or-patterns of `p` that bind variables, outermost and leftmost first. */
+export function bindingOrs(p: TPat, out: Extract<TPat, { kind: "Or" }>[] = []): Extract<TPat, { kind: "Or" }>[] {
+  if (p.kind === "Or") {
+    if (binds(p)) out.push(p);
+    for (const a of p.alts) bindingOrs(a, out);
+  } else {
+    for (const part of parts(p, "")) bindingOrs(part.pat, out);
+  }
+  return out;
+}
+
+/**
+ * A C condition that is true when the value `v` matches; "1" when it always does. With
+ * `sel`, an or-pattern that has a selector matches only through its selected alternative
+ * (and only with the selectors inside its other alternatives at 0, so that every combination
+ * is tried exactly once).
+ */
+export function patTest(f: FnGen, p: TPat, v: string, sel: Selectors | null = null): string {
   switch (p.kind) {
     case "Wild":
     case "Bind":
@@ -48,6 +76,20 @@ export function patTest(f: FnGen, p: TPat, v: string): string {
       if (p.lo === p.hi) return `(${v} == ${scalar(p.type, p.lo)})`;
       return `(${v} >= ${scalar(p.type, p.lo)} && ${v} <= ${scalar(p.type, p.hi)})`;
     case "Or": {
+      const s = sel?.get(p);
+      if (s !== undefined) {
+        const inner = p.alts.map((a) => bindingOrs(a).map((o) => sel!.get(o)!));
+        const tests = p.alts.map((a, i) => {
+          const conds = [`${s} == ${i}`];
+          const t = patTest(f, a, v, sel);
+          if (t !== "1") conds.push(t);
+          inner.forEach((names, j) => {
+            if (j !== i) for (const n of names) conds.push(`${n} == 0`);
+          });
+          return `(${conds.join(" && ")})`;
+        });
+        return `(${tests.join(" || ")})`;
+      }
       const tests = p.alts.map((a) => patTest(f, a, v));
       if (tests.includes("1")) return "1";
       return `(${tests.join(" || ")})`;
@@ -56,7 +98,7 @@ export function patTest(f: FnGen, p: TPat, v: string): string {
       const tests: string[] = [];
       if (p.kind === "Variant") tests.push(`${v}.tag == ${p.variant.index}`);
       for (const part of parts(p, v)) {
-        const t = patTest(f, part.pat, part.value);
+        const t = patTest(f, part.pat, part.value, sel);
         if (t !== "1") tests.push(t);
       }
       if (tests.length === 0) return "1";
@@ -85,7 +127,7 @@ function declareAll(f: FnGen, p: TPat): void {
   }
 }
 
-function assignAll(f: FnGen, p: TPat, v: string): void {
+function assignAll(f: FnGen, p: TPat, v: string, sel: Selectors | null): void {
   switch (p.kind) {
     case "Bind":
       f.line(`${localCName(p.local)} = ${v};`);
@@ -93,23 +135,24 @@ function assignAll(f: FnGen, p: TPat, v: string): void {
     case "Or":
       p.alts.forEach((alt, i) => {
         const last = i === p.alts.length - 1;
-        const test = patTest(f, alt, v);
+        const s = sel?.get(p);
+        const test = s !== undefined ? `${s} == ${i}` : patTest(f, alt, v);
         f.open(i === 0 ? `if (${test}) {` : last ? "else {" : `else if (${test}) {`);
-        assignAll(f, alt, v);
+        assignAll(f, alt, v, sel);
         f.close();
       });
       return;
     default:
-      for (const part of parts(p, v)) assignAll(f, part.pat, part.value);
+      for (const part of parts(p, v)) assignAll(f, part.pat, part.value, sel);
   }
 }
 
 /** Binds the pattern's variables from `v`, which is known to match. */
-export function patBind(f: FnGen, p: TPat, v: string): void {
+export function patBind(f: FnGen, p: TPat, v: string, sel: Selectors | null = null): void {
   if (hasOr(p)) {
     // which alternative matched is only known at run time: declare first, then assign
     declareAll(f, p);
-    assignAll(f, p, v);
+    assignAll(f, p, v, sel);
     return;
   }
   switch (p.kind) {

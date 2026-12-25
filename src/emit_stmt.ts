@@ -7,7 +7,7 @@ import type { FnGen } from "./emit.ts";
 import { cStrZ } from "./emit_types.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import {
-  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, emitScrutinee, binaryExpr, isUnitLike, showValue, exprClass,
+  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, hasIndex, emitScrutinee, binaryExpr, isUnitLike, showValue, exprClass,
 } from "./emit_expr.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 
@@ -59,8 +59,12 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
       return;
     }
     // `x op= e` reads x, then evaluates e, then stores: left to right
-    const [a, b] = emitOperands(f, [s.target, s.value]);
-    f.line(`${place} = ${binaryExpr(f, s.op, s.target.type, a!, b!, s.span)};`);
+    // The place was evaluated once, above (its index or key expressions included); reading it
+    // again here must not run them a second time.
+    const vc = exprClass(s.value);
+    const a = vc >= 3 || (vc === 2 && hasIndex(target)) ? f.spill(target.type, place) : place;
+    const b = emitExpr(f, s.value);
+    f.line(`${place} = ${binaryExpr(f, s.op, s.target.type, a, b, s.span)};`);
   },
 
   Expr(f, s) {

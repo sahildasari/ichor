@@ -1,0 +1,6 @@
+//! error: E0101 @2
+struct P { x: i64; y: i64 }
+
+fn main() {
+    println(P { x: 1, y: 2 }.x)
+}

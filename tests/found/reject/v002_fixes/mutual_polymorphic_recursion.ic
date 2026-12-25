@@ -1,0 +1,13 @@
+//! error: E0331
+// `ping` and `pong` instantiate each other at a longer list type every round.
+fn ping<T>(x: T, n: i64) -> i64 {
+    if n == 0 { 0 } else { pong([x], n - 1) }
+}
+
+fn pong<T>(x: T, n: i64) -> i64 {
+    ping(x, n)
+}
+
+fn main() {
+    println(ping(1, 3))
+}

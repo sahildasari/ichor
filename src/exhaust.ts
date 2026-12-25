@@ -127,6 +127,12 @@ function ctorsFor(t0: Type, rows: Row[]): { ctors: Ctor[]; complete: boolean } {
       // split the whole range of the type at every boundary used by the patterns
       const full = typeRange(t)!;
       const cuts = new Set<bigint>([full.lo, full.hi + 1n]);
+      // a char is a Unicode scalar value: the surrogates U+D800..=U+DFFF are not chars
+      const isChar = t.k === "char";
+      if (isChar) {
+        cuts.add(0xd800n);
+        cuts.add(0xe000n);
+      }
       for (const row of rows) {
         const r = patRange(row[0]!);
         if (r) {
@@ -136,7 +142,10 @@ function ctorsFor(t0: Type, rows: Row[]): { ctors: Ctor[]; complete: boolean } {
       }
       const sorted = [...cuts].filter((c) => c >= full.lo && c <= full.hi + 1n).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       const ctors: Ctor[] = [];
-      for (let i = 0; i + 1 < sorted.length; i++) ctors.push({ k: "range", lo: sorted[i]!, hi: sorted[i + 1]! - 1n });
+      for (let i = 0; i + 1 < sorted.length; i++) {
+        if (isChar && sorted[i]! >= 0xd800n && sorted[i]! < 0xe000n) continue;
+        ctors.push({ k: "range", lo: sorted[i]!, hi: sorted[i + 1]! - 1n });
+      }
       return { ctors, complete: true };
     }
     default: {

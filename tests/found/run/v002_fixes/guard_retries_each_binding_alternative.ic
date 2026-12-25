@@ -1,0 +1,34 @@
+enum E { A(i64, i64), B(i64) }
+fn count(inout n: i64, x: i64, want: i64) -> bool {
+    n += 1
+    x == want
+}
+fn f(t: (E, (i64, i64)), want: i64, inout n: i64) -> str {
+    match t {
+        (A(x, _) | A(_, x) | B(x), (y, _) | (_, y)) if count(&n, x * 10 + y, want) => "hit {x} {y}",
+        (A(a, _) | B(a), _) if a == 99 => "second",
+        _ => "miss",
+    }
+}
+fn g(t: (i64, i64)) -> i64 {
+    var total = 0
+    for i in 0..3 {
+        match t {
+            ((x, _) | (_, x)) if x == i => { total += 1; continue },
+            _ => {},
+        }
+        total += 10
+    }
+    total
+}
+fn main() {
+    var n = 0
+    println(f((A(1, 2), (3, 4)), 24, &n)); println(n)
+    n = 0
+    println(f((A(1, 2), (3, 4)), 13, &n)); println(n)
+    n = 0
+    println(f((B(7), (3, 4)), 0, &n)); println(n)
+    n = 0
+    println(f((A(99, 2), (3, 4)), 0, &n)); println(n)
+    println(g((1, 2)))
+}

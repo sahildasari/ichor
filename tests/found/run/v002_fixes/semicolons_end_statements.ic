@@ -1,0 +1,8 @@
+// A `;` ends a statement, also before `}` and at the end of a line.
+fn main() {
+    let a = 1; let b = 2;
+    println(a + b); ; println("x")
+    if a == 1 { println("one"); }
+    let c = { let d = 4; d * 2 };
+    println(c)
+}

@@ -48,7 +48,7 @@ export type ConvMode =
 
 export type TExpr =
   | (Node & { kind: "IntLit"; value: bigint })
-  | (Node & { kind: "FloatLit"; value: number })
+  | (Node & { kind: "FloatLit"; value: number; /** the literal rounded straight to f32 */ value32: number })
   | (Node & { kind: "BoolLit"; value: boolean })
   | (Node & { kind: "CharLit"; value: number })
   | (Node & { kind: "StrLit"; value: string })

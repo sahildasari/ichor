@@ -24,6 +24,9 @@ export interface Mark {
   half: Token | null;
 }
 
+/** Deepest nesting of expressions, blocks, types and patterns the parser accepts. */
+export const MAX_NESTING = 1000;
+
 export class Parser {
   toks: Token[];
   pos = 0;
@@ -60,8 +63,39 @@ export class Parser {
       return t;
     }
     const t = this.toks[this.pos]!;
+    if (t.semi !== undefined) {
+      throw new ParseError("E0101", "unexpected `;`: a `;` only ends a statement", t.semi);
+    }
     if (t.kind !== "eof") this.pos++;
     return t;
+  }
+
+  /** How deeply the construct being parsed is nested (expressions, types, patterns). */
+  private depth = 0;
+
+  /**
+   * Runs `f` one nesting level down. The compiler is recursive over the syntax tree, so
+   * nesting is limited (E0106) rather than left to overflow the stack somewhere later.
+   */
+  nested<T>(f: () => T): T {
+    if (this.depth >= MAX_NESTING) {
+      this.error(`this is nested more than ${MAX_NESTING} levels deep`, this.peek().span, "E0106");
+    }
+    this.depth++;
+    try {
+      return f();
+    } finally {
+      this.depth--;
+    }
+  }
+
+  /**
+   * A statement or item may start here (or its block may end), so a `;` before the current
+   * token ended the previous statement. Any other `;` is an error, reported by `next`.
+   */
+  acceptSemi(): void {
+    const t = this.toks[Math.min(this.pos, this.toks.length - 1)]!;
+    t.semi = undefined;
   }
 
   mark(): Mark {
@@ -223,14 +257,19 @@ export class Parser {
       }
       if (isOp && (t.text === "(" || t.text === "[" || t.text === "{")) depth++;
       else if (isOp && (t.text === ")" || t.text === "]" || t.text === "}") && depth > 0) depth--;
+      t.semi = undefined;
       this.next();
       first = false;
     }
   }
 
   report(e: unknown): void {
-    if (e instanceof ParseError) this.diags.error(e.code, e.message, e.span);
-    else throw e;
+    if (!(e instanceof ParseError)) throw e;
+    // The lexer already reported an unterminated literal or comment that swallowed the rest of
+    // the file: whatever is missing at the end of the file is a consequence of that.
+    const t = this.peek();
+    if (t.kind === "eof" && t.truncated) return;
+    this.diags.error(e.code, e.message, e.span);
   }
 }
 
@@ -245,7 +284,9 @@ export function parseSource(file: SourceFile, diags: Diagnostics): A.Module {
 
 export function parseModule(p: Parser, file: SourceFile): A.Module {
   const items: A.Item[] = [];
-  while (p.peek().kind !== "eof") {
+  for (;;) {
+    p.acceptSemi();
+    if (p.peek().kind === "eof") break;
     const before = p.pos;
     p.stmtStart = before;
     try {
@@ -258,7 +299,10 @@ export function parseModule(p: Parser, file: SourceFile): A.Module {
     } catch (e) {
       p.report(e);
       p.recover(false, before);
-      if (p.pos === before) p.next();
+      if (p.pos === before) {
+        p.acceptSemi();
+        p.next();
+      }
     }
   }
   return { kind: "Module", span: { file, start: 0, end: file.text.length }, items };

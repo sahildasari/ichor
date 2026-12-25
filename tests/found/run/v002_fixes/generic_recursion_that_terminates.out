@@ -1,0 +1,3 @@
+5
+[[[1]]]
+Tree { kids: [Tree { kids: [], v: 1 }], v: 2 }

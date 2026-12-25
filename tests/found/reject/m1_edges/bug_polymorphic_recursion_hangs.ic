@@ -1,4 +1,4 @@
-//! error: E0999
+//! error: E0331
 // Each call instantiates `grow` at a bigger type (T, (T, T), ((T, T), (T, T)), ...), so the
 // program cannot be monomorphised (SPEC §4). `ichor check` accepts it; `run`/`build`/`emit-c`
 // then never finish. It must be rejected with a diagnostic instead.

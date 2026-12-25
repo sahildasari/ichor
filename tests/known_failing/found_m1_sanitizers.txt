@@ -1,9 +1,1 @@
-tests/found/run/m1_sanitizers/mangle_fn_collision.ic  # BUG: generic instance `f<i64>` and plain fn `f_of1_i64` share one C name; the wrong function is called silently
-tests/found/run/m1_sanitizers/mangle_type_collision.ic  # BUG: `Foo<i64>` and struct `Foo_of1_i64` share one C type name; generated C does not compile
-tests/found/run/m1_sanitizers/mangle_method_collision.ic  # BUG: methods `B.c__d` and `B__c.d` share one C name; generated C does not compile
-tests/found/run/m1_sanitizers/mangle_module_collision/main.ic  # BUG: `x.y__f` and `x_.y.f` share one C name; the wrong function is called silently
-tests/found/run/m1_sanitizers/local_shadows_function_cname.ic  # BUG: local `ic_f_main__foo` with id N is emitted as `ic_f_main__foo_N` and shadows fn `foo_N`; generated C does not compile
-tests/found/run/m1_sanitizers/compound_assign_place_once.ic  # BUG: `xs[i()] += v` / `m[k()] += v` evaluate the index or key expression twice
-tests/found/run/m1_sanitizers/wall_unit_clone.ic  # BUG: `.clone()` of a `()` value emits a C statement with no effect; generated C fails `gcc -Wall -Werror`
-tests/found/run/m1_sanitizers/wall_unit_in_map_and_set.ic  # BUG: Map/Set helpers and loops over `()` keys or values emit unused variables; generated C fails `gcc -Wall -Werror`
-tests/found/run/m1_sanitizers/wall_unit_in_list.ic  # BUG: `List<()>` `filled`/`pop`/`==` emit no-effect statements and unused variables; generated C fails `gcc -Wall -Werror`
+# (all reports of this hunt are fixed; add new entries as: path # BUG: reason)

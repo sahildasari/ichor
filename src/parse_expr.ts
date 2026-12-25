@@ -99,6 +99,10 @@ function parseBinary(p: Parser, minLevel: number): A.Expr {
 }
 
 function parseUnary(p: Parser): A.Expr {
+  return p.nested(() => parseUnaryInner(p));
+}
+
+function parseUnaryInner(p: Parser): A.Expr {
   const t = p.peek();
   if (t.kind === "op") {
     if (t.text === "-" || t.text === "!" || t.text === "~" || t.text === "*") {
@@ -339,7 +343,8 @@ function parsePrimary(p: Parser): A.Expr {
         else break;
       }
       p.expect(")", "to close the parenthesis");
-      if (elems.length === 1 && !trailingComma) return elems[0]!;
+      // a parenthesised expression: the same node, with the parentheses in its span
+      if (elems.length === 1 && !trailingComma) return { ...elems[0]!, span: p.spanFrom(t.span) };
       return { kind: "Tuple", span: p.spanFrom(t.span), elems };
     });
   }
@@ -515,7 +520,9 @@ export function parseBlock(p: Parser): A.Block {
   const open = p.expect("{", "to start a block");
   return p.fresh(() => {
     const stmts: A.Stmt[] = [];
-    while (!p.at("}")) {
+    for (;;) {
+      p.acceptSemi();
+      if (p.at("}")) break;
       if (p.peek().kind === "eof") p.error("expected `}` to close the block, found end of file", open.span);
       const before = p.pos;
       p.stmtStart = before;
@@ -528,7 +535,10 @@ export function parseBlock(p: Parser): A.Block {
       } catch (e) {
         p.report(e);
         p.recover(true, before);
-        if (p.pos === before && !p.at("}")) p.next();
+        if (p.pos === before && !p.at("}")) {
+          p.acceptSemi();
+          p.next();
+        }
       }
     }
     p.expect("}");

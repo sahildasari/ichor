@@ -1,4 +1,4 @@
-//! error: E0999
+//! error: E0331
 // `Show` for `Nest<i64>` needs `Show` for `Nest<Nest<i64>>`, and so on without end. The type
 // alone is fine (without the derive this program runs); with it the compiler must report an
 // error, not die with "internal compiler error: RangeError: Maximum call stack size exceeded".
