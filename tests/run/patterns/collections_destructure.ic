@@ -1,0 +1,59 @@
+// Pattern statements over collections and prelude types.
+struct Line { from: (i64, i64), to: (i64, i64) }
+enum Token { Num(i64), Word(str), Stop }
+
+fn classify(t: Token) -> str {
+    match t {
+        Num(n) if n < 0 => "negative",
+        Num(0) => "zero",
+        Num(_) => "number",
+        Word("if" | "else") => "keyword",
+        Word(w) => "word {w}",
+        Stop => "stop",
+    }
+}
+
+fn main() {
+    var stack = [1, 2, 3]
+    while let Some(top) = stack.pop() { print("{top} ") }
+    println("")
+    let pairs = [(1, "one"), (2, "two")]
+    for (n, name) in pairs { print("{n}={name} ") }
+    println("")
+    var m: Map<str, (i64, i64)> = Map.new()
+    m["a"] = (1, 2)
+    m["b"] = (3, 4)
+    for (k, (x, y)) in m { print("{k}:{x + y} ") }
+    println("")
+    for (i, (n, _)) in pairs.enumerate() { print("{i}/{n} ") }
+    println("")
+    let Line { from: (x0, y0), to: (x1, _) } = Line { from: (1, 2), to: (3, 4) }
+    println("{x0} {y0} {x1}")
+    let (a, (b0, b1)) = (1, (2, 3))
+    println("{a} {b0} {b1}")
+    let first = [10, 20].first()
+    if let Some(v) = first { println("first {v}") } else { println("empty") }
+    if let Some((k, v)) = Some(("key", 5)) { println("{k} {v}") }
+    let Some(last) = [7, 8].last() else { return }
+    println("{last}")
+    let found = [1, 2].index_of(2)
+    let Some(at) = found else {
+        println("missing")
+        return
+    }
+    println("{at}")
+    for t in [Num(-1), Num(0), Num(5), Word("if"), Word("x"), Stop] { print("{classify(t)}; ") }
+    println("")
+    let nested: List<i64?> = [Some(1), None, Some(3)]
+    var total = 0
+    for item in nested {
+        if let Some(v) = item { total += v }
+    }
+    println("{total}")
+    let r: Result<i64, str> = Err("bad")
+    let Ok(value) = r else {
+        println("not ok")
+        return
+    }
+    println("{value}")
+}

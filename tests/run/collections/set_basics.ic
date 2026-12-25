@@ -1,0 +1,26 @@
+fn main() {
+    var seen: Set<str> = Set.new()
+    println("{seen.is_empty()}")
+    println("{seen.insert("b")} {seen.insert("a")} {seen.insert("b")}")
+    println("{seen} {seen.len()}")
+    println("{seen.has("a")} {seen.has("z")}")
+    println("{seen.remove("b")} {seen.remove("b")}")
+    println("{seen}")
+    seen.insert("c")
+    seen.insert("b")
+    for s in seen { print("{s} ") }
+    println("")
+    var nums: Set<i64> = Set.new()
+    for n in [5, 3, 5, 1, 3] { nums.insert(n) }
+    println("{nums}")
+    var other: Set<i64> = Set.new()
+    for n in [1, 3, 5] { other.insert(n) }
+    println("{nums == other}")
+    other.insert(7)
+    println("{nums == other} {nums != other}")
+    nums.clear()
+    println("{nums} {nums.len()}")
+    let copy = other.clone()
+    other.remove(7)
+    println("{copy} {other}")
+}

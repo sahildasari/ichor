@@ -1,0 +1,6 @@
+//! error: E0203 @5
+import lib.limits
+
+fn main() {
+    println("{limits.INTERNAL}") // E0203
+}

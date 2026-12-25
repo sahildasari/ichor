@@ -1,0 +1,7 @@
+//! panic: unwrap_none_location.ic:5
+fn main() {
+    let found = "abc".find("z")
+    println("searching")
+    let at = found.unwrap()
+    println("{at}")
+}

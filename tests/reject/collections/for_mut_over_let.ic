@@ -1,0 +1,7 @@
+//! error: E0404 @4
+fn main() {
+    let xs = [1, 2, 3]
+    for x in &xs { // E0404
+        x += 1
+    }
+}

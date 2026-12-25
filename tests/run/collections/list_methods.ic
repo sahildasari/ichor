@@ -1,0 +1,30 @@
+fn main() {
+    var xs = [5, 3, 9, 3, 1]
+    println("{xs.contains(9)} {xs.contains(4)}")
+    println("{xs.index_of(3)} {xs.index_of(7)}")
+    println("{xs.slice(1, 4)} {xs.slice(2, 2)} {xs.slice(0, xs.len())}")
+    xs.extend([7, 8])
+    println("{xs}")
+    xs.sort()
+    println("{xs}")
+    println("{xs.sum()}")
+    println("{[1.5, 2.25].sum()}")
+    let no: List<u8> = []
+    println("{no.sum()}")
+    var words = ["pear", "fig", "apple"]
+    words.sort()
+    println(words.join(", "))
+    println("[{["solo"].join("-")}] [{List<str>.new().join("-")}]")
+    let copy = words.clone()
+    words.clear()
+    println("{copy} {words}")
+    var grid = [[1, 2], [3, 4]]
+    grid[1][0] = 30
+    grid[0].push(5)
+    println("{grid} {grid[0].len()}")
+    var total = 0
+    for row in grid {
+        for cell in row { total += cell }
+    }
+    println("{total}")
+}

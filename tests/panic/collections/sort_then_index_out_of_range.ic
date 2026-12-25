@@ -1,0 +1,7 @@
+//! panic: index out of range
+fn main() {
+    var xs = [3, 1, 2]
+    xs.sort()
+    println("{xs[0]}")
+    println("{xs[3]}")
+}

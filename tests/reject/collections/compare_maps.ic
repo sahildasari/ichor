@@ -1,0 +1,6 @@
+//! error: E0602 @5
+fn main() {
+    let a: Map<str, i64> = Map.new()
+    let b: Map<str, i64> = Map.new()
+    println("{a < b}") // E0602
+}

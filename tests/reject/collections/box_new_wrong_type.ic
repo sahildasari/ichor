@@ -1,0 +1,4 @@
+//! error: E0301 @3
+fn main() {
+    let b: Box<i64> = Box.new("text") // E0301
+}

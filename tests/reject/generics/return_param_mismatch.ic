@@ -1,0 +1,5 @@
+//! error: E0301 @3
+fn wrong<T, U>(x: T) -> U {
+    x // E0301
+}
+fn main() {}

@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Blob { n: i64 }
+fn main() {
+    let xs = [Blob { n: 2 }]
+    println("{xs.contains(Blob { n: 2 })}") // E0602
+}

@@ -1,0 +1,10 @@
+//! error: E0602 @9
+struct Blob { n: i64 }
+struct Bag<T> { items: List<T> }
+impl<T> Bag<T> {
+    fn has(self, v: T) -> bool where T: Eq { self.items.contains(v) }
+}
+fn main() {
+    let b = Bag { items: [Blob { n: 1 }] }
+    println("{b.has(Blob { n: 1 })}") // E0602
+}

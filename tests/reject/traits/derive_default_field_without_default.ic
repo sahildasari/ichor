@@ -1,0 +1,4 @@
+//! error: E0602 @3
+struct Inner { n: i64 }
+struct Outer { inner: Inner } deriving Default // E0602
+fn main() {}

@@ -1,0 +1,6 @@
+//! error: E0321 @4
+fn main() {
+    let xs = [1, 2]
+    let Some(first) = xs.first() else { println("none") } // E0321
+    println("{first}")
+}

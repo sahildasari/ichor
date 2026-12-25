@@ -1,0 +1,6 @@
+// A second entry file in the same project; it imports its sibling through the root as well.
+import shared.helper as h
+
+fn main() {
+    println(h.shout(h.Greeting { text: "again" }))
+}

@@ -1,0 +1,4 @@
+//! error: E0201 @3
+fn main() {
+    println("{math.PI}") // E0201
+}

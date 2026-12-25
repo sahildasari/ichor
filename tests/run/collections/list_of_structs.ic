@@ -1,0 +1,24 @@
+struct Point { x: i64, y: i64 } deriving Show, Eq, Copy
+struct Team { name: str, scores: List<i64> } deriving Show
+
+fn bump(inout p: Point) { p.x += 100 }
+fn grow(inout xs: List<i64>) { xs.push(0) }
+
+fn main() {
+    var ps = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+    ps[0].x = 10
+    ps[1].y += 1
+    bump(&ps[1])
+    println("{ps}")
+    println("{ps.contains(Point { x: 10, y: 2 })} {ps.index_of(Point { x: 103, y: 5 })}")
+    var teams = [Team { name: "red", scores: [1] }]
+    teams[0].scores.push(2)
+    teams[0].name.push("!")
+    grow(&teams[0].scores)
+    println("{teams}")
+    var a = 5
+    swap(&a, &teams[0].scores[0])
+    println("{a} {teams[0].scores}")
+    let old = replace(&ps[0], Point { x: 0, y: 0 })
+    println("{old} {ps[0]}")
+}

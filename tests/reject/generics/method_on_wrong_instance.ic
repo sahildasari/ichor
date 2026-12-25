@@ -1,0 +1,9 @@
+//! error: E0301 @8
+struct Wrap<T> { v: T }
+impl<T> Wrap<T> {
+    fn set(inout self, own v: T) { self.v = v }
+}
+fn main() {
+    var w = Wrap { v: 1 }
+    w.set("text") // E0301
+}

@@ -1,0 +1,6 @@
+//! error: E0203 @2
+import lib.tools.{open, secret}
+
+fn main() {
+    println("{open()}")
+}

@@ -1,0 +1,6 @@
+//! error: E0999 @4
+fn main() {
+    var m: Map<str, i64> = Map.new()
+    for entry in &m { // E0999
+    }
+}

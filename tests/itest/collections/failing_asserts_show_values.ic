@@ -1,0 +1,20 @@
+//! tests: 1 passed, 3 failed
+// A failed comparison shows both sides with their `Show` text.
+test "lists differ" {
+    let xs = [1, 2, 3]
+    assert xs == [1, 2, 4]
+}
+
+test "options differ" {
+    let found = [1, 2].index_of(2)
+    assert found == None
+}
+
+test "index out of range fails only this test" {
+    let xs = [1]
+    assert xs[3] == 0
+}
+
+test "still runs" {
+    assert Some(1) == Some(1)
+}

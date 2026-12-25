@@ -1,0 +1,5 @@
+//! panic: integer overflow
+fn main() {
+    let xs: List<u8> = [200, 100]
+    println("{xs.sum()}")
+}

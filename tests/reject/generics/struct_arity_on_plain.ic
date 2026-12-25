@@ -1,0 +1,4 @@
+//! error: E0303 @3
+struct Point { x: i64 }
+fn show(p: Point<i64>) {} // E0303
+fn main() {}

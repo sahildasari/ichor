@@ -1,0 +1,5 @@
+//! panic: index out of range
+fn main() {
+    let cs = "héy".chars()
+    println("{cs[3]}")
+}

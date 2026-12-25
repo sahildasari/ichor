@@ -1,0 +1,5 @@
+//! error: E0305 @4
+fn main() {
+    var m: Map<str, i64> = Map.new()
+    m.put("a", 1) // E0305
+}

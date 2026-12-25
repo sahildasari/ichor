@@ -1,0 +1,3 @@
+pub struct Greeting { text: str }
+
+pub fn shout(g: Greeting) -> str { g.text.to_upper() + "!" }

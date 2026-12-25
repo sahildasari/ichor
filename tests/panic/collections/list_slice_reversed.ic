@@ -1,0 +1,5 @@
+//! panic: slice_reversed.ic:4
+fn main() {
+    let xs = [1, 2, 3]
+    let ys = xs.slice(2, 1)
+}

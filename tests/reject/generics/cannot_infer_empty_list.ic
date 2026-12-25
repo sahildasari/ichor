@@ -1,0 +1,4 @@
+//! error: E0304 @3
+fn main() {
+    let xs = [] // E0304
+}

@@ -1,0 +1,7 @@
+//! error: E0322 @4
+fn main() {
+    let xs = [Some(1), None]
+    for Some(x) in xs { // E0322
+        println("{x}")
+    }
+}

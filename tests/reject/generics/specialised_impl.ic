@@ -1,0 +1,6 @@
+//! error: E0999 @3
+struct Wrap<T> { v: T }
+impl Wrap<i64> { // E0999
+    fn double(self) -> i64 { self.v * 2 }
+}
+fn main() {}

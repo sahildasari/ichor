@@ -1,0 +1,37 @@
+fn main() {
+    let xs = [3, 1, 2]
+    for x in xs { print("{x} ") }
+    println("")
+    for (i, x) in xs.enumerate() { print("{i}:{x} ") }
+    println("")
+    var ys = [1, 2, 3]
+    for y in &ys { y *= 10 }
+    println("{ys}")
+    var names = ["a", "b"]
+    for n in &names { n.push("!") }
+    println("{names}")
+    for c in "héy".chars() { print("[{c}]") }
+    println("")
+    for b in "hi".bytes() { print("{b} ") }
+    println("")
+    for (a, b) in [(1, "x"), (2, "y")] { print("{a}{b} ") }
+    println("")
+    for _ in [1, 2] { print(".") }
+    println("")
+    var count = 0
+    for x in [1, 2, 3, 4, 5, 6] {
+        if x == 2 { continue }
+        if x == 5 { break }
+        count += x
+    }
+    println("{count}")
+    for row in [[1, 2], [3]] {
+        for v in row { print("{v}") }
+    }
+    println("")
+    var grid = [[1, 2], [3]]
+    for row in &grid {
+        row.push(0)
+    }
+    println("{grid}")
+}

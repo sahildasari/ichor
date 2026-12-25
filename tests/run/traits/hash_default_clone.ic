@@ -1,0 +1,43 @@
+struct Config { name: str, retries: i64, ratio: f64, on: bool, tags: List<str>, extra: Option<i64> } deriving Default, Show
+enum Mode { Idle, Busy(i64) } deriving Default, Show, Eq
+struct Id { n: i64, label: str } deriving Hash, Eq
+struct Holder<T> { items: List<T>, first: T } deriving Default, Show
+
+fn hash_of<T: Hash>(v: T) -> u64 {
+    var h = Hasher.new()
+    v.hash(&h)
+    h.finish()
+}
+
+fn main() {
+    println("{Config.default()}")
+    println("{Mode.default()} {Mode.default() == Idle}")
+    println("{i64.default()} {f64.default()} {bool.default()} [{str.default()}] [{char.default() == '\0'}] {u8.default()}")
+    let l: List<i64> = List.default()
+    let o: Option<str> = Option.default()
+    let m: Map<str, i64> = Map.default()
+    let t: (i64, str, bool) = (0, "", false)
+    println("{l} {o} {m} {t}")
+    println("{Holder<i64>.default()}")
+    var cfg = Config.default()
+    cfg.name = "x"
+    let was = take(&cfg.name)
+    println("[{was}] [{cfg.name}]")
+    var xs = [1, 2]
+    let moved = take(&xs)
+    println("{moved} {xs}")
+    println("{hash_of(1) == hash_of(1)} {hash_of("a") == hash_of("a")} {hash_of("a") == hash_of("b")}")
+    println("{hash_of(Id { n: 1, label: "x" }) == hash_of(Id { n: 1, label: "x" })}")
+    println("{hash_of([1, 2]) == hash_of([1, 2])} {hash_of([1, 2]) == hash_of([2, 1])}")
+    println("{hash_of(("ab", "c")) == hash_of(("a", "bc"))}")
+    println("{hash_of(Some(1)) == hash_of(Some(1))} {hash_of('a') == hash_of('a')} {hash_of(true) == hash_of(false)}")
+    let original = [["a"], ["b", "c"]]
+    var copy = original.clone()
+    copy[0][0].push("!")
+    copy[1].push("d")
+    println("{original} {copy}")
+    let s = "text"
+    var s2 = s.clone()
+    s2.push("+")
+    println("{s} {s2} {5.clone()} {Some("o").clone()} {(1, "t").clone()}")
+}

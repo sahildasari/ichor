@@ -1,0 +1,7 @@
+//! panic: list_index_after_truncate.ic:6
+fn main() {
+    var xs = [1, 2, 3]
+    xs.truncate(1)
+    println("{xs[0]}")
+    println("{xs[1]}")
+}

@@ -1,0 +1,30 @@
+//! tests: 3 passed, 1 failed
+fn parse_digit(c: char) -> Result<i64, str> {
+    if c >= '0' && c <= '9' { Ok(i64(u32(c)) - 48) } else { Err("not a digit: {c}") }
+}
+
+test "option helpers" {
+    let some: i64? = Some(2)
+    let none: i64? = None
+    assert some.is_some() && none.is_none()
+    assert some.unwrap() == 2
+    assert none.unwrap_or(7) == 7
+    assert (none else 5) == 5
+}
+
+test "result helpers" {
+    assert parse_digit('7') == Ok(7)
+    assert parse_digit('x').is_err()
+    assert parse_digit('4').unwrap() == 4
+}
+
+test "unwrap on None fails the test" {
+    let none: i64? = None
+    assert none.unwrap() == 1
+}
+
+test "try conversions" {
+    assert u8.try(255) == Some(255)
+    assert u8.try(256) == None
+    assert i64.try(2.5) == None
+}

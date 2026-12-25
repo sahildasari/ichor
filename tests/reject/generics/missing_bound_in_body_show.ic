@@ -1,0 +1,5 @@
+//! error: E0602 @3
+fn label<T>(x: T) -> str {
+    "{x}" // E0602
+}
+fn main() {}

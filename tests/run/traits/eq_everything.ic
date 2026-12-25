@@ -1,0 +1,29 @@
+struct P { a: i64, b: str } deriving Eq
+enum E { A, B(i64), C { x: str } } deriving Eq
+
+fn main() {
+    println("{[1, 2] == [1, 2]} {[1, 2] == [1, 3]} {[1] == [1, 1]} {[1, 2] != [2, 1]}")
+    println("{(1, "a") == (1, "a")} {(1, "a") == (1, "b")}")
+    println("{Some(1) == Some(1)} {Some(1) == None} {Some("a") != Some("b")}")
+    let none: i64? = None
+    println("{none == None}")
+    println("{P { a: 1, b: "x" } == P { a: 1, b: "x" }} {P { a: 1, b: "x" } == P { a: 1, b: "y" }}")
+    println("{A == A} {B(1) == B(1)} {B(1) == B(2)} {A == B(0)} {C { x: "s" } == C { x: "s" }}")
+    println("{[[1], [2, 3]] == [[1], [2, 3]]} {[Some("a")] == [None]}")
+    var m1: Map<str, i64> = Map.new()
+    var m2: Map<str, i64> = Map.new()
+    m1["a"] = 1
+    m1["b"] = 2
+    m2["b"] = 2
+    m2["a"] = 1
+    println("{m1 == m2}")
+    m2["a"] = 9
+    println("{m1 == m2} {m1 != m2}")
+    m2.remove("a")
+    println("{m1 == m2}")
+    println("{Box.new([1]) == Box.new([1])} {() == ()} {'a' == 'a'} {1.5 == 1.5}")
+    println("{"abc".eq("abc")} {[1].eq([2])} {Less == Less} {Less == Greater}")
+    let r1: Result<i64, str> = Ok(1)
+    let r2: Result<i64, str> = Err("e")
+    println("{r1 == r1} {r1 == r2} {r2 == Err("e")}")
+}

@@ -1,0 +1,6 @@
+//! error: E0301 @3
+fn f<T>() -> i64 {
+    let x = T // E0301
+    0
+}
+fn main() {}

@@ -1,0 +1,5 @@
+//! error: E0602 @4
+fn twice<T: Copy>(x: T) -> (T, T) { (x, x) }
+fn main() {
+    let t = twice("text") // E0602
+}

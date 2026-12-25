@@ -1,0 +1,5 @@
+//! panic: called `unwrap()` on `None`
+fn main() {
+    let xs: List<i64> = []
+    println("{xs.first().unwrap()}")
+}

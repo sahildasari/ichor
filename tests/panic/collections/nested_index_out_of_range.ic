@@ -1,0 +1,5 @@
+//! panic: index out of range: the index is 2 but the length is 1
+fn main() {
+    let grid = [[1, 2, 3], [4]]
+    println("{grid[1][2]}")
+}

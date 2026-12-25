@@ -1,0 +1,6 @@
+//! error: E0602 @4
+fn show_it<T: Show>(x: T) -> str { x.show() }
+fn relay<T>(x: T) -> str {
+    show_it(x) // E0602
+}
+fn main() {}

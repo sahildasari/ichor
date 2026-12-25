@@ -202,6 +202,9 @@ export class Checker {
 
   // ------------------------------------------------------------ inference
 
+  /** the failed trait requirements already reported in the current statement */
+  private reportedBounds = new Set<string>();
+
   /** A fresh type variable that must be decided by the end of the statement (E0304). */
   freshInfer(span: Span, what: string): TypeVar {
     const v = freshVar(null);
@@ -225,6 +228,11 @@ export class Checker {
     }
     const t = prune(type);
     if (t.k === "error" || hasTrait(t, trait)) return;
+    // one report per (type, trait) and statement: an annotation and its initialiser often
+    // run into the same missing trait
+    const key = `${trait}|${typeStr(t)}`;
+    if (this.reportedBounds.has(key)) return;
+    this.reportedBounds.add(key);
     const derivable = t.k === "struct" || t.k === "enum";
     this.error(
       "E0602",
@@ -249,16 +257,18 @@ export class Checker {
 
   /** Where the pending lists stand; pass it to `finishInference` to finish what came after. */
   inferenceMark(): number[] {
-    return [this.pendingLits.length, this.pendingVars.length, this.pendingBounds.length];
+    return [this.pendingLits.length, this.pendingVars.length, this.pendingBounds.length, this.diags.errorCount()];
   }
 
   /**
    * Ends inference for everything registered since `mark`: literal types take their defaults,
    * undecided type arguments are E0304, and waiting trait requirements are checked.
    */
-  finishInference(mark: number[] = [0, 0, 0]): void {
+  finishInference(mark: number[] = [0, 0, 0, 0]): void {
     this.finishLiterals(mark[0]);
     const vars = this.pendingVars.splice(mark[1]!);
+    // after another error in the same statement an undecided type is most likely its consequence
+    const quiet = this.diags.errorCount() > mark[3]!;
     for (const p of vars) {
       const t = prune(p.v);
       if (t.k !== "var") continue;
@@ -266,7 +276,7 @@ export class Checker {
         t.ref = t.lit === "float" ? F64 : I64;
         continue;
       }
-      this.error("E0304", `cannot infer ${p.what}`, p.span, "add a type annotation or explicit type arguments");
+      if (!quiet) this.error("E0304", `cannot infer ${p.what}`, p.span, "add a type annotation or explicit type arguments");
       t.ref = ERROR;
     }
     const bounds = this.pendingBounds.splice(mark[2]!);
@@ -275,6 +285,7 @@ export class Checker {
       this.defaultLiterals(b.type);
       if (!containsVar(b.type)) this.requireTrait(b.type, b.trait, b.span, b.why);
     }
+    this.reportedBounds.clear();
   }
 
   private defaultLiterals(t0: Type): void {

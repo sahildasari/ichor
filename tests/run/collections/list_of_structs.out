@@ -1,0 +1,5 @@
+[Point { x: 10, y: 2 }, Point { x: 103, y: 5 }]
+true Some(1)
+[Team { name: red!, scores: [1, 2, 0] }]
+1 [5, 2, 0]
+Point { x: 10, y: 2 } Point { x: 0, y: 0 }

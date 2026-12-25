@@ -1,0 +1,15 @@
+import std.math
+import std.math as m
+import std.math.{PI, E}
+
+fn area(r: f64) -> f64 { math.PI * r * r }
+
+fn main() {
+    println("{math.PI} {math.E}")
+    println("{m.PI == PI} {m.E == E}")
+    println("{area(1.0)}")
+    println("{(PI / 2.0).sin()} {(0.0).cos()} {E.ln()} {(1.0).exp() == E}")
+    println("{(2.0).sqrt()} {(2.5).floor()} {(2.5).ceil()} {(2.5).round()} {(-2.7).trunc()} {(-2.5).abs()}")
+    println("{(2.0).pow(10.0)} {(1.5).min(2.5)} {(1.5).max(2.5)} {(5.0).clamp(0.0, 1.0)} {(0.0 / 0.0).is_nan()}")
+    println("{(-7).abs()} {2.pow(10)} {3.min(4)} {3.max(4)} {15.clamp(0, 10)}")
+}

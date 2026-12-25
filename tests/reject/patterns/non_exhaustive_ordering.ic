@@ -1,0 +1,7 @@
+//! error: E0320 @3
+fn main() {
+    match 1.cmp(2) { // E0320
+        Less => {},
+        Greater => {},
+    }
+}

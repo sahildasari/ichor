@@ -1,0 +1,7 @@
+//! error: E0301 @5
+fn main() {
+    let m: Map<str, i64> = Map.new()
+    for (k, v) in m.keys().enumerate() {
+        let (a, b, c) = (k, v) // E0301
+    }
+}

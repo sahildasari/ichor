@@ -9,7 +9,6 @@ export const exprHandlers: ExprHandlers = {
   Range: (cx, e) => cx.unimpl("range values outside `for` headers and patterns", e.span),
   Question: (cx, e) => cx.unimpl("error propagation (`?`)", e.span),
   Try: (cx, e) => cx.unimpl("`try` expressions", e.span),
-  Else: (cx, e) => cx.unimpl("`else` fallbacks on fallible and optional values", e.span),
   Catch: (cx, e) => cx.unimpl("`catch` expressions", e.span),
   Raise: (cx, e) => cx.unimpl("`raise`", e.span),
   Closure: (cx, e) => cx.unimpl("closures", e.span),

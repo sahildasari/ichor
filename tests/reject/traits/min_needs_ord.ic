@@ -1,0 +1,5 @@
+//! error: E0602 @4
+struct Blob { n: i64 }
+fn main() {
+    let m = min(Blob { n: 1 }, Blob { n: 2 }) // E0602
+}

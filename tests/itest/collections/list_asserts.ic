@@ -1,0 +1,56 @@
+//! tests: 6 passed, 0 failed
+test "literals and equality" {
+    assert [1, 2, 3] == [1, 2, 3]
+    assert [1, 2] != [2, 1]
+    let empty: List<i64> = []
+    assert empty.is_empty()
+    assert empty == List.new()
+}
+
+test "push and pop" {
+    var xs: List<str> = []
+    xs.push("a")
+    xs.push("b")
+    assert xs.len() == 2
+    assert xs.pop() == Some("b")
+    assert xs.pop() == Some("a")
+    assert xs.pop() == None
+}
+
+test "index places" {
+    var xs = [1, 2, 3]
+    xs[1] = 20
+    xs[2] += 5
+    assert xs == [1, 20, 8]
+    assert xs[0] + xs[1] == 21
+}
+
+test "search and slices" {
+    let xs = [4, 5, 6, 5]
+    assert xs.contains(6)
+    assert !xs.contains(7)
+    assert xs.index_of(5) == Some(1)
+    assert xs.index_of(9) == None
+    assert xs.slice(1, 3) == [5, 6]
+    assert xs.first() == Some(4)
+    assert xs.last() == Some(5)
+    assert xs.get(4) == None
+}
+
+test "sorting" {
+    var xs = [3, 1, 2]
+    xs.sort()
+    assert xs == [1, 2, 3]
+    xs.reverse()
+    assert xs == [3, 2, 1]
+    var words = ["b", "a"]
+    words.sort()
+    assert words.join("") == "ab"
+}
+
+test "nested lists" {
+    var grid = [[0, 0], [0, 0]]
+    grid[1][1] = 7
+    assert grid == [[0, 0], [0, 7]]
+    assert grid[1].sum() == 7
+}

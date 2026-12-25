@@ -1,0 +1,5 @@
+//! error: E0203 @3
+// `lib/sub` is a directory, not a module file
+import lib.sub
+
+fn main() {}

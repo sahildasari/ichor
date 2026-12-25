@@ -1,0 +1,7 @@
+//! error: E0411 @5
+fn main() {
+    var xs = [1, 2, 3]
+    for x in xs {
+        xs[0] = x // E0411
+    }
+}

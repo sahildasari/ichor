@@ -1,0 +1,5 @@
+pub struct Pair<A, B> { left: A, right: B } deriving Show
+
+pub fn make<A, B>(own left: A, own right: B) -> Pair<A, B> { Pair { left, right } }
+
+pub fn swap<A, B>(p: Pair<A, B>) -> Pair<B, A> { Pair { left: p.right.clone(), right: p.left.clone() } }

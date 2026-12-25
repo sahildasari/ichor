@@ -1,0 +1,5 @@
+//! error: E0602 @3
+fn zero<T>() -> T {
+    T.default() // E0602
+}
+fn main() {}

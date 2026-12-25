@@ -1,0 +1,4 @@
+//! error: E0330 @3
+struct Wrap<T> { inner: T }
+struct Loop { again: Wrap<Loop> } // E0330
+fn main() {}

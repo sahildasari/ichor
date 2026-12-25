@@ -1,0 +1,32 @@
+fn main() {
+    var xs = [10, 20, 30]
+    println("{xs} len={xs.len()}")
+    xs.push(40)
+    xs[0] = 11
+    xs[1] += 5
+    xs[2] *= 2
+    println("{xs}")
+    println("{xs[3]} {xs.first()} {xs.last()} {xs.get(9)}")
+    println("{xs.pop()} {xs.len()}")
+    xs.insert(0, 1)
+    xs.insert(xs.len(), 99)
+    println("{xs}")
+    println("{xs.remove(1)} {xs}")
+    xs.swap(0, 2)
+    println("{xs}")
+    xs.reverse()
+    println("{xs}")
+    xs.truncate(2)
+    println("{xs}")
+    xs.truncate(10)
+    println("{xs}")
+    xs.clear()
+    println("{xs} {xs.is_empty()} {xs.pop()}")
+    let empty: List<str> = []
+    println("{empty} {empty.len()}")
+    let caps: List<u8> = List.with_capacity(16)
+    println("{caps.len()}")
+    println("{List.filled(3, "ab")}")
+    let zeros: List<f64> = List.filled(2, 0.0)
+    println("{zeros}")
+}

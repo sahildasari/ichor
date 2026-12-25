@@ -1,0 +1,3 @@
+//! error: E0203 @2
+import std.quantum // E0203
+fn main() {}

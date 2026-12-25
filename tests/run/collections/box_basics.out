@@ -1,0 +1,9 @@
+42 42
+4 text
+12
+6
+Node { value: 1, next: Some(Node { value: 2, next: Some(Node { value: 3, next: None }) }) }
+-3 Add(Num(2), Neg(Num(5)))
+true false true
+2 [1, 2]
+true

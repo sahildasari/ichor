@@ -1,0 +1,14 @@
+//! panic: integer overflow
+// Checked arithmetic applies inside every instance of a generic function.
+struct Acc<T> { total: T }
+
+fn add_all(xs: List<u8>) -> Acc<u8> {
+    var acc: Acc<u8> = Acc { total: 0 }
+    for x in xs { acc.total += x }
+    acc
+}
+
+fn main() {
+    println("{add_all([100, 100]).total}")
+    println("{add_all([200, 100]).total}")
+}

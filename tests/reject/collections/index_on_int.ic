@@ -1,0 +1,5 @@
+//! error: E0305 @4
+fn main() {
+    let n = 5
+    println("{n[0]}") // E0305
+}

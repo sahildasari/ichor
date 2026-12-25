@@ -186,7 +186,58 @@ function loopBody(cx: Checker, loop: LoopCx, body: A.Block): TExpr {
   }
 }
 
+/**
+ * `e else fallback` on an `Option<T>`: the contents, or the (lazily evaluated) fallback, which
+ * may diverge. Lowered to `match e { Some(v) => v, None => fallback }`. The same operator on a
+ * fallible result arrives with error sets.
+ */
+function elseFallback(cx: Checker, e: Extract<A.Expr, { kind: "Else" }>, expected: Type | null): TExpr {
+  const option = cx.lang.option;
+  const some = option?.variants.find((v) => v.name === "Some");
+  const none = option?.variants.find((v) => v.name === "None");
+  const scrut = cx.checkExpr(e.expr, expected !== null && option ? { k: "enum", decl: option, args: [expected] } : null);
+  const st = cx.resolved(scrut.type);
+  if (st.k === "error" || st.k === "never") {
+    cx.checkExpr(e.fallback, null);
+    return st.k === "never" ? scrut : cx.errorExpr(e.span);
+  }
+  if (!option || !some || !none || st.k !== "enum" || st.decl !== option) {
+    cx.checkExpr(e.fallback, null);
+    if (st.k === "var") {
+      cx.known(st, e.expr.span);
+      return cx.errorExpr(e.span);
+    }
+    cx.error(
+      "E0301",
+      `\`else\` needs an optional value on its left, found \`${typeStr(st)}\``,
+      e.expr.span,
+      "`e else fallback` yields the contents of a `T?`, or the fallback when it is `None`",
+    );
+    return cx.errorExpr(e.span);
+  }
+  const type = st.args[0]!;
+  const fallback = cx.expect(e.fallback, type);
+  const local = cx.newLocal("some", type, false, "let", e.expr.span);
+  return {
+    kind: "Match",
+    scrut,
+    arms: [
+      {
+        pat: { kind: "Variant", variant: some, fields: [{ kind: "Bind", local, type, span: e.span }], type: st, span: e.span },
+        guard: null,
+        body: { kind: "Local", local, type, span: e.span },
+        span: e.span,
+      },
+      { pat: { kind: "Variant", variant: none, fields: [], type: st, span: e.span }, guard: null, body: fallback, span: e.fallback.span },
+    ],
+    type,
+    span: e.span,
+  };
+}
+
 export const exprHandlers: ExprHandlers = {
+  Else: elseFallback,
+
   Block(cx, e, expected, discard) {
     return checkBlock(cx, e, expected, discard);
   },

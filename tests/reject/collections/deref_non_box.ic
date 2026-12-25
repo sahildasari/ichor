@@ -1,0 +1,5 @@
+//! error: E0301 @4
+fn main() {
+    let n = 5
+    println("{*n}") // E0301
+}

@@ -1,0 +1,24 @@
+// `T.try(x)`: `Some` exactly when the value is representable in `T`.
+fn main() {
+    println("{u8.try(255)} {u8.try(256)} {u8.try(-1)} {i8.try(-128)} {i8.try(128)}")
+    let big: u64 = u64.MAX
+    println("{i64.try(big)} {u64.try(big)} {u32.try(big)}")
+    let neg: i64 = -1
+    println("{u64.try(neg)} {u16.try(neg)} {i32.try(neg)}")
+    println("{i64.try(3.0)} {i64.try(3.5)} {u8.try(-0.0)} {u8.try(300.0)} {i32.try(1e10)} {i64.try(1e19)}")
+    let nan = 0.0 / 0.0
+    println("{i64.try(nan)} {u8.try(nan)}")
+    let wide: i64 = 16777217
+    println("{f32.try(wide)} {f32.try(16777216)} {f64.try(wide)} {f64.try(i64.MAX)} {f64.try(1)}")
+    println("{f32.try(0.5)} {f32.try(0.1)} {f64.try(0.1)}")
+    let n = u8.try(77) else 0
+    println("{n}")
+    match i16.try(40000) {
+        Some(v) => println("fits {v}"),
+        None => println("too big"),
+    }
+    println("{i64.MIN} {i64.MAX} {u8.MIN} {u8.MAX} {i32.MIN} {u16.MAX} {u64.MAX} {i8.MIN}")
+    println("{u8.wrap(257)} {u8.sat(300)} {i8.sat(-1000)} {f64.from(3)} {i64(u8_val())}")
+}
+
+fn u8_val() -> u8 { 7 }

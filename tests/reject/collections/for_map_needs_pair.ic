@@ -1,0 +1,7 @@
+//! error: E0301 @4
+fn main() {
+    let m: Map<str, i64> = Map.new()
+    for (a, b, c) in m { // E0301
+        println("{a}")
+    }
+}

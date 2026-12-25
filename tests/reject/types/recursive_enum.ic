@@ -1,3 +1,6 @@
-//! error: E0330
-enum Tree { Leaf, Node(Tree, i64, Tree) }
+//! error: E0330 @4
+enum Expr {
+    Num(i64),
+    Neg(Expr), // E0330
+}
 fn main() {}

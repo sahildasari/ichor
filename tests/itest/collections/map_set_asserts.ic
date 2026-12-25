@@ -1,0 +1,51 @@
+//! tests: 5 passed, 0 failed
+test "insert and get" {
+    var m: Map<str, i64> = Map.new()
+    assert m.insert("a", 1) == None
+    assert m.insert("a", 2) == Some(1)
+    assert m.get("a") == Some(2)
+    assert m.get("b") == None
+    assert m.len() == 1
+}
+
+test "index forms" {
+    var m: Map<i64, str> = Map.new()
+    m[1] = "one"
+    m[2] = "two"
+    m[1].push("!")
+    assert m[1] == "one!"
+    assert m.keys() == [1, 2]
+    assert m.values() == ["one!", "two"]
+}
+
+test "removal keeps order" {
+    var m: Map<char, u64> = Map.new()
+    for (i, c) in "abcd".chars().enumerate() { m[c] = i }
+    assert m.remove('b') == Some(1)
+    assert m.remove('b') == None
+    assert m.keys() == ['a', 'c', 'd']
+    m['b'] = 9
+    assert m.keys() == ['a', 'c', 'd', 'b']
+}
+
+test "map equality ignores order" {
+    var a: Map<str, i64> = Map.new()
+    var b: Map<str, i64> = Map.new()
+    a["x"] = 1
+    a["y"] = 2
+    b["y"] = 2
+    b["x"] = 1
+    assert a == b
+    b["y"] = 3
+    assert a != b
+}
+
+test "sets" {
+    var s: Set<i64> = Set.new()
+    assert s.insert(3)
+    assert !s.insert(3)
+    assert s.has(3)
+    assert s.remove(3)
+    assert !s.remove(3)
+    assert s.is_empty()
+}

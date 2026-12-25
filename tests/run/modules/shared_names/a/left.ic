@@ -1,0 +1,4 @@
+pub struct Item { name: str } deriving Show
+pub enum Color { Red, Green } deriving Show
+pub const LIMIT: i64 = 10
+pub fn make() -> Item { Item { name: "left" } }

@@ -1,0 +1,4 @@
+//! error: E0202 @2
+import std.math.{PI} // E0202
+const PI: f64 = 3.0
+fn main() {}

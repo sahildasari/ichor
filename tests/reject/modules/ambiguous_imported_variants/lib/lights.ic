@@ -1,0 +1,1 @@
+pub enum Lamp { Open, Dark }

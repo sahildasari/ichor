@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Blob { n: i64 }
+fn main() {
+    var b = Blob { n: 1 }
+    let old = take(&b) // E0602
+}

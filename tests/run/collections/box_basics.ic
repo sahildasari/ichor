@@ -1,0 +1,52 @@
+struct Node { value: i64, next: Option<Box<Node>> } deriving Show
+enum Expr {
+    Num(i64),
+    Add(Box<Expr>, Box<Expr>),
+    Neg(Box<Expr>),
+} deriving Show, Eq
+
+impl Node {
+    fn total(self) -> i64 {
+        match self.next {
+            Some(n) => self.value + n.total(),
+            None => self.value,
+        }
+    }
+}
+
+fn eval(e: Expr) -> i64 {
+    match e {
+        Num(n) => n,
+        Add(a, b) => eval(*a) + eval(*b),
+        Neg(x) => -eval(*x),
+    }
+}
+
+struct Counter { hits: i64 }
+
+impl Counter {
+    fn hit(inout self) { self.hits += 1 }
+}
+
+fn main() {
+    var b = Box.new(41)
+    *b += 1
+    println("{*b} {b}")
+    let s = Box.new("text")
+    println("{s.len()} {*s}")
+    var c = Box.new(Counter { hits: 0 })
+    c.hit()
+    c.hit()
+    c.hits += 10
+    println("{c.hits}")
+    let list = Node { value: 1, next: Some(Box.new(Node { value: 2, next: Some(Box.new(Node { value: 3, next: None })) })) }
+    println("{list.total()}")
+    println("{list}")
+    let e = Add(Box.new(Num(2)), Box.new(Neg(Box.new(Num(5)))))
+    println("{eval(e)} {e}")
+    println("{e == Add(Box.new(Num(2)), Box.new(Neg(Box.new(Num(5)))))} {Box.new(1) == Box.new(2)} {Box.new(1) < Box.new(2)}")
+    let deep = Box.new(Box.new([1, 2]))
+    println("{deep.len()} {deep}")
+    let copy = e.clone()
+    println("{copy == e}")
+}

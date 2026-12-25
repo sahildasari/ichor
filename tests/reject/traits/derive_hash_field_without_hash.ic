@@ -1,0 +1,3 @@
+//! error: E0602 @2
+struct Reading { at: i64, value: f64 } deriving Hash // E0602
+fn main() {}

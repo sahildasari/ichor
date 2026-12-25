@@ -1,0 +1,7 @@
+//! panic: map_read_after_clear.ic:6
+fn main() {
+    var m: Map<i64, str> = Map.new()
+    m[1] = "one"
+    m.clear()
+    println(m[1])
+}

@@ -1,0 +1,25 @@
+// Generic functions: type arguments are inferred from the arguments and the expected type.
+fn id<T>(own x: T) -> T { x }
+
+fn pair<A, B>(own a: A, own b: B) -> (A, B) { (a, b) }
+
+fn first<T>(xs: List<T>) -> T? { xs.get(0) }
+
+fn pick<T>(flag: bool, own yes: T, own no: T) -> T {
+    if flag { yes } else { no }
+}
+
+fn main() {
+    println("{id(7)}")
+    println(id("text"))
+    println("{id(2.5)}")
+    let p = pair(1, "one")
+    println("{p.0} {p.1}")
+    println("{pair(true, 'c')}")
+    println("{first([3, 4, 5])}")
+    let none: i64? = first(List.new())
+    println("{none}")
+    println(pick(true, "left", "right"))
+    let small: u8 = pick(false, 1, 2)
+    println("{small}")
+}

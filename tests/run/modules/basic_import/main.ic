@@ -1,0 +1,20 @@
+import geo.shapes
+import geo.shapes as sh
+import geo.units.{Meters, to_feet, FEET_PER_METER}
+
+fn main() {
+    let c = shapes.Circle(1.0)
+    let r = sh.Shape.Rect { w: 2.0, h: 3.0 }
+    println("{shapes.area(c)} {sh.area(r)}")
+    println("{shapes.describe(r)}")
+    let m = Meters { value: 2.0 }
+    println("{to_feet(m)} {FEET_PER_METER}")
+    println("{shapes.UNIT_SQUARE}")
+    let p = shapes.Point { x: 1, y: 2 }
+    println("{p.shifted(3)} {shapes.Point.origin()}")
+    match r {
+        shapes.Circle(_) => println("circle"),
+        shapes.Shape.Rect { w, .. } => println("rect {w}"),
+        sh.Empty => println("empty"),
+    }
+}

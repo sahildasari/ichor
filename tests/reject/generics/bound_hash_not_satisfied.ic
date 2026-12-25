@@ -1,0 +1,9 @@
+//! error: E0602 @8
+fn count<T: Hash + Eq>(xs: List<T>) -> u64 {
+    var seen: Set<T> = Set.new()
+    for x in xs { seen.insert(x.clone()) }
+    seen.len()
+}
+fn main() {
+    println("{count([1.5, 2.5])}") // E0602
+}

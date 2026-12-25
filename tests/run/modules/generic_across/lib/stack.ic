@@ -1,0 +1,22 @@
+pub struct Stack<T> { items: List<T> } deriving Show
+
+impl<T> Stack<T> {
+    fn new() -> Stack<T> { Stack { items: [] } }
+    fn push(inout self, own v: T) { self.items.push(v) }
+    fn pop(inout self) -> T? { self.items.pop() }
+    fn peek(self) -> T? { self.items.last() }
+    fn len(self) -> u64 { self.items.len() }
+}
+
+pub fn of<T>(own items: List<T>) -> Stack<T> { Stack { items } }
+
+pub fn largest<T: Ord>(xs: List<T>) -> T? {
+    var best: T? = None
+    for x in xs {
+        best = match best {
+            Some(b) => Some(max(b, x.clone())),
+            None => Some(x.clone()),
+        }
+    }
+    best
+}

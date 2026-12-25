@@ -1,0 +1,7 @@
+import zoo.even.{is_even, Link}
+
+pub struct Chain { link: Option<Box<Link>> } deriving Show
+
+pub fn is_odd(n: u64) -> bool {
+    if n == 0 { false } else { is_even(n - 1) }
+}

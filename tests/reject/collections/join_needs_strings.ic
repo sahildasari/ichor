@@ -1,0 +1,5 @@
+//! error: E0305 @4
+fn main() {
+    let xs = [1, 2]
+    println(xs.join(", ")) // E0305
+}

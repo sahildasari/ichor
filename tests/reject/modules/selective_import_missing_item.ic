@@ -1,0 +1,3 @@
+//! error: E0203 @2
+import std.math.{PI, TAU} // E0203
+fn main() {}

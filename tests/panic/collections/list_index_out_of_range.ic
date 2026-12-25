@@ -1,0 +1,6 @@
+//! panic: index out of range: the index is 3 but the length is 3
+fn main() {
+    let xs = [1, 2, 3]
+    let i = xs.len()
+    println("{xs[i]}")
+}

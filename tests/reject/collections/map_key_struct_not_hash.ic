@@ -1,0 +1,5 @@
+//! error: E0602 @4
+struct Pos { x: i64, y: i64 } deriving Eq
+fn main() {
+    var m: Map<Pos, i64> = Map.new() // E0602
+}

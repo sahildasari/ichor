@@ -1,0 +1,15 @@
+// Two modules may define the same names; qualified use keeps them apart, and a local
+// definition wins over nothing being imported bare.
+import a.left
+import a.right
+
+struct Item { id: i64 } deriving Show
+
+fn make() -> Item { Item { id: 0 } }
+
+fn main() {
+    println("{make()} {left.make()} {right.make()}")
+    println("{left.Item { name: "l" }} {right.Item { weight: 1.5 }}")
+    println("{left.LIMIT} {right.LIMIT}")
+    println("{left.Color.Red} {right.Color.Red}")
+}

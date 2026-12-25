@@ -1,0 +1,5 @@
+//! error: E0402 @3
+fn add(xs: List<i64>) {
+    xs.push(1) // E0402
+}
+fn main() {}

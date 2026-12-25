@@ -1,0 +1,6 @@
+//! error: E0999 @3
+struct Pair<A, B> { a: A, b: B }
+impl<A, B> Pair<B, A> { // E0999
+    fn first(self) -> A { self.b.clone() }
+}
+fn main() {}

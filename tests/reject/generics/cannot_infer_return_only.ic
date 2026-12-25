@@ -1,0 +1,5 @@
+//! error: E0304 @4
+fn make<T: Default>() -> T { T.default() }
+fn main() {
+    make() // E0304
+}

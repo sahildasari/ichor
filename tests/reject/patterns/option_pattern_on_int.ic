@@ -1,0 +1,8 @@
+//! error: E0301 @5
+fn main() {
+    let n = 5
+    match n {
+        Some(x) => println("{x}"), // E0301
+        _ => {},
+    }
+}

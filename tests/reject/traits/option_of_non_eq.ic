@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Blob { n: i64 }
+fn main() {
+    let a = Some(Blob { n: 1 })
+    println("{a == None}") // E0602
+}

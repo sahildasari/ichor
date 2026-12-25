@@ -1,0 +1,2 @@
+pub struct Shown { n: i64 }
+struct Hidden { n: i64 }

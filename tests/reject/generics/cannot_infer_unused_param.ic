@@ -1,0 +1,5 @@
+//! error: E0304 @4
+enum Either<L, R> { Left(L), Right(R) }
+fn main() {
+    let e = Left(1) // E0304
+}

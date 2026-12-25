@@ -1,0 +1,5 @@
+//! error: E0201 @4
+import std.math
+fn main() {
+    println("{math.TAU}") // E0201
+}

@@ -1,0 +1,5 @@
+//! panic: key not found
+fn main() {
+    var m: Map<str, List<i64>> = Map.new()
+    m["a"].push(1)
+}

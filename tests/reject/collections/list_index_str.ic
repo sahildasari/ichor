@@ -1,0 +1,5 @@
+//! error: E0301 @4
+fn main() {
+    let xs = [1, 2]
+    println("{xs["zero"]}") // E0301
+}

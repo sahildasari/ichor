@@ -1,0 +1,6 @@
+//! panic: key not found
+fn main() {
+    var m: Map<str, i64> = Map.new()
+    m["a"] = 1
+    println("{m["b"]}")
+}

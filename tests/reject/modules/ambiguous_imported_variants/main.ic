@@ -1,0 +1,7 @@
+//! error: E0204 @6
+import lib.lights.{Lamp}
+import lib.doors.{Door}
+
+fn main() {
+    let state = Open // E0204: `Lamp.Open` or `Door.Open`?
+}

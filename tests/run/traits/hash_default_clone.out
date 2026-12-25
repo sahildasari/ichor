@@ -1,0 +1,14 @@
+Config { name: , retries: 0, ratio: 0.0, on: false, tags: [], extra: None }
+Idle true
+0 0.0 false [] [true] 0
+[] None {} (0, , false)
+Holder { items: [], first: 0 }
+[x] []
+[1, 2] []
+true true false
+true
+true false
+false
+true true false
+[[a], [b, c]] [[a!], [b, c, d]]
+text text+ 5 Some(o) (1, t)

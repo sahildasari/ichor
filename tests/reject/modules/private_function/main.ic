@@ -1,0 +1,6 @@
+//! error: E0203 @5
+import lib.tools
+
+fn main() {
+    println("{tools.secret()}") // E0203: `secret` is not `pub`
+}

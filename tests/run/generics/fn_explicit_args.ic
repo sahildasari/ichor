@@ -1,0 +1,20 @@
+// Explicit type arguments: `f<i64>(x)`.
+fn zero<T: Default>() -> T { T.default() }
+
+fn widen<T>(own x: T) -> List<T> { [x] }
+
+fn size_of_list<T>(xs: List<T>) -> u64 { xs.len() }
+
+fn main() {
+    println("{zero<i64>()}")
+    println("{zero<bool>()}")
+    println("[{zero<str>()}]")
+    println("{zero<f64>()}")
+    let b = widen<u8>(200)
+    println("{b}")
+    println("{size_of_list<str>(List.new())}")
+    let e = List<str>.new()
+    println("{e.len()}")
+    let m = Map<str, i64>.new()
+    println("{m.len()}")
+}

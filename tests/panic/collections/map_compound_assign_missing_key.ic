@@ -1,0 +1,5 @@
+//! panic: key not found
+fn main() {
+    var counts: Map<str, i64> = Map.new()
+    counts["a"] += 1
+}

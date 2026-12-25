@@ -1,0 +1,5 @@
+//! panic: index out of range: the index is 0 but the length is 0
+fn main() {
+    let xs: List<str> = []
+    println(xs[0])
+}

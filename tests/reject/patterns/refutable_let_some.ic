@@ -1,0 +1,6 @@
+//! error: E0322 @4
+fn main() {
+    let xs = [1, 2]
+    let Some(first) = xs.first() // E0322
+    println("{first}")
+}

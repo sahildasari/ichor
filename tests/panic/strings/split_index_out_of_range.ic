@@ -1,0 +1,5 @@
+//! panic: index out of range
+fn main() {
+    let parts = "a,b".split(",")
+    println(parts[2])
+}

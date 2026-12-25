@@ -1,0 +1,7 @@
+//! error: E0301
+// The mistake is in lib/broken.ic; it is reported although `main.ic` itself is fine.
+import lib.broken
+
+fn main() {
+    println("{broken.count()}")
+}

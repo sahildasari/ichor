@@ -1,0 +1,4 @@
+//! error: E0602 @3
+fn main() {
+    var s: Set<f64> = Set.new() // E0602
+}

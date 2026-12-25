@@ -1,0 +1,33 @@
+fn main() {
+    var ages: Map<str, i64> = Map.new()
+    println("{ages.is_empty()} {ages.len()}")
+    println("{ages.insert("ann", 30)}")
+    println("{ages.insert("bob", 25)}")
+    println("{ages.insert("ann", 31)}")
+    println("{ages} {ages.len()}")
+    println("{ages["bob"]} {ages.get("ann")} {ages.get("zed")}")
+    println("{ages.has("bob")} {ages.has("zed")}")
+    ages["cy"] = 7
+    ages["bob"] = 26
+    ages["ann"] += 1
+    println("{ages}")
+    println("{ages.keys()} {ages.values()}")
+    println("{ages.remove("bob")} {ages.remove("bob")}")
+    println("{ages}")
+    ages["bob"] = 1
+    println("{ages}")
+    for (name, age) in ages { print("{name}={age};") }
+    println("")
+    ages.clear()
+    println("{ages} {ages.is_empty()}")
+    var by_id: Map<i64, List<str>> = Map.new()
+    by_id[1] = ["a"]
+    by_id[1].push("b")
+    by_id[2] = []
+    println("{by_id}")
+    var counts: Map<char, u64> = Map.new()
+    for c in "mississippi".chars() {
+        if counts.has(c) { counts[c] += 1 } else { counts[c] = 1 }
+    }
+    println("{counts}")
+}

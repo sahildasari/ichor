@@ -1,0 +1,5 @@
+//! error: E0302 @4
+fn main() {
+    let m: Map<str, i64> = Map.new()
+    m["a"] = 1 // E0302
+}

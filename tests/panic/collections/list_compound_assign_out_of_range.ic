@@ -1,0 +1,6 @@
+//! panic: index out of range
+fn main() {
+    var xs = [1]
+    xs.clear()
+    xs[0] += 1
+}

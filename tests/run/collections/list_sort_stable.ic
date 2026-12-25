@@ -1,0 +1,32 @@
+// `sort` is stable: elements that compare equal keep their order.
+struct Card { rank: i64, label: str } deriving Show
+
+fn main() {
+    var keys = [(2, "a"), (1, "b"), (2, "c"), (1, "d"), (0, "e")]
+    keys.sort()
+    println("{keys}")
+    var big: List<i64> = []
+    var seed = 12345
+    for _ in 0..200 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        big.push(seed % 1000)
+    }
+    big.sort()
+    var ok = true
+    for i in 1..big.len() {
+        if big[i - 1] > big[i] { ok = false }
+    }
+    println("{ok} {big.len()}")
+    var fl = [2.5, -1.0, 0.0, 10.25]
+    fl.sort()
+    println("{fl}")
+    var cs = ['q', 'a', 'm']
+    cs.sort()
+    println("{cs}")
+    var nested = [[2, 1], [1, 9], [1]]
+    nested.sort()
+    println("{nested}")
+    var opts = [Some(3), None, Some(1)]
+    opts.sort()
+    println("{opts}")
+}

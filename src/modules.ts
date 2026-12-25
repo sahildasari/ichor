@@ -7,7 +7,7 @@
 // name resolution itself happens in check_decl.ts.
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Diagnostics } from "./diag.ts";
 import { SourceFile } from "./diag.ts";
 import type * as A from "./ast.ts";
@@ -41,6 +41,12 @@ export function projectRoot(entryPath: string): string {
     if (existsSync(join(dir, "ichor.toml"))) return dir;
     if (dirname(dir) === dir) return start;
   }
+}
+
+/** How a module's file is named in diagnostics: relative to the working directory when it is below it. */
+function displayPath(path: string): string {
+  const rel = relative(process.cwd(), path);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel) ? rel : path;
 }
 
 function isFile(path: string): boolean {
@@ -98,7 +104,7 @@ export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostic
       );
       return;
     }
-    const target = load(path, dotted, realSame(path, preludePath));
+    const target = load(displayPath(path), dotted, realSame(path, preludePath));
     if (target !== null) from.imports.set(item, target);
   };
 

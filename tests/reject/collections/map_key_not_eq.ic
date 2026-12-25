@@ -1,0 +1,4 @@
+//! error: E0602 @3
+struct Pos { x: i64, y: i64 }
+fn lookup(m: Map<Pos, i64>) {} // E0602
+fn main() {}

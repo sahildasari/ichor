@@ -1,0 +1,30 @@
+struct Pair<A, B> { first: A, second: B } deriving Show, Eq
+
+struct Wrapper<T> { value: T } deriving Show
+
+impl<A, B> Pair<A, B> {
+    fn new(own first: A, own second: B) -> Pair<A, B> { Pair { first, second } }
+    fn swap(own self) -> Pair<B, A> { Pair { first: self.second, second: self.first } }
+}
+
+impl<T> Wrapper<T> {
+    fn get(self) -> T { self.value.clone() }
+    fn set(inout self, own v: T) { self.value = v }
+}
+
+fn main() {
+    let p = Pair { first: 1, second: "one" }
+    println("{p}")
+    let q = p.swap()
+    println("{q}")
+    println("{q.first} / {q.second}")
+    let r = Pair.new(2.5, true)
+    println("{r}")
+    println("{Pair.new(1, 2) == Pair.new(1, 2)}")
+    println("{Pair.new(1, 2) == Pair.new(1, 3)}")
+    var w = Wrapper { value: [1, 2] }
+    w.set([3])
+    println("{w.get()}")
+    let nested = Wrapper { value: Wrapper { value: 'x' } }
+    println("{nested}")
+}

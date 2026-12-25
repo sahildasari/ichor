@@ -1,0 +1,5 @@
+//! error: E0602 @4
+struct P { x: i64 } deriving Eq
+fn main() {
+    let o = P { x: 1 }.cmp(P { x: 2 }) // E0602
+}

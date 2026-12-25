@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Blob { n: i64 }
+fn largest<T: Ord>(own a: T, own b: T) -> T { if a > b { a } else { b } }
+fn main() {
+    let b = largest(Blob { n: 1 }, Blob { n: 2 }) // E0602
+}

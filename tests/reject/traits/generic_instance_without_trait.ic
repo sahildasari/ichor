@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Blob { n: i64 }
+struct Wrap<T> { v: T } deriving Show
+fn main() {
+    println("{Wrap { v: Blob { n: 1 } }}") // E0602
+}

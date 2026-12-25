@@ -1,0 +1,16 @@
+true 0
+None
+None
+Some(30)
+{ann: 31, bob: 25} 2
+25 Some(31) None
+true false
+{ann: 32, bob: 26, cy: 7}
+[ann, bob, cy] [32, 26, 7]
+Some(26) None
+{ann: 32, cy: 7}
+{ann: 32, cy: 7, bob: 1}
+ann=32;cy=7;bob=1;
+{} true
+{1: [a, b], 2: []}
+{m: 1, i: 4, s: 4, p: 2}

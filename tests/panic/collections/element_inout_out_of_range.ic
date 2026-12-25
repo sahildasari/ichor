@@ -1,0 +1,6 @@
+//! panic: index out of range
+fn bump(inout n: i64) { n += 1 }
+fn main() {
+    var xs = [1]
+    bump(&xs[1])
+}

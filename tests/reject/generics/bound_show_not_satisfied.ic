@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Blob { n: i64 }
+fn label<T: Show>(x: T) -> str { "<{x}>" }
+fn main() {
+    println(label(Blob { n: 1 })) // E0602
+}

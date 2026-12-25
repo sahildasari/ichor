@@ -1,0 +1,9 @@
+//! error: E0320 @4
+fn main() {
+    let v: Option<Option<bool>> = None
+    match v { // E0320
+        None => {},
+        Some(None) => {},
+        Some(Some(true)) => {},
+    }
+}

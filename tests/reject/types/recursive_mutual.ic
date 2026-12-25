@@ -1,4 +1,4 @@
-//! error: E0330
-struct A { b: (i64, B) }
-struct B { a: A }
+//! error: E0330 @2
+struct A { b: B } // E0330
+struct B { a: Option<A> }
 fn main() {}

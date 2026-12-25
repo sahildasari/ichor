@@ -1,0 +1,2 @@
+# Marks the project root: imports in every file below resolve from this directory,
+# not from the directory of the entry file.

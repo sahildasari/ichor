@@ -1,0 +1,18 @@
+// Generic items of another module are instantiated where they are used.
+import lib.stack.{Stack}
+import lib.stack
+import lib.pairs as p
+
+fn main() {
+    var s: Stack<i64> = Stack.new()
+    s.push(1)
+    s.push(2)
+    println("{s.peek()} {s.len()} {s.pop()} {s.pop()} {s.pop()}")
+    var names = stack.of(["a", "b"])
+    names.push("c")
+    println("{names}")
+    let pr = p.make(1, "x")
+    println("{pr} {p.swap(pr)}")
+    println("{p.Pair { left: [1], right: Some(2.5) }}")
+    println("{stack.largest([3, 7, 5])} {stack.largest(["b", "a"])}")
+}

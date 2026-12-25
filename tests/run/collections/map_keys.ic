@@ -1,0 +1,52 @@
+// Any `Hash + Eq` type is a key: tuples, structs, enums, lists, options, nested.
+struct Pos { x: i64, y: i64 } deriving Eq, Hash, Show
+enum Suit { Hearts, Spades } deriving Eq, Hash, Show
+enum Key { Named(str), Indexed(u64), Missing } deriving Eq, Hash, Show
+
+fn main() {
+    var grid: Map<Pos, char> = Map.new()
+    grid[Pos { x: 0, y: 0 }] = 'a'
+    grid[Pos { x: 1, y: 0 }] = 'b'
+    grid[Pos { x: 0, y: 0 }] = 'c'
+    println("{grid}")
+    var pairs: Map<(i64, str), bool> = Map.new()
+    pairs[(1, "a")] = true
+    pairs[(1, "b")] = false
+    println("{pairs[(1, "a")]} {pairs.has((2, "a"))} {pairs.len()}")
+    var suits: Map<Suit, i64> = Map.new()
+    suits[Spades] = 1
+    suits[Hearts] = 2
+    println("{suits}")
+    var keys: Map<Key, i64> = Map.new()
+    keys[Named("n")] = 1
+    keys[Indexed(4)] = 2
+    keys[Missing] = 3
+    keys[Named("n")] += 10
+    println("{keys}")
+    var lists: Map<List<i64>, str> = Map.new()
+    lists[[1, 2]] = "one-two"
+    lists[[]] = "empty"
+    println("{lists[[1, 2]]} {lists[[]]} {lists.has([2, 1])}")
+    var opts: Map<i64?, i64> = Map.new()
+    opts[None] = 0
+    opts[Some(5)] = 5
+    println("{opts}")
+    var bools: Map<bool, str> = Map.new()
+    bools[true] = "yes"
+    bools[false] = "no"
+    println("{bools[false]}{bools[true]}")
+    var units: Map<(), i64> = Map.new()
+    units[()] = 1
+    units[()] = 2
+    println("{units.len()} {units[()]}")
+    var sets: Map<Set<i64>, str> = Map.new()
+    var s1: Set<i64> = Set.new()
+    s1.insert(1)
+    s1.insert(2)
+    var s2: Set<i64> = Set.new()
+    s2.insert(2)
+    s2.insert(1)
+    sets[s1] = "first"
+    sets[s2] = "second"
+    println("{sets.len()} {sets}")
+}

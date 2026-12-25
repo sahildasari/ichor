@@ -1,0 +1,5 @@
+//! panic: remove index out of range: the index is 2 but the length is 2
+fn main() {
+    var xs = ["a", "b"]
+    let gone = xs.remove(2)
+}

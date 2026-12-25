@@ -1,0 +1,4 @@
+//! error: E0201 @3
+fn main() {
+    let xs: List<i64> = List.of(1, 2) // E0201
+}

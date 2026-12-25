@@ -1,0 +1,6 @@
+//! error: E0301 @5
+fn main() {
+    let xs = [1, 2]
+    let i: i32 = 0
+    println("{xs[i]}") // E0301
+}

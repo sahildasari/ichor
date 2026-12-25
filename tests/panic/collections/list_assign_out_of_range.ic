@@ -1,0 +1,5 @@
+//! panic: index out of range
+fn main() {
+    var xs = [1, 2, 3]
+    xs[5] = 0
+}

@@ -1,0 +1,7 @@
+//! error: E0320 @4
+fn main() {
+    let v: i64? = Some(1)
+    match v { // E0320
+        Some(x) => println("{x}"),
+    }
+}

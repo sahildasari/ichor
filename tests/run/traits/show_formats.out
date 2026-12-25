@@ -1,0 +1,21 @@
+1 -7 255 1.0 0.1 1e21 2.5 -0.5 100.0 1.5e-7
+true false c s ()
+Some(3) Some(x) Some(Some(q))
+None
+Ok(1) Err(x)
+[1, 2, 3] [a, b] [[1], []] [x]
+[]
+(1, a) (1.5, true, z) ((1, 2), [3])
+{}
+{k: 1, k2: 2}
+{}
+{a, b}
+Point { x: 1.0, y: 2.0 }
+Unit
+Named { name: n, tags: [t, u], at: (1, c) }
+Circle(1.5) Rect { w: 1.0, h: 2.0 } Empty Pair(1, p)
+5 Circle(2.0) Some(b)
+Wrap { inner: [Some(1), None] }
+Less Equal Greater
+[1, 2](3, 4)Some(5)Empty
+ParseError { text: 12x } IoError { path: /p, reason: gone }

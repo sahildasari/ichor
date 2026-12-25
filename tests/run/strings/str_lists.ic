@@ -1,0 +1,34 @@
+fn main() {
+    println("{"a,b,,c".split(",")} {"plain".split(",")} {"".split(",")} {"a::b".split("::")} {",".split(",")}")
+    println("{"héy".split("")} {"abc".split("abc")}")
+    println("{"one\ntwo\r\nthree".lines()} {"tail\n".lines()} {"".lines()} {"\n\nx".lines()}")
+    println("{"héllo".chars()} {"héllo".chars().len()} {"héllo".len()} {"".chars()}")
+    println("{"hé".bytes()} {"".bytes()}")
+    println("{"logs/app.log".find("app")} {"abc".find("")} {"abc".find("zz")} {"aXbX".find("X")}")
+    println(str.from_chars(['h', 'é', '!']))
+    println("[{str.from_chars([])}]")
+    var cs = "stressed".chars()
+    cs.reverse()
+    println(str.from_chars(cs))
+    var words = "the quick brown fox".split(" ")
+    words.sort()
+    println(words.join(" "))
+    var total: u64 = 0
+    for w in "a bb ccc".split(" ") { total += w.len() }
+    println("{total}")
+    var s = "ab"
+    s.push_char('c')
+    s.push("de")
+    println("{s} {s.len()}")
+    s.clear()
+    println("[{s}] {s.is_empty()}")
+    println("{"Hello".replace("l", "L")} {"aaa".replace("aa", "b")} {"x".repeat(3)} {" pad ".trim()}!")
+    println("{"Hello".to_upper()} {"Hello".to_lower()} {"hello".slice(1, 3)} {"hello".byte(0)}")
+    println("{"hello".contains("ell")} {"hello".starts_with("he")} {"hello".ends_with("lo")} {"hello".starts_with("lo")}")
+    var acc = ""
+    for c in "a-b-c".chars() {
+        if c != '-' { acc.push_char(c) }
+    }
+    println(acc)
+    println("{"x=1;y=2".split(";")[1].split("=")[0]}")
+}

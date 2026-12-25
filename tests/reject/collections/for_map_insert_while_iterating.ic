@@ -1,0 +1,9 @@
+//! error: E0411 @6
+fn main() {
+    var m: Map<str, i64> = Map.new()
+    m["a"] = 1
+    for (k, v) in m {
+        m["b"] = v // E0411
+        println(k)
+    }
+}

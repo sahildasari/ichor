@@ -1,0 +1,4 @@
+//! error: E0202 @3
+import std.math as m
+import std.math as m // E0202
+fn main() {}

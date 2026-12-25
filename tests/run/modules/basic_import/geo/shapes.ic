@@ -1,0 +1,28 @@
+import geo.units.{Meters}
+
+pub enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+    Empty,
+} deriving Show
+
+pub struct Point { x: i64, y: i64 } deriving Show
+
+impl Point {
+    fn origin() -> Point { Point { x: 0, y: 0 } }
+    fn shifted(self, d: i64) -> Point { Point { x: self.x + d, y: self.y + d } }
+}
+
+pub const UNIT_SQUARE: f64 = 1.0
+
+pub fn area(s: Shape) -> f64 {
+    match s {
+        Circle(r) => 3.0 * r * r,
+        Rect { w, h } => w * h,
+        Empty => 0.0,
+    }
+}
+
+pub fn describe(s: Shape) -> str { "{s} of area {area(s)} ({helper(Meters { value: 1.0 })})" }
+
+fn helper(m: Meters) -> str { "{m.value}m" }

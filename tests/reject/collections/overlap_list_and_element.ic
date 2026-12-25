@@ -1,0 +1,6 @@
+//! error: E0410 @5
+fn add(inout xs: List<i64>, inout x: i64) { xs.push(x) }
+fn main() {
+    var xs = [1, 2]
+    add(&xs, &xs[0]) // E0410
+}

@@ -1,0 +1,4 @@
+Item { id: 0 } Item { name: left } Item { weight: 2.5 }
+Item { name: l } Item { weight: 1.5 }
+10 20
+Red Red

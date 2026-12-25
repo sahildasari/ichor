@@ -1,0 +1,4 @@
+pub struct Item { weight: f64 } deriving Show
+pub enum Color { Red, Blue } deriving Show
+pub const LIMIT: i64 = 20
+pub fn make() -> Item { Item { weight: 2.5 } }

@@ -1,0 +1,6 @@
+//! error: E0301 @3
+fn main() {
+    for c in "text" { // E0301
+        println("{c}")
+    }
+}

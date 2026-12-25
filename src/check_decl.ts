@@ -85,6 +85,9 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
   }
   for (const d of decls) d.scopes();
   for (const d of decls) d.signatures();
+  // every module records its derives before any is validated: types of different modules
+  // may refer to each other
+  for (const d of decls) d.recordDerives();
   for (const d of decls) d.derives();
   for (const d of decls) d.recursion();
   for (const d of decls) d.constants();
@@ -581,7 +584,7 @@ class Decls {
 
   // ------------------------------------------------------------ pass 4: derives
 
-  derives(): void {
+  recordDerives(): void {
     const cx = this.cx;
     cx.mod = this.mod;
     for (const decl of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
@@ -597,6 +600,11 @@ class Decls {
         decl.derives.add(d.name);
       }
     }
+  }
+
+  derives(): void {
+    const cx = this.cx;
+    cx.mod = this.mod;
     for (const decl of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
       for (const d of decl.ast.deriving) {
         const trait = d.name;
@@ -647,6 +655,8 @@ class Decls {
     const busy = new Set<string>();
     const done = new Set<string>();
     let reported = false;
+    // `span` is the field of the declaration under test through which the walk left it:
+    // that is where the cycle is reported, also when it closes inside another type
     const visitType = (t0: Type, span: Span, depth: number): void => {
       const t = prune(t0);
       if (t.k === "tuple") t.elems.forEach((e) => visitType(e, span, depth));
@@ -669,7 +679,7 @@ class Decls {
       busy.add(key);
       const s = d.generics.length ? makeSubst(d.generics, t.args) : null;
       const fields = d.kind === "struct" ? d.fields : d.variants.flatMap((v) => v.fields);
-      for (const f of fields) visitType(substType(f.type, s), f.span, depth);
+      for (const f of fields) visitType(substType(f.type, s), via ?? f.span, depth);
       busy.delete(key);
       done.add(key);
     };

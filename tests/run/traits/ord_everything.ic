@@ -1,0 +1,23 @@
+struct Version { major: i64, minor: i64, tag: str } deriving Eq, Ord, Show
+enum Level { Low, Mid(i64), High } deriving Eq, Ord, Show
+
+fn main() {
+    println("{[1, 2] < [1, 3]} {[1, 2] < [1, 2, 0]} {[2] < [1, 9]} {[1] <= [1]}")
+    println("{(1, "b") < (2, "a")} {(1, "b") < (1, "a")} {(1, 2.5) >= (1, 2.5)}")
+    println("{"abc" < "abd"} {"ab" < "abc"} {"b" > "abc"} {'a' < 'b'} {false < true}")
+    let none: i64? = None
+    println("{none < Some(-5)} {Some(1) < Some(2)} {Some(2) > none}")
+    let a = Version { major: 1, minor: 2, tag: "a" }
+    let b = Version { major: 1, minor: 10, tag: "a" }
+    println("{a < b} {a >= b} {max(a, b)}")
+    println("{Low < Mid(0)} {Mid(1) < Mid(2)} {Mid(99) < High} {High <= High} {High < Low}")
+    println("{1.cmp(2)} {2.cmp(2)} {3.cmp(2)} {"b".cmp("a")} {[1, 2].cmp([1, 2])}")
+    println("{Low.cmp(High)} {(1, 'a').cmp((1, 'b'))} {Less < Greater} {Equal.cmp(Less)}")
+    println("{min(3, 1)} {max(3, 1)} {min("pear", "fig")} {max(2.5, 2.25)} {min([2], [1, 5])}")
+    println("{Box.new(3) > Box.new(2)} {() < ()} {() <= ()}")
+    match 5.cmp(7) {
+        Less => println("less"),
+        Equal => println("equal"),
+        Greater => println("greater"),
+    }
+}

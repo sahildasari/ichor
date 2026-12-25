@@ -1,0 +1,5 @@
+Some(2) 2 Some(2) Some(1) None
+Stack { items: [a, b, c] }
+Pair { left: 1, right: x } Pair { left: x, right: 1 }
+Pair { left: [1], right: Some(2.5) }
+Some(7) Some(b)

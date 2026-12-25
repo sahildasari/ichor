@@ -1,0 +1,5 @@
+//! error: E0999 @4
+fn main() {
+    let xs = [1, 2]
+    let ys = xs.map(x => x + 1) // E0999
+}

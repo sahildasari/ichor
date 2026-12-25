@@ -1,0 +1,4 @@
+//! error: E0602 @3
+struct Inner { n: i64 }
+struct Outer { items: List<Inner> } deriving Show // E0602
+fn main() {}

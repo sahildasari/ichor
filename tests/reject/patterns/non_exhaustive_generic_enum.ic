@@ -1,0 +1,9 @@
+//! error: E0320 @5
+enum Either<L, R> { Left(L), Right(R) }
+fn main() {
+    let e: Either<bool, i64> = Left(true)
+    match e { // E0320
+        Left(true) => {},
+        Right(_) => {},
+    }
+}

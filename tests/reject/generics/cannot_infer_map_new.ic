@@ -1,0 +1,5 @@
+//! error: E0304 @3
+fn main() {
+    let m = Map.new() // E0304
+    println("{m.len()}")
+}

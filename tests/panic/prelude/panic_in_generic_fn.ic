@@ -1,0 +1,9 @@
+//! panic: too small: 3
+fn at_least<T: Ord + Show>(own v: T, own floor: T) -> T {
+    if v < floor { panic("too small: {v}") }
+    v
+}
+fn main() {
+    println("{at_least(5, 4)}")
+    println("{at_least(3, 4)}")
+}

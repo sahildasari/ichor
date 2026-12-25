@@ -1,0 +1,2 @@
+pub const MAX: i64 = 10
+const INTERNAL: i64 = 3

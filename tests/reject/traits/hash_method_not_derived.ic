@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct P { x: i64 }
+fn main() {
+    var h = Hasher.new()
+    P { x: 1 }.hash(&h) // E0602
+}

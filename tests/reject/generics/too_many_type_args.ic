@@ -1,0 +1,5 @@
+//! error: E0303 @4
+fn id<T>(own x: T) -> T { x }
+fn main() {
+    let a = id<i64, str>(1) // E0303
+}

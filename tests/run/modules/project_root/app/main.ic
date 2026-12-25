@@ -1,0 +1,8 @@
+// The entry file is one level below `ichor.toml`: `shared.helper` is found from the root.
+import shared.helper
+import shared.helper.{Greeting}
+
+fn main() {
+    let g = Greeting { text: "hello" }
+    println(helper.shout(g))
+}

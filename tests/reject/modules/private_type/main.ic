@@ -1,0 +1,6 @@
+//! error: E0203 @5
+import lib.shapes
+
+fn main() {
+    let h = shapes.Hidden { n: 1 } // E0203: `Hidden` is not `pub`
+}

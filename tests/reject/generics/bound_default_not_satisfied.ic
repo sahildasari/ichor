@@ -1,0 +1,6 @@
+//! error: E0602 @5
+struct Blob { n: i64 }
+fn zero<T: Default>() -> T { T.default() }
+fn main() {
+    let b: Blob = zero() // E0602
+}

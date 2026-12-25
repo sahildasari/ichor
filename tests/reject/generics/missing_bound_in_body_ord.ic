@@ -1,0 +1,5 @@
+//! error: E0602 @3
+fn smaller<T: Eq>(a: T, b: T) -> bool {
+    a < b // E0602
+}
+fn main() {}

@@ -1,0 +1,8 @@
+//! error: E0303 @5
+fn main() {
+    let v = Some(1)
+    match v {
+        Some(a, b) => {}, // E0303
+        None => {},
+    }
+}

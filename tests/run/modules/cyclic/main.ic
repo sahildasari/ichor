@@ -1,0 +1,9 @@
+// Import cycles between modules are fine for types and functions.
+import zoo.even
+import zoo.odd.{is_odd, Chain}
+
+fn main() {
+    println("{even.is_even(10)} {is_odd(10)} {even.is_even(7)} {is_odd(7)}")
+    let c = Chain { link: Some(Box.new(even.Link { n: 1, back: None })) }
+    println("{c}")
+}

@@ -1,0 +1,65 @@
+enum Either<L, R> {
+    Left(L),
+    Right(R),
+} deriving Show, Eq
+
+enum Tree<T> {
+    Leaf,
+    Node(Box<Tree<T>>, T, Box<Tree<T>>),
+}
+
+impl<T> Tree<T> {
+    fn size(self) -> u64 {
+        match self {
+            Leaf => 0,
+            Node(l, _, r) => l.size() + 1 + r.size(),
+        }
+    }
+}
+
+fn insert<T: Ord>(own t: Tree<T>, own v: T) -> Tree<T> {
+    match t {
+        Leaf => Node(Box.new(Leaf), v, Box.new(Leaf)),
+        Node(l, x, r) => {
+            if v < x { Node(Box.new(insert(*l, v)), x, r) } else { Node(l, x, Box.new(insert(*r, v))) }
+        },
+    }
+}
+
+fn walk<T: Show>(t: Tree<T>, inout out: List<str>) {
+    match t {
+        Leaf => {},
+        Node(l, x, r) => {
+            walk(*l, &out)
+            out.push(x.show())
+            walk(*r, &out)
+        },
+    }
+}
+
+fn describe<L: Show, R: Show>(e: Either<L, R>) -> str {
+    match e {
+        Left(l) => "left {l}",
+        Right(r) => "right {r}",
+    }
+}
+
+fn main() {
+    let a: Either<i64, str> = Left(1)
+    let b: Either<i64, str> = Right("two")
+    println("{a} {b}")
+    println(describe(a))
+    println(describe(b))
+    println("{a == Left(1)} {a == b}")
+    var t: Tree<i64> = Leaf
+    for v in [5, 2, 8, 1, 9, 3] { t = insert(t, v) }
+    println("{t.size()}")
+    var out: List<str> = []
+    walk(t, &out)
+    println(out.join(" "))
+    var words: Tree<str> = Leaf
+    for w in ["pear", "apple", "fig"] { words = insert(words, w.clone()) }
+    var sorted: List<str> = []
+    walk(words, &sorted)
+    println(sorted.join(","))
+}

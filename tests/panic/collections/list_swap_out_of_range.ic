@@ -1,0 +1,5 @@
+//! panic: swap index out of range
+fn main() {
+    var xs = [1, 2]
+    xs.swap(0, 2)
+}

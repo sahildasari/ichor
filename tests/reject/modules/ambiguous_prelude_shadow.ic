@@ -1,0 +1,6 @@
+//! error: E0204 @5
+enum Signal { Some(i64), Off }
+enum Other { Off, On }
+fn main() {
+    let s = Off // E0204
+}

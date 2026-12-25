@@ -1,0 +1,46 @@
+// The exact `Show` formats of SPEC.md §7.
+struct Point { x: f64, y: f64 } deriving Show
+struct Unit deriving Show
+struct Named { name: str, tags: List<str>, at: (i64, char) } deriving Show
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+    Empty,
+    Pair(i64, str),
+} deriving Show
+struct Wrap<T> { inner: T } deriving Show
+
+fn main() {
+    let small: f32 = 2.5
+    println("{1} {-7} {u8.MAX} {1.0} {0.1} {1e21} {small} {-0.5} {100.0} {1.5e-7}")
+    println("{true} {false} {'c'} {"s"} {()}")
+    println("{Some(3)} {Some("x")} {Some(Some('q'))}")
+    let n: i64? = None
+    println("{n}")
+    let ok: Result<i64, str> = Ok(1)
+    let err: Result<i64, str> = Err("x")
+    println("{ok} {err}")
+    println("{[1, 2, 3]} {["a", "b"]} {[[1], []]} {['x']}")
+    let e: List<i64> = []
+    println("{e}")
+    println("{(1, "a")} {(1.5, true, 'z')} {((1, 2), [3])}")
+    var m: Map<str, i64> = Map.new()
+    println("{m}")
+    m["k"] = 1
+    m["k2"] = 2
+    println("{m}")
+    var s: Set<char> = Set.new()
+    println("{s}")
+    s.insert('a')
+    s.insert('b')
+    println("{s}")
+    println("{Point { x: 1.0, y: 2.0 }}")
+    println("{Unit}")
+    println("{Named { name: "n", tags: ["t", "u"], at: (1, 'c') }}")
+    println("{Circle(1.5)} {Rect { w: 1.0, h: 2.0 }} {Empty} {Pair(1, "p")}")
+    println("{Box.new(5)} {Box.new(Circle(2.0))} {Some(Box.new("b"))}")
+    println("{Wrap { inner: [Some(1), None] }}")
+    println("{Less} {Equal} {Greater}")
+    println([1, 2].show() + (3, 4).show() + Some(5).show() + Empty.show())
+    println("{ParseError { text: "12x" }} {IoError { path: "/p", reason: "gone" }}")
+}
