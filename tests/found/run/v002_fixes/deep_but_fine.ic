@@ -1,0 +1,9 @@
+// Long chains and deep (but sane) nesting compile: the compiler runs with a large stack.
+fn main() {
+    let v = 7
+    let a = ((((((((((((((((((((((((((((((((((((((((v))))))))))))))))))))))))))))))))))))))))
+    let b = v.abs().abs().abs().abs().abs().abs().abs().abs().abs().abs().abs().abs().abs().abs().abs().abs()
+    let c: i64?????????? = None
+    let d = [[[[[[[[[[[[[[[[v]]]]]]]]]]]]]]]]
+    println("{a} {b} {c == None} {d.len()}")
+}

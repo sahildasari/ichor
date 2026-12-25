@@ -20,7 +20,7 @@ import type { Type, FnInfo, EnumType } from "./types.ts";
 import { prune, isCopy, hasTrait, typeStr, makeSubst, substType, UNIT } from "./types.ts";
 import type { CGen } from "./emit.ts";
 import { FnGen, variantMember } from "./emit.ts";
-import { mangleType, cStr } from "./emit_types.ts";
+import { mangleType, typeKey, cStr } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo } from "./emit_scope.ts";
 import { emitExpr, emitInto, emitArgs, isUnitLike, showValue } from "./emit_expr.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
@@ -49,14 +49,14 @@ export function errsOfFn(fn: FnInfo, typeArgs: Type[]): Type[] {
 /** The set without duplicates, in canonical order. */
 function canon(errs: Type[]): Type[] {
   const byName = new Map<string, Type>();
-  for (const e of errs) byName.set(mangleType(e), e);
+  for (const e of errs) byName.set(typeKey(e), e);
   return [...byName.keys()].sort().map((k) => byName.get(k)!);
 }
 
 /** The tag value of an error type: unique in the program, never 0. */
 export function errId(g: CGen, t: Type): number {
   const ids = state(g).ids;
-  const key = mangleType(t);
+  const key = typeKey(t);
   let id = ids.get(key);
   if (id === undefined) ids.set(key, (id = ids.size + 1));
   return id;
@@ -64,17 +64,22 @@ export function errId(g: CGen, t: Type): number {
 
 /** The union member of a result that holds an error of type `t`. */
 export function errMember(t: Type): string {
-  return `e_${mangleType(t)}`;
+  // (mangled names are readable but not injective: the number makes the member unique)
+  const key = typeKey(t);
+  let n = MEMBERS.get(key);
+  if (n === undefined) MEMBERS.set(key, (n = MEMBERS.size));
+  return `e${n}_${mangleType(t)}`.slice(0, 60);
 }
+const MEMBERS = new Map<string, number>();
 
 /** The C type of the result of a function returning `ok ! errs`; emits its definition on first use. */
 export function resultCType(g: CGen, ok: Type, errs: Type[]): string {
   const set = canon(errs);
-  const key = `${mangleType(ok)}__E${set.length}_${set.map(mangleType).join("_")}`;
+  const key = `${typeKey(ok)}!${set.map(typeKey).join("|")}`;
   const results = state(g).results;
   const known = results.get(key);
   if (known) return known;
-  const name = `ic_r_${key}`;
+  const name = g.cname(`r:${key}`, `ic_r_${mangleType(ok)}__E${set.length}_${set.map(mangleType).join("_")}`);
   results.set(key, name);
   const members: string[] = [];
   if (!isUnitLike(ok)) members.push(`    ${g.ctype(ok)} ok;`);

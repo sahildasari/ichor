@@ -496,7 +496,7 @@ export class Checker {
         );
       }
     } else if (e.kind === "FloatLit" && t.k === "float") {
-      if (!Number.isFinite(e.value) || (t.bits === 32 && !Number.isFinite(Math.fround(e.value)))) {
+      if (!Number.isFinite(e.value) || (t.bits === 32 && !Number.isFinite(e.value32))) {
         this.error("E0311", `literal does not fit in \`${t.name}\``, e.span);
       }
     }

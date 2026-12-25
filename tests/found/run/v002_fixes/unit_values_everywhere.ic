@@ -1,0 +1,29 @@
+// `()` as an element, key, field and payload: the generated C must be free of warnings.
+struct Wrap { u: (), n: i64 } deriving Eq, Show, Default, Hash, Ord
+
+fn unit() {}
+
+fn main() {
+    var xs: List<()> = [(), ()]
+    xs.push(unit())
+    xs[0] = ()
+    let first = xs[1]
+    println("{xs} {xs.len()} {first} {xs == [(), (), ()]}")
+    var m: Map<(), i64> = Map.new()
+    m[()] = 3
+    m[()] += 1
+    println("{m} {m[()]}")
+    var s: Set<()> = Set.new()
+    s.insert(())
+    println("{s} {s.has(())}")
+    let w = Wrap { u: (), n: 2 }
+    let d = Wrap.default()
+    println("{w} {d} {w == d} {w > d}")
+    let o: ()? = Some(())
+    let t = ((), 1, ())
+    println("{o} {t} {o == None} {t.0 == t.2}")
+    var slot = ()
+    let old = take(&slot)
+    println("{old} {slot.clone()}")
+    for u in xs { println(u) }
+}

@@ -11,6 +11,7 @@ import { Checker } from "./check.ts";
 import type { CheckOptions } from "./check.ts";
 import { resolveType } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
+import { checkInstances } from "./check_inst.ts";
 import { isUpper } from "./parse_pattern.ts";
 import { resolveErrorSet } from "./check_errors.ts";
 import { resolveUses, resolveInterface, HOST_INTERFACES, hostInterface } from "./check_caps.ts";
@@ -109,6 +110,8 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
   for (const d of decls) d.constants();
   for (const d of decls) d.bodies();
   decls.find((d) => d.mod === entry)!.entry();
+  // needs complete, error-free bodies: an erroneous call has no meaningful type arguments
+  if (!diags.hasErrors()) checkInstances(cx, program);
   return program;
 }
 
@@ -398,7 +401,18 @@ class Decls {
     // the module's own items win over everything else
     for (const [name, item] of mod.items) scope.set(name, item);
     for (const e of mod.enums) addVariants(e, false);
+    // a constant and a variant are both values named in the module's scope
+    for (const e of mod.enums) {
+      for (const v of e.variants) {
+        const other = mod.items.get(v.name);
+        if (other && other.kind === "const") {
+          const later = other.span.start > v.span.start ? other.span : v.span;
+          cx.error("E0202", `\`${v.name}\` is defined more than once in this module`, later, `it is both a constant and a variant of \`${e.name}\``);
+        }
+      }
+    }
     const importedEnums: EnumInfo[] = [];
+    const importedVariants: VariantInfo[] = [];
     for (const item of mod.ast.items) {
       if (item.kind !== "Import") continue;
       const target = this.loaded.imports.get(item);
@@ -418,6 +432,22 @@ class Decls {
         const found = tm.items.get(name.name);
         if (!found && importTrait(cx, mod, tm, name)) continue;
         if (!found) {
+          // a variant is a constructor in its enum's module scope: it can be imported by name
+          const vs = tm.enums.flatMap((e) => e.variants.filter((v) => v.name === name.name));
+          const usable = vs.filter((v) => v.owner.pub || tm === mod);
+          if (usable.length > 0) {
+            const other = scope.get(name.name);
+            if (other && other.kind === "const") {
+              cx.error("E0202", `\`${name.name}\` is defined more than once in this module`, name.span, "the import clashes with another definition");
+              continue;
+            }
+            importedVariants.push(...usable);
+            continue;
+          }
+          if (vs.length > 0) {
+            cx.error("E0203", `cannot import \`${name.name}\`: its enum \`${vs[0]!.owner.name}\` is private to module \`${tm.name}\``, name.span, "mark the enum `pub`");
+            continue;
+          }
           cx.error("E0203", `import not found: module \`${tm.name}\` has no item \`${name.name}\``, name.span);
           continue;
         }
@@ -435,16 +465,21 @@ class Decls {
       }
     }
     for (const e of importedEnums) addVariants(e, false);
+    for (const v of importedVariants) {
+      const list = variants.get(v.name);
+      if (!list) variants.set(v.name, [v]);
+      else if (!list.includes(v)) list.push(v);
+    }
     // the prelude is the outermost scope: anything above hides it
     const prelude = cx.program.prelude;
     if (prelude !== null && prelude !== mod) {
       for (const [name, item] of prelude.items) {
-        if (item.pub && !scope.has(name)) {
-          scope.set(name, item);
-          if (item.kind === "enum") {
-            for (const v of item.variants) if (!variants.has(v.name)) variants.set(v.name, [v]);
-          }
+        if (!item.pub) continue;
+        // a variant is a name of its own: hiding the enum's type name does not hide it
+        if (item.kind === "enum") {
+          for (const v of item.variants) if (!variants.has(v.name)) variants.set(v.name, [v]);
         }
+        if (!scope.has(name)) scope.set(name, item);
       }
     }
     finishTraitScope(cx, mod);

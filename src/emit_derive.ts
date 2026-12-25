@@ -8,7 +8,7 @@
 import { ice } from "./diag.ts";
 import type { Type, FieldInfo, AppType } from "./types.ts";
 import { prune, typeStr, fieldTypeIn } from "./types.ts";
-import { mangleType, cBytes } from "./emit_types.ts";
+import { typeKey, cBytes } from "./emit_types.ts";
 import type { CGen } from "./emit.ts";
 import { fieldName, variantMember } from "./emit.ts";
 import { handFn } from "./emit_traits.ts";
@@ -76,7 +76,7 @@ export class DeriveGen {
     const L = ["size_t cur = 0;", "void *kp = 0, *vp = 0;", `while (ic_map_next(${m}, &cur, &kp, &vp)) {`, `  ${kt} *k = (${kt} *)kp;`];
     if (t.name === "Map") {
       const vt = this.g.ctype(t.args[1]!);
-      L.push(`  ${vt} *v = (${vt} *)vp;`);
+      L.push(`  ${vt} *v = (${vt} *)vp;`, "  (void)v;");
     }
     L.push("  (void)k; (void)vp;");
     return L;
@@ -122,7 +122,7 @@ export class DeriveGen {
   }
 
   private showFn(t: Composite): string {
-    const name = `ic_show_${mangleType(t)}`;
+    const name = this.g.helperName("show", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(ic_str *out, ${ct} v)`, () => {
       const L: string[] = [];
@@ -208,7 +208,7 @@ export class DeriveGen {
   }
 
   private eqFn(t: Composite): string {
-    const name = `ic_eq_${mangleType(t)}`;
+    const name = this.g.helperName("eq", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static bool ${name}(${ct} a, ${ct} b)`, () => {
       const all = (ms: Member[]): string =>
@@ -221,6 +221,7 @@ export class DeriveGen {
             "if (a.len != b.len) return false;",
             ...this.listLoop(t.args[0]!, "a", "x"),
             `  ${et} *y = (${et} *)b.ptr + x_i;`,
+            "  (void)y;",
             `  if (!${this.eqExpr(t.args[0]!, "(*x)", "(*y)")}) return false;`,
             "}",
             "return true;",
@@ -282,7 +283,7 @@ export class DeriveGen {
   }
 
   private cmpFn(t: Composite): string {
-    const name = `ic_cmp_${mangleType(t)}`;
+    const name = this.g.helperName("cmp", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static int ${name}(${ct} a, ${ct} b)`, () => {
       const seq = (ms: Member[]): string[] =>
@@ -323,7 +324,7 @@ export class DeriveGen {
   /** Name of an `int f(const void *, const void *)` comparing two values of the type (for sorting). */
   cmpVoidFn(t0: Type): string {
     const t = prune(t0);
-    const name = `ic_cmpv_${mangleType(t)}`;
+    const name = this.g.helperName("cmpv", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static int ${name}(const void *a, const void *b)`, () => [
       "(void)a; (void)b;",
@@ -363,7 +364,7 @@ export class DeriveGen {
   }
 
   private hashFn(t: Composite): string {
-    const name = `ic_hash_${mangleType(t)}`;
+    const name = this.g.helperName("hash", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(ic_hasher *h, ${ct} v)`, () => {
       const each = (ms: Member[]): string[] => ms.map((m) => this.hashStmt("h", m.type, `v${m.access}`));
@@ -393,16 +394,17 @@ export class DeriveGen {
   /** The hash and equality functions a `Map`/`Set` with keys of this type passes to the runtime. */
   keyFns(t0: Type): { hash: string; eq: string } {
     const t = prune(t0);
-    const m = mangleType(t);
+    const hname = this.g.helperName("khash", t);
+    const ename = this.g.helperName("keq", t);
     const ct = this.g.ctype(t);
-    const hash = this.define(`ic_khash_${m}`, `static uint64_t ic_khash_${m}(const void *k)`, () => [
+    const hash = this.define(hname, `static uint64_t ${hname}(const void *k)`, () => [
       "ic_hasher h;",
       "ic_hasher_init(&h);",
       "(void)k;",
       this.hashStmt("&h", t, `(*(${ct} const *)k)`),
       "return ic_hasher_finish(&h);",
     ]);
-    const eq = this.define(`ic_keq_${m}`, `static bool ic_keq_${m}(const void *a, const void *b, void *ctx)`, () => [
+    const eq = this.define(ename, `static bool ${ename}(const void *a, const void *b, void *ctx)`, () => [
       "(void)a; (void)b; (void)ctx;",
       `return ${this.eqExpr(t, `(*(${ct} const *)a)`, `(*(${ct} const *)b)`)};`,
     ]);
@@ -440,7 +442,7 @@ export class DeriveGen {
   }
 
   private defaultFn(t: Composite): string {
-    const name = `ic_default_${mangleType(t)}`;
+    const name = this.g.helperName("default", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static ${ct} ${name}(void)`, () => {
       if (t.k === "app") {
@@ -498,7 +500,7 @@ export class DeriveGen {
         return t.elems.some((e) => this.needsDeepClone(e));
       case "struct":
       case "enum": {
-        const key = mangleType(t);
+        const key = typeKey(t);
         const known = this.deep.get(key);
         if (known !== undefined) return known;
         // a type reaches itself only through a box or a collection, which are deep already
@@ -531,7 +533,7 @@ export class DeriveGen {
 
   /** Name of the generated `void f(T *v)` that destroys `*v` (for types that need it). */
   private dropFn(t: Composite): string {
-    const name = `ic_drop_${mangleType(t)}`;
+    const name = this.g.helperName("drop", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(${ct} *v)`, () => {
       const each = (ms: Member[]): string[] => ms.map((m) => this.dropStmt(m.type, `(*v)${m.access}`)).filter((l) => l !== "");
@@ -565,7 +567,7 @@ export class DeriveGen {
   dropVoidFn(t0: Type): string {
     const t = prune(t0);
     if (!this.needsDrop(t)) return "0";
-    const name = `ic_dropv_${mangleType(t)}`;
+    const name = this.g.helperName("dropv", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(void *e)`, () => [this.dropStmt(t, `(*(${ct} *)e)`)]);
   }
@@ -577,7 +579,7 @@ export class DeriveGen {
     const dk = this.needsDrop(t.args[0]!);
     const dv = t.name === "Map" && this.needsDrop(t.args[1]!);
     if (!dk && !dv) return "0";
-    const name = `ic_mdrop_${mangleType(t)}`;
+    const name = this.g.helperName("mdrop", t);
     return this.define(name, `static void ${name}(void *k, void *v, void *ctx)`, () => {
       const L = ["(void)k; (void)v; (void)ctx;"];
       if (dk) L.push(this.dropStmt(t.args[0]!, `(*(${this.g.ctype(t.args[0]!)} *)k)`));
@@ -587,7 +589,7 @@ export class DeriveGen {
   }
 
   private cloneFn(t: Composite): string {
-    const name = `ic_clone_${mangleType(t)}`;
+    const name = this.g.helperName("clone", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static ${ct} ${name}(${ct} v)`, () => {
       if (t.k === "app") {

@@ -362,7 +362,7 @@ function parts(p: TPat, v: string): { pat: TPat; value: string }[] {
 }
 
 /** Destroys the parts of `v` (which matches `p`) that the pattern does not bind. */
-function dropRemainder(f: FnGen, p: TPat, v: string): void {
+function dropRemainder(f: FnGen, p: TPat, v: string, sel: Map<TPat, string> | null): void {
   switch (p.kind) {
     case "Bind":
       return;
@@ -373,7 +373,12 @@ function dropRemainder(f: FnGen, p: TPat, v: string): void {
       return;
     case "Or": {
       // which alternative matched is only known at run time
-      const alts = p.alts.map((alt) => ({ test: patTest(f, alt, v), code: f.capture(() => dropRemainder(f, alt, v)).lines }));
+      // (a guarded arm chose the alternative itself: its selector says which, see patTest)
+      const s = sel?.get(p);
+      const alts = p.alts.map((alt, i) => ({
+        test: s !== undefined ? `${s} == ${i}` : patTest(f, alt, v),
+        code: f.capture(() => dropRemainder(f, alt, v, sel)).lines,
+      }));
       if (alts.every((a) => a.code.length === 0)) return;
       alts.forEach((a, i) => {
         const last = i === alts.length - 1;
@@ -384,7 +389,7 @@ function dropRemainder(f: FnGen, p: TPat, v: string): void {
       return;
     }
     default:
-      for (const part of parts(p, v)) dropRemainder(f, part.pat, part.value);
+      for (const part of parts(p, v)) dropRemainder(f, part.pat, part.value, sel);
   }
 }
 
@@ -392,7 +397,7 @@ function dropRemainder(f: FnGen, p: TPat, v: string): void {
  * After `patBind(f, p, v)` on a value the pattern takes: the bindings become the owners of
  * their parts and the rest of `v` is destroyed.
  */
-export function ownPattern(f: FnGen, p: TPat, v: string): void {
+export function ownPattern(f: FnGen, p: TPat, v: string, sel: Map<TPat, string> | null = null): void {
   for (const l of patLocals(p)) ownLocal(f, l);
-  dropRemainder(f, p, v);
+  dropRemainder(f, p, v, sel);
 }

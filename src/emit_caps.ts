@@ -22,7 +22,7 @@ import { prune, isCopy, nominalType } from "./types.ts";
 import type { CGen, FnGen } from "./emit.ts";
 import { localCName, passedByValue } from "./emit.ts";
 import { takeNow, ownLocal } from "./emit_own.ts";
-import { mangleNominal, cStrZ } from "./emit_types.ts";
+import { mangleNominal, identityOf, cStrZ } from "./emit_types.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import { emitExpr, emitInto, emitArgs, emitPlace, isUnitLike } from "./emit_expr.ts";
 import { resultCType, widen } from "./emit_errors.ts";
@@ -49,7 +49,7 @@ function ifaceCName(iface: InterfaceInfo): string {
 }
 
 function evParam(iface: InterfaceInfo): string {
-  return `ic_ev_${ifaceCName(iface)}`;
+  return `ic_ev${identityOf(iface)}_${iface.name}`;
 }
 
 /** The hidden C parameters of a function: one per interface of its `uses` clause. */
@@ -109,7 +109,7 @@ function vtableType(g: CGen, iface: InterfaceInfo): string {
   const st = state(g);
   const known = st.vtTypes.get(iface);
   if (known) return known;
-  const name = `ic_vt_${ifaceCName(iface)}`;
+  const name = g.cname(`vt:${identityOf(iface)}`, `ic_vt_${ifaceCName(iface)}`);
   st.vtTypes.set(iface, name);
   const fields: string[] = [];
   for (const m of iface.methods.values()) {
@@ -132,8 +132,8 @@ function vtableFor(g: CGen, impl: IfaceImpl): string {
   if (known) return known;
   const iface = impl.iface;
   const VT = vtableType(g, iface);
-  const base = `${ifaceCName(iface)}__for__${mangleNominal(impl.decl)}`;
-  const name = `ic_vtab_${base}`;
+  const name = g.cname(`vtab:${identityOf(impl)}`, `ic_vtab_${ifaceCName(iface)}__for__${mangleNominal(impl.decl)}`);
+  const base = name.slice("ic_vtab_".length);
   st.vtables.set(impl, name);
   const self = g.ctype(nominalType(impl.decl, []));
   const out: string[] = [];

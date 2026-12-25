@@ -1,6 +1,7 @@
 // Compile-time evaluation of `const` initialisers (SPEC.md §4): literals, operators,
 // conversions and other constants.
 
+import { f32FromBigInt } from "./f32.ts";
 import type { Span } from "./diag.ts";
 import type { Checker } from "./check.ts";
 import { resolveType } from "./check_types.ts";
@@ -107,7 +108,7 @@ export function evalExpr(cx: Checker, e: TExpr): ConstValue {
     case "IntLit":
       return { k: "int", v: e.value };
     case "FloatLit":
-      return { k: "float", v: roundTo(t, e.value) };
+      return { k: "float", v: t.k === "float" && t.bits === 32 ? e.value32 : e.value };
     case "BoolLit":
       return { k: "bool", v: e.value };
     case "CharLit":
@@ -224,7 +225,7 @@ export function evalExpr(cx: Checker, e: TExpr): ConstValue {
         }
       }
       if (t.k === "float") {
-        if (v.k === "int") return { k: "float", v: roundTo(t, Number(v.v)) };
+        if (v.k === "int") return { k: "float", v: t.bits === 32 ? f32FromBigInt(v.v) : Number(v.v) };
         if (v.k === "float") return { k: "float", v: roundTo(t, v.v) };
       }
       if (t.k === "char" && v.k === "int") return { k: "char", v: Number(v.v) };

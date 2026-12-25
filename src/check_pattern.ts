@@ -1,5 +1,6 @@
 // Checking of patterns (SPEC.md §5) against the type they are matched with.
 
+import { f32FromDecimal } from "./f32.ts";
 import type * as A from "./ast.ts";
 import type { Checker } from "./check.ts";
 import { resolvePath, instNominal } from "./check_expr.ts";
@@ -324,7 +325,7 @@ class PatCx {
         if (type.k !== "error") this.mismatch(pat, type, `an integer (\`${typeStr(I64)}\` by default)`);
         return null;
       case "FloatLit":
-        if (type.k === "float") return { k: "float", v: type.bits === 32 ? Math.fround(e.value) : e.value };
+        if (type.k === "float") return { k: "float", v: type.bits === 32 ? f32FromDecimal(e.text) : e.value };
         if (type.k !== "error") this.mismatch(pat, type, `a float (\`${typeStr(F64)}\` by default)`);
         return null;
       case "CharLit":

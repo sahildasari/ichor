@@ -8,7 +8,7 @@ import type { FnGen } from "./emit.ts";
 import { cStrZ } from "./emit_types.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import {
-  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, binaryExpr, isUnitLike, showValue, exprClass,
+  emitExpr, emitDiscard, emitInto, emitOperands, emitPlace, hasIndex, binaryExpr, isUnitLike, showValue, exprClass,
 } from "./emit_expr.ts";
 import { Taken, takeNow, ownLocal, assignPlace, emitScrut, takeScrut, ownPattern, needsDrop, dropValue } from "./emit_own.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
@@ -84,8 +84,12 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
       return;
     }
     // `x op= e` reads x, then evaluates e, then stores: left to right
-    const [a, b] = emitOperands(f, [s.target, s.value]);
-    const r = binaryExpr(f, s.op, s.target.type, a!, b!, s.span);
+    // The place was evaluated once, above (its index or key expressions included); reading it
+    // again here must not run them a second time. (The copy of the old value owns nothing.)
+    const vc = exprClass(s.value);
+    const a = vc >= 3 || (vc === 2 && hasIndex(target)) ? f.alias(target.type, place) : place;
+    const b = emitExpr(f, s.value);
+    const r = binaryExpr(f, s.op, s.target.type, a, b, s.span);
     if (needsDrop(f, target.type)) assignPlace(f, target, place, f.alias(target.type, r)); // `s += t` makes a new string
     else f.line(`${place} = ${r};`);
   },

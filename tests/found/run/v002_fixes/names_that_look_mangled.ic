@@ -1,0 +1,21 @@
+// User names that spell pieces of the compiler's C naming scheme stay distinct.
+struct Pair<T> { a: T } deriving Show
+struct Pair_of1_i64 { z: str } deriving Show
+struct Pair__of1_i64 { q: bool } deriving Show
+
+fn id<T>(x: T) -> T { x }
+fn id_of1_i64(x: i64) -> i64 { x + 100 }
+fn ic_show_main__Pair_of1_i64(x: i64) -> i64 { x + 1000 }
+
+fn main() {
+    let ic_ret = 1
+    let ic_caller = 2
+    let ic_f_main__id = 3
+    let t0 = 4
+    let p = Pair { a: 1 }
+    let q = Pair_of1_i64 { z: "s" }
+    let r = Pair__of1_i64 { q: true }
+    println("{p} {q} {r}")
+    println("{id(1)} {id_of1_i64(1)} {ic_show_main__Pair_of1_i64(1)}")
+    println("{ic_ret} {ic_caller} {ic_f_main__id} {t0}")
+}

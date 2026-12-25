@@ -71,6 +71,10 @@ function literalPattern(p: Parser): A.Expr | null {
 }
 
 export function parsePatternNoOr(p: Parser): A.Pattern {
+  return p.nested(() => parsePatternNoOrInner(p));
+}
+
+function parsePatternNoOrInner(p: Parser): A.Pattern {
   const t = p.peek();
   const lit = literalPattern(p);
   if (lit !== null) {

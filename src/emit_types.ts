@@ -51,6 +51,58 @@ export function mangleType(t0: Type): string {
   }
 }
 
+const identities = new WeakMap<object, number>();
+let nextIdentity = 0;
+
+/** A number that identifies a declaration object (a struct, enum or function) in this run. */
+export function identityOf(o: object): number {
+  let id = identities.get(o);
+  if (id === undefined) {
+    id = nextIdentity++;
+    identities.set(o, id);
+  }
+  return id;
+}
+
+/**
+ * A string that is different for different types. The mangled names above are readable but
+ * not injective (a user identifier can spell `_of1_` or `__`), so C names are handed out by
+ * `CGen.cname`, which keys them by this and makes the readable name unique.
+ */
+export function typeKey(t0: Type): string {
+  const t = prune(t0);
+  switch (t.k) {
+    case "int":
+    case "float":
+      return t.name;
+    case "bool":
+    case "char":
+    case "str":
+    case "unit":
+      return t.k;
+    case "never":
+    case "error":
+      return "unit";
+    case "tuple":
+      return `(${t.elems.map(typeKey).join(",")})`;
+    case "struct":
+    case "enum":
+      return `#${identityOf(t.decl)}<${t.args.map(typeKey).join(",")}>`;
+    case "app":
+      return `${t.name}<${t.args.map(typeKey).join(",")}>`;
+    case "hasher":
+      return "Hasher";
+    case "fn":
+      return `fn(${t.params.map((p) => `${p.mode} ${typeKey(p.type)}`).join(",")})->${typeKey(t.ret)}`;
+    case "proj":
+      return ice(`associated type ${t.name} of an unknown type reached code generation`);
+    case "param":
+      return ice(`generic parameter ${t.name} reached code generation`);
+    case "var":
+      return ice("unresolved type variable reached code generation");
+  }
+}
+
 export function mangleNominal(d: NominalInfo): string {
   return `${d.module.cname}__${d.name}`;
 }

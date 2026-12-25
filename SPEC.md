@@ -205,6 +205,10 @@ impl Point {
   - Wrong number of generic arguments is `E0303`; arguments that cannot be inferred from the
     call's arguments or the expected type (`let xs = []`, `None` with no context) are `E0304`.
 - A recursive type without indirection (`Box`, `List`, `Map`, `Option<Box<..>>`) is `E0330`.
+- The instances of a generic must be finitely many. A function that calls itself with an ever
+  larger type argument (`fn grow<T>(x: T) { grow((x, x)) }`, "polymorphic recursion") and a
+  type that contains itself at an ever larger type argument
+  (`struct Nest<T> { inner: Box<Nest<Nest<T>>>? }`) are `E0331`.
 - `const` initialisers are compile-time constant expressions (literals, operators, other consts).
   There are no mutable globals.
 
@@ -419,7 +423,9 @@ fn total<T: Shape>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()
 trait (`E0602`; `E0408` for `Copy`). On a generic type the derive is conditional: a field
 whose type is a generic parameter is assumed to have the trait, and an instance has the trait
 only when its type arguments do (`Pair<i64, str>` is `Eq` but not `Copy`). The derived
-`Default` of an enum is its first variant, with default fields. Built-in types have these
+`Default` of an enum is its first variant, with default fields; an instance of a generic enum
+is `Default` when the type arguments that the first variant's fields mention are (so
+`Option<T>` is `Default` for every `T`). Built-in types have these
 traits structurally: tuples, `List`, `Option`, `Result` and `Box` have each of `Eq`, `Ord`,
 `Hash`, `Show` when their contents do; `Map` and `Set` have `Eq` (order-insensitive), `Hash`
 and `Show`, not `Ord`; `Default` is `0`, `0.0`, `false`, `'\0'`, `""`, an empty collection,
@@ -812,6 +818,7 @@ error[E0401]: use of moved value `name`
 | `E0102` | unterminated string, char or block comment |
 | `E0103` | invalid literal (bad digit, bad escape) |
 | `E0105` | identifier breaks the case rule |
+| `E0106` | expression, block, type or pattern nested too deeply for the compiler (more than 1000 levels) |
 | `E0201` | unknown name (variable, function, type, module, variant, or `Type.member`); a missing field or method of a *value* is `E0305` |
 | `E0202` | duplicate definition |
 | `E0203` | import not found / import of private item |
@@ -829,6 +836,7 @@ error[E0401]: use of moved value `name`
 | `E0321` | `let ... else` block does not diverge |
 | `E0322` | refutable pattern in plain `let` |
 | `E0330` | recursive type has infinite size |
+| `E0331` | a generic function or type would need endlessly many instances |
 | `E0401` | use of a moved (or maybe-moved) value; a move that a `defer` or the next loop iteration would use |
 | `E0402` | mutation of a read-only parameter or frozen place |
 | `E0403` | cannot move out of a borrow, element, or field |

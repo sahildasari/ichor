@@ -403,6 +403,23 @@ export function containsParam(t0: Type): boolean {
   }
 }
 
+/** Does the type mention the generic parameter `p`? */
+export function mentionsParam(t0: Type, p: TypeParam): boolean {
+  const t = prune(t0);
+  switch (t.k) {
+    case "param":
+      return t === p;
+    case "tuple":
+      return t.elems.some((e) => mentionsParam(e, p));
+    case "struct":
+    case "enum":
+    case "app":
+      return t.args.some((e) => mentionsParam(e, p));
+    default:
+      return false;
+  }
+}
+
 // ---------------------------------------------------------------- substitution
 
 export type Subst = Map<TypeParam, Type>;
@@ -510,8 +527,20 @@ export function hasTrait(t0: Type, trait: BuiltinTrait, assumeParams = false): b
       return trait !== "Copy" && trait !== "Num";
     case "tuple":
       return trait !== "Num" && t.elems.every((e) => hasTrait(e, trait, assumeParams));
-    case "struct":
     case "enum":
+      if (trait === "Default" && t.decl.derives.has(trait)) {
+        // the default is the first variant: only the arguments its fields mention matter
+        // (`Option<T>` defaults to `None` whatever `T` is)
+        const first = t.decl.variants[0];
+        if (first && (first.shape === "unit" || first.fields.length > 0)) {
+          return t.decl.generics.every(
+            (p, i) => !first.fields.some((f) => mentionsParam(f.type, p)) || hasTrait(t.args[i] ?? ERROR, trait, assumeParams),
+          );
+        }
+      }
+      if (t.decl.derives.has(trait)) return t.args.every((a) => hasTrait(a, trait, assumeParams));
+      return typeHooks.hand !== null && typeHooks.hand(t, trait, assumeParams);
+    case "struct":
       if (t.decl.derives.has(trait)) return t.args.every((a) => hasTrait(a, trait, assumeParams));
       return typeHooks.hand !== null && typeHooks.hand(t, trait, assumeParams);
     case "app":

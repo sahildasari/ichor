@@ -1,0 +1,16 @@
+// Recursion at the same type arguments, and a bounded tower of instances, are fine.
+fn depth<T>(x: T, n: i64) -> i64 {
+    if n == 0 { 0 } else { 1 + depth(x, n - 1) }
+}
+
+fn wrap3<T: Show>(x: T) -> str { wrap2([x]) }
+fn wrap2<T: Show>(x: T) -> str { wrap1([x]) }
+fn wrap1<T: Show>(x: T) -> str { "{[x]}" }
+
+struct Tree<T> { kids: List<Tree<T>>, v: T } deriving Show
+
+fn main() {
+    println(depth("a", 5))
+    println(wrap3(1))
+    println(Tree { kids: [Tree { kids: [], v: 1 }], v: 2 })
+}

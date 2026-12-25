@@ -1,0 +1,6 @@
+//! error: E0203 @2
+import lib.kinds.{Hidden}
+
+fn main() {
+    println(1)
+}

@@ -1,0 +1,13 @@
+// The default of an enum is its first variant: only the type arguments that variant's fields
+// mention have to be `Default`.
+struct Token { id: i64 } deriving Show
+
+enum Slot<A, B> { Empty(A), Full(B) } deriving Show, Default
+
+fn main() {
+    var o: Token? = Some(Token { id: 1 })
+    let got = take(&o)
+    println("{got} {o}")
+    let s: Slot<i64, Token> = Slot.default()
+    println(s)
+}

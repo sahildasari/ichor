@@ -2,12 +2,14 @@
 
 import type * as A from "./ast.ts";
 import type { Parser } from "./parser.ts";
-import { parseErrorSet } from "./parser.ts";
+import { parseErrorSet, MAX_NESTING } from "./parser.ts";
 
 export function parseType(p: Parser): A.TypeExpr {
-  let t = parseTypeBase(p);
+  let t = p.nested(() => parseTypeBase(p));
   // `T?` is Option<T>; the `?` must sit on the same line as the type
+  let options = 0;
   while (p.at("?") && !p.peek().nl) {
+    if (++options > MAX_NESTING) p.error(`this is nested more than ${MAX_NESTING} levels deep`, p.peek().span, "E0106");
     p.next();
     t = { kind: "TOption", span: p.spanFrom(t.span), inner: t };
   }

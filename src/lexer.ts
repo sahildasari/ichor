@@ -20,6 +20,13 @@ export interface Token {
   span: Span;
   /** A statement-ending newline or `;` precedes this token. */
   nl: boolean;
+  /**
+   * A `;` precedes this token (its span). A `;` only ends a statement: the parser clears this
+   * where a statement may start and reports any other `;` (see Parser.acceptSemi).
+   */
+  semi?: Span;
+  /** eof: an unterminated literal or comment (already reported) swallowed the rest of the file. */
+  truncated?: boolean;
   /** int: value; char: code point. */
   value?: bigint | number;
   /** str: the parts of the literal. */
@@ -63,6 +70,7 @@ function isIdentPart(c: number): boolean {
 export function lex(file: SourceFile, diags: Diagnostics): Token[] {
   const lx = new Lexer(file, diags);
   const toks = lx.run(false);
+  if (lx.truncated) toks[toks.length - 1]!.truncated = true;
   return toks;
 }
 
@@ -73,6 +81,8 @@ class Lexer {
   diags: Diagnostics;
   /** Open brackets; newlines matter only when the innermost is `{` or there is none. */
   brackets: string[] = [];
+  /** An unterminated literal or comment swallowed the rest of the file. */
+  truncated = false;
 
   constructor(file: SourceFile, diags: Diagnostics) {
     this.file = file;
@@ -89,12 +99,20 @@ class Lexer {
     const out: Token[] = [];
     const depth0 = this.brackets.length;
     let pendingNl = false;
+    let pendingSemi: Span | undefined;
+    let tagAt = -1;
+    let tagSemi: Span | undefined;
     for (;;) {
+      if (tagAt >= 0) {
+        if (out.length > tagAt) out[tagAt]!.semi = tagSemi;
+        else pendingSemi ??= tagSemi; // nothing was pushed (an invalid character)
+        tagAt = -1;
+      }
       const sawNl = this.skipTrivia();
       if (sawNl) pendingNl = true;
       const start = this.pos;
       if (this.pos >= this.src.length) {
-        if (!inInterp) out.push({ kind: "eof", text: "", span: this.span(start), nl: true });
+        if (!inInterp) out.push({ kind: "eof", text: "", span: this.span(start), nl: true, semi: pendingSemi });
         return out;
       }
       const c = this.src.charCodeAt(this.pos);
@@ -112,7 +130,16 @@ class Lexer {
       if (ch === ";") {
         this.pos++;
         pendingNl = true;
+        pendingSemi ??= this.span(start);
         continue;
+      }
+      const mark = out.length;
+      const semi = pendingSemi;
+      pendingSemi = undefined;
+      // the token lexed below is pushed at `mark`; it is tagged at the top of the next round
+      if (semi !== undefined) {
+        tagAt = mark;
+        tagSemi = semi;
       }
       if (isIdentStart(c)) {
         // raw string r"..."
@@ -194,6 +221,7 @@ class Lexer {
           }
         }
         if (depth > 0) {
+          this.truncated = true;
           this.diags.error("E0102", "unterminated block comment", this.span(start, start + 2));
         }
       } else {
@@ -305,6 +333,7 @@ class Lexer {
     let cur = "";
     for (;;) {
       if (this.pos >= s.length) {
+        this.truncated = true;
         this.diags.error("E0102", "unterminated string literal", this.span(start, start + 1));
         break;
       }
@@ -329,6 +358,7 @@ class Lexer {
         const tokens = this.run(true);
         this.brackets.length = depth - 1;
         if (this.pos >= s.length || s[this.pos] !== "}") {
+          this.truncated = true;
           this.diags.error("E0102", "unterminated interpolation in string literal", this.span(open, open + 1));
           break;
         }
@@ -354,6 +384,7 @@ class Lexer {
     const close = s.indexOf('"', this.pos);
     let text: string;
     if (close < 0) {
+      this.truncated = true;
       this.diags.error("E0102", "unterminated raw string literal", this.span(start, start + 2));
       text = s.slice(this.pos);
       this.pos = s.length;

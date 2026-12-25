@@ -1,0 +1,9 @@
+//! error: E0602
+struct Token { id: i64 } deriving Show
+
+enum Slot<A, B> { Empty(A), Full(B) } deriving Show, Default
+
+fn main() {
+    let s: Slot<Token, i64> = Slot.default()
+    println(s)
+}

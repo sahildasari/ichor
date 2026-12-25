@@ -19,7 +19,7 @@ import { fieldName, variantMember, localCName, passedByValue } from "./emit.ts";
 import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts";
 import { emitStmt } from "./emit_stmt.ts";
-import { patTest, patBind } from "./emit_pattern.ts";
+import { patTest, patBind, bindingOrs } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
 import { emitClosure, emitFnRef, emitCallValue } from "./emit_closure.ts";
 import { operatorFn } from "./emit_traits.ts";
@@ -162,7 +162,7 @@ export function emitOwnedOperands(f: FnGen, exprs: TExpr[]): string[] {
 }
 
 /** Does the place go through an element of a collection (whose address is only good until the collection changes)? */
-function hasIndex(e: TExpr): boolean {
+export function hasIndex(e: TExpr): boolean {
   switch (e.kind) {
     case "Index":
       return true;
@@ -482,12 +482,45 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
   const end = f.fresh("ic_arm_end_");
   let jumps = 0;
   let total = false;
-  // With a guard, each alternative of an or-pattern is tried on its own: if the guard fails
-  // for the bindings of one alternative, a later alternative may still match.
-  const arms = e.arms.flatMap((arm) =>
-    arm.guard === null ? [arm] : expandAlternatives(arm.pat).map((pat) => ({ ...arm, pat })),
-  );
-  for (const arm of arms) {
+  for (const arm of e.arms) {
+    // With a guard, each alternative of an or-pattern that binds variables is tried on its
+    // own: if the guard fails for the bindings of one alternative, a later one may still match.
+    const ors = arm.guard !== null ? bindingOrs(arm.pat) : [];
+    if (arm.guard !== null && ors.length > 0) {
+      const diverges = prune(arm.body.type).k === "never";
+      const test = patTest(f, arm.pat, s);
+      f.open(test === "1" ? "{" : `if (${test}) {`);
+      // one selector per or-pattern; the combinations are tried in order, leftmost slowest
+      const sel = new Map(ors.map((o) => [o as TPat, f.fresh("alt")]));
+      for (const name of sel.values()) f.line(`uint32_t ${name} = 0;`);
+      const retry = f.fresh("ic_arm_retry_");
+      f.line(`${retry}:;`);
+      f.open(`if (${patTest(f, arm.pat, s, sel)}) {`);
+      const armScope = enterScope(f, "block");
+      patBind(f, arm.pat, s, byRef, sel);
+      // the guard only looks at the bindings; they take their parts once it has passed
+      const g = emitExpr(f, arm.guard);
+      f.open(`if (${g}) {`);
+      enterScope(f, "block");
+      if (owning) ownPattern(f, arm.pat, s, sel);
+      emitInto(f, arm.body, dest);
+      if (!diverges) {
+        unwindTo(f, armScope);
+        f.line(`goto ${end};`);
+        jumps++;
+      }
+      leaveScope(f, false);
+      f.close();
+      leaveScope(f); // the guard failed: try the next combination
+      f.close();
+      for (let i = ors.length - 1; i >= 0; i--) {
+        const name = sel.get(ors[i]!)!;
+        f.line(`if (++${name} < ${ors[i]!.alts.length}) goto ${retry};`);
+        if (i > 0) f.line(`${name} = 0;`);
+      }
+      f.close();
+      continue;
+    }
     const test = patTest(f, arm.pat, s);
     const always = test === "1" && arm.guard === null;
     f.open(always ? "{" : `if (${test}) {`);
@@ -534,38 +567,6 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
   f.close();
 }
 
-/**
- * The or-free patterns that together match what `p` matches, in order. Gives up (returns the
- * pattern unchanged, so the first matching alternative binds) past 32 combinations.
- */
-function expandAlternatives(p: TPat): TPat[] {
-  const product = (subs: TPat[], rebuild: (parts: TPat[]) => TPat): TPat[] => {
-    let combos: TPat[][] = [[]];
-    for (const sub of subs) {
-      const alts = expandAlternatives(sub);
-      const next: TPat[][] = [];
-      for (const c of combos) for (const a of alts) next.push([...c, a]);
-      if (next.length > 32) return [p];
-      combos = next;
-    }
-    return combos.map(rebuild);
-  };
-  switch (p.kind) {
-    case "Or": {
-      const out = p.alts.flatMap(expandAlternatives);
-      return out.length > 32 ? [p] : out;
-    }
-    case "Variant":
-      return product(p.fields, (fields) => ({ ...p, fields }));
-    case "Struct":
-      return product(p.fields, (fields) => ({ ...p, fields }));
-    case "Tuple":
-      return product(p.elems, (elems) => ({ ...p, elems }));
-    default:
-      return [p];
-  }
-}
-
 function loopInto(f: FnGen, e: Extract<TExpr, { kind: "Loop" }>, dest: string | null): void {
   f.open("for (;;) {");
   const scope = enterScope(f, "loop");
@@ -599,7 +600,7 @@ const EMIT: Handlers = {
   FloatLit(_f, e) {
     const t = prune(e.type);
     if (t.k !== "float") return ice("float literal without a float type", e.span);
-    return cFloat((t as FloatType).bits, t.bits === 32 ? Math.fround(e.value) : e.value);
+    return cFloat((t as FloatType).bits, t.bits === 32 ? e.value32 : e.value);
   },
   BoolLit: (_f, e) => (e.value ? "true" : "false"),
   CharLit: (_f, e) => `UINT32_C(${e.value})`,
@@ -685,7 +686,8 @@ const EMIT: Handlers = {
     }
     const c = e.def.c(args, builtinCx(f, e));
     if (isUnitLike(e.type)) {
-      f.line(`${c};`);
+      // the template may be a call returning void or an expression whose `()` value is unused
+      f.line(`(void)(${c});`);
       return "0";
     }
     return c;
