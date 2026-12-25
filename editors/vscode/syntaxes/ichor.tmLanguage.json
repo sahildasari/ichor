@@ -1,0 +1,344 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Ichor",
+  "scopeName": "source.ichor",
+  "fileTypes": ["ic"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#test-item" },
+    { "include": "#strings" },
+    { "include": "#chars" },
+    { "include": "#numbers" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#calls" },
+    { "include": "#members" },
+    { "include": "#operators" },
+    { "include": "#punctuation" },
+    { "include": "#block" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "comment": "Test directive, first line of a test file: //! error: E0401 @12",
+          "name": "comment.line.directive.ichor",
+          "begin": "//!",
+          "end": "$",
+          "patterns": [
+            {
+              "name": "keyword.other.directive.ichor",
+              "match": "\\b(?:error|panic|tests)(?=:)"
+            },
+            { "include": "#error-code" }
+          ]
+        },
+        {
+          "name": "comment.line.documentation.ichor",
+          "begin": "///",
+          "end": "$",
+          "patterns": [{ "include": "#error-code" }]
+        },
+        {
+          "name": "comment.line.double-slash.ichor",
+          "begin": "//",
+          "end": "$",
+          "patterns": [{ "include": "#error-code" }]
+        },
+        { "include": "#block-comment" }
+      ]
+    },
+    "block-comment": {
+      "comment": "Block comments nest.",
+      "name": "comment.block.ichor",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        { "include": "#block-comment" },
+        { "include": "#error-code" }
+      ]
+    },
+    "error-code": {
+      "comment": "Diagnostic codes of SPEC.md section 13: E0401, W0001.",
+      "name": "constant.other.error-code.ichor",
+      "match": "\\b[EW][0-9]{4}\\b"
+    },
+    "test-item": {
+      "comment": "test \"name\" { ... } and prop \"name\" (params) { ... }",
+      "name": "meta.test.ichor",
+      "begin": "\\b(test|prop)\\s+(\")",
+      "end": "\"",
+      "beginCaptures": {
+        "1": { "name": "storage.type.test.ichor" },
+        "2": { "name": "string.quoted.double.ichor punctuation.definition.string.begin.ichor" }
+      },
+      "endCaptures": {
+        "0": { "name": "string.quoted.double.ichor punctuation.definition.string.end.ichor" }
+      },
+      "contentName": "string.quoted.double.ichor entity.name.function.test.ichor",
+      "patterns": [{ "include": "#string-escape" }]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "comment": "Raw string: no escapes, no interpolation.",
+          "name": "string.quoted.double.raw.ichor",
+          "begin": "(?<![A-Za-z0-9_])(r)(\")",
+          "end": "\"",
+          "beginCaptures": {
+            "1": { "name": "storage.type.string.ichor" },
+            "2": { "name": "punctuation.definition.string.begin.ichor" }
+          },
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.ichor" }
+          }
+        },
+        {
+          "name": "string.quoted.double.ichor",
+          "begin": "\"",
+          "end": "\"",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.string.begin.ichor" }
+          },
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.ichor" }
+          },
+          "patterns": [
+            { "include": "#string-escape" },
+            {
+              "comment": "An empty interpolation is an error; a literal brace is written \\{.",
+              "name": "invalid.illegal.empty-interpolation.ichor",
+              "match": "\\{\\s*\\}"
+            },
+            { "include": "#interpolation" }
+          ]
+        }
+      ]
+    },
+    "string-escape": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.ichor",
+          "match": "\\\\(?:[ntr0\\\\\"'{}]|u\\{[0-9A-Fa-f]{1,6}\\})"
+        },
+        {
+          "name": "invalid.illegal.escape.ichor",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "interpolation": {
+      "comment": "{expr} inside a string. Nested braces and nested strings are handled by #block and #strings through $self.",
+      "name": "meta.interpolation.ichor meta.embedded.line.ichor",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.interpolation.begin.ichor" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.section.interpolation.end.ichor" }
+      },
+      "patterns": [{ "include": "$self" }]
+    },
+    "chars": {
+      "patterns": [
+        {
+          "name": "string.quoted.single.ichor",
+          "match": "'(?:[^'\\\\]|(\\\\(?:[ntr0\\\\'\"]|u\\{[0-9A-Fa-f]{1,6}\\})))'",
+          "captures": {
+            "1": { "name": "constant.character.escape.ichor" }
+          }
+        },
+        {
+          "name": "invalid.illegal.char.ichor",
+          "match": "'\\\\[^'\\s]*'"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "comment": "Tuple field after a dot: t.0.1 is two indexes, not the float 0.1.",
+          "name": "constant.numeric.integer.tuple-index.ichor",
+          "match": "(?<!\\.\\.)(?<=\\.)[0-9]+"
+        },
+        {
+          "name": "constant.numeric.integer.hexadecimal.ichor",
+          "match": "\\b0x[0-9A-Fa-f_]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.binary.ichor",
+          "match": "\\b0b[01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.octal.ichor",
+          "match": "\\b0o[0-7_]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.ichor",
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*(?:[eE][+-]?[0-9][0-9_]*)?|[eE][+-]?[0-9][0-9_]*)(?![A-Za-z0-9_])"
+        },
+        {
+          "name": "constant.numeric.integer.decimal.ichor",
+          "match": "\\b[0-9][0-9_]*\\b"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "name": "meta.function.definition.ichor",
+          "match": "\\b(fn)\\s+([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.ichor" },
+            "2": { "name": "entity.name.function.ichor" }
+          }
+        },
+        {
+          "name": "meta.type.definition.ichor",
+          "match": "\\b(struct|enum|trait|interface|type)\\s+([A-Z][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.ichor" },
+            "2": { "name": "entity.name.type.definition.ichor" }
+          }
+        },
+        {
+          "name": "meta.constant.definition.ichor",
+          "match": "\\b(const)\\s+([A-Z][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.const.ichor" },
+            "2": { "name": "variable.other.constant.definition.ichor" }
+          }
+        },
+        {
+          "name": "meta.import.ichor",
+          "match": "\\b(import)\\s+([a-z_][A-Za-z0-9_]*(?:\\.[a-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": { "name": "keyword.control.import.ichor" },
+            "2": { "name": "entity.name.namespace.ichor" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "comment": "group, gather and first are keywords only when directly followed by `{`.",
+          "name": "keyword.control.concurrency.ichor",
+          "match": "(?<!\\.)\\b(?:group|gather|first)\\b(?=\\s*\\{)"
+        },
+        {
+          "comment": "`try` after a dot is a member name: i64.try(x).",
+          "name": "keyword.control.ichor",
+          "match": "(?<!\\.)\\b(?:if|else|match|for|in|while|loop|break|continue|return|raise|catch|try|defer|with|spawn)\\b"
+        },
+        {
+          "name": "storage.type.ichor",
+          "match": "\\b(?:fn|let|var|struct|enum|trait|impl|interface|const|type|test|prop)\\b"
+        },
+        {
+          "name": "storage.modifier.ichor",
+          "match": "\\b(?:pub|own|inout)\\b"
+        },
+        {
+          "name": "keyword.other.ichor",
+          "match": "\\b(?:uses|where|deriving|as|assert|import)\\b"
+        },
+        {
+          "name": "variable.language.self.ichor",
+          "match": "\\bself\\b"
+        },
+        {
+          "name": "storage.type.self.ichor",
+          "match": "\\bSelf\\b"
+        },
+        {
+          "name": "constant.language.boolean.ichor",
+          "match": "\\b(?:true|false)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.primitive.ichor",
+          "match": "\\b(?:i8|i16|i32|i64|u8|u16|u32|u64|f32|f64|bool|char|str)\\b"
+        },
+        {
+          "comment": "Prelude enum variants.",
+          "name": "support.constant.variant.ichor",
+          "match": "\\b(?:Some|None|Ok|Err|Less|Equal|Greater)\\b"
+        },
+        {
+          "comment": "Constants by convention: two or more characters, no lowercase (MAX_ROWS, PI).",
+          "name": "variable.other.constant.ichor",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b"
+        },
+        {
+          "comment": "The case rule: every other uppercase name is a type, trait, interface, variant or generic parameter.",
+          "name": "entity.name.type.ichor",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "name": "support.function.prelude.ichor",
+          "match": "(?<!\\.)\\b(?:print|println|eprintln|dbg|panic|unreachable|assume|swap|replace|take|min|max|cancelled|exit)(?=\\()"
+        },
+        {
+          "comment": "name(...) or name<T, U>(...); also method calls after a dot.",
+          "name": "entity.name.function.call.ichor",
+          "match": "\\b[a-z_][A-Za-z0-9_]*(?=(?:<[A-Za-z0-9_, <>?()]*>)?\\()"
+        }
+      ]
+    },
+    "members": {
+      "name": "variable.other.member.ichor",
+      "match": "(?<=\\.)[a-z_][A-Za-z0-9_]*\\b"
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.arrow.fat.ichor", "match": "=>" },
+        { "name": "keyword.operator.arrow.ichor", "match": "->" },
+        { "name": "keyword.operator.range.ichor", "match": "\\.\\.=?" },
+        { "name": "keyword.operator.assignment.compound.ichor", "match": "<<=|>>=|[-+*/%&|^]=" },
+        { "name": "keyword.operator.comparison.ichor", "match": "==|!=|<=|>=" },
+        { "name": "keyword.operator.bitwise.shift.ichor", "match": "<<|>>" },
+        { "name": "keyword.operator.logical.ichor", "match": "&&|\\|\\|" },
+        { "name": "keyword.operator.arithmetic.wrapping.ichor", "match": "[-+*]%" },
+        { "name": "keyword.operator.comparison.ichor", "match": "[<>]" },
+        { "name": "keyword.operator.assignment.ichor", "match": "=" },
+        { "name": "keyword.operator.arithmetic.ichor", "match": "[-+*/%]" },
+        { "name": "keyword.operator.bang.ichor", "match": "!" },
+        { "name": "keyword.operator.bitwise.ichor", "match": "[&|^~]" },
+        { "name": "keyword.operator.question.ichor", "match": "\\?" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.separator.comma.ichor", "match": "," },
+        { "name": "punctuation.terminator.statement.ichor", "match": ";" },
+        { "name": "punctuation.separator.colon.ichor", "match": ":" },
+        { "name": "punctuation.accessor.dot.ichor", "match": "\\." },
+        { "name": "punctuation.bracket.round.ichor", "match": "[()]" },
+        { "name": "punctuation.bracket.square.ichor", "match": "[\\[\\]]" }
+      ]
+    },
+    "block": {
+      "comment": "Braces are matched as a region so that a `}` nested inside a string interpolation does not end it.",
+      "name": "meta.block.ichor",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.block.begin.ichor" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.section.block.end.ichor" }
+      },
+      "patterns": [{ "include": "$self" }]
+    }
+  }
+}

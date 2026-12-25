@@ -1,0 +1,311 @@
+// Ichor syntax sample: at least one of every token class the editor grammars know.
+// Open it with the extension loaded and look at the colours (see editors/README.md).
+// Diagnostic codes stand out inside comments: E0401, E0105, W0001.
+//! error: E0401 @12
+//! panic: index out of range
+//! tests: 3 passed, 0 failed
+// (The three lines above only show the test directive forms; this file is not a test.)
+
+/// A doc comment. It may also name a code such as E0311.
+/* A block comment /* with a nested one, E0102 */ that is still open here. */
+
+import std.math
+import std.math as m
+import std.math.{PI}
+
+// ---- constants and numbers in every base --------------------------------------------------
+
+const MAX_ROWS: u64 = 25
+const BIG: i64 = 1_000_000
+const MASK: u32 = 0xff_FF
+const FLAGS: u8 = 0b1010_0101
+const MODE: u16 = 0o17
+const HALF: f64 = 0.5
+const TINY: f64 = 2.5e-3
+const HUGE: f64 = 1e21
+const WIDE: f32 = 1.5e3
+const TAU: f64 = 2.0 * PI
+
+// ---- types -----------------------------------------------------------------------------------
+
+struct Point { x: f64, y: f64 } deriving Eq, Show, Copy
+
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+    Empty,
+} deriving Show
+
+type Grid = List<List<i64>>
+
+struct Pair<A, B> { a: A, b: B }
+
+enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) }
+
+// ---- traits and impls ---------------------------------------------------------------------
+
+trait Measure {
+    fn area(self) -> f64
+    fn bigger(self, other: Self) -> bool { self.area() > other.area() }
+    fn label(self) -> str { "area {self.area()}" }
+}
+
+impl Measure for Shape {
+    fn area(self) -> f64 {
+        match self {
+            Circle(r) => math.PI * r * r,
+            Rect { w, h } => w * h,
+            Empty => 0.0,
+        }
+    }
+}
+
+impl Point {
+    fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
+    fn norm(self) -> f64 { (self.x * self.x + self.y * self.y).sqrt() }
+    fn shift(inout self, dx: f64) { self.x += dx }
+    fn into_pair(own self) -> (f64, f64) { (self.x, self.y) }
+}
+
+pub fn total<T: Measure>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()) }
+
+fn depth<T>(t: Tree<T>) -> u64 {
+    match t {
+        Leaf => 0,
+        Node(l, _, r) => 1 + max(depth(*l), depth(*r)),
+    }
+}
+
+// ---- literals: chars, strings, escapes, interpolation, raw strings ------------------------
+
+fn literals() -> str {
+    let letter = 'a'
+    let newline = '\n'
+    let quote = '\''
+    let slash = '\\'
+    let smile = '\u{1F600}'
+    let name = "Ada"
+    let age = 36
+    let plain = "tab\t cr\r nul\0 slash\\ quote\" braces \{ \} unicode \u{48}\n"
+    let greeting = "hi {name}, you are {age + 1}"
+    let nested = "outer {"inner {name.len()}"} done"
+    let point = "at {Point { x: 1.0, y: 2.0 }}"
+    let raw = r"C:\dir\{not interpolated}\n"
+    let lines = "a string may
+span lines"
+    let chars = "{letter}{newline}{quote}{slash}{smile}"
+    [plain, greeting, nested, point, raw, lines, chars].join(" ")
+}
+
+// ---- operators -------------------------------------------------------------------------------
+
+fn operators(a: i64, b: i64) -> i64 {
+    var x = a + b - a * b / 3 % 5
+    x += 1; x -= 1; x *= 2; x /= 2; x %= 7
+    x &= 0xff; x |= 0b1; x ^= 0o7; x <<= 2; x >>= 1
+    let wrapped = a +% b -% 1 *% 2
+    let bits = ~a & b | a ^ b << 1 >> 1
+    let ordered = a < b && a <= b || a > b && a >= b || a == b || !(a != b)
+    if ordered { x = -x }
+    wrapped + bits + x
+}
+
+// ---- conversions -----------------------------------------------------------------------------
+
+fn conversions(n: i64) -> f64 {
+    let low = u8.wrap(n)
+    let clamped = i16.sat(n)
+    let exact = u32.try(n) else u32.MAX        // `try` after a dot is a member name
+    let wide = i64(clamped) + i64(low)
+    f64.from(wide) + f64(exact)
+}
+
+// ---- control flow and patterns -----------------------------------------------------------
+
+fn classify(c: char) -> str {
+    match c {
+        'a'..='z' | 'A'..='Z' => "letter",
+        '0'..='9' => "digit",
+        ' ' | '\t' | '\n' => "space",
+        _ => "other",
+    }
+}
+
+fn control(xs: List<i64>, limit: i64) -> i64 uses Console {
+    var sum = 0
+    for x in xs {
+        if x < 0 { continue } else if x > limit { break } else { sum += x }
+    }
+    for i in 0..3 { sum += i }
+    for i in 0..=3 { sum += i }
+    for (i, x) in xs.enumerate() {
+        if i == 0 { sum += x }
+    }
+    var n = 0
+    while n < 10 { n += 1 }
+    let found = loop {
+        n -= 1
+        if n % 4 == 0 { break n }
+    }
+    var stack = [1, 2, 3]
+    while let Some(top) = stack.pop() { sum += top }
+    if let Some(v) = xs.first() { sum += v }       // `first` is an ordinary name here
+    let Some(last) = xs.last() else { return sum }
+    let kind = match last {
+        0 => "zero",
+        1..=9 => "digit",
+        -1 => "minus one",
+        v if v > 1000 => "big",
+        _ => "other",
+    }
+    defer println(kind)
+    sum + found
+}
+
+fn fill(inout xs: List<i64>, own extra: List<i64>, n: i64) {
+    xs.extend(extra)
+    xs.push(n)
+}
+
+fn fail(msg: str) -> Never { panic(msg) }
+
+// ---- errors ----------------------------------------------------------------------------------
+
+enum DigitError { NoInput, BadDigit(char) } deriving Show
+
+struct TooBig { limit: u64 } deriving Show
+
+fn digit(c: char) -> u64 ! DigitError {
+    if c < '0' || c > '9' { raise BadDigit(c) }
+    u64(u32(c) - u32('0'))
+}
+
+fn small(s: str) -> u64 ! DigitError | TooBig {
+    if s.is_empty() { raise NoInput }
+    var n: u64 = 0
+    for c in s.chars() { n = n * 10 + digit(c)? }
+    if n > 100 { raise TooBig { limit: 100 } }
+    n
+}
+
+fn or_zero(s: str) -> u64 {
+    small(s) catch {
+        NoInput => 0,
+        BadDigit(_) => 0,
+        e: TooBig => e.limit,
+    }
+}
+
+fn lenient(s: str) -> u64 { small(s) else 0 }
+
+fn as_result(c: char) -> Result<u64, DigitError> { try digit(c) }
+
+// ---- capabilities ----------------------------------------------------------------------------
+
+interface Store {
+    fn load(key: str) -> str ! Missing
+    fn save(key: str, value: str)
+}
+
+struct Missing { key: str } deriving Show
+
+struct MemStore { data: Map<str, str> }
+
+impl Store for MemStore {
+    fn load(self, key: str) -> str ! Missing {
+        self.data.get(key) else raise Missing { key: key.clone() }
+    }
+    fn save(inout self, key: str, value: str) { self.data[key.clone()] = value.clone() }
+}
+
+fn bump(key: str) -> i64 uses Store {
+    let n = i64.parse(Store.load(key) else "0") else 0
+    Store.save(key, "{n + 1}")
+    n + 1
+}
+
+// ---- closures --------------------------------------------------------------------------------
+
+fn apply(f: fn(i64) -> i64, x: i64) -> i64 { f(x) }
+
+fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
+
+fn closures() -> i64 {
+    let add = (a: i64, b: i64) => a + b
+    let xs = [1, 2, 3].map(x => x * 2)
+    var total = 0
+    xs.each(x => { total += x })
+    let zero = () => 0
+    apply(make_adder(add(1, 2)), total) + zero()
+}
+
+// ---- structured concurrency ------------------------------------------------------------------
+
+fn crunch(n: i64) -> i64 { n * n }
+
+fn worker(id: i64, out: Channel<i64>) { out.send(id) else {} }
+
+fn concurrency() -> i64 {
+    let results = Channel<i64>.new(0)
+    group {
+        spawn worker(1, results)
+        spawn { let x = crunch(7); results.send(x) else {} }
+    }
+    let (a, b) = gather { crunch(2), crunch(3) }
+    let winner = first { crunch(4), crunch(5) }
+    let first = results.try_recv() else 0          // not a keyword: no `{` follows
+    a + b + winner + first
+}
+
+// ---- entry -----------------------------------------------------------------------------------
+
+fn main() {
+    var p = Point.origin()
+    p.shift(1.5)
+    var q = Point { x: 9.0, ..p }
+    swap(&p, &q)
+    let pair = Pair { a: p.norm(), b: "text" }
+    let deep = ((1, 'x'), true, false)
+    println("{pair.a} {pair.b} {deep.0.1} {deep.1}")
+
+    var ys: List<i64> = [1, 2, 3]
+    fill(&ys, [4, 5], 6)
+    var slot: i64? = None
+    slot = Some(ys[0])
+    match &slot { Some(v) => v += 1, None => {} }
+
+    println(literals())
+    println(control(ys, 100))
+    println(operators(3, 4) + closures() + concurrency())
+    println(conversions(300))
+    println(classify('q'))
+    println(min(MAX_ROWS, 30))
+}
+
+// ---- tests and properties --------------------------------------------------------------------
+
+test "bump counts up" {
+    var store = MemStore { data: Map.new() }
+    with Store = &store {
+        assert bump("hits") == 1
+        assert bump("hits") == 2, "second bump"
+    }
+    assert store.data["hits"] == "2"
+}
+
+test "digits parse, \"quoted\" names too" {
+    assert small("42")? == 42
+    assert or_zero("x") == 0
+    assert lenient("999") == 0
+}
+
+prop "reversing twice is the identity" (xs: List<i64>) {
+    var ys = xs.clone()
+    ys.reverse(); ys.reverse()
+    assert ys == xs
+}
+
+prop "wrapping add commutes" (a: i64, b: i64 in 0..=500) {
+    assume(a != b)
+    assert a +% b == b +% a
+}

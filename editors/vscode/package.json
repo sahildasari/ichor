@@ -1,0 +1,44 @@
+{
+  "name": "ichor",
+  "displayName": "Ichor",
+  "description": "Syntax highlighting and editing support for the Ichor programming language (.ic)",
+  "version": "0.0.1",
+  "publisher": "ichor-lang",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "ichor",
+    "syntax"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ichor",
+        "aliases": [
+          "Ichor",
+          "ichor"
+        ],
+        "extensions": [
+          ".ic"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ichor",
+        "scopeName": "source.ichor",
+        "path": "./syntaxes/ichor.tmLanguage.json"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node test/check.mjs"
+  }
+}
