@@ -1,0 +1,4 @@
+//! panic: index out of bounds
+fn main() {
+    println("abc".byte(3))
+}

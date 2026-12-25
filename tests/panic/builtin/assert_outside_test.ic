@@ -1,0 +1,5 @@
+//! panic: assertion failed: n == 2
+fn main() {
+    let n = 1
+    assert n == 2
+}

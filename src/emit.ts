@@ -111,7 +111,8 @@ export class CGen {
     const params: string[] = [];
     if (fn.selfLocal) params.push(this.paramDecl(fn.selfLocal));
     for (const p of fn.paramLocals) params.push(this.paramDecl(p));
-    return `static ${ret} ${inst.cname}(${params.length ? params.join(", ") : "void"})`;
+    // not `static`: an unused user function must not produce a C warning
+    return `${ret} ${inst.cname}(${params.length ? params.join(", ") : "void"})`;
   }
 
   retType(t: Type): string {

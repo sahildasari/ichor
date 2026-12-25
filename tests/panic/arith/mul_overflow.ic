@@ -1,0 +1,5 @@
+//! panic: integer overflow
+fn main() {
+    let a: i32 = 100000
+    println(a * a)
+}

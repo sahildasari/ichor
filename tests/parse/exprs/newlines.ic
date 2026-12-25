@@ -1,0 +1,45 @@
+fn f() {
+    let sum = a +
+        b +
+        c
+    let cmp = a >
+        b
+    let chained = xs
+        .map(x => x * 2)
+        .filter(x => x > 2)
+        .len()
+    let call = g(
+        1,
+        2
+    )
+    let list = [
+        1, 2,
+        3
+    ]
+    let cond = if a { 1 }
+        else if b { 2 }
+        else { 3 }
+    let r = fallible()
+        catch { _ => 0 }
+    let s = P {
+        x: 1
+        y: 2
+    }
+    let t = P { x: 1, y: 2, }
+    a; b; c
+    let assigned =
+        5
+    let lambda = x =>
+        x + 1
+    match v {
+        A => 1
+        B =>
+            2
+        C => 3,
+    }
+    // a line starting with an operator starts a new statement
+    let one = 1
+    -one
+    let two = g
+    (3)
+}

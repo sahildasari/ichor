@@ -1,0 +1,11 @@
+const MAX_ROWS: u64 = 25
+pub const NAME: str = "x"
+const INFERRED = 1 + 2 * 3
+type Grid = List<List<i64>>
+pub type Pair<A, B> = (A, B)
+type Callback = fn(i64, str) -> bool
+type Fallible = fn(str) -> i64 ! ParseError uses Console
+type Handler = fn(inout Config, own Request)
+type Maybe = i64?
+type Nested = Map<str, List<(i64, bool?)>>?
+type Unit = ()

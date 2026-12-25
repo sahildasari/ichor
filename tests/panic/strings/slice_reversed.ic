@@ -1,0 +1,4 @@
+//! panic: out of range
+fn main() {
+    println("hello".slice(3, 1))
+}

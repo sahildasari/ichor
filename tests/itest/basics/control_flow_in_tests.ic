@@ -1,0 +1,33 @@
+//! tests: 3 passed, 0 failed
+enum Maybe { Just(i64), Nothing }
+
+fn half(n: i64) -> Maybe {
+    if n % 2 == 0 { Just(n / 2) } else { Nothing }
+}
+
+test "loops and early return" {
+    var total = 0
+    for i in 0..10 {
+        if i == 5 { break }
+        total += i
+    }
+    assert total == 10
+    if total == 10 { return }
+    assert false, "not reached"
+}
+
+test "matching" {
+    let Just(n) = half(8) else { panic("even") }
+    assert n == 4
+    assert match half(3) { Nothing => true, Just(_) => false }
+}
+
+test "locals and mutation" {
+    var s = ""
+    var i: u8 = 0
+    while i < 3 {
+        s.push("{i}")
+        i += 1
+    }
+    assert s == "012"
+}

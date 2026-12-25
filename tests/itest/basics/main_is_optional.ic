@@ -1,0 +1,6 @@
+//! tests: 1 passed, 0 failed
+fn helper() -> str { "ok" }
+
+test "no main needed" {
+    assert helper() == "ok"
+}

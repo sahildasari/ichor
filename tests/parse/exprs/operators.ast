@@ -1,0 +1,917 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "f"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "a"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "-",
+              "lhs": {
+                "kind": "Binary",
+                "op": "+",
+                "lhs": {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                },
+                "rhs": {
+                  "kind": "Binary",
+                  "op": "*",
+                  "lhs": {
+                    "kind": "IntLit",
+                    "value": "2",
+                    "text": "2"
+                  },
+                  "rhs": {
+                    "kind": "IntLit",
+                    "value": "3",
+                    "text": "3"
+                  }
+                }
+              },
+              "rhs": {
+                "kind": "Binary",
+                "op": "%",
+                "lhs": {
+                  "kind": "Binary",
+                  "op": "/",
+                  "lhs": {
+                    "kind": "IntLit",
+                    "value": "4",
+                    "text": "4"
+                  },
+                  "rhs": {
+                    "kind": "IntLit",
+                    "value": "5",
+                    "text": "5"
+                  }
+                },
+                "rhs": {
+                  "kind": "IntLit",
+                  "value": "6",
+                  "text": "6"
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "b"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "-%",
+              "lhs": {
+                "kind": "Binary",
+                "op": "+%",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "a",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                }
+              },
+              "rhs": {
+                "kind": "Binary",
+                "op": "*%",
+                "lhs": {
+                  "kind": "IntLit",
+                  "value": "2",
+                  "text": "2"
+                },
+                "rhs": {
+                  "kind": "IntLit",
+                  "value": "3",
+                  "text": "3"
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "c"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "|",
+              "lhs": {
+                "kind": "Binary",
+                "op": "&",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "a",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "b",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "Binary",
+                "op": "^",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "c",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Binary",
+                  "op": ">>",
+                  "lhs": {
+                    "kind": "Binary",
+                    "op": "<<",
+                    "lhs": {
+                      "kind": "Name",
+                      "name": "d",
+                      "typeArgs": null
+                    },
+                    "rhs": {
+                      "kind": "IntLit",
+                      "value": "2",
+                      "text": "2"
+                    }
+                  },
+                  "rhs": {
+                    "kind": "IntLit",
+                    "value": "1",
+                    "text": "1"
+                  }
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "d"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "||",
+              "lhs": {
+                "kind": "Binary",
+                "op": "&&",
+                "lhs": {
+                  "kind": "Unary",
+                  "op": "!",
+                  "operand": {
+                    "kind": "Name",
+                    "name": "x",
+                    "typeArgs": null
+                  }
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "y",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "z",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "e"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Unary",
+                "op": "-",
+                "operand": {
+                  "kind": "Name",
+                  "name": "a",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "Unary",
+                "op": "~",
+                "operand": {
+                  "kind": "Name",
+                  "name": "b",
+                  "typeArgs": null
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "f"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "==",
+              "lhs": {
+                "kind": "Name",
+                "name": "a",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "b",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "g"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "||",
+              "lhs": {
+                "kind": "Binary",
+                "op": "||",
+                "lhs": {
+                  "kind": "Binary",
+                  "op": "&&",
+                  "lhs": {
+                    "kind": "Binary",
+                    "op": "!=",
+                    "lhs": {
+                      "kind": "Name",
+                      "name": "a",
+                      "typeArgs": null
+                    },
+                    "rhs": {
+                      "kind": "Name",
+                      "name": "b",
+                      "typeArgs": null
+                    }
+                  },
+                  "rhs": {
+                    "kind": "Binary",
+                    "op": "<",
+                    "lhs": {
+                      "kind": "Name",
+                      "name": "c",
+                      "typeArgs": null
+                    },
+                    "rhs": {
+                      "kind": "Name",
+                      "name": "d",
+                      "typeArgs": null
+                    }
+                  }
+                },
+                "rhs": {
+                  "kind": "Binary",
+                  "op": "&&",
+                  "lhs": {
+                    "kind": "Binary",
+                    "op": "<=",
+                    "lhs": {
+                      "kind": "Name",
+                      "name": "e",
+                      "typeArgs": null
+                    },
+                    "rhs": {
+                      "kind": "Name",
+                      "name": "f",
+                      "typeArgs": null
+                    }
+                  },
+                  "rhs": {
+                    "kind": "Binary",
+                    "op": ">",
+                    "lhs": {
+                      "kind": "Name",
+                      "name": "g",
+                      "typeArgs": null
+                    },
+                    "rhs": {
+                      "kind": "Name",
+                      "name": "h",
+                      "typeArgs": null
+                    }
+                  }
+                }
+              },
+              "rhs": {
+                "kind": "Binary",
+                "op": ">=",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "i",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "j",
+                  "typeArgs": null
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "h"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "*",
+              "lhs": {
+                "kind": "Binary",
+                "op": "+",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "a",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "b",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "Binary",
+                "op": "-",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "c",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "d",
+                  "typeArgs": null
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "i"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Binary",
+                "op": "+",
+                "lhs": {
+                  "kind": "Unary",
+                  "op": "-",
+                  "operand": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "x",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "abs"
+                      },
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                },
+                "rhs": {
+                  "kind": "TupleIndex",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "t",
+                    "typeArgs": null
+                  },
+                  "index": 0
+                }
+              },
+              "rhs": {
+                "kind": "TupleIndex",
+                "obj": {
+                  "kind": "TupleIndex",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "t",
+                    "typeArgs": null
+                  },
+                  "index": 1
+                },
+                "index": 2
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "j"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Question",
+              "operand": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Index",
+                  "obj": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Field",
+                        "obj": {
+                          "kind": "Field",
+                          "obj": {
+                            "kind": "Name",
+                            "name": "a",
+                            "typeArgs": null
+                          },
+                          "name": {
+                            "name": "b"
+                          },
+                          "typeArgs": null
+                        },
+                        "name": {
+                          "name": "c"
+                        },
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "IntLit",
+                          "value": "1",
+                          "text": "1"
+                        }
+                      ]
+                    },
+                    "name": {
+                      "name": "d"
+                    },
+                    "typeArgs": null
+                  },
+                  "index": {
+                    "kind": "IntLit",
+                    "value": "2",
+                    "text": "2"
+                  }
+                },
+                "name": {
+                  "name": "e"
+                },
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "k"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "<",
+              "lhs": {
+                "kind": "Name",
+                "name": "x",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "y",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "l"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Range",
+              "lo": {
+                "kind": "Name",
+                "name": "lo",
+                "typeArgs": null
+              },
+              "hi": {
+                "kind": "Name",
+                "name": "hi",
+                "typeArgs": null
+              },
+              "inclusive": false
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "m"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Range",
+              "lo": {
+                "kind": "Name",
+                "name": "lo",
+                "typeArgs": null
+              },
+              "hi": {
+                "kind": "Binary",
+                "op": "+",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "hi",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                }
+              },
+              "inclusive": true
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "n"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Unary",
+                "op": "*",
+                "operand": {
+                  "kind": "Name",
+                  "name": "boxed",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "IntLit",
+                "value": "1",
+                "text": "1"
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Assign",
+            "op": "=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "+=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "-=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "*=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "2",
+              "text": "2"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "/=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "2",
+              "text": "2"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "%=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "2",
+              "text": "2"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "&=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "|=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "^=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "<<=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": ">>=",
+            "target": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "=",
+            "target": {
+              "kind": "Index",
+              "obj": {
+                "kind": "Name",
+                "name": "xs",
+                "typeArgs": null
+              },
+              "index": {
+                "kind": "Name",
+                "name": "i",
+                "typeArgs": null
+              }
+            },
+            "value": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Index",
+                "obj": {
+                  "kind": "Name",
+                  "name": "xs",
+                  "typeArgs": null
+                },
+                "index": {
+                  "kind": "Name",
+                  "name": "j",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "IntLit",
+                "value": "1",
+                "text": "1"
+              }
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "=",
+            "target": {
+              "kind": "Unary",
+              "op": "*",
+              "operand": {
+                "kind": "Name",
+                "name": "b",
+                "typeArgs": null
+              }
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "3",
+              "text": "3"
+            }
+          },
+          {
+            "kind": "Assign",
+            "op": "=",
+            "target": {
+              "kind": "Field",
+              "obj": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "p",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "x"
+                },
+                "typeArgs": null
+              },
+              "name": {
+                "name": "y"
+              },
+              "typeArgs": null
+            },
+            "value": {
+              "kind": "IntLit",
+              "value": "4",
+              "text": "4"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

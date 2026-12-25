@@ -1,0 +1,27 @@
+fn f() {
+    plain(1, 2)
+    swap(&a, &b)
+    bump(&p.x, &xs[i], &*boxed)
+    obj.method(1).chain()
+    Type.static_fn()
+    let a = id<i64>(5)
+    let b = List<str>.new()
+    let c = Map<str, List<i64>>.new()
+    let d = Pair<i64, str> { a: 1, b: "x" }
+    let e = xs.map<str>(to_text)
+    let f = convert<List<List<u8>>>(x)
+    // these are comparisons, not generic arguments
+    let g = a < b
+    let h = a < b && c > d
+    let i = (a < b) > c
+    let j = x < y + 1
+    let k = i64(x) + u8.wrap(y) + f64.from(z) + i64.try(w) + T.MAX
+    let l = Shape.Circle(1.0)
+    let m = geo.Shape.Rect { w: 1.0, h: 2.0 }
+    let n = Self { x: 1 }
+    let o = Point { x, y }
+    let p = Point { x: 9.0, ..other }
+    let q = Point { ..other }
+    xs.first()
+    it.gather()
+}

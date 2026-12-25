@@ -1,0 +1,4 @@
+//! panic: clamp
+fn main() {
+    println(5.clamp(10, 0))
+}

@@ -1,0 +1,5 @@
+//! panic: integer overflow
+fn minus_one() -> i32 { -1 }
+fn main() {
+    println(i32.MIN / minus_one())
+}

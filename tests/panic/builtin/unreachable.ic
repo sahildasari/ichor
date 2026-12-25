@@ -1,0 +1,6 @@
+//! panic: entered unreachable code
+fn main() {
+    let n = 1
+    if n == 1 { unreachable() }
+    println("not here")
+}

@@ -1,0 +1,5 @@
+//! panic: shift count out of range
+fn count() -> i64 { 64 }
+fn main() {
+    println(1 >> count())
+}

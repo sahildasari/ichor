@@ -1,0 +1,6 @@
+//! panic: integer overflow
+fn main() {
+    var x = i64.MAX
+    x += 1
+    println(x)
+}

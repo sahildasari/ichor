@@ -1,0 +1,7 @@
+//! panic: division by zero
+// left to right: the division panics before the overflow on its right is evaluated
+fn zero() -> i64 { 0 }
+fn main() {
+    let big = i64.MAX
+    println((1 / zero(), big + 1))
+}

@@ -1,0 +1,410 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Test",
+      "name": "area of a rectangle",
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Assert",
+            "cond": {
+              "kind": "Binary",
+              "op": "==",
+              "lhs": {
+                "kind": "Call",
+                "callee": {
+                  "kind": "Name",
+                  "name": "area",
+                  "typeArgs": null
+                },
+                "args": [
+                  {
+                    "kind": "StructLit",
+                    "path": [
+                      {
+                        "name": "Rect"
+                      }
+                    ],
+                    "typeArgs": null,
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "w"
+                        },
+                        "value": {
+                          "kind": "FloatLit",
+                          "value": 2,
+                          "text": "2.0"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "h"
+                        },
+                        "value": {
+                          "kind": "FloatLit",
+                          "value": 3,
+                          "text": "3.0"
+                        }
+                      }
+                    ],
+                    "base": null
+                  }
+                ]
+              },
+              "rhs": {
+                "kind": "FloatLit",
+                "value": 6,
+                "text": "6.0"
+              }
+            },
+            "message": null
+          },
+          {
+            "kind": "Assert",
+            "cond": {
+              "kind": "Binary",
+              "op": "==",
+              "lhs": {
+                "kind": "Question",
+                "operand": {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "parse_small",
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "StrLit",
+                      "parts": [
+                        "7"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "rhs": {
+                "kind": "IntLit",
+                "value": "7",
+                "text": "7"
+              }
+            },
+            "message": {
+              "kind": "StrLit",
+              "parts": [
+                "seven parses"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Test",
+      "name": "empty",
+      "body": {
+        "kind": "Block",
+        "stmts": []
+      }
+    },
+    {
+      "kind": "Prop",
+      "name": "reversing twice is the identity",
+      "params": [
+        {
+          "name": {
+            "name": "xs"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "List"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "i64"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          },
+          "range": null
+        }
+      ],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Let",
+            "mutable": true,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "ys"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "xs",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "clone"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "ys",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "reverse"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "ys",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "reverse"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            }
+          },
+          {
+            "kind": "Assert",
+            "cond": {
+              "kind": "Binary",
+              "op": "==",
+              "lhs": {
+                "kind": "Name",
+                "name": "ys",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "xs",
+                "typeArgs": null
+              }
+            },
+            "message": null
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Prop",
+      "name": "split then join round-trips",
+      "params": [
+        {
+          "name": {
+            "name": "n"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "u64"
+              }
+            ],
+            "args": []
+          },
+          "range": {
+            "kind": "Range",
+            "lo": {
+              "kind": "IntLit",
+              "value": "0",
+              "text": "0"
+            },
+            "hi": {
+              "kind": "IntLit",
+              "value": "500",
+              "text": "500"
+            },
+            "inclusive": true
+          }
+        },
+        {
+          "name": {
+            "name": "s"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          },
+          "range": null
+        }
+      ],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Name",
+                "name": "assume",
+                "typeArgs": null
+              },
+              "args": [
+                {
+                  "kind": "Binary",
+                  "op": ">",
+                  "lhs": {
+                    "kind": "Name",
+                    "name": "n",
+                    "typeArgs": null
+                  },
+                  "rhs": {
+                    "kind": "IntLit",
+                    "value": "0",
+                    "text": "0"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "Assert",
+            "cond": {
+              "kind": "Binary",
+              "op": ">=",
+              "lhs": {
+                "kind": "Call",
+                "callee": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "s",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "len"
+                  },
+                  "typeArgs": null
+                },
+                "args": []
+              },
+              "rhs": {
+                "kind": "IntLit",
+                "value": "0",
+                "text": "0"
+              }
+            },
+            "message": null
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Prop",
+      "name": "ranges",
+      "params": [
+        {
+          "name": {
+            "name": "a"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "i64"
+              }
+            ],
+            "args": []
+          },
+          "range": {
+            "kind": "Range",
+            "lo": {
+              "kind": "Unary",
+              "op": "-",
+              "operand": {
+                "kind": "IntLit",
+                "value": "5",
+                "text": "5"
+              }
+            },
+            "hi": {
+              "kind": "IntLit",
+              "value": "5",
+              "text": "5"
+            },
+            "inclusive": false
+          }
+        },
+        {
+          "name": {
+            "name": "b"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "u8"
+              }
+            ],
+            "args": []
+          },
+          "range": null
+        }
+      ],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Assert",
+            "cond": {
+              "kind": "BoolLit",
+              "value": true
+            },
+            "message": null
+          }
+        ]
+      }
+    }
+  ]
+}

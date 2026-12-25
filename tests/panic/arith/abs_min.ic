@@ -1,0 +1,4 @@
+//! panic: integer overflow
+fn main() {
+    println(i64.MIN.abs())
+}

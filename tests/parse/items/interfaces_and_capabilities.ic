@@ -1,0 +1,33 @@
+interface Store {
+    fn load(key: str) -> str ! NotFound
+    fn save(key: str, value: str)
+}
+
+struct NotFound { key: str } deriving Show
+
+fn bump(key: str) -> i64 uses Store {
+    let n = i64.parse(Store.load(key) else "0") else 0
+    Store.save(key, "{n + 1}")
+    n + 1
+}
+
+struct MemStore { data: Map<str, str> }
+
+impl Store for MemStore {
+    fn load(self, key: str) -> str ! NotFound {
+        self.data.get(key) else raise NotFound { key: key.clone() }
+    }
+    fn save(inout self, key: str, value: str) { self.data[key.clone()] = value.clone() }
+}
+
+fn installs() uses Console {
+    var store = MemStore { data: Map.new() }
+    with Store = &store {
+        bump("hits")
+    }
+    with Store = MemStore { data: Map.new() } { bump("x") }
+    with Store = &store, Clock = FakeClock.new(), Console = &buffer {
+        bump("y")
+    }
+    let v = with Store = &store { bump("z") }
+}

@@ -1,0 +1,363 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "f"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Group",
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Spawn",
+                      "expr": {
+                        "kind": "Call",
+                        "callee": {
+                          "kind": "Name",
+                          "name": "worker",
+                          "typeArgs": null
+                        },
+                        "args": [
+                          {
+                            "kind": "IntLit",
+                            "value": "1",
+                            "text": "1"
+                          },
+                          {
+                            "kind": "Name",
+                            "name": "results",
+                            "typeArgs": null
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Spawn",
+                      "expr": {
+                        "kind": "Block",
+                        "stmts": [
+                          {
+                            "kind": "Let",
+                            "mutable": false,
+                            "pat": {
+                              "kind": "PBind",
+                              "name": {
+                                "name": "x"
+                              }
+                            },
+                            "type": null,
+                            "init": {
+                              "kind": "Call",
+                              "callee": {
+                                "kind": "Name",
+                                "name": "crunch",
+                                "typeArgs": null
+                              },
+                              "args": []
+                            },
+                            "else": null
+                          },
+                          {
+                            "kind": "ExprStmt",
+                            "expr": {
+                              "kind": "Else",
+                              "expr": {
+                                "kind": "Call",
+                                "callee": {
+                                  "kind": "Field",
+                                  "obj": {
+                                    "kind": "Name",
+                                    "name": "results",
+                                    "typeArgs": null
+                                  },
+                                  "name": {
+                                    "name": "send"
+                                  },
+                                  "typeArgs": null
+                                },
+                                "args": [
+                                  {
+                                    "kind": "Name",
+                                    "name": "x",
+                                    "typeArgs": null
+                                  }
+                                ]
+                              },
+                              "fallback": {
+                                "kind": "Block",
+                                "stmts": []
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PTuple",
+              "elems": [
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "a"
+                  }
+                },
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "b"
+                  }
+                }
+              ]
+            },
+            "type": null,
+            "init": {
+              "kind": "Gather",
+              "exprs": [
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "fetch",
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "Name",
+                      "name": "url1",
+                      "typeArgs": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "fetch",
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "Name",
+                      "name": "url2",
+                      "typeArgs": null
+                    }
+                  ]
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "winner"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "First",
+              "exprs": [
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "mirror_a",
+                    "typeArgs": null
+                  },
+                  "args": []
+                },
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "mirror_b",
+                    "typeArgs": null
+                  },
+                  "args": []
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "many"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Gather",
+              "exprs": [
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "one",
+                    "typeArgs": null
+                  },
+                  "args": []
+                },
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "two",
+                    "typeArgs": null
+                  },
+                  "args": []
+                },
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "three",
+                    "typeArgs": null
+                  },
+                  "args": []
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "first"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "xs",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "first"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "group"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "IntLit",
+              "value": "1",
+              "text": "1"
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "gather"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Name",
+                "name": "group",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "first",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "If",
+              "letPat": null,
+              "cond": {
+                "kind": "Name",
+                "name": "first",
+                "typeArgs": null
+              },
+              "then": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "g",
+                        "typeArgs": null
+                      },
+                      "args": []
+                    }
+                  }
+                ]
+              },
+              "else": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

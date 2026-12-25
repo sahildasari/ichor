@@ -1,0 +1,4 @@
+//! panic: char boundary
+fn main() {
+    println("héllo".slice(0, 2))
+}

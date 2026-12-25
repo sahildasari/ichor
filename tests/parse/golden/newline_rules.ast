@@ -1,0 +1,123 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "f"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "a"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Name",
+                "name": "b",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "c",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "d"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Name",
+              "name": "e",
+              "typeArgs": null
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Unary",
+              "op": "-",
+              "operand": {
+                "kind": "Name",
+                "name": "f",
+                "typeArgs": null
+              }
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "g"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "h",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "i"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Name",
+              "name": "j",
+              "typeArgs": null
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Name",
+              "name": "k",
+              "typeArgs": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

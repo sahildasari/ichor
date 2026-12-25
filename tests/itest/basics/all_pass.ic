@@ -1,0 +1,23 @@
+//! tests: 4 passed, 0 failed
+fn add(a: i64, b: i64) -> i64 { a + b }
+
+struct Point { x: i64, y: i64 } deriving Eq, Show
+
+test "addition" {
+    assert add(2, 3) == 5
+    assert add(-1, 1) == 0, "inverse"
+}
+
+test "strings" {
+    let s = "ab" + "cd"
+    assert s == "abcd"
+    assert s.len() == 4
+    assert s.contains("bc")
+}
+
+test "structs compare" {
+    assert Point { x: 1, y: 2 } == Point { x: 1, y: 2 }
+    assert Point { x: 1, y: 2 } != Point { x: 2, y: 1 }
+}
+
+test "an empty test passes" {}

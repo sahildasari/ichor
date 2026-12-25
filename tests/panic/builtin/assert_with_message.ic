@@ -1,0 +1,5 @@
+//! panic: n must be two
+fn main() {
+    let n = 1
+    assert n == 2, "n must be two"
+}

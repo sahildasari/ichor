@@ -1,0 +1,1131 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "f"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Match",
+              "scrut": {
+                "kind": "Name",
+                "name": "v",
+                "typeArgs": null
+              },
+              "arms": [
+                {
+                  "pat": {
+                    "kind": "PWild"
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "0",
+                    "text": "0"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "x"
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "1",
+                    "text": "1"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "IntLit",
+                      "value": "0",
+                      "text": "0"
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "2",
+                    "text": "2"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "IntLit",
+                      "value": "-1",
+                      "text": "-1"
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "3",
+                    "text": "3"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "FloatLit",
+                      "value": 1.5,
+                      "text": "1.5"
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "4",
+                    "text": "4"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "FloatLit",
+                      "value": -2.5,
+                      "text": "-2.5"
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "5",
+                    "text": "5"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "StrLit",
+                      "parts": [
+                        "text"
+                      ]
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "6",
+                    "text": "6"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "CharLit",
+                      "value": 99
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "7",
+                    "text": "7"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "BoolLit",
+                      "value": true
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "8",
+                    "text": "8"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "BoolLit",
+                      "value": false
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "9",
+                    "text": "9"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PRange",
+                    "lo": {
+                      "kind": "IntLit",
+                      "value": "1",
+                      "text": "1"
+                    },
+                    "hi": {
+                      "kind": "IntLit",
+                      "value": "9",
+                      "text": "9"
+                    },
+                    "inclusive": true
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "10",
+                    "text": "10"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PRange",
+                    "lo": {
+                      "kind": "IntLit",
+                      "value": "10",
+                      "text": "10"
+                    },
+                    "hi": {
+                      "kind": "IntLit",
+                      "value": "20",
+                      "text": "20"
+                    },
+                    "inclusive": false
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "11",
+                    "text": "11"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PRange",
+                    "lo": {
+                      "kind": "CharLit",
+                      "value": 97
+                    },
+                    "hi": {
+                      "kind": "CharLit",
+                      "value": 122
+                    },
+                    "inclusive": true
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "12",
+                    "text": "12"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PRange",
+                    "lo": {
+                      "kind": "IntLit",
+                      "value": "-5",
+                      "text": "-5"
+                    },
+                    "hi": {
+                      "kind": "IntLit",
+                      "value": "-1",
+                      "text": "-1"
+                    },
+                    "inclusive": true
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "13",
+                    "text": "13"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PVariant",
+                    "path": [
+                      {
+                        "name": "Some"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "x"
+                        }
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "14",
+                    "text": "14"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PName",
+                    "path": [
+                      {
+                        "name": "None"
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "15",
+                    "text": "15"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PVariant",
+                    "path": [
+                      {
+                        "name": "Circle"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "r"
+                        }
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "16",
+                    "text": "16"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PStruct",
+                    "path": [
+                      {
+                        "name": "Rect"
+                      }
+                    ],
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "w"
+                        },
+                        "pat": null
+                      },
+                      {
+                        "name": {
+                          "name": "h"
+                        },
+                        "pat": null
+                      }
+                    ],
+                    "rest": false
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "17",
+                    "text": "17"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PStruct",
+                    "path": [
+                      {
+                        "name": "Rect"
+                      }
+                    ],
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "w"
+                        },
+                        "pat": null
+                      }
+                    ],
+                    "rest": true
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "18",
+                    "text": "18"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PStruct",
+                    "path": [
+                      {
+                        "name": "Rect"
+                      }
+                    ],
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "w"
+                        },
+                        "pat": {
+                          "kind": "PLit",
+                          "value": {
+                            "kind": "FloatLit",
+                            "value": 0,
+                            "text": "0.0"
+                          }
+                        }
+                      }
+                    ],
+                    "rest": true
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "19",
+                    "text": "19"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PStruct",
+                    "path": [
+                      {
+                        "name": "Rect"
+                      }
+                    ],
+                    "fields": [],
+                    "rest": true
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "20",
+                    "text": "20"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PName",
+                    "path": [
+                      {
+                        "name": "Shape"
+                      },
+                      {
+                        "name": "Empty"
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "21",
+                    "text": "21"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PVariant",
+                    "path": [
+                      {
+                        "name": "Shape"
+                      },
+                      {
+                        "name": "Circle"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "r"
+                        }
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "22",
+                    "text": "22"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PStruct",
+                    "path": [
+                      {
+                        "name": "geo"
+                      },
+                      {
+                        "name": "Shape"
+                      },
+                      {
+                        "name": "Rect"
+                      }
+                    ],
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "w"
+                        },
+                        "pat": null
+                      },
+                      {
+                        "name": {
+                          "name": "h"
+                        },
+                        "pat": {
+                          "kind": "PWild"
+                        }
+                      }
+                    ],
+                    "rest": false
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "23",
+                    "text": "23"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PTuple",
+                    "elems": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "a"
+                        }
+                      },
+                      {
+                        "kind": "PWild"
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "24",
+                    "text": "24"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PTuple",
+                    "elems": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "a"
+                        }
+                      },
+                      {
+                        "kind": "PTuple",
+                        "elems": [
+                          {
+                            "kind": "PBind",
+                            "name": {
+                              "name": "b"
+                            }
+                          },
+                          {
+                            "kind": "PBind",
+                            "name": {
+                              "name": "c"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "PWild"
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "25",
+                    "text": "25"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PTuple",
+                    "elems": []
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "26",
+                    "text": "26"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PStruct",
+                    "path": [
+                      {
+                        "name": "Point"
+                      }
+                    ],
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "x"
+                        },
+                        "pat": null
+                      },
+                      {
+                        "name": {
+                          "name": "y"
+                        },
+                        "pat": null
+                      }
+                    ],
+                    "rest": false
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "27",
+                    "text": "27"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PStruct",
+                    "path": [
+                      {
+                        "name": "Point"
+                      }
+                    ],
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "x"
+                        },
+                        "pat": {
+                          "kind": "PLit",
+                          "value": {
+                            "kind": "FloatLit",
+                            "value": 0,
+                            "text": "0.0"
+                          }
+                        }
+                      }
+                    ],
+                    "rest": true
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "28",
+                    "text": "28"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PName",
+                    "path": [
+                      {
+                        "name": "MAX_ROWS"
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "29",
+                    "text": "29"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "POr",
+                    "alts": [
+                      {
+                        "kind": "PName",
+                        "path": [
+                          {
+                            "name": "A"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "PName",
+                        "path": [
+                          {
+                            "name": "B"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "30",
+                    "text": "30"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "POr",
+                    "alts": [
+                      {
+                        "kind": "PVariant",
+                        "path": [
+                          {
+                            "name": "Some"
+                          }
+                        ],
+                        "args": [
+                          {
+                            "kind": "POr",
+                            "alts": [
+                              {
+                                "kind": "PLit",
+                                "value": {
+                                  "kind": "IntLit",
+                                  "value": "1",
+                                  "text": "1"
+                                }
+                              },
+                              {
+                                "kind": "PLit",
+                                "value": {
+                                  "kind": "IntLit",
+                                  "value": "2",
+                                  "text": "2"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "PName",
+                        "path": [
+                          {
+                            "name": "None"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "31",
+                    "text": "31"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PVariant",
+                    "path": [
+                      {
+                        "name": "Some"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "x"
+                        }
+                      }
+                    ]
+                  },
+                  "guard": {
+                    "kind": "Binary",
+                    "op": ">",
+                    "lhs": {
+                      "kind": "Name",
+                      "name": "x",
+                      "typeArgs": null
+                    },
+                    "rhs": {
+                      "kind": "IntLit",
+                      "value": "3",
+                      "text": "3"
+                    }
+                  },
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "32",
+                    "text": "32"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PVariant",
+                    "path": [
+                      {
+                        "name": "Some"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "POr",
+                        "alts": [
+                          {
+                            "kind": "PVariant",
+                            "path": [
+                              {
+                                "name": "Some"
+                              }
+                            ],
+                            "args": [
+                              {
+                                "kind": "PTuple",
+                                "elems": [
+                                  {
+                                    "kind": "PBind",
+                                    "name": {
+                                      "name": "a"
+                                    }
+                                  },
+                                  {
+                                    "kind": "PStruct",
+                                    "path": [
+                                      {
+                                        "name": "Point"
+                                      }
+                                    ],
+                                    "fields": [
+                                      {
+                                        "name": {
+                                          "name": "x"
+                                        },
+                                        "pat": {
+                                          "kind": "PLit",
+                                          "value": {
+                                            "kind": "IntLit",
+                                            "value": "0",
+                                            "text": "0"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "name": {
+                                          "name": "y"
+                                        },
+                                        "pat": null
+                                      }
+                                    ],
+                                    "rest": false
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "PName",
+                            "path": [
+                              {
+                                "name": "None"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "33",
+                    "text": "33"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PVariant",
+                    "path": [
+                      {
+                        "name": "Pair"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "x"
+                        }
+                      },
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "flag"
+                        }
+                      }
+                    ]
+                  },
+                  "guard": {
+                    "kind": "Name",
+                    "name": "flag",
+                    "typeArgs": null
+                  },
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "34",
+                    "text": "34"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "n"
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "35",
+                    "text": "35"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PTuple",
+              "elems": [
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "a"
+                  }
+                },
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "b"
+                  }
+                }
+              ]
+            },
+            "type": null,
+            "init": {
+              "kind": "Name",
+              "name": "pair",
+              "typeArgs": null
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PStruct",
+              "path": [
+                {
+                  "name": "Point"
+                }
+              ],
+              "fields": [
+                {
+                  "name": {
+                    "name": "x"
+                  },
+                  "pat": null
+                },
+                {
+                  "name": {
+                    "name": "y"
+                  },
+                  "pat": null
+                }
+              ],
+              "rest": false
+            },
+            "type": null,
+            "init": {
+              "kind": "Name",
+              "name": "p",
+              "typeArgs": null
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PVariant",
+              "path": [
+                {
+                  "name": "Some"
+                }
+              ],
+              "args": [
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "z"
+                  }
+                }
+              ]
+            },
+            "type": null,
+            "init": {
+              "kind": "Name",
+              "name": "opt",
+              "typeArgs": null
+            },
+            "else": {
+              "kind": "Block",
+              "stmts": [
+                {
+                  "kind": "ExprStmt",
+                  "expr": {
+                    "kind": "Return",
+                    "value": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PTuple",
+              "elems": [
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "c"
+                  }
+                },
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "d"
+                  }
+                }
+              ]
+            },
+            "type": {
+              "kind": "TTuple",
+              "elems": [
+                {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "i64"
+                    }
+                  ],
+                  "args": []
+                },
+                {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "str"
+                    }
+                  ],
+                  "args": []
+                }
+              ]
+            },
+            "init": {
+              "kind": "Name",
+              "name": "other",
+              "typeArgs": null
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": true,
+            "pat": {
+              "kind": "PTuple",
+              "elems": [
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "m"
+                  }
+                },
+                {
+                  "kind": "PBind",
+                  "name": {
+                    "name": "n"
+                  }
+                }
+              ]
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": [
+                {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "2",
+                  "text": "2"
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PWild"
+            },
+            "type": null,
+            "init": {
+              "kind": "Name",
+              "name": "ignored",
+              "typeArgs": null
+            },
+            "else": null
+          }
+        ]
+      }
+    }
+  ]
+}

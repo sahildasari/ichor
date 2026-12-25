@@ -1,0 +1,19 @@
+fn f() {
+    let add = (a: i64, b: i64) => a + b
+    let inc = x => x + 1
+    let konst = () => 5
+    let block = x => { let y = x; y * 2 }
+    let typed = (x: List<str>) => x.len()
+    let pair = ((a, b), c) => a + b + c
+    let curried = a => b => a + b
+    xs.map(x => x * 2)
+    xs.each(x => { total += x })
+    xs.fold(0.0, (acc, s) => acc + s.area())
+    xs.sort_by((a, b) => a.cmp(b))
+    apply(double, 3)
+    let g = make_adder(1)
+    g(2)
+    (x => x)(1)
+    let parenthesised = (a + b) * c
+    let tuple_not_closure = (a, b)
+}

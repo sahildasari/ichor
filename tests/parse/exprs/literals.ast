@@ -1,0 +1,526 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "f"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "ints"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": [
+                {
+                  "kind": "IntLit",
+                  "value": "42",
+                  "text": "42"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "1000",
+                  "text": "1_000"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "255",
+                  "text": "0xff"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "10",
+                  "text": "0b1010"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "15",
+                  "text": "0o17"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "3735928559",
+                  "text": "0xDEAD_beef"
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "floats"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": [
+                {
+                  "kind": "FloatLit",
+                  "value": 1,
+                  "text": "1.0"
+                },
+                {
+                  "kind": "FloatLit",
+                  "value": 0.0025,
+                  "text": "2.5e-3"
+                },
+                {
+                  "kind": "FloatLit",
+                  "value": 10000000000,
+                  "text": "1e10"
+                },
+                {
+                  "kind": "FloatLit",
+                  "value": 300000,
+                  "text": "3.0E+5"
+                },
+                {
+                  "kind": "FloatLit",
+                  "value": 10.5,
+                  "text": "10.5"
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "chars"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": [
+                {
+                  "kind": "CharLit",
+                  "value": 97
+                },
+                {
+                  "kind": "CharLit",
+                  "value": 10
+                },
+                {
+                  "kind": "CharLit",
+                  "value": 39
+                },
+                {
+                  "kind": "CharLit",
+                  "value": 92
+                },
+                {
+                  "kind": "CharLit",
+                  "value": 128512
+                },
+                {
+                  "kind": "CharLit",
+                  "value": 9
+                },
+                {
+                  "kind": "CharLit",
+                  "value": 0
+                },
+                {
+                  "kind": "CharLit",
+                  "value": 34
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "strings"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": [
+                {
+                  "kind": "StrLit",
+                  "parts": [
+                    "plain"
+                  ]
+                },
+                {
+                  "kind": "StrLit",
+                  "parts": [
+                    "esc \n \t \r \u0000 \\ \" { } A"
+                  ]
+                },
+                {
+                  "kind": "StrLit",
+                  "parts": [
+                    "raw \\n {x}"
+                  ]
+                },
+                {
+                  "kind": "StrLit",
+                  "parts": [
+                    ""
+                  ]
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "interp"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StrLit",
+              "parts": [
+                "hi ",
+                {
+                  "kind": "Name",
+                  "name": "name",
+                  "typeArgs": null
+                },
+                ", you are ",
+                {
+                  "kind": "Binary",
+                  "op": "+",
+                  "lhs": {
+                    "kind": "Name",
+                    "name": "age",
+                    "typeArgs": null
+                  },
+                  "rhs": {
+                    "kind": "IntLit",
+                    "value": "1",
+                    "text": "1"
+                  }
+                },
+                " and ",
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Name",
+                    "name": "f",
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "StrLit",
+                      "parts": [
+                        "nested ",
+                        {
+                          "kind": "Name",
+                          "name": "inner",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  ]
+                },
+                " ",
+                {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "s",
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "len"
+                    },
+                    "typeArgs": null
+                  },
+                  "args": []
+                },
+                " ",
+                {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "StructLit",
+                    "path": [
+                      {
+                        "name": "P"
+                      }
+                    ],
+                    "typeArgs": null,
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "x"
+                        },
+                        "value": {
+                          "kind": "IntLit",
+                          "value": "1",
+                          "text": "1"
+                        }
+                      }
+                    ],
+                    "base": null
+                  },
+                  "name": {
+                    "name": "x"
+                  },
+                  "typeArgs": null
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "multi"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StrLit",
+              "parts": [
+                "line one\nline two"
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "bools"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": [
+                {
+                  "kind": "BoolLit",
+                  "value": true
+                },
+                {
+                  "kind": "BoolLit",
+                  "value": false
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "unit"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": []
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "one_tuple"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Tuple",
+              "elems": [
+                {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "list"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "List",
+              "elems": [
+                {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "2",
+                  "text": "2"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "3",
+                  "text": "3"
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "empty"
+              }
+            },
+            "type": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "List"
+                }
+              ],
+              "args": [
+                {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "i64"
+                    }
+                  ],
+                  "args": []
+                }
+              ]
+            },
+            "init": {
+              "kind": "List",
+              "elems": []
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "nested"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "List",
+              "elems": [
+                {
+                  "kind": "List",
+                  "elems": [
+                    {
+                      "kind": "IntLit",
+                      "value": "1",
+                      "text": "1"
+                    },
+                    {
+                      "kind": "IntLit",
+                      "value": "2",
+                      "text": "2"
+                    }
+                  ]
+                },
+                {
+                  "kind": "List",
+                  "elems": [
+                    {
+                      "kind": "IntLit",
+                      "value": "3",
+                      "text": "3"
+                    }
+                  ]
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "trailing"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "List",
+              "elems": [
+                {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "2",
+                  "text": "2"
+                }
+              ]
+            },
+            "else": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+//! panic: no value
+fn value(ok: bool) -> i64 {
+    if ok { 1 } else { panic("no value") }
+}
+fn main() {
+    println(value(true) + value(false))
+}

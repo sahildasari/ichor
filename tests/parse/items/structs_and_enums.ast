@@ -1,0 +1,604 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "Point"
+      },
+      "generics": [],
+      "fields": [
+        {
+          "name": {
+            "name": "x"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "f64"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "name": {
+            "name": "y"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "f64"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "deriving": [
+        {
+          "name": "Eq"
+        },
+        {
+          "name": "Show"
+        },
+        {
+          "name": "Copy"
+        }
+      ]
+    },
+    {
+      "kind": "Struct",
+      "pub": true,
+      "name": {
+        "name": "Person"
+      },
+      "generics": [],
+      "fields": [
+        {
+          "name": {
+            "name": "name"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "name": {
+            "name": "age"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "u32"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "name": {
+            "name": "tags"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "List"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          }
+        }
+      ],
+      "deriving": []
+    },
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "Closed"
+      },
+      "generics": [],
+      "fields": [],
+      "deriving": []
+    },
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "Marker"
+      },
+      "generics": [],
+      "fields": [],
+      "deriving": [
+        {
+          "name": "Eq"
+        }
+      ]
+    },
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "Empty"
+      },
+      "generics": [],
+      "fields": [],
+      "deriving": []
+    },
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "Pair"
+      },
+      "generics": [
+        {
+          "name": {
+            "name": "A"
+          },
+          "bounds": []
+        },
+        {
+          "name": {
+            "name": "B"
+          },
+          "bounds": []
+        }
+      ],
+      "fields": [
+        {
+          "name": {
+            "name": "a"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "A"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "name": {
+            "name": "b"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "B"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "deriving": []
+    },
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "Bounded"
+      },
+      "generics": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Ord"
+                }
+              ],
+              "args": []
+            },
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Show"
+                }
+              ],
+              "args": []
+            }
+          ]
+        },
+        {
+          "name": {
+            "name": "U"
+          },
+          "bounds": []
+        }
+      ],
+      "fields": [
+        {
+          "name": {
+            "name": "lo"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "name": {
+            "name": "hi"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "name": {
+            "name": "extra"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "U"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "deriving": []
+    },
+    {
+      "kind": "Enum",
+      "pub": false,
+      "name": {
+        "name": "Shape"
+      },
+      "generics": [],
+      "variants": [
+        {
+          "name": {
+            "name": "Circle"
+          },
+          "shape": "tuple",
+          "fields": [
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "f64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ]
+        },
+        {
+          "name": {
+            "name": "Rect"
+          },
+          "shape": "struct",
+          "fields": [
+            {
+              "name": {
+                "name": "w"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "f64"
+                  }
+                ],
+                "args": []
+              }
+            },
+            {
+              "name": {
+                "name": "h"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "f64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ]
+        },
+        {
+          "name": {
+            "name": "Empty"
+          },
+          "shape": "unit",
+          "fields": []
+        }
+      ],
+      "deriving": [
+        {
+          "name": "Show"
+        }
+      ]
+    },
+    {
+      "kind": "Enum",
+      "pub": false,
+      "name": {
+        "name": "Tree"
+      },
+      "generics": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": []
+        }
+      ],
+      "variants": [
+        {
+          "name": {
+            "name": "Leaf"
+          },
+          "shape": "unit",
+          "fields": []
+        },
+        {
+          "name": {
+            "name": "Node"
+          },
+          "shape": "tuple",
+          "fields": [
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "Box"
+                  }
+                ],
+                "args": [
+                  {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Tree"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "TName",
+                        "path": [
+                          {
+                            "name": "T"
+                          }
+                        ],
+                        "args": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "T"
+                  }
+                ],
+                "args": []
+              }
+            },
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "Box"
+                  }
+                ],
+                "args": [
+                  {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Tree"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "TName",
+                        "path": [
+                          {
+                            "name": "T"
+                          }
+                        ],
+                        "args": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "deriving": []
+    },
+    {
+      "kind": "Enum",
+      "pub": false,
+      "name": {
+        "name": "Color"
+      },
+      "generics": [],
+      "variants": [
+        {
+          "name": {
+            "name": "Red"
+          },
+          "shape": "unit",
+          "fields": []
+        },
+        {
+          "name": {
+            "name": "Green"
+          },
+          "shape": "unit",
+          "fields": []
+        },
+        {
+          "name": {
+            "name": "Blue"
+          },
+          "shape": "unit",
+          "fields": []
+        }
+      ],
+      "deriving": []
+    },
+    {
+      "kind": "Enum",
+      "pub": true,
+      "name": {
+        "name": "Token"
+      },
+      "generics": [],
+      "variants": [
+        {
+          "name": {
+            "name": "Num"
+          },
+          "shape": "tuple",
+          "fields": [
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "i64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ]
+        },
+        {
+          "name": {
+            "name": "Word"
+          },
+          "shape": "tuple",
+          "fields": [
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ]
+        },
+        {
+          "name": {
+            "name": "Pair"
+          },
+          "shape": "tuple",
+          "fields": [
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "i64"
+                  }
+                ],
+                "args": []
+              }
+            },
+            {
+              "name": null,
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ]
+        },
+        {
+          "name": {
+            "name": "End"
+          },
+          "shape": "unit",
+          "fields": []
+        }
+      ],
+      "deriving": [
+        {
+          "name": "Eq"
+        },
+        {
+          "name": "Show"
+        }
+      ]
+    }
+  ]
+}

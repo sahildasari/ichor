@@ -1,0 +1,19 @@
+test "area of a rectangle" {
+    assert area(Rect { w: 2.0, h: 3.0 }) == 6.0
+    assert parse_small("7")? == 7, "seven parses"
+}
+
+test "empty" {}
+
+prop "reversing twice is the identity" (xs: List<i64>) {
+    var ys = xs.clone()
+    ys.reverse(); ys.reverse()
+    assert ys == xs
+}
+
+prop "split then join round-trips" (n: u64 in 0..=500, s: str) {
+    assume(n > 0)
+    assert s.len() >= 0
+}
+
+prop "ranges" (a: i64 in -5..5, b: u8,) { assert true }

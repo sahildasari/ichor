@@ -1,0 +1,6 @@
+//! panic: tests/panic/arith/location_is_reported.ic:5
+fn main() {
+    let a: i8 = 127
+    let one: i8 = 1
+    println(a + one)
+}

@@ -1,0 +1,10 @@
+//! tests: 1 passed, 1 failed
+test "quiet when passing" {
+    println("this line is captured and not shown")
+    assert true
+}
+
+test "shown when failing" {
+    println("this line is shown with the failure")
+    assert 1 == 2
+}

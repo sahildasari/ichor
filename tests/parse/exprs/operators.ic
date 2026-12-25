@@ -1,0 +1,22 @@
+fn f() {
+    let a = 1 + 2 * 3 - 4 / 5 % 6
+    let b = a +% 1 -% 2 *% 3
+    let c = a & b | c ^ d << 2 >> 1
+    let d = !x && y || z
+    let e = -a + ~b
+    let f = a == b
+    let g = a != b && c < d || e <= f && g > h || i >= j
+    let h = (a + b) * (c - d)
+    let i = -x.abs() + t.0 + t.1.2
+    let j = a.b.c(1).d[2].e?
+    let k = x < y
+    let l = lo..hi
+    let m = lo..=hi + 1
+    let n = *boxed + 1
+    x = 1
+    x += 1; x -= 1; x *= 2; x /= 2; x %= 2
+    x &= 1; x |= 1; x ^= 1; x <<= 1; x >>= 1
+    xs[i] = xs[j] + 1
+    *b = 3
+    p.x.y = 4
+}

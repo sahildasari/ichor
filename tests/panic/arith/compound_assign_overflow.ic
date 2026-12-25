@@ -1,0 +1,6 @@
+//! panic: integer overflow
+fn main() {
+    var x: u8 = 16
+    for _ in 0..8 { x *= 2 }
+    println(x)
+}

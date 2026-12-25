@@ -1,0 +1,18 @@
+fn f() {
+    group {
+        spawn worker(1, results)
+        spawn { let x = crunch(); results.send(x) else {} }
+    }
+    let (a, b) = gather { fetch(url1), fetch(url2) }
+    let winner = first { mirror_a(), mirror_b() }
+    let many = gather {
+        one()
+        two(),
+        three()
+    }
+    // contextual keywords are ordinary names elsewhere
+    let first = xs.first()
+    let group = 1
+    let gather = group + first
+    if first { g() }
+}

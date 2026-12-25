@@ -1,0 +1,971 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Interface",
+      "pub": false,
+      "name": {
+        "name": "Store"
+      },
+      "methods": [
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "load"
+          },
+          "generics": [],
+          "self": null,
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "key"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          },
+          "errors": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "NotFound"
+                }
+              ],
+              "args": []
+            }
+          ],
+          "uses": [],
+          "where": [],
+          "body": null
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "save"
+          },
+          "generics": [],
+          "self": null,
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "key"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            },
+            {
+              "mode": "read",
+              "name": {
+                "name": "value"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": null,
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        }
+      ]
+    },
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "NotFound"
+      },
+      "generics": [],
+      "fields": [
+        {
+          "name": {
+            "name": "key"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "deriving": [
+        {
+          "name": "Show"
+        }
+      ]
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "bump"
+      },
+      "generics": [],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "key"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "i64"
+          }
+        ],
+        "args": []
+      },
+      "errors": [],
+      "uses": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "Store"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "n"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Else",
+              "expr": {
+                "kind": "Call",
+                "callee": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "i64",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "parse"
+                  },
+                  "typeArgs": null
+                },
+                "args": [
+                  {
+                    "kind": "Else",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Field",
+                        "obj": {
+                          "kind": "Name",
+                          "name": "Store",
+                          "typeArgs": null
+                        },
+                        "name": {
+                          "name": "load"
+                        },
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "key",
+                          "typeArgs": null
+                        }
+                      ]
+                    },
+                    "fallback": {
+                      "kind": "StrLit",
+                      "parts": [
+                        "0"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "fallback": {
+                "kind": "IntLit",
+                "value": "0",
+                "text": "0"
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "Store",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "save"
+                },
+                "typeArgs": null
+              },
+              "args": [
+                {
+                  "kind": "Name",
+                  "name": "key",
+                  "typeArgs": null
+                },
+                {
+                  "kind": "StrLit",
+                  "parts": [
+                    {
+                      "kind": "Binary",
+                      "op": "+",
+                      "lhs": {
+                        "kind": "Name",
+                        "name": "n",
+                        "typeArgs": null
+                      },
+                      "rhs": {
+                        "kind": "IntLit",
+                        "value": "1",
+                        "text": "1"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Name",
+                "name": "n",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "IntLit",
+                "value": "1",
+                "text": "1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Struct",
+      "pub": false,
+      "name": {
+        "name": "MemStore"
+      },
+      "generics": [],
+      "fields": [
+        {
+          "name": {
+            "name": "data"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "Map"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              },
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          }
+        }
+      ],
+      "deriving": []
+    },
+    {
+      "kind": "Impl",
+      "generics": [],
+      "trait": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Store"
+          }
+        ],
+        "args": []
+      },
+      "target": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "MemStore"
+          }
+        ],
+        "args": []
+      },
+      "items": [
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "load"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "key"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          },
+          "errors": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "NotFound"
+                }
+              ],
+              "args": []
+            }
+          ],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "Else",
+                  "expr": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Field",
+                        "obj": {
+                          "kind": "Name",
+                          "name": "self",
+                          "typeArgs": null
+                        },
+                        "name": {
+                          "name": "data"
+                        },
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "get"
+                      },
+                      "typeArgs": null
+                    },
+                    "args": [
+                      {
+                        "kind": "Name",
+                        "name": "key",
+                        "typeArgs": null
+                      }
+                    ]
+                  },
+                  "fallback": {
+                    "kind": "Raise",
+                    "value": {
+                      "kind": "StructLit",
+                      "path": [
+                        {
+                          "name": "NotFound"
+                        }
+                      ],
+                      "typeArgs": null,
+                      "fields": [
+                        {
+                          "name": {
+                            "name": "key"
+                          },
+                          "value": {
+                            "kind": "Call",
+                            "callee": {
+                              "kind": "Field",
+                              "obj": {
+                                "kind": "Name",
+                                "name": "key",
+                                "typeArgs": null
+                              },
+                              "name": {
+                                "name": "clone"
+                              },
+                              "typeArgs": null
+                            },
+                            "args": []
+                          }
+                        }
+                      ],
+                      "base": null
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "save"
+          },
+          "generics": [],
+          "self": "inout",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "key"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            },
+            {
+              "mode": "read",
+              "name": {
+                "name": "value"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "str"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": null,
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "Assign",
+                "op": "=",
+                "target": {
+                  "kind": "Index",
+                  "obj": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "self",
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "data"
+                    },
+                    "typeArgs": null
+                  },
+                  "index": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "key",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "clone"
+                      },
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                },
+                "value": {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "value",
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "clone"
+                    },
+                    "typeArgs": null
+                  },
+                  "args": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "installs"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "Console"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "Let",
+            "mutable": true,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "store"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StructLit",
+              "path": [
+                {
+                  "name": "MemStore"
+                }
+              ],
+              "typeArgs": null,
+              "fields": [
+                {
+                  "name": {
+                    "name": "data"
+                  },
+                  "value": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "Map",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "new"
+                      },
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                }
+              ],
+              "base": null
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "With",
+              "bindings": [
+                {
+                  "iface": {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Store"
+                      }
+                    ],
+                    "args": []
+                  },
+                  "handler": {
+                    "kind": "Ref",
+                    "operand": {
+                      "kind": "Name",
+                      "name": "store",
+                      "typeArgs": null
+                    }
+                  }
+                }
+              ],
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "bump",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "StrLit",
+                          "parts": [
+                            "hits"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "With",
+              "bindings": [
+                {
+                  "iface": {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Store"
+                      }
+                    ],
+                    "args": []
+                  },
+                  "handler": {
+                    "kind": "StructLit",
+                    "path": [
+                      {
+                        "name": "MemStore"
+                      }
+                    ],
+                    "typeArgs": null,
+                    "fields": [
+                      {
+                        "name": {
+                          "name": "data"
+                        },
+                        "value": {
+                          "kind": "Call",
+                          "callee": {
+                            "kind": "Field",
+                            "obj": {
+                              "kind": "Name",
+                              "name": "Map",
+                              "typeArgs": null
+                            },
+                            "name": {
+                              "name": "new"
+                            },
+                            "typeArgs": null
+                          },
+                          "args": []
+                        }
+                      }
+                    ],
+                    "base": null
+                  }
+                }
+              ],
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "bump",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "StrLit",
+                          "parts": [
+                            "x"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "With",
+              "bindings": [
+                {
+                  "iface": {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Store"
+                      }
+                    ],
+                    "args": []
+                  },
+                  "handler": {
+                    "kind": "Ref",
+                    "operand": {
+                      "kind": "Name",
+                      "name": "store",
+                      "typeArgs": null
+                    }
+                  }
+                },
+                {
+                  "iface": {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Clock"
+                      }
+                    ],
+                    "args": []
+                  },
+                  "handler": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "FakeClock",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "new"
+                      },
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                },
+                {
+                  "iface": {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Console"
+                      }
+                    ],
+                    "args": []
+                  },
+                  "handler": {
+                    "kind": "Ref",
+                    "operand": {
+                      "kind": "Name",
+                      "name": "buffer",
+                      "typeArgs": null
+                    }
+                  }
+                }
+              ],
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "bump",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "StrLit",
+                          "parts": [
+                            "y"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "v"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "With",
+              "bindings": [
+                {
+                  "iface": {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "Store"
+                      }
+                    ],
+                    "args": []
+                  },
+                  "handler": {
+                    "kind": "Ref",
+                    "operand": {
+                      "kind": "Name",
+                      "name": "store",
+                      "typeArgs": null
+                    }
+                  }
+                }
+              ],
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "bump",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "StrLit",
+                          "parts": [
+                            "z"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "else": null
+          }
+        ]
+      }
+    }
+  ]
+}

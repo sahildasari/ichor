@@ -1,0 +1,19 @@
+fn f() {
+    let ints = (42, 1_000, 0xff, 0b1010, 0o17, 0xDEAD_beef)
+    let floats = (1.0, 2.5e-3, 1e10, 3.0E+5, 1_0.5)
+    let chars = ('a', '\n', '\'', '\\', '\u{1F600}', '\t', '\0', '"')
+    let strings = ("plain", "esc \n \t \r \0 \\ \" \{ \} \u{41}", r"raw \n {x}", "")
+    let interp = "hi {name}, you are {age + 1} and {f("nested {inner}")} {s.len()} {P { x: 1 }.x}"
+    let multi = "line one
+line two"
+    let bools = (true, false)
+    let unit = ()
+    let one_tuple = (1,)
+    let list = [1, 2, 3]
+    let empty: List<i64> = []
+    let nested = [[1, 2], [3]]
+    let trailing = [
+        1,
+        2,
+    ]
+}

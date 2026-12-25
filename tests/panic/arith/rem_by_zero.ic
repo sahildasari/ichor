@@ -1,0 +1,6 @@
+//! panic: division by zero
+fn zero() -> u8 { 0 }
+fn main() {
+    let a: u8 = 10
+    println(a % zero())
+}

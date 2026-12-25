@@ -1,0 +1,830 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "nothing"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": []
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": true,
+      "name": {
+        "name": "area"
+      },
+      "generics": [],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "s"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "Shape"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "f64"
+          }
+        ],
+        "args": []
+      },
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "FloatLit",
+              "value": 0,
+              "text": "0.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "modes"
+      },
+      "generics": [],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "a"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "i64"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "mode": "inout",
+          "name": {
+            "name": "b"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "mode": "own",
+          "name": {
+            "name": "c"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "List"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "i64"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          }
+        }
+      ],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": []
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "first_of"
+      },
+      "generics": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": []
+        }
+      ],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "xs"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "List"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "T"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TOption",
+        "inner": {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "T"
+            }
+          ],
+          "args": []
+        }
+      },
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "xs",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "first"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "bounded"
+      },
+      "generics": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Ord"
+                }
+              ],
+              "args": []
+            },
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Show"
+                }
+              ],
+              "args": []
+            }
+          ]
+        },
+        {
+          "name": {
+            "name": "U"
+          },
+          "bounds": []
+        }
+      ],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "a"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "mode": "read",
+          "name": {
+            "name": "b"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "U"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "T"
+          }
+        ],
+        "args": []
+      },
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Name",
+              "name": "a",
+              "typeArgs": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "fallible"
+      },
+      "generics": [],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "s"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "u64"
+          }
+        ],
+        "args": []
+      },
+      "errors": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "ParseError"
+            }
+          ],
+          "args": []
+        },
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "TooBig"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "IntLit",
+              "value": "0",
+              "text": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "unit_fallible"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "IoError"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": []
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "capable"
+      },
+      "generics": [],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "key"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "i64"
+          }
+        ],
+        "args": []
+      },
+      "errors": [],
+      "uses": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "Store"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "IntLit",
+              "value": "0",
+              "text": "0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "everything"
+      },
+      "generics": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": []
+        }
+      ],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "x"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "T"
+          }
+        ],
+        "args": []
+      },
+      "errors": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "E1"
+            }
+          ],
+          "args": []
+        },
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "E2"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "uses": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "A"
+            }
+          ],
+          "args": []
+        },
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "B"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "where": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Show"
+                }
+              ],
+              "args": []
+            },
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Eq"
+                }
+              ],
+              "args": []
+            }
+          ]
+        }
+      ],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Name",
+              "name": "x",
+              "typeArgs": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "takes_fn"
+      },
+      "generics": [],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "f"
+          },
+          "type": {
+            "kind": "TFn",
+            "params": [
+              {
+                "mode": "read",
+                "type": {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "i64"
+                    }
+                  ],
+                  "args": []
+                }
+              }
+            ],
+            "ret": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "i64"
+                }
+              ],
+              "args": []
+            },
+            "errors": [],
+            "uses": []
+          }
+        },
+        {
+          "mode": "own",
+          "name": {
+            "name": "g"
+          },
+          "type": {
+            "kind": "TFn",
+            "params": [],
+            "ret": null,
+            "errors": [],
+            "uses": []
+          }
+        },
+        {
+          "mode": "read",
+          "name": {
+            "name": "h"
+          },
+          "type": {
+            "kind": "TFn",
+            "params": [
+              {
+                "mode": "read",
+                "type": {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "str"
+                    }
+                  ],
+                  "args": []
+                }
+              }
+            ],
+            "ret": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "i64"
+                }
+              ],
+              "args": []
+            },
+            "errors": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "ParseError"
+                  }
+                ],
+                "args": []
+              }
+            ],
+            "uses": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TFn",
+        "params": [
+          {
+            "mode": "read",
+            "type": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "i64"
+                }
+              ],
+              "args": []
+            }
+          }
+        ],
+        "ret": {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "i64"
+            }
+          ],
+          "args": []
+        },
+        "errors": [],
+        "uses": []
+      },
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Name",
+              "name": "f",
+              "typeArgs": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "long_signature"
+      },
+      "generics": [],
+      "self": null,
+      "params": [
+        {
+          "mode": "read",
+          "name": {
+            "name": "a"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "i64"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "mode": "read",
+          "name": {
+            "name": "b"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "i64"
+              }
+            ],
+            "args": []
+          }
+        }
+      ],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "i64"
+          }
+        ],
+        "args": []
+      },
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Name",
+                "name": "a",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "b",
+                "typeArgs": null
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

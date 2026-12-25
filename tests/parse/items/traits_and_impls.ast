@@ -1,0 +1,1221 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Trait",
+      "pub": false,
+      "name": {
+        "name": "Shape"
+      },
+      "generics": [],
+      "supers": [],
+      "items": [
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "area"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "f64"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "describe"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "StrLit",
+                  "parts": [
+                    "shape with area ",
+                    {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Field",
+                        "obj": {
+                          "kind": "Name",
+                          "name": "self",
+                          "typeArgs": null
+                        },
+                        "name": {
+                          "name": "area"
+                        },
+                        "typeArgs": null
+                      },
+                      "args": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "scale"
+          },
+          "generics": [],
+          "self": "inout",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "k"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "f64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": null,
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "consume"
+          },
+          "generics": [],
+          "self": "own",
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "f64"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "unit"
+          },
+          "generics": [],
+          "self": null,
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "Self"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        }
+      ]
+    },
+    {
+      "kind": "Trait",
+      "pub": false,
+      "name": {
+        "name": "Container"
+      },
+      "generics": [],
+      "supers": [],
+      "items": [
+        {
+          "kind": "AssocType",
+          "name": {
+            "name": "Item"
+          },
+          "type": null
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "get"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "i"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "u64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": {
+            "kind": "TOption",
+            "inner": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Self"
+                },
+                {
+                  "name": "Item"
+                }
+              ],
+              "args": []
+            }
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "map"
+          },
+          "generics": [
+            {
+              "name": {
+                "name": "U"
+              },
+              "bounds": []
+            }
+          ],
+          "self": "read",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "f"
+              },
+              "type": {
+                "kind": "TFn",
+                "params": [
+                  {
+                    "mode": "read",
+                    "type": {
+                      "kind": "TName",
+                      "path": [
+                        {
+                          "name": "Self"
+                        },
+                        {
+                          "name": "Item"
+                        }
+                      ],
+                      "args": []
+                    }
+                  }
+                ],
+                "ret": {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "U"
+                    }
+                  ],
+                  "args": []
+                },
+                "errors": [],
+                "uses": []
+              }
+            }
+          ],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "List"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "U"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        }
+      ]
+    },
+    {
+      "kind": "Trait",
+      "pub": false,
+      "name": {
+        "name": "Ordered"
+      },
+      "generics": [],
+      "supers": [
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "Eq"
+            }
+          ],
+          "args": []
+        },
+        {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "Show"
+            }
+          ],
+          "args": []
+        }
+      ],
+      "items": [
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "before"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "other"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "Self"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "bool"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": null
+        }
+      ]
+    },
+    {
+      "kind": "Impl",
+      "generics": [],
+      "trait": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Shape"
+          }
+        ],
+        "args": []
+      },
+      "target": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Circle"
+          }
+        ],
+        "args": []
+      },
+      "items": [
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "area"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "f64"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "Binary",
+                  "op": "*",
+                  "lhs": {
+                    "kind": "Binary",
+                    "op": "*",
+                    "lhs": {
+                      "kind": "FloatLit",
+                      "value": 3.14159,
+                      "text": "3.14159"
+                    },
+                    "rhs": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "self",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "r"
+                      },
+                      "typeArgs": null
+                    }
+                  },
+                  "rhs": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "self",
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "r"
+                    },
+                    "typeArgs": null
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "scale"
+          },
+          "generics": [],
+          "self": "inout",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "k"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "f64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": null,
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "Assign",
+                "op": "*=",
+                "target": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "self",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "r"
+                  },
+                  "typeArgs": null
+                },
+                "value": {
+                  "kind": "Name",
+                  "name": "k",
+                  "typeArgs": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "consume"
+          },
+          "generics": [],
+          "self": "own",
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "f64"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "self",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "r"
+                  },
+                  "typeArgs": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "unit"
+          },
+          "generics": [],
+          "self": null,
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "Self"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "StructLit",
+                  "path": [
+                    {
+                      "name": "Circle"
+                    }
+                  ],
+                  "typeArgs": null,
+                  "fields": [
+                    {
+                      "name": {
+                        "name": "r"
+                      },
+                      "value": {
+                        "kind": "FloatLit",
+                        "value": 1,
+                        "text": "1.0"
+                      }
+                    }
+                  ],
+                  "base": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "Impl",
+      "generics": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": []
+        }
+      ],
+      "trait": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Container"
+          }
+        ],
+        "args": []
+      },
+      "target": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Stack"
+          }
+        ],
+        "args": [
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          }
+        ]
+      },
+      "items": [
+        {
+          "kind": "AssocType",
+          "name": {
+            "name": "Item"
+          },
+          "type": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "get"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "i"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "u64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": {
+            "kind": "TOption",
+            "inner": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "T"
+                }
+              ],
+              "args": []
+            }
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "self",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "items"
+                      },
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "get"
+                    },
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "Name",
+                      "name": "i",
+                      "typeArgs": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "map"
+          },
+          "generics": [
+            {
+              "name": {
+                "name": "U"
+              },
+              "bounds": []
+            }
+          ],
+          "self": "read",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "f"
+              },
+              "type": {
+                "kind": "TFn",
+                "params": [
+                  {
+                    "mode": "read",
+                    "type": {
+                      "kind": "TName",
+                      "path": [
+                        {
+                          "name": "T"
+                        }
+                      ],
+                      "args": []
+                    }
+                  }
+                ],
+                "ret": {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "U"
+                    }
+                  ],
+                  "args": []
+                },
+                "errors": [],
+                "uses": []
+              }
+            }
+          ],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "List"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "U"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "self",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "items"
+                      },
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "map"
+                    },
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "Name",
+                      "name": "f",
+                      "typeArgs": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "Impl",
+      "generics": [
+        {
+          "name": {
+            "name": "T"
+          },
+          "bounds": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Show"
+                }
+              ],
+              "args": []
+            }
+          ]
+        }
+      ],
+      "trait": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Show"
+          }
+        ],
+        "args": []
+      },
+      "target": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Pair"
+          }
+        ],
+        "args": [
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          },
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "T"
+              }
+            ],
+            "args": []
+          }
+        ]
+      },
+      "items": [
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "show"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "str"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "StrLit",
+                  "parts": [
+                    "(",
+                    {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "self",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "a"
+                      },
+                      "typeArgs": null
+                    },
+                    ", ",
+                    {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "self",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "b"
+                      },
+                      "typeArgs": null
+                    },
+                    ")"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "kind": "Impl",
+      "generics": [],
+      "trait": null,
+      "target": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "Point"
+          }
+        ],
+        "args": []
+      },
+      "items": [
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "origin"
+          },
+          "generics": [],
+          "self": null,
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "Point"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "StructLit",
+                  "path": [
+                    {
+                      "name": "Point"
+                    }
+                  ],
+                  "typeArgs": null,
+                  "fields": [
+                    {
+                      "name": {
+                        "name": "x"
+                      },
+                      "value": {
+                        "kind": "FloatLit",
+                        "value": 0,
+                        "text": "0.0"
+                      }
+                    },
+                    {
+                      "name": {
+                        "name": "y"
+                      },
+                      "value": {
+                        "kind": "FloatLit",
+                        "value": 0,
+                        "text": "0.0"
+                      }
+                    }
+                  ],
+                  "base": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": true,
+          "name": {
+            "name": "norm"
+          },
+          "generics": [],
+          "self": "read",
+          "params": [],
+          "ret": {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "f64"
+              }
+            ],
+            "args": []
+          },
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "ExprStmt",
+                "expr": {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Binary",
+                      "op": "+",
+                      "lhs": {
+                        "kind": "Binary",
+                        "op": "*",
+                        "lhs": {
+                          "kind": "Field",
+                          "obj": {
+                            "kind": "Name",
+                            "name": "self",
+                            "typeArgs": null
+                          },
+                          "name": {
+                            "name": "x"
+                          },
+                          "typeArgs": null
+                        },
+                        "rhs": {
+                          "kind": "Field",
+                          "obj": {
+                            "kind": "Name",
+                            "name": "self",
+                            "typeArgs": null
+                          },
+                          "name": {
+                            "name": "x"
+                          },
+                          "typeArgs": null
+                        }
+                      },
+                      "rhs": {
+                        "kind": "Binary",
+                        "op": "*",
+                        "lhs": {
+                          "kind": "Field",
+                          "obj": {
+                            "kind": "Name",
+                            "name": "self",
+                            "typeArgs": null
+                          },
+                          "name": {
+                            "name": "y"
+                          },
+                          "typeArgs": null
+                        },
+                        "rhs": {
+                          "kind": "Field",
+                          "obj": {
+                            "kind": "Name",
+                            "name": "self",
+                            "typeArgs": null
+                          },
+                          "name": {
+                            "name": "y"
+                          },
+                          "typeArgs": null
+                        }
+                      }
+                    },
+                    "name": {
+                      "name": "sqrt"
+                    },
+                    "typeArgs": null
+                  },
+                  "args": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "Fn",
+          "pub": false,
+          "name": {
+            "name": "shift"
+          },
+          "generics": [],
+          "self": "inout",
+          "params": [
+            {
+              "mode": "read",
+              "name": {
+                "name": "dx"
+              },
+              "type": {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "f64"
+                  }
+                ],
+                "args": []
+              }
+            }
+          ],
+          "ret": null,
+          "errors": [],
+          "uses": [],
+          "where": [],
+          "body": {
+            "kind": "Block",
+            "stmts": [
+              {
+                "kind": "Assign",
+                "op": "+=",
+                "target": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "self",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "x"
+                  },
+                  "typeArgs": null
+                },
+                "value": {
+                  "kind": "Name",
+                  "name": "dx",
+                  "typeArgs": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

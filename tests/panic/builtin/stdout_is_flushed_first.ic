@@ -1,0 +1,5 @@
+//! panic: after output
+fn main() {
+    println("printed before the panic")
+    panic("after output")
+}

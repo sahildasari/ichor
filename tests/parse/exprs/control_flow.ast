@@ -1,0 +1,1318 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "f"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "i64"
+          }
+        ],
+        "args": []
+      },
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "If",
+              "letPat": null,
+              "cond": {
+                "kind": "Name",
+                "name": "a",
+                "typeArgs": null
+              },
+              "then": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "IntLit",
+                      "value": "1",
+                      "text": "1"
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "IntLit",
+                      "value": "2",
+                      "text": "2"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "If",
+              "letPat": null,
+              "cond": {
+                "kind": "Name",
+                "name": "a",
+                "typeArgs": null
+              },
+              "then": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "IntLit",
+                      "value": "1",
+                      "text": "1"
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "If",
+                "letPat": null,
+                "cond": {
+                  "kind": "Name",
+                  "name": "b",
+                  "typeArgs": null
+                },
+                "then": {
+                  "kind": "Block",
+                  "stmts": [
+                    {
+                      "kind": "ExprStmt",
+                      "expr": {
+                        "kind": "IntLit",
+                        "value": "2",
+                        "text": "2"
+                      }
+                    }
+                  ]
+                },
+                "else": {
+                  "kind": "Block",
+                  "stmts": [
+                    {
+                      "kind": "ExprStmt",
+                      "expr": {
+                        "kind": "IntLit",
+                        "value": "3",
+                        "text": "3"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "If",
+              "letPat": {
+                "kind": "PVariant",
+                "path": [
+                  {
+                    "name": "Some"
+                  }
+                ],
+                "args": [
+                  {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "x"
+                    }
+                  }
+                ]
+              },
+              "cond": {
+                "kind": "Name",
+                "name": "e",
+                "typeArgs": null
+              },
+              "then": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Name",
+                      "name": "x",
+                      "typeArgs": null
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "IntLit",
+                      "value": "0",
+                      "text": "0"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "If",
+              "letPat": {
+                "kind": "PVariant",
+                "path": [
+                  {
+                    "name": "Some"
+                  }
+                ],
+                "args": [
+                  {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "x"
+                    }
+                  }
+                ]
+              },
+              "cond": {
+                "kind": "Name",
+                "name": "e",
+                "typeArgs": null
+              },
+              "then": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Name",
+                      "name": "x",
+                      "typeArgs": null
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "If",
+                "letPat": {
+                  "kind": "PName",
+                  "path": [
+                    {
+                      "name": "None"
+                    }
+                  ]
+                },
+                "cond": {
+                  "kind": "Name",
+                  "name": "f",
+                  "typeArgs": null
+                },
+                "then": {
+                  "kind": "Block",
+                  "stmts": [
+                    {
+                      "kind": "ExprStmt",
+                      "expr": {
+                        "kind": "IntLit",
+                        "value": "1",
+                        "text": "1"
+                      }
+                    }
+                  ]
+                },
+                "else": {
+                  "kind": "Block",
+                  "stmts": [
+                    {
+                      "kind": "ExprStmt",
+                      "expr": {
+                        "kind": "IntLit",
+                        "value": "2",
+                        "text": "2"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "While",
+              "letPat": null,
+              "cond": {
+                "kind": "Name",
+                "name": "cond",
+                "typeArgs": null
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "step",
+                        "typeArgs": null
+                      },
+                      "args": []
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "While",
+              "letPat": {
+                "kind": "PVariant",
+                "path": [
+                  {
+                    "name": "Some"
+                  }
+                ],
+                "args": [
+                  {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "x"
+                    }
+                  }
+                ]
+              },
+              "cond": {
+                "kind": "Call",
+                "callee": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "stack",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "pop"
+                  },
+                  "typeArgs": null
+                },
+                "args": []
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "use_it",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "x",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Loop",
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "If",
+                      "letPat": null,
+                      "cond": {
+                        "kind": "Name",
+                        "name": "done",
+                        "typeArgs": null
+                      },
+                      "then": {
+                        "kind": "Block",
+                        "stmts": [
+                          {
+                            "kind": "ExprStmt",
+                            "expr": {
+                              "kind": "Break",
+                              "value": null
+                            }
+                          }
+                        ]
+                      },
+                      "else": null
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "v"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Loop",
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Break",
+                      "value": {
+                        "kind": "IntLit",
+                        "value": "5",
+                        "text": "5"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PBind",
+                "name": {
+                  "name": "i"
+                }
+              },
+              "iter": {
+                "kind": "Range",
+                "lo": {
+                  "kind": "IntLit",
+                  "value": "0",
+                  "text": "0"
+                },
+                "hi": {
+                  "kind": "Name",
+                  "name": "n",
+                  "typeArgs": null
+                },
+                "inclusive": false
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "g",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "i",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PBind",
+                "name": {
+                  "name": "i"
+                }
+              },
+              "iter": {
+                "kind": "Range",
+                "lo": {
+                  "kind": "IntLit",
+                  "value": "0",
+                  "text": "0"
+                },
+                "hi": {
+                  "kind": "Name",
+                  "name": "n",
+                  "typeArgs": null
+                },
+                "inclusive": true
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "g",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "i",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PBind",
+                "name": {
+                  "name": "x"
+                }
+              },
+              "iter": {
+                "kind": "Name",
+                "name": "xs",
+                "typeArgs": null
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "g",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "x",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PTuple",
+                "elems": [
+                  {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "k"
+                    }
+                  },
+                  {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "v"
+                    }
+                  }
+                ]
+              },
+              "iter": {
+                "kind": "Name",
+                "name": "map",
+                "typeArgs": null
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "h",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "k",
+                          "typeArgs": null
+                        },
+                        {
+                          "kind": "Name",
+                          "name": "v",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PBind",
+                "name": {
+                  "name": "c"
+                }
+              },
+              "iter": {
+                "kind": "Call",
+                "callee": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "s",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "chars"
+                  },
+                  "typeArgs": null
+                },
+                "args": []
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "put",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "c",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PTuple",
+                "elems": [
+                  {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "i"
+                    }
+                  },
+                  {
+                    "kind": "PBind",
+                    "name": {
+                      "name": "x"
+                    }
+                  }
+                ]
+              },
+              "iter": {
+                "kind": "Call",
+                "callee": {
+                  "kind": "Field",
+                  "obj": {
+                    "kind": "Name",
+                    "name": "xs",
+                    "typeArgs": null
+                  },
+                  "name": {
+                    "name": "enumerate"
+                  },
+                  "typeArgs": null
+                },
+                "args": []
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "g",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "i",
+                          "typeArgs": null
+                        },
+                        {
+                          "kind": "Name",
+                          "name": "x",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PBind",
+                "name": {
+                  "name": "x"
+                }
+              },
+              "iter": {
+                "kind": "Ref",
+                "operand": {
+                  "kind": "Name",
+                  "name": "xs",
+                  "typeArgs": null
+                }
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "Assign",
+                    "op": "+=",
+                    "target": {
+                      "kind": "Name",
+                      "name": "x",
+                      "typeArgs": null
+                    },
+                    "value": {
+                      "kind": "IntLit",
+                      "value": "1",
+                      "text": "1"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PStruct",
+                "path": [
+                  {
+                    "name": "Point"
+                  }
+                ],
+                "fields": [
+                  {
+                    "name": {
+                      "name": "x"
+                    },
+                    "pat": null
+                  },
+                  {
+                    "name": {
+                      "name": "y"
+                    },
+                    "pat": null
+                  }
+                ],
+                "rest": false
+              },
+              "iter": {
+                "kind": "Name",
+                "name": "points",
+                "typeArgs": null
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "g",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "x",
+                          "typeArgs": null
+                        },
+                        {
+                          "kind": "Name",
+                          "name": "y",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Match",
+              "scrut": {
+                "kind": "Name",
+                "name": "x",
+                "typeArgs": null
+              },
+              "arms": [
+                {
+                  "pat": {
+                    "kind": "PLit",
+                    "value": {
+                      "kind": "IntLit",
+                      "value": "0",
+                      "text": "0"
+                    }
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Name",
+                      "name": "a",
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PWild"
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Name",
+                      "name": "b",
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Match",
+              "scrut": {
+                "kind": "Ref",
+                "operand": {
+                  "kind": "Name",
+                  "name": "place",
+                  "typeArgs": null
+                }
+              },
+              "arms": [
+                {
+                  "pat": {
+                    "kind": "PVariant",
+                    "path": [
+                      {
+                        "name": "Some"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "PBind",
+                        "name": {
+                          "name": "v"
+                        }
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "Block",
+                    "stmts": [
+                      {
+                        "kind": "Assign",
+                        "op": "+=",
+                        "target": {
+                          "kind": "Name",
+                          "name": "v",
+                          "typeArgs": null
+                        },
+                        "value": {
+                          "kind": "IntLit",
+                          "value": "1",
+                          "text": "1"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PName",
+                    "path": [
+                      {
+                        "name": "None"
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "Block",
+                    "stmts": []
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "y"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Match",
+              "scrut": {
+                "kind": "Name",
+                "name": "p",
+                "typeArgs": null
+              },
+              "arms": [
+                {
+                  "pat": {
+                    "kind": "PTuple",
+                    "elems": [
+                      {
+                        "kind": "PLit",
+                        "value": {
+                          "kind": "IntLit",
+                          "value": "0",
+                          "text": "0"
+                        }
+                      },
+                      {
+                        "kind": "PWild"
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "1",
+                    "text": "1"
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PTuple",
+                    "elems": [
+                      {
+                        "kind": "PWild"
+                      },
+                      {
+                        "kind": "PLit",
+                        "value": {
+                          "kind": "IntLit",
+                          "value": "0",
+                          "text": "0"
+                        }
+                      }
+                    ]
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "Block",
+                    "stmts": [
+                      {
+                        "kind": "ExprStmt",
+                        "expr": {
+                          "kind": "IntLit",
+                          "value": "2",
+                          "text": "2"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "pat": {
+                    "kind": "PWild"
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "3",
+                    "text": "3"
+                  }
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Defer",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Name",
+                "name": "cleanup",
+                "typeArgs": null
+              },
+              "args": []
+            }
+          },
+          {
+            "kind": "Defer",
+            "expr": {
+              "kind": "Block",
+              "stmts": [
+                {
+                  "kind": "ExprStmt",
+                  "expr": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Name",
+                      "name": "a",
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                },
+                {
+                  "kind": "ExprStmt",
+                  "expr": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Name",
+                      "name": "b",
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "Defer",
+            "expr": {
+              "kind": "Block",
+              "stmts": [
+                {
+                  "kind": "Assign",
+                  "op": "+=",
+                  "target": {
+                    "kind": "Name",
+                    "name": "count",
+                    "typeArgs": null
+                  },
+                  "value": {
+                    "kind": "IntLit",
+                    "value": "1",
+                    "text": "1"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Return",
+              "value": {
+                "kind": "IntLit",
+                "value": "5",
+                "text": "5"
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Return",
+              "value": null
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Continue"
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Break",
+              "value": null
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Block",
+              "stmts": [
+                {
+                  "kind": "ExprStmt",
+                  "expr": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Name",
+                      "name": "nested_block",
+                      "typeArgs": null
+                    },
+                    "args": []
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "If",
+              "letPat": null,
+              "cond": {
+                "kind": "Binary",
+                "op": "==",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "x",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "MAX",
+                  "typeArgs": null
+                }
+              },
+              "then": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Name",
+                      "name": "y",
+                      "typeArgs": null
+                    }
+                  }
+                ]
+              },
+              "else": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Name",
+                      "name": "z",
+                      "typeArgs": null
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "For",
+              "pat": {
+                "kind": "PBind",
+                "name": {
+                  "name": "i"
+                }
+              },
+              "iter": {
+                "kind": "Range",
+                "lo": {
+                  "kind": "IntLit",
+                  "value": "0",
+                  "text": "0"
+                },
+                "hi": {
+                  "kind": "Name",
+                  "name": "MAX",
+                  "typeArgs": null
+                },
+                "inclusive": false
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "ExprStmt",
+                    "expr": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "g",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "i",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "While",
+              "letPat": null,
+              "cond": {
+                "kind": "Binary",
+                "op": "<",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "n",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "LIMIT",
+                  "typeArgs": null
+                }
+              },
+              "body": {
+                "kind": "Block",
+                "stmts": [
+                  {
+                    "kind": "Assign",
+                    "op": "+=",
+                    "target": {
+                      "kind": "Name",
+                      "name": "n",
+                      "typeArgs": null
+                    },
+                    "value": {
+                      "kind": "IntLit",
+                      "value": "1",
+                      "text": "1"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Match",
+              "scrut": {
+                "kind": "Name",
+                "name": "KIND",
+                "typeArgs": null
+              },
+              "arms": [
+                {
+                  "pat": {
+                    "kind": "PWild"
+                  },
+                  "guard": null,
+                  "body": {
+                    "kind": "IntLit",
+                    "value": "0",
+                    "text": "0"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

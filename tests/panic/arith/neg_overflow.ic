@@ -1,0 +1,5 @@
+//! panic: integer overflow
+fn main() {
+    let a = i8.MIN
+    println(-a)
+}

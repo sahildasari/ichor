@@ -1,0 +1,8 @@
+const A = 1 + 2 * 3
+const B = -a.b + c
+const C = a || b && c == d
+const D = a | b ^ c & d << 1 + 2
+const E = x else y + 1
+const F = !a == b
+const G = a - b - c
+const H = lo..hi + 1

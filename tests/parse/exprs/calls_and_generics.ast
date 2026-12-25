@@ -1,0 +1,1002 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Fn",
+      "pub": false,
+      "name": {
+        "name": "f"
+      },
+      "generics": [],
+      "self": null,
+      "params": [],
+      "ret": null,
+      "errors": [],
+      "uses": [],
+      "where": [],
+      "body": {
+        "kind": "Block",
+        "stmts": [
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Name",
+                "name": "plain",
+                "typeArgs": null
+              },
+              "args": [
+                {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                },
+                {
+                  "kind": "IntLit",
+                  "value": "2",
+                  "text": "2"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Name",
+                "name": "swap",
+                "typeArgs": null
+              },
+              "args": [
+                {
+                  "kind": "Ref",
+                  "operand": {
+                    "kind": "Name",
+                    "name": "a",
+                    "typeArgs": null
+                  }
+                },
+                {
+                  "kind": "Ref",
+                  "operand": {
+                    "kind": "Name",
+                    "name": "b",
+                    "typeArgs": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Name",
+                "name": "bump",
+                "typeArgs": null
+              },
+              "args": [
+                {
+                  "kind": "Ref",
+                  "operand": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "p",
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "x"
+                    },
+                    "typeArgs": null
+                  }
+                },
+                {
+                  "kind": "Ref",
+                  "operand": {
+                    "kind": "Index",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "xs",
+                      "typeArgs": null
+                    },
+                    "index": {
+                      "kind": "Name",
+                      "name": "i",
+                      "typeArgs": null
+                    }
+                  }
+                },
+                {
+                  "kind": "Ref",
+                  "operand": {
+                    "kind": "Unary",
+                    "op": "*",
+                    "operand": {
+                      "kind": "Name",
+                      "name": "boxed",
+                      "typeArgs": null
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "obj",
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "method"
+                    },
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "IntLit",
+                      "value": "1",
+                      "text": "1"
+                    }
+                  ]
+                },
+                "name": {
+                  "name": "chain"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "Type",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "static_fn"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            }
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "a"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Name",
+                "name": "id",
+                "typeArgs": [
+                  {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "i64"
+                      }
+                    ],
+                    "args": []
+                  }
+                ]
+              },
+              "args": [
+                {
+                  "kind": "IntLit",
+                  "value": "5",
+                  "text": "5"
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "b"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "List",
+                  "typeArgs": [
+                    {
+                      "kind": "TName",
+                      "path": [
+                        {
+                          "name": "str"
+                        }
+                      ],
+                      "args": []
+                    }
+                  ]
+                },
+                "name": {
+                  "name": "new"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "c"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "Map",
+                  "typeArgs": [
+                    {
+                      "kind": "TName",
+                      "path": [
+                        {
+                          "name": "str"
+                        }
+                      ],
+                      "args": []
+                    },
+                    {
+                      "kind": "TName",
+                      "path": [
+                        {
+                          "name": "List"
+                        }
+                      ],
+                      "args": [
+                        {
+                          "kind": "TName",
+                          "path": [
+                            {
+                              "name": "i64"
+                            }
+                          ],
+                          "args": []
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "name": {
+                  "name": "new"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "d"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StructLit",
+              "path": [
+                {
+                  "name": "Pair"
+                }
+              ],
+              "typeArgs": [
+                {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "i64"
+                    }
+                  ],
+                  "args": []
+                },
+                {
+                  "kind": "TName",
+                  "path": [
+                    {
+                      "name": "str"
+                    }
+                  ],
+                  "args": []
+                }
+              ],
+              "fields": [
+                {
+                  "name": {
+                    "name": "a"
+                  },
+                  "value": {
+                    "kind": "IntLit",
+                    "value": "1",
+                    "text": "1"
+                  }
+                },
+                {
+                  "name": {
+                    "name": "b"
+                  },
+                  "value": {
+                    "kind": "StrLit",
+                    "parts": [
+                      "x"
+                    ]
+                  }
+                }
+              ],
+              "base": null
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "e"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "xs",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "map"
+                },
+                "typeArgs": [
+                  {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "str"
+                      }
+                    ],
+                    "args": []
+                  }
+                ]
+              },
+              "args": [
+                {
+                  "kind": "Name",
+                  "name": "to_text",
+                  "typeArgs": null
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "f"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Name",
+                "name": "convert",
+                "typeArgs": [
+                  {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "List"
+                      }
+                    ],
+                    "args": [
+                      {
+                        "kind": "TName",
+                        "path": [
+                          {
+                            "name": "List"
+                          }
+                        ],
+                        "args": [
+                          {
+                            "kind": "TName",
+                            "path": [
+                              {
+                                "name": "u8"
+                              }
+                            ],
+                            "args": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "args": [
+                {
+                  "kind": "Name",
+                  "name": "x",
+                  "typeArgs": null
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "g"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "<",
+              "lhs": {
+                "kind": "Name",
+                "name": "a",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "b",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "h"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "&&",
+              "lhs": {
+                "kind": "Binary",
+                "op": "<",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "a",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "b",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "Binary",
+                "op": ">",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "c",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "d",
+                  "typeArgs": null
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "i"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": ">",
+              "lhs": {
+                "kind": "Binary",
+                "op": "<",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "a",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "Name",
+                  "name": "b",
+                  "typeArgs": null
+                }
+              },
+              "rhs": {
+                "kind": "Name",
+                "name": "c",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "j"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "<",
+              "lhs": {
+                "kind": "Name",
+                "name": "x",
+                "typeArgs": null
+              },
+              "rhs": {
+                "kind": "Binary",
+                "op": "+",
+                "lhs": {
+                  "kind": "Name",
+                  "name": "y",
+                  "typeArgs": null
+                },
+                "rhs": {
+                  "kind": "IntLit",
+                  "value": "1",
+                  "text": "1"
+                }
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "k"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Binary",
+              "op": "+",
+              "lhs": {
+                "kind": "Binary",
+                "op": "+",
+                "lhs": {
+                  "kind": "Binary",
+                  "op": "+",
+                  "lhs": {
+                    "kind": "Binary",
+                    "op": "+",
+                    "lhs": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Name",
+                        "name": "i64",
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "x",
+                          "typeArgs": null
+                        }
+                      ]
+                    },
+                    "rhs": {
+                      "kind": "Call",
+                      "callee": {
+                        "kind": "Field",
+                        "obj": {
+                          "kind": "Name",
+                          "name": "u8",
+                          "typeArgs": null
+                        },
+                        "name": {
+                          "name": "wrap"
+                        },
+                        "typeArgs": null
+                      },
+                      "args": [
+                        {
+                          "kind": "Name",
+                          "name": "y",
+                          "typeArgs": null
+                        }
+                      ]
+                    }
+                  },
+                  "rhs": {
+                    "kind": "Call",
+                    "callee": {
+                      "kind": "Field",
+                      "obj": {
+                        "kind": "Name",
+                        "name": "f64",
+                        "typeArgs": null
+                      },
+                      "name": {
+                        "name": "from"
+                      },
+                      "typeArgs": null
+                    },
+                    "args": [
+                      {
+                        "kind": "Name",
+                        "name": "z",
+                        "typeArgs": null
+                      }
+                    ]
+                  }
+                },
+                "rhs": {
+                  "kind": "Call",
+                  "callee": {
+                    "kind": "Field",
+                    "obj": {
+                      "kind": "Name",
+                      "name": "i64",
+                      "typeArgs": null
+                    },
+                    "name": {
+                      "name": "try"
+                    },
+                    "typeArgs": null
+                  },
+                  "args": [
+                    {
+                      "kind": "Name",
+                      "name": "w",
+                      "typeArgs": null
+                    }
+                  ]
+                }
+              },
+              "rhs": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "T",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "MAX"
+                },
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "l"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "Shape",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "Circle"
+                },
+                "typeArgs": null
+              },
+              "args": [
+                {
+                  "kind": "FloatLit",
+                  "value": 1,
+                  "text": "1.0"
+                }
+              ]
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "m"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StructLit",
+              "path": [
+                {
+                  "name": "geo"
+                },
+                {
+                  "name": "Shape"
+                },
+                {
+                  "name": "Rect"
+                }
+              ],
+              "typeArgs": null,
+              "fields": [
+                {
+                  "name": {
+                    "name": "w"
+                  },
+                  "value": {
+                    "kind": "FloatLit",
+                    "value": 1,
+                    "text": "1.0"
+                  }
+                },
+                {
+                  "name": {
+                    "name": "h"
+                  },
+                  "value": {
+                    "kind": "FloatLit",
+                    "value": 2,
+                    "text": "2.0"
+                  }
+                }
+              ],
+              "base": null
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "n"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StructLit",
+              "path": [
+                {
+                  "name": "Self"
+                }
+              ],
+              "typeArgs": null,
+              "fields": [
+                {
+                  "name": {
+                    "name": "x"
+                  },
+                  "value": {
+                    "kind": "IntLit",
+                    "value": "1",
+                    "text": "1"
+                  }
+                }
+              ],
+              "base": null
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "o"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StructLit",
+              "path": [
+                {
+                  "name": "Point"
+                }
+              ],
+              "typeArgs": null,
+              "fields": [
+                {
+                  "name": {
+                    "name": "x"
+                  },
+                  "value": null
+                },
+                {
+                  "name": {
+                    "name": "y"
+                  },
+                  "value": null
+                }
+              ],
+              "base": null
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "p"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StructLit",
+              "path": [
+                {
+                  "name": "Point"
+                }
+              ],
+              "typeArgs": null,
+              "fields": [
+                {
+                  "name": {
+                    "name": "x"
+                  },
+                  "value": {
+                    "kind": "FloatLit",
+                    "value": 9,
+                    "text": "9.0"
+                  }
+                }
+              ],
+              "base": {
+                "kind": "Name",
+                "name": "other",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "Let",
+            "mutable": false,
+            "pat": {
+              "kind": "PBind",
+              "name": {
+                "name": "q"
+              }
+            },
+            "type": null,
+            "init": {
+              "kind": "StructLit",
+              "path": [
+                {
+                  "name": "Point"
+                }
+              ],
+              "typeArgs": null,
+              "fields": [],
+              "base": {
+                "kind": "Name",
+                "name": "other",
+                "typeArgs": null
+              }
+            },
+            "else": null
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "xs",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "first"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            }
+          },
+          {
+            "kind": "ExprStmt",
+            "expr": {
+              "kind": "Call",
+              "callee": {
+                "kind": "Field",
+                "obj": {
+                  "kind": "Name",
+                  "name": "it",
+                  "typeArgs": null
+                },
+                "name": {
+                  "name": "gather"
+                },
+                "typeArgs": null
+              },
+              "args": []
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

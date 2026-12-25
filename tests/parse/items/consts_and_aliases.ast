@@ -1,0 +1,402 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Const",
+      "pub": false,
+      "name": {
+        "name": "MAX_ROWS"
+      },
+      "type": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "u64"
+          }
+        ],
+        "args": []
+      },
+      "value": {
+        "kind": "IntLit",
+        "value": "25",
+        "text": "25"
+      }
+    },
+    {
+      "kind": "Const",
+      "pub": true,
+      "name": {
+        "name": "NAME"
+      },
+      "type": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "str"
+          }
+        ],
+        "args": []
+      },
+      "value": {
+        "kind": "StrLit",
+        "parts": [
+          "x"
+        ]
+      }
+    },
+    {
+      "kind": "Const",
+      "pub": false,
+      "name": {
+        "name": "INFERRED"
+      },
+      "type": null,
+      "value": {
+        "kind": "Binary",
+        "op": "+",
+        "lhs": {
+          "kind": "IntLit",
+          "value": "1",
+          "text": "1"
+        },
+        "rhs": {
+          "kind": "Binary",
+          "op": "*",
+          "lhs": {
+            "kind": "IntLit",
+            "value": "2",
+            "text": "2"
+          },
+          "rhs": {
+            "kind": "IntLit",
+            "value": "3",
+            "text": "3"
+          }
+        }
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": false,
+      "name": {
+        "name": "Grid"
+      },
+      "generics": [],
+      "type": {
+        "kind": "TName",
+        "path": [
+          {
+            "name": "List"
+          }
+        ],
+        "args": [
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "List"
+              }
+            ],
+            "args": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "i64"
+                  }
+                ],
+                "args": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": true,
+      "name": {
+        "name": "Pair"
+      },
+      "generics": [
+        {
+          "name": {
+            "name": "A"
+          },
+          "bounds": []
+        },
+        {
+          "name": {
+            "name": "B"
+          },
+          "bounds": []
+        }
+      ],
+      "type": {
+        "kind": "TTuple",
+        "elems": [
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "A"
+              }
+            ],
+            "args": []
+          },
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "B"
+              }
+            ],
+            "args": []
+          }
+        ]
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": false,
+      "name": {
+        "name": "Callback"
+      },
+      "generics": [],
+      "type": {
+        "kind": "TFn",
+        "params": [
+          {
+            "mode": "read",
+            "type": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "i64"
+                }
+              ],
+              "args": []
+            }
+          },
+          {
+            "mode": "read",
+            "type": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "str"
+                }
+              ],
+              "args": []
+            }
+          }
+        ],
+        "ret": {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "bool"
+            }
+          ],
+          "args": []
+        },
+        "errors": [],
+        "uses": []
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": false,
+      "name": {
+        "name": "Fallible"
+      },
+      "generics": [],
+      "type": {
+        "kind": "TFn",
+        "params": [
+          {
+            "mode": "read",
+            "type": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "str"
+                }
+              ],
+              "args": []
+            }
+          }
+        ],
+        "ret": {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "i64"
+            }
+          ],
+          "args": []
+        },
+        "errors": [
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "ParseError"
+              }
+            ],
+            "args": []
+          }
+        ],
+        "uses": [
+          {
+            "kind": "TName",
+            "path": [
+              {
+                "name": "Console"
+              }
+            ],
+            "args": []
+          }
+        ]
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": false,
+      "name": {
+        "name": "Handler"
+      },
+      "generics": [],
+      "type": {
+        "kind": "TFn",
+        "params": [
+          {
+            "mode": "inout",
+            "type": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Config"
+                }
+              ],
+              "args": []
+            }
+          },
+          {
+            "mode": "own",
+            "type": {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "Request"
+                }
+              ],
+              "args": []
+            }
+          }
+        ],
+        "ret": null,
+        "errors": [],
+        "uses": []
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": false,
+      "name": {
+        "name": "Maybe"
+      },
+      "generics": [],
+      "type": {
+        "kind": "TOption",
+        "inner": {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "i64"
+            }
+          ],
+          "args": []
+        }
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": false,
+      "name": {
+        "name": "Nested"
+      },
+      "generics": [],
+      "type": {
+        "kind": "TOption",
+        "inner": {
+          "kind": "TName",
+          "path": [
+            {
+              "name": "Map"
+            }
+          ],
+          "args": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "str"
+                }
+              ],
+              "args": []
+            },
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "List"
+                }
+              ],
+              "args": [
+                {
+                  "kind": "TTuple",
+                  "elems": [
+                    {
+                      "kind": "TName",
+                      "path": [
+                        {
+                          "name": "i64"
+                        }
+                      ],
+                      "args": []
+                    },
+                    {
+                      "kind": "TOption",
+                      "inner": {
+                        "kind": "TName",
+                        "path": [
+                          {
+                            "name": "bool"
+                          }
+                        ],
+                        "args": []
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "TypeAlias",
+      "pub": false,
+      "name": {
+        "name": "Unit"
+      },
+      "generics": [],
+      "type": {
+        "kind": "TTuple",
+        "elems": []
+      }
+    }
+  ]
+}

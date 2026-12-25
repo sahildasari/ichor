@@ -1,0 +1,26 @@
+struct Point { x: f64, y: f64 } deriving Eq, Show, Copy
+pub struct Person {
+    name: str
+    age: u32,
+    tags: List<str>
+}
+struct Closed
+struct Marker deriving Eq
+struct Empty {}
+struct Pair<A, B> { a: A, b: B }
+struct Bounded<T: Ord + Show, U> { lo: T, hi: T, extra: U }
+
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+    Empty,
+} deriving Show
+
+enum Tree<T> { Leaf, Node(Box<Tree<T>>, T, Box<Tree<T>>) }
+enum Color { Red, Green, Blue }
+pub enum Token {
+    Num(i64)
+    Word(str)
+    Pair(i64, str)
+    End
+} deriving Eq, Show

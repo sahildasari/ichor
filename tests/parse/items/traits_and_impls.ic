@@ -1,0 +1,40 @@
+trait Shape {
+    fn area(self) -> f64
+    fn describe(self) -> str { "shape with area {self.area()}" }
+    fn scale(inout self, k: f64)
+    fn consume(own self) -> f64
+    fn unit() -> Self
+}
+
+trait Container {
+    type Item
+    fn get(self, i: u64) -> Self.Item?
+    fn map<U>(self, f: fn(Self.Item) -> U) -> List<U>
+}
+
+trait Ordered: Eq + Show {
+    fn before(self, other: Self) -> bool
+}
+
+impl Shape for Circle {
+    fn area(self) -> f64 { 3.14159 * self.r * self.r }
+    fn scale(inout self, k: f64) { self.r *= k }
+    fn consume(own self) -> f64 { self.r }
+    fn unit() -> Self { Circle { r: 1.0 } }
+}
+
+impl<T> Container for Stack<T> {
+    type Item = T
+    fn get(self, i: u64) -> T? { self.items.get(i) }
+    fn map<U>(self, f: fn(T) -> U) -> List<U> { self.items.map(f) }
+}
+
+impl<T: Show> Show for Pair<T, T> {
+    fn show(self) -> str { "({self.a}, {self.b})" }
+}
+
+impl Point {
+    fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
+    pub fn norm(self) -> f64 { (self.x * self.x + self.y * self.y).sqrt() }
+    fn shift(inout self, dx: f64) { self.x += dx }
+}

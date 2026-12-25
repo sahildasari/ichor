@@ -1,0 +1,5 @@
+//! panic: stop
+fn main() {
+    defer println("a panic aborts: defers do not run")
+    panic("stop")
+}

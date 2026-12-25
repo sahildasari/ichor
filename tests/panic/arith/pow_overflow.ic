@@ -1,0 +1,4 @@
+//! panic: integer overflow
+fn main() {
+    println(2.pow(63))
+}

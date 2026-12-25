@@ -1,0 +1,17 @@
+fn nothing() {}
+pub fn area(s: Shape) -> f64 { 0.0 }
+fn modes(a: i64, inout b: str, own c: List<i64>) {}
+fn first_of<T>(xs: List<T>) -> T? { xs.first() }
+fn bounded<T: Ord + Show, U>(a: T, b: U) -> T { a }
+fn fallible(s: str) -> u64 ! ParseError | TooBig { 0 }
+fn unit_fallible() ! IoError {}
+fn capable(key: str) -> i64 uses Store { 0 }
+fn everything<T>(x: T) -> T ! E1 | E2 uses A, B where T: Show + Eq { x }
+fn takes_fn(f: fn(i64) -> i64, own g: fn(), h: fn(str) -> i64 ! ParseError) -> fn(i64) -> i64 { f }
+fn long_signature(
+    a: i64,
+    b: i64,
+) -> i64
+{
+    a + b
+}

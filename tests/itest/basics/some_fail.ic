@@ -1,0 +1,23 @@
+//! tests: 2 passed, 3 failed
+fn double(n: i64) -> i64 { n * 2 }
+
+test "passes first" {
+    assert double(2) == 4
+}
+
+test "comparison fails" {
+    assert double(2) == 5
+}
+
+test "plain condition fails" {
+    assert double(1) > 100 || false
+}
+
+test "passes after failures" {
+    assert true
+}
+
+test "fails with a message" {
+    let n = 3
+    assert n < 2, "n was {n}"
+}

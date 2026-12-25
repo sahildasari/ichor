@@ -1,0 +1,4 @@
+const A = f<i64>(1)
+const B = a < b
+const C = List<List<i64>>.new()
+const D = a < b && c > d

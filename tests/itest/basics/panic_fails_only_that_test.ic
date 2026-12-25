@@ -1,0 +1,17 @@
+//! tests: 3 passed, 2 failed
+fn zero() -> i64 { 0 }
+
+test "before" { assert 1 + 1 == 2 }
+
+test "divides by zero" {
+    let x = 1 / zero()
+    assert x == 0
+}
+
+test "between" { assert true }
+
+test "explicit panic" {
+    panic("boom")
+}
+
+test "after" { assert "a" < "b" }

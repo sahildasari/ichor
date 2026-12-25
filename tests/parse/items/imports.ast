@@ -1,0 +1,86 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Import",
+      "path": [
+        {
+          "name": "std"
+        },
+        {
+          "name": "text"
+        }
+      ],
+      "alias": null,
+      "names": null
+    },
+    {
+      "kind": "Import",
+      "path": [
+        {
+          "name": "shapes"
+        },
+        {
+          "name": "geometry"
+        }
+      ],
+      "alias": {
+        "name": "geo"
+      },
+      "names": null
+    },
+    {
+      "kind": "Import",
+      "path": [
+        {
+          "name": "shapes"
+        },
+        {
+          "name": "geometry"
+        }
+      ],
+      "alias": null,
+      "names": [
+        {
+          "name": "Shape"
+        },
+        {
+          "name": "area"
+        }
+      ]
+    },
+    {
+      "kind": "Import",
+      "path": [
+        {
+          "name": "a"
+        },
+        {
+          "name": "b"
+        },
+        {
+          "name": "c"
+        },
+        {
+          "name": "d"
+        }
+      ],
+      "alias": null,
+      "names": null
+    },
+    {
+      "kind": "Import",
+      "path": [
+        {
+          "name": "util"
+        }
+      ],
+      "alias": null,
+      "names": [
+        {
+          "name": "one"
+        }
+      ]
+    }
+  ]
+}

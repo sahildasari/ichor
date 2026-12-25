@@ -1,0 +1,144 @@
+{
+  "kind": "Module",
+  "items": [
+    {
+      "kind": "Const",
+      "pub": false,
+      "name": {
+        "name": "A"
+      },
+      "type": null,
+      "value": {
+        "kind": "Call",
+        "callee": {
+          "kind": "Name",
+          "name": "f",
+          "typeArgs": [
+            {
+              "kind": "TName",
+              "path": [
+                {
+                  "name": "i64"
+                }
+              ],
+              "args": []
+            }
+          ]
+        },
+        "args": [
+          {
+            "kind": "IntLit",
+            "value": "1",
+            "text": "1"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Const",
+      "pub": false,
+      "name": {
+        "name": "B"
+      },
+      "type": null,
+      "value": {
+        "kind": "Binary",
+        "op": "<",
+        "lhs": {
+          "kind": "Name",
+          "name": "a",
+          "typeArgs": null
+        },
+        "rhs": {
+          "kind": "Name",
+          "name": "b",
+          "typeArgs": null
+        }
+      }
+    },
+    {
+      "kind": "Const",
+      "pub": false,
+      "name": {
+        "name": "C"
+      },
+      "type": null,
+      "value": {
+        "kind": "Call",
+        "callee": {
+          "kind": "Field",
+          "obj": {
+            "kind": "Name",
+            "name": "List",
+            "typeArgs": [
+              {
+                "kind": "TName",
+                "path": [
+                  {
+                    "name": "List"
+                  }
+                ],
+                "args": [
+                  {
+                    "kind": "TName",
+                    "path": [
+                      {
+                        "name": "i64"
+                      }
+                    ],
+                    "args": []
+                  }
+                ]
+              }
+            ]
+          },
+          "name": {
+            "name": "new"
+          },
+          "typeArgs": null
+        },
+        "args": []
+      }
+    },
+    {
+      "kind": "Const",
+      "pub": false,
+      "name": {
+        "name": "D"
+      },
+      "type": null,
+      "value": {
+        "kind": "Binary",
+        "op": "&&",
+        "lhs": {
+          "kind": "Binary",
+          "op": "<",
+          "lhs": {
+            "kind": "Name",
+            "name": "a",
+            "typeArgs": null
+          },
+          "rhs": {
+            "kind": "Name",
+            "name": "b",
+            "typeArgs": null
+          }
+        },
+        "rhs": {
+          "kind": "Binary",
+          "op": ">",
+          "lhs": {
+            "kind": "Name",
+            "name": "c",
+            "typeArgs": null
+          },
+          "rhs": {
+            "kind": "Name",
+            "name": "d",
+            "typeArgs": null
+          }
+        }
+      }
+    }
+  ]
+}
