@@ -315,7 +315,7 @@ export class DeriveGen {
     const ct = this.g.ctype(t);
     return this.define(name, `static int ${name}(const void *a, const void *b)`, () => [
       "(void)a; (void)b;",
-      `return ${this.cmpExpr(t, `(*(const ${ct} *)a)`, `(*(const ${ct} *)b)`)};`,
+      `return ${this.cmpExpr(t, `(*(${ct} const *)a)`, `(*(${ct} const *)b)`)};`,
     ]);
   }
 
@@ -384,12 +384,12 @@ export class DeriveGen {
       "ic_hasher h;",
       "ic_hasher_init(&h);",
       "(void)k;",
-      this.hashStmt("&h", t, `(*(const ${ct} *)k)`),
+      this.hashStmt("&h", t, `(*(${ct} const *)k)`),
       "return ic_hasher_finish(&h);",
     ]);
     const eq = this.define(`ic_keq_${m}`, `static bool ic_keq_${m}(const void *a, const void *b, void *ctx)`, () => [
       "(void)a; (void)b; (void)ctx;",
-      `return ${this.eqExpr(t, `(*(const ${ct} *)a)`, `(*(const ${ct} *)b)`)};`,
+      `return ${this.eqExpr(t, `(*(${ct} const *)a)`, `(*(${ct} const *)b)`)};`,
     ]);
     return { hash, eq };
   }

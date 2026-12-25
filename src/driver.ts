@@ -141,7 +141,15 @@ function runCc(args: string[], what: string): void {
 
 /** With ICHOR_STRICT_C=1 (set by the test driver) C warnings are errors. */
 function warnFlags(): string[] {
-  return process.env.ICHOR_STRICT_C === "1" ? ["-Wall", "-Werror"] : ["-w"];
+  return [...(process.env.ICHOR_STRICT_C === "1" ? ["-Wall", "-Werror"] : ["-w"]), ...sanitizeFlags()];
+}
+
+/**
+ * With ICHOR_SANITIZE=1 the runtime and the program are built with ASan and UBSan (a compiler
+ * debugging aid; run with ASAN_OPTIONS=detect_leaks=0 until drops exist).
+ */
+function sanitizeFlags(): string[] {
+  return process.env.ICHOR_SANITIZE === "1" ? ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"] : [];
 }
 
 let tmpCounter = 0;

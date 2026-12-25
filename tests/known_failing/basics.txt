@@ -1,2 +1,1 @@
-tests/spec/run/basics/conversion_try.ic # not implemented yet: `T.try(x)` (needs `Option`)
-tests/spec/run/basics/main_fallible_success.ic # not implemented yet: error sets (`! E`)
+tests/spec/run/basics/main_fallible_success.ic  # not implemented yet: error sets (`! E`)

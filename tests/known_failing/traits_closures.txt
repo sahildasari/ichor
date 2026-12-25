@@ -1,91 +1,91 @@
-tests/spec/itest/traits_closures/closure_capture_expectations.ic # not implemented yet: function types
-tests/spec/itest/traits_closures/failing_closure_error_fails_the_test.ic # not implemented yet: the `List` type
-tests/spec/itest/traits_closures/iterators_and_a_panicking_closure.ic # not implemented yet: trait and interface impls
-tests/spec/itest/traits_closures/trait_impls_in_tests.ic # not implemented yet: traits
-tests/spec/panic/traits_closures/division_by_zero_in_trait_method.ic # not implemented yet: traits
-tests/spec/panic/traits_closures/index_out_of_range_in_closure.ic # not implemented yet: list literals and the `List` type
-tests/spec/panic/traits_closures/overflow_inside_map_closure.ic # not implemented yet: list literals and the `List` type
-tests/spec/panic/traits_closures/panic_inside_iterator_next.ic # not implemented yet: trait and interface impls
-tests/spec/panic/traits_closures/panic_inside_operator_impl.ic # not implemented yet: trait and interface impls
-tests/spec/panic/traits_closures/returned_closure_overflows_on_call.ic # not implemented yet: function types
-tests/spec/reject/traits_closures/bound_not_satisfied_user_trait.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/capturing_closure_used_after_move.ic # not implemented yet: closures
-tests/spec/reject/traits_closures/closure_assigns_captured_let.ic # not implemented yet: list literals and the `List` type
-tests/spec/reject/traits_closures/closure_called_with_wrong_arg_count.ic # not implemented yet: closures
-tests/spec/reject/traits_closures/closure_capability_without_uses.ic # not implemented yet: the `List` type
-tests/spec/reject/traits_closures/closure_param_type_not_inferable.ic # not implemented yet: closures
-tests/spec/reject/traits_closures/closure_wrong_return_type.ic # not implemented yet: function types
-tests/spec/reject/traits_closures/duplicate_impl.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/duplicate_impl_derived_and_by_hand.ic # not implemented yet: trait and interface impls
-tests/spec/reject/traits_closures/escaping_closure_let_uses_console.ic # not implemented yet: closures
-tests/spec/reject/traits_closures/escaping_closure_own_param_uses_console.ic # not implemented yet: function types
-tests/spec/reject/traits_closures/failing_closure_error_not_in_fn_set.ic # not implemented yet: the `List` type
-tests/spec/reject/traits_closures/failing_closure_result_unhandled.ic # not implemented yet: list literals and the `List` type
-tests/spec/reject/traits_closures/fn_param_stored_through_inout.ic # not implemented yet: function types
-tests/spec/reject/traits_closures/generic_body_calls_method_without_bound.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/impl_iterator_next_wrong_item_type.ic # not implemented yet: trait and interface impls
-tests/spec/reject/traits_closures/impl_missing_method.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/impl_wrong_param_type.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/impl_wrong_receiver_mode.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/impl_wrong_return_type.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/multiple_bounds_one_missing.ic # not implemented yet: traits
-tests/spec/reject/traits_closures/orphan_impl_builtin_trait_for_builtin_type.ic # not implemented yet: trait and interface impls
-tests/spec/reject/traits_closures/orphan_impl_foreign_trait_foreign_type # not implemented yet: imports and modules
-tests/spec/reject/traits_closures/trait_method_on_type_without_impl.ic # not implemented yet: traits
-tests/spec/run/traits_closures/closure_borrow_mutates_captured_vars.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_borrow_reads_move_types.ic # not implemented yet: list literals and the `List` type
-tests/spec/run/traits_closures/closure_compose_owned_params.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_effects_charged_to_enclosing_fn.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/closure_error_propagates_through_map.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/closure_escaping_copies_captured_var.ic # not implemented yet: closures
-tests/spec/run/traits_closures/closure_escaping_moves_captured_list.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/closure_field_called_with_parentheses.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_let_annotation_gives_param_types.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_list_of_closures.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/closure_multiline_block_argument.ic # not implemented yet: list literals and the `List` type
-tests/spec/run/traits_closures/closure_nested_borrowing.ic # not implemented yet: list literals and the `List` type
-tests/spec/run/traits_closures/closure_raise_belongs_to_closure.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/closure_return_leaves_only_the_closure.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/closure_returned_captures_parameter.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_returned_keeps_private_state.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_stored_in_struct_field.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_syntax_forms.ic # not implemented yet: function types
-tests/spec/run/traits_closures/closure_tuple_pattern_parameter.ic # not implemented yet: list literals and the `List` type
-tests/spec/run/traits_closures/closure_uses_interface_of_enclosing_fn.ic # not implemented yet: interfaces
-tests/spec/run/traits_closures/default_by_hand_used_by_take.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/eq_by_hand_vs_derived.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/fn_named_function_as_value.ic # not implemented yet: function types
-tests/spec/run/traits_closures/fn_type_with_error_set.ic # not implemented yet: error sets (`! E`)
-tests/spec/run/traits_closures/fn_value_passed_through.ic # not implemented yet: function types
-tests/spec/run/traits_closures/generic_error_param_never_or_real.ic # not implemented yet: generic functions
-tests/spec/run/traits_closures/hash_by_hand_vs_derived.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/iter_adapters_on_user_iterator.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/iter_range_filter_map_collect.ic # not implemented yet: range values outside `for` headers and patterns
-tests/spec/run/traits_closures/iter_skip_take_fold.ic # not implemented yet: range values outside `for` headers and patterns
-tests/spec/run/traits_closures/iter_zip_enumerate_in_for.ic # not implemented yet: list literals and the `List` type
-tests/spec/run/traits_closures/iterator_bound_generic_drain.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/iterator_endless_with_break.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/iterator_impl_in_for_loop.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/iterator_manual_next_calls.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/iterator_yields_owned_strings.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/op_add_keeps_move_type_operands.ic # not implemented yet: the `List` type
-tests/spec/run/traits_closures/op_add_sub_user_type.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/op_generic_sum_with_add_bound.ic # not implemented yet: traits
-tests/spec/run/traits_closures/op_mul_div_rem_neg_user_type.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/ord_by_hand_descending_sort.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/ord_by_hand_min_max.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/ord_derived_vs_by_hand.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/show_by_hand_in_containers.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/show_derived_vs_by_hand.ic # not implemented yet: trait and interface impls
-tests/spec/run/traits_closures/trait_associated_type.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_bound_generic_function.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_default_method.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_generic_method.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_impl_coherent_modules # not implemented yet: imports and modules
-tests/spec/run/traits_closures/trait_impl_for_builtin_types.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_impl_for_enum.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_multiple_bounds.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_receiver_modes.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_required_methods.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_self_in_signature.ic # not implemented yet: traits
-tests/spec/run/traits_closures/trait_static_function.ic # not implemented yet: traits
+tests/spec/itest/traits_closures/closure_capture_expectations.ic  # not implemented yet: function types
+tests/spec/itest/traits_closures/failing_closure_error_fails_the_test.ic  # not implemented yet: error sets (`! E`)
+tests/spec/itest/traits_closures/iterators_and_a_panicking_closure.ic  # not implemented yet: trait and interface impls
+tests/spec/itest/traits_closures/trait_impls_in_tests.ic  # not implemented yet: traits
+tests/spec/panic/traits_closures/division_by_zero_in_trait_method.ic  # not implemented yet: traits
+tests/spec/panic/traits_closures/index_out_of_range_in_closure.ic  # not implemented yet: closures
+tests/spec/panic/traits_closures/overflow_inside_map_closure.ic  # not implemented yet: closures
+tests/spec/panic/traits_closures/panic_inside_iterator_next.ic  # not implemented yet: trait and interface impls
+tests/spec/panic/traits_closures/panic_inside_operator_impl.ic  # not implemented yet: trait and interface impls
+tests/spec/panic/traits_closures/returned_closure_overflows_on_call.ic  # not implemented yet: function types
+tests/spec/reject/traits_closures/bound_not_satisfied_user_trait.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/capturing_closure_used_after_move.ic  # not implemented yet: closures
+tests/spec/reject/traits_closures/closure_assigns_captured_let.ic  # not implemented yet: closures
+tests/spec/reject/traits_closures/closure_called_with_wrong_arg_count.ic  # not implemented yet: closures
+tests/spec/reject/traits_closures/closure_capability_without_uses.ic  # not implemented yet: closures
+tests/spec/reject/traits_closures/closure_param_type_not_inferable.ic  # not implemented yet: closures
+tests/spec/reject/traits_closures/closure_wrong_return_type.ic  # not implemented yet: function types
+tests/spec/reject/traits_closures/duplicate_impl.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/duplicate_impl_derived_and_by_hand.ic  # not implemented yet: trait and interface impls
+tests/spec/reject/traits_closures/escaping_closure_let_uses_console.ic  # not implemented yet: closures
+tests/spec/reject/traits_closures/escaping_closure_own_param_uses_console.ic  # not implemented yet: function types
+tests/spec/reject/traits_closures/failing_closure_error_not_in_fn_set.ic  # not implemented yet: error propagation (`?`)
+tests/spec/reject/traits_closures/failing_closure_result_unhandled.ic  # not implemented yet: closures
+tests/spec/reject/traits_closures/fn_param_stored_through_inout.ic  # not implemented yet: function types
+tests/spec/reject/traits_closures/generic_body_calls_method_without_bound.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/impl_iterator_next_wrong_item_type.ic  # not implemented yet: trait and interface impls
+tests/spec/reject/traits_closures/impl_missing_method.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/impl_wrong_param_type.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/impl_wrong_receiver_mode.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/impl_wrong_return_type.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/multiple_bounds_one_missing.ic  # not implemented yet: traits
+tests/spec/reject/traits_closures/orphan_impl_builtin_trait_for_builtin_type.ic  # not implemented yet: trait and interface impls
+tests/spec/reject/traits_closures/orphan_impl_foreign_trait_foreign_type  # not implemented yet: traits
+tests/spec/reject/traits_closures/trait_method_on_type_without_impl.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/closure_borrow_mutates_captured_vars.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_borrow_reads_move_types.ic  # not implemented yet: closures
+tests/spec/run/traits_closures/closure_compose_owned_params.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_effects_charged_to_enclosing_fn.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_error_propagates_through_map.ic  # not implemented yet: error sets (`! E`)
+tests/spec/run/traits_closures/closure_escaping_copies_captured_var.ic  # not implemented yet: closures
+tests/spec/run/traits_closures/closure_escaping_moves_captured_list.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_field_called_with_parentheses.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_let_annotation_gives_param_types.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_list_of_closures.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_multiline_block_argument.ic  # not implemented yet: closures
+tests/spec/run/traits_closures/closure_nested_borrowing.ic  # not implemented yet: closures
+tests/spec/run/traits_closures/closure_raise_belongs_to_closure.ic  # not implemented yet: error sets (`! E`)
+tests/spec/run/traits_closures/closure_return_leaves_only_the_closure.ic  # not implemented yet: closures
+tests/spec/run/traits_closures/closure_returned_captures_parameter.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_returned_keeps_private_state.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_stored_in_struct_field.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_syntax_forms.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/closure_tuple_pattern_parameter.ic  # not implemented yet: closures
+tests/spec/run/traits_closures/closure_uses_interface_of_enclosing_fn.ic  # not implemented yet: interfaces
+tests/spec/run/traits_closures/default_by_hand_used_by_take.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/eq_by_hand_vs_derived.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/fn_named_function_as_value.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/fn_type_with_error_set.ic  # not implemented yet: error sets (`! E`)
+tests/spec/run/traits_closures/fn_value_passed_through.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/generic_error_param_never_or_real.ic  # not implemented yet: function types
+tests/spec/run/traits_closures/hash_by_hand_vs_derived.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/iter_adapters_on_user_iterator.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/iter_range_filter_map_collect.ic  # not implemented yet: range values outside `for` headers and patterns
+tests/spec/run/traits_closures/iter_skip_take_fold.ic  # not implemented yet: range values outside `for` headers and patterns
+tests/spec/run/traits_closures/iter_zip_enumerate_in_for.ic  # not implemented yet: iterators
+tests/spec/run/traits_closures/iterator_bound_generic_drain.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/iterator_endless_with_break.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/iterator_impl_in_for_loop.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/iterator_manual_next_calls.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/iterator_yields_owned_strings.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/op_add_keeps_move_type_operands.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/op_add_sub_user_type.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/op_generic_sum_with_add_bound.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/op_mul_div_rem_neg_user_type.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/ord_by_hand_descending_sort.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/ord_by_hand_min_max.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/ord_derived_vs_by_hand.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/show_by_hand_in_containers.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/show_derived_vs_by_hand.ic  # not implemented yet: trait and interface impls
+tests/spec/run/traits_closures/trait_associated_type.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_bound_generic_function.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_default_method.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_generic_method.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_impl_coherent_modules  # reports `error[E0203]: import not found: module `depot.traits` has no item `Labelled``
+tests/spec/run/traits_closures/trait_impl_for_builtin_types.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_impl_for_enum.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_multiple_bounds.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_receiver_modes.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_required_methods.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_self_in_signature.ic  # not implemented yet: traits
+tests/spec/run/traits_closures/trait_static_function.ic  # not implemented yet: traits

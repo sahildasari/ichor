@@ -1,0 +1,9 @@
+{Pos { x: 0, y: 0 }: c, Pos { x: 1, y: 0 }: b}
+true false 2
+{Spades: 1, Hearts: 2}
+{Named(n): 11, Indexed(4): 2, Missing: 3}
+one-two empty false
+{None: 0, Some(5): 5}
+noyes
+1 2
+1 {{1, 2}: second}
