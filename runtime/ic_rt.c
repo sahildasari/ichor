@@ -1310,6 +1310,10 @@ static bool ic_run_test(const ic_test_case *test) {
 }
 
 int ic_test_main(int argc, char **argv, const ic_test_case *cases, int count) {
+  /* a buffer that exists already: the report of a stack overflow (ic_on_segv) must not allocate.
+   * The output is flushed after every test. */
+  static char out_buffer[65536];
+  setvbuf(stdout, out_buffer, _IOFBF, sizeof out_buffer);
   const char *filter = NULL;
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "-k") == 0 && i + 1 < argc) filter = argv[++i];
