@@ -1,0 +1,16 @@
+// chars() gives the scalar values, bytes() the UTF-8 encoding, byte(i) one byte.
+fn main() {
+    let word = "owl"
+    println("{word.chars()}")
+    println("{word.bytes()}")
+    println("{word.byte(0)}")
+    println("{word.byte(2)}")
+    var round_letters = 0
+    for c in word.chars() {
+        if c == 'o' { round_letters += 1 }
+    }
+    println("{round_letters}")
+    let accented = "caf\u{e9}"
+    println("{accented.bytes()}")
+    println("{accented.chars().len()}")
+}

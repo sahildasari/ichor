@@ -1,0 +1,14 @@
+fn main() {
+    let parts = ["usr", "local", "bin"]
+    let path = parts.join("/")
+    println("{path}")
+    let glued = parts.join("")
+    println("{glued}")
+    let one = ["solo"]
+    let single = one.join(", ")
+    println("{single}")
+    let none: List<str> = List.new()
+    let blank = none.join(", ")
+    println("{blank.is_empty()}")
+    println("{parts.len()}")
+}

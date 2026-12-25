@@ -1,0 +1,14 @@
+// zip pairs two iterators and stops with the shorter; enumerate numbers from 0.
+fn main() {
+    let names = ["mercury", "venus", "earth"]
+    let moons = [0, 0, 1]
+    let pairs = names.into_iter().zip(moons.into_iter()).collect()
+    println("{pairs}")
+    let trees = ["ash", "birch"]
+    let ranked = trees.into_iter().enumerate().collect()
+    println("{ranked}")
+    let marks = ['x', 'y', 'z']
+    for (letter, n) in marks.into_iter().zip(1..3) {
+        println("{letter}{n}")
+    }
+}

@@ -1,0 +1,7 @@
+//! error: E0411 @5
+// The list is read-only inside a `for` over it.
+fn main() {
+    var sizes = [1, 2, 3]
+    for s in sizes { sizes.push(s * 2) }
+    println("{sizes}")
+}

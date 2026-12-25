@@ -1,0 +1,21 @@
+// swap exchanges two places; replace stores a new value and hands back the old one.
+struct Fixture { home: str, away: str }
+
+fn main() {
+    var port = "left"
+    var starboard = "right"
+    swap(&port, &starboard)
+    println("{port} {starboard}")
+    var gear = 3
+    let previous = replace(&gear, 4)
+    println("{previous} {gear}")
+    var motto = "slow"
+    let old = replace(&motto, "steady")
+    println("{old} {motto}")
+    var game = Fixture { home: "ajax", away: "lyon" }
+    swap(&game.home, &game.away)
+    println("{game.home} {game.away}")
+    var crew = ["ann", "bo"]
+    let was = replace(&crew[0], "cy")
+    println("{was} {crew}")
+}

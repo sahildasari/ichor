@@ -1,0 +1,11 @@
+//! panic: key
+// m[k] += 1 requires the entry to exist; only plain assignment inserts.
+fn main() {
+    var hits: Map<str, i64> = Map.new()
+    hits["home"] = 1
+    hits["home"] += 1
+    let home = hits["home"]
+    println("{home}")
+    hits["about"] += 1
+    println("{hits.len()}")
+}

@@ -1,0 +1,14 @@
+fn main() {
+    var lanes = [1, 2, 3, 4, 5]
+    lanes.reverse()
+    println("{lanes}")
+    lanes.swap(0, 4)
+    println("{lanes}")
+    lanes.swap(2, 2)
+    println("{lanes}")
+    lanes.truncate(3)
+    println("{lanes}")
+    println("{lanes.len()}")
+    lanes.truncate(0)
+    println("{lanes.is_empty()}")
+}

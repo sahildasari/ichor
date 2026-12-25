@@ -1,0 +1,14 @@
+// Maps iterate in insertion order, whatever the keys hash to.
+fn main() {
+    var capitals: Map<str, str> = Map.new()
+    capitals["peru"] = "lima"
+    capitals["chad"] = "ndjamena"
+    capitals["fiji"] = "suva"
+    capitals["oman"] = "muscat"
+    for (country, city) in capitals {
+        println("{country} -> {city}")
+    }
+    println("{capitals.keys()}")
+    println("{capitals.values()}")
+    println("{capitals}")
+}

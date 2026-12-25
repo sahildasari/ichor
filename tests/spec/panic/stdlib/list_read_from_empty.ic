@@ -1,0 +1,6 @@
+//! panic: index
+fn main() {
+    let queue: List<str> = List.new()
+    println("{queue.len()}")
+    println("{queue[0]}")
+}

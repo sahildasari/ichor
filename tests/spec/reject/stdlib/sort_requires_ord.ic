@@ -1,0 +1,8 @@
+//! error: E0602 @6
+struct Parcel { weight: i64 } deriving Eq, Show
+
+fn main() {
+    var van = [Parcel { weight: 9 }, Parcel { weight: 2 }]
+    van.sort()
+    println("{van}")
+}

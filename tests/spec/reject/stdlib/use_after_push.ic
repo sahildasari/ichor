@@ -1,0 +1,8 @@
+//! error: E0401 @7
+// push takes the element by `own`; a str is moved into the list.
+fn main() {
+    var shelf: List<str> = List.new()
+    let title = "dune"
+    shelf.push(title)
+    println("{title}")
+}

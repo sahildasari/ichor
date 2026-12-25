@@ -1,0 +1,13 @@
+// enumerate pairs each element with its index, starting at 0.
+fn main() {
+    let podium = ["gold", "silver", "bronze"]
+    for (i, medal) in podium.enumerate() {
+        println("{i}: {medal}")
+    }
+    for (i, medal) in podium.enumerate() {
+        if i == 0 {
+            println("winner takes {medal}")
+        }
+    }
+    println("{podium.len()}")
+}

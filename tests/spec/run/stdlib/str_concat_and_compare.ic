@@ -1,0 +1,22 @@
+// + builds a new string; == and < compare bytes.
+fn main() {
+    let head = "sea"
+    let tail = "shell"
+    let joined = head + tail
+    println("{joined}")
+    println("{head} {tail}")
+    let longer = joined + "s" + "!"
+    println("{longer}")
+    let same = joined == "seashell"
+    let differs = joined != "sea shell"
+    println("{same} {differs}")
+    let apple = "apple"
+    let banana = "banana"
+    let upper = "Zebra"
+    let sauce = "applesauce"
+    println("{apple < banana}")
+    println("{banana < apple}")
+    println("{upper < apple}")
+    println("{apple < sauce}")
+    println("{apple >= sauce}")
+}

@@ -1,0 +1,21 @@
+// ParseError flows through `?` and can be handled with `catch` or `else`.
+fn add_texts(a: str, b: str) -> i64 ! ParseError {
+    i64.parse(a)? + i64.parse(b)?
+}
+
+fn describe(input: str) -> str {
+    let n = i64.parse(input) catch {
+        e: ParseError => return "not a number",
+    }
+    "number {n}"
+}
+
+fn main() {
+    let ok = add_texts("40", "2") else -1
+    let bad = add_texts("40", "two") else -1
+    println("{ok} {bad}")
+    let seventeen = describe("17")
+    let seven = describe("seven")
+    println("{seventeen}")
+    println("{seven}")
+}

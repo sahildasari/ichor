@@ -1,0 +1,16 @@
+fn main() {
+    let year = i64.parse("2031") else 0
+    println("{year + 1}")
+    let debt = i64.parse("-45") else 0
+    println("{debt}")
+    let level = u8.parse("255") else 0
+    println("{level}")
+    let small = i16.parse("-300") else 0
+    println("{small}")
+    let big = u64.parse("18446744073709551615") else 0
+    println("{big == u64.MAX}")
+    let zero = i32.parse("0") else 99
+    println("{zero}")
+    let low = i8.parse("-128") else 0
+    println("{low == i8.MIN}")
+}

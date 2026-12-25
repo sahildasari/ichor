@@ -1,0 +1,18 @@
+// fold threads an accumulator through the list; sum adds numeric elements.
+fn main() {
+    let costs = [12, 30, 8]
+    let total = costs.fold(0, (acc, c) => acc + c)
+    println("{total}")
+    println("{costs.sum()}")
+    let product = costs.fold(1, (acc, c) => acc * c)
+    println("{product}")
+    let weights = [0.5, 1.25, 2.0]
+    println("{weights.sum()}")
+    let letters = ["a", "b", "c"]
+    let glued = letters.fold("", (acc, s) => acc + s)
+    println("{glued}")
+    let none: List<i64> = List.new()
+    println("{none.sum()}")
+    let kept = none.fold(7, (acc, n) => acc + n)
+    println("{kept}")
+}

@@ -1,0 +1,13 @@
+import std.math
+
+fn main() {
+    let pi_ok = math.PI > 3.14159 && math.PI < 3.1416
+    let e_ok = math.E > 2.71828 && math.E < 2.71829
+    println("{pi_ok} {e_ok}")
+    let half_turn = math.PI
+    println("{half_turn.floor()} {half_turn.ceil()}")
+    let growth = math.E
+    println("{growth.floor()}")
+    let ordered = math.E < math.PI
+    println("{ordered}")
+}

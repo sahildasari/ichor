@@ -1,0 +1,15 @@
+fn main() {
+    let path = "logs/app/app.log"
+    let has_app = path.contains("app")
+    let has_tmp = path.contains("tmp")
+    let in_logs = path.starts_with("logs/")
+    let in_app = path.starts_with("app")
+    let is_log = path.ends_with(".log")
+    let is_txt = path.ends_with(".txt")
+    println("{has_app} {has_tmp}")
+    println("{in_logs} {in_app}")
+    println("{is_log} {is_txt}")
+    let whole = path.contains("logs/app/app.log")
+    let too_long = path.starts_with("logs/app/app.log.gz")
+    println("{whole} {too_long}")
+}

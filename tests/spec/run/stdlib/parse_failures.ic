@@ -1,0 +1,13 @@
+// Text that is not a number, or does not fit the type, fails with ParseError.
+fn main() {
+    let word = i64.parse("twelve") else -1
+    let empty = i64.parse("") else -2
+    let mixed = i64.parse("12abc") else -3
+    println("{word} {empty} {mixed}")
+    let too_big = u8.parse("256") else 0
+    let negative = u8.parse("-1") else 7
+    println("{too_big} {negative}")
+    let huge = i64.parse("9223372036854775808") else -4
+    let fine = i64.parse("12") else -5
+    println("{huge} {fine}")
+}

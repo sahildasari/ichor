@@ -1,0 +1,7 @@
+peru -> lima
+chad -> ndjamena
+fiji -> suva
+oman -> muscat
+[peru, chad, fiji, oman]
+[lima, ndjamena, suva, muscat]
+{peru: lima, chad: ndjamena, fiji: suva, oman: muscat}

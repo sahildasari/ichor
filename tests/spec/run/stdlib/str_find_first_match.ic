@@ -1,0 +1,14 @@
+// find gives the byte offset of the first occurrence, or None.
+fn main() {
+    let path = "logs/app/app.log"
+    let first_app = path.find("app")
+    let slash = path.find("/")
+    let missing = path.find("tmp")
+    let at_start = path.find("logs")
+    println("{first_app}")
+    println("{slash}")
+    println("{missing}")
+    println("{at_start}")
+    let dot = path.find(".") else 0
+    println("{dot}")
+}

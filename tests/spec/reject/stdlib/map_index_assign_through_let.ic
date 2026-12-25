@@ -1,0 +1,6 @@
+//! error: E0302 @4
+fn main() {
+    let prices: Map<str, i64> = Map.new()
+    prices["tea"] = 3
+    println("{prices.len()}")
+}

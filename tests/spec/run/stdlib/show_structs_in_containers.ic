@@ -1,0 +1,23 @@
+// Derived Show composes with the container formats; a Box prints as its contents.
+struct Stop { name: str, zone: u8 } deriving Show
+
+enum Fare {
+    Free,
+    Flat(i64),
+    Zoned { from: u8, to: u8 },
+} deriving Show
+
+fn main() {
+    let route = [Stop { name: "quay", zone: 1 }, Stop { name: "hill", zone: 3 }]
+    println("{route}")
+    let fares = [Free, Flat(250), Zoned { from: 1, to: 3 }]
+    println("{fares}")
+    let boxed = Box.new(Stop { name: "dock", zone: 2 })
+    println("{boxed}")
+    let upcoming: Option<Box<i64>> = Some(Box.new(9))
+    println("{upcoming}")
+    var fare_of: Map<str, Fare> = Map.new()
+    fare_of["child"] = Free
+    fare_of["adult"] = Flat(300)
+    println("{fare_of}")
+}

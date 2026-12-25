@@ -1,0 +1,15 @@
+fn main() {
+    let zeros = List.filled(4, 0)
+    println("{zeros}")
+    let marks = List.filled(2, "ok")
+    println("{marks}")
+    var buffer: List<char> = List.with_capacity(16)
+    println("{buffer.len()}")
+    println("{buffer}")
+    buffer.push('x')
+    println("{buffer}")
+    let empty: List<f64> = List.new()
+    println("{empty}")
+    let typed = List<str>.new()
+    println("{typed.is_empty()}")
+}

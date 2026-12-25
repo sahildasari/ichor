@@ -1,0 +1,26 @@
+// x.show() gives the same text that interpolation inserts.
+fn main() {
+    let n: i64 = -9000
+    let text = n.show()
+    println("{text.len()}")
+    let back = i64.parse(text) else 0
+    println("{back == n}")
+    let ratio = 1.25
+    let shown = ratio.show()
+    println("{shown}")
+    let again = f64.parse(shown) else 0.0
+    println("{again == ratio}")
+    let whole = 3.0
+    println("{whole.show()}")
+    let one = 1.0
+    let tenth = 0.1
+    let huge = 1e21
+    println("{one} {tenth} {huge}")
+    let flag = true
+    let letter = 'q'
+    println("{flag.show()} {letter.show()}")
+    let nums = [1, 2, 3]
+    let listing = nums.show()
+    println("{listing.len()}")
+    println("{listing}")
+}

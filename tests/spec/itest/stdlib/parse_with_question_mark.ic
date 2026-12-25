@@ -1,0 +1,17 @@
+//! tests: 2 passed, 1 failed
+fn main() {}
+
+test "valid text parses" {
+    assert i64.parse("12")? == 12
+    assert f64.parse("0.5")? == 0.5
+}
+
+test "invalid text fails the test" {
+    let n = i64.parse("twelve")?
+    assert n == 12
+}
+
+test "else supplies a default" {
+    let level = u8.parse("999") else 0
+    assert level == 0
+}

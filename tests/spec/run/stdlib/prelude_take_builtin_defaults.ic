@@ -1,0 +1,13 @@
+// Built-in defaults: the empty string, the empty list and zero.
+fn main() {
+    var draft = "half a letter"
+    let sent = take(&draft)
+    println("{sent}")
+    println("{draft.is_empty()}")
+    var queue = [4, 5, 6]
+    let batch = take(&queue)
+    println("{batch} {queue}")
+    var tally = 9
+    let was = take(&tally)
+    println("{was} {tally}")
+}

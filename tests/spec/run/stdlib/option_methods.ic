@@ -1,0 +1,19 @@
+fn lookup(code: i64) -> i64? {
+    if code == 7 { Some(700) } else { None }
+}
+
+fn main() {
+    let hit = lookup(7)
+    let miss = lookup(8)
+    println("{hit.is_some()} {hit.is_none()}")
+    println("{miss.is_some()} {miss.is_none()}")
+    println("{hit} {miss}")
+    println("{lookup(7).unwrap()}")
+    println("{lookup(7).unwrap_or(0)}")
+    println("{lookup(8).unwrap_or(-1)}")
+    let doubled = lookup(7).map(n => n * 2)
+    let nothing = lookup(8).map(n => n * 2)
+    println("{doubled} {nothing}")
+    let label = lookup(7).map(n => "code {n}")
+    println("{label}")
+}

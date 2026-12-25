@@ -1,0 +1,6 @@
+//! error: E0303 @4
+fn main() {
+    var queue = ["ann", "bob"]
+    queue.insert(1)
+    println("{queue}")
+}

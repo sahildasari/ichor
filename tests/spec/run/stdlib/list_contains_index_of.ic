@@ -1,0 +1,13 @@
+fn main() {
+    let primes = [2, 3, 5, 7, 5]
+    println("{primes.contains(5)}")
+    println("{primes.contains(4)}")
+    println("{primes.index_of(5)}")
+    println("{primes.index_of(2)}")
+    println("{primes.index_of(9)}")
+    let pets = ["cat", "dog"]
+    let has_dog = pets.contains("dog")
+    let where_cat = pets.index_of("cat")
+    let has_emu = pets.contains("emu")
+    println("{has_dog} {where_cat} {has_emu}")
+}

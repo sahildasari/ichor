@@ -1,0 +1,8 @@
+//! error: E0401 @7
+// extend takes its argument by `own`, so the source list is gone afterwards.
+fn main() {
+    var all = ["a"]
+    let extra = ["b", "c"]
+    all.extend(extra)
+    println("{extra.len()}")
+}

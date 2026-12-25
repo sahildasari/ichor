@@ -1,0 +1,10 @@
+//! panic: fuel gauge stuck
+fn check(level: i64) -> i64 {
+    if level < 0 { panic("fuel gauge stuck") }
+    level
+}
+
+fn main() {
+    println("{check(5)}")
+    println("{check(-1)}")
+}

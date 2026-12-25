@@ -1,0 +1,8 @@
+// Two separators in a row enclose an empty field.
+fn main() {
+    let record = "ann,,42"
+    let fields = record.split(",")
+    println("{fields.len()}")
+    println("{fields[1].is_empty()}")
+    println("{fields[0]} {fields[2]}")
+}

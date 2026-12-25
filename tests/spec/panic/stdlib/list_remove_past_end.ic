@@ -1,0 +1,9 @@
+//! panic: panic
+// remove returns a T, so a position past the end has nothing to return.
+fn main() {
+    var laps = [58, 61]
+    let dropped = laps.remove(1)
+    println("{dropped}")
+    let phantom = laps.remove(1)
+    println("{phantom}")
+}

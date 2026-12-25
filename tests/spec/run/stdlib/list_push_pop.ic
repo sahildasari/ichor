@@ -1,0 +1,16 @@
+fn main() {
+    var stack: List<i64> = List.new()
+    println("{stack.is_empty()}")
+    stack.push(10)
+    stack.push(20)
+    stack.push(30)
+    println("{stack}")
+    println("{stack.len()}")
+    let top = stack.pop()
+    println("{top}")
+    println("{stack}")
+    stack.clear()
+    let nothing = stack.pop()
+    println("{nothing}")
+    println("{stack.len()}")
+}

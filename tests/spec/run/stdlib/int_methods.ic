@@ -1,0 +1,18 @@
+fn main() {
+    let debt: i64 = -42
+    let base: i64 = 3
+    println("{debt.abs()}")
+    println("{base.abs()}")
+    println("{base.pow(4)}")
+    println("{base.pow(0)}")
+    println("{base.min(7)} {base.max(7)}")
+    println("{debt.min(-50)} {debt.max(-50)}")
+    println("{debt.clamp(-10, 10)}")
+    println("{base.clamp(0, 10)}")
+    println("{base.clamp(5, 10)}")
+    let byte: u8 = 2
+    println("{byte.pow(7)}")
+    let text = debt.show() + "!"
+    println("{text}")
+    println("{debt.show().len()}")
+}

@@ -1,0 +1,12 @@
+// len() counts UTF-8 bytes, not characters.
+fn main() {
+    let plain = "cafe"
+    let accented = "caf\u{e9}"
+    let blank = ""
+    println("{plain.len()}")
+    println("{accented.len()}")
+    println("{accented.chars().len()}")
+    println("{blank.len()}")
+    println("{blank.is_empty()}")
+    println("{plain.is_empty()}")
+}

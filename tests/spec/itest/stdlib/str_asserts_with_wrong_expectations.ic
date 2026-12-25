@@ -1,0 +1,23 @@
+//! tests: 2 passed, 2 failed
+fn main() {}
+
+test "trim removes outer whitespace" {
+    let padded = "  x "
+    assert padded.trim() == "x"
+}
+
+test "upper case of a mixed word" {
+    let name = "Ichor"
+    assert name.to_upper() == "ICHOR"
+    assert name.to_lower() == "ichor"
+}
+
+test "len counts bytes, so expecting 4 is wrong" {
+    let word = "caf\u{e9}"
+    assert word.len() == 4
+}
+
+test "split yields three parts, so expecting 2 is wrong" {
+    let parts = "a-b-c".split("-")
+    assert parts.len() == 2, "three parts, not two"
+}

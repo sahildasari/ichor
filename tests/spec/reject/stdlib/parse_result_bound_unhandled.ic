@@ -1,0 +1,6 @@
+//! error: E0502 @4
+// A fallible result cannot be bound directly; it needs `else`, `catch`, `?` or `try`.
+fn main() {
+    let count = i64.parse("12")
+    println("done")
+}

@@ -1,0 +1,20 @@
+// map and filter build new lists and leave the receiver untouched.
+fn double(n: i64) -> i64 { n * 2 }
+
+fn main() {
+    let sides = [1, 2, 3, 4]
+    let areas = sides.map(s => s * s)
+    println("{areas}")
+    let doubled = sides.map(double)
+    println("{doubled}")
+    let labels = sides.map(s => "#{s}")
+    println("{labels}")
+    let even = sides.filter(s => s % 2 == 0)
+    println("{even}")
+    let big = sides.filter(s => s > 10)
+    println("{big}")
+    let words = ["hi", "hello"]
+    let lens = words.map(w => w.len())
+    println("{lens}")
+    println("{sides}")
+}

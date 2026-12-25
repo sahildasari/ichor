@@ -1,0 +1,8 @@
+ParseError { text: 4o4 }
+4o4
+true
+false
+true
+IoError { path: notes.txt, reason: missing }
+notes.txt missing
+Err(ParseError { text: 404 })

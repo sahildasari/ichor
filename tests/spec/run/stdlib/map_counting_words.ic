@@ -1,0 +1,14 @@
+// The usual counting loop: insert on first sight, compound-assign afterwards.
+fn main() {
+    let text = "the cat and the hat and the bat"
+    var counts: Map<str, i64> = Map.new()
+    for word in text.split(" ") {
+        if counts.has(word) {
+            counts[word.clone()] += 1
+        } else {
+            counts[word.clone()] = 1
+        }
+    }
+    println("{counts}")
+    println("{counts.len()}")
+}

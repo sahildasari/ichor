@@ -1,0 +1,16 @@
+// xs[i] is a place: it can be read, assigned, compound-assigned and nested.
+fn main() {
+    var scores = [5, 8, 13]
+    println("{scores[0]}")
+    scores[1] = 80
+    scores[2] += 7
+    scores[0] *= 2
+    println("{scores}")
+    let last = scores.len() - 1
+    println("{scores[last]}")
+    var grid = [[1, 2], [3, 4]]
+    grid[1][0] = 30
+    grid[0].push(9)
+    println("{grid}")
+    println("{grid[0].len()}")
+}

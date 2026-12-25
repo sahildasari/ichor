@@ -1,0 +1,7 @@
+//! error: E0301 @5
+fn main() {
+    let whole: i64 = 3
+    let part: f64 = 2.5
+    let low = min(whole, part)
+    println("{low}")
+}

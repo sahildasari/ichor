@@ -1,0 +1,17 @@
+// keys() and values() are independent lists; clear() empties the map.
+fn main() {
+    var dims: Map<str, f64> = Map.new()
+    dims["width"] = 2.5
+    dims["depth"] = 0.5
+    let names = dims.keys()
+    let sizes = dims.values()
+    println("{names} {sizes}")
+    println("{sizes.sum()}")
+    dims.clear()
+    println("{dims.len()} {dims.is_empty()}")
+    println("{dims}")
+    println("{dims.keys()}")
+    dims["height"] = 1.0
+    println("{dims}")
+    println("{names}")
+}

@@ -1,0 +1,7 @@
+//! panic: overflow
+// 2 to the 8th does not fit in a u8.
+fn main() {
+    let two: u8 = 2
+    println("{two.pow(7)}")
+    println("{two.pow(8)}")
+}

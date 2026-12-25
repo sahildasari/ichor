@@ -1,0 +1,15 @@
+fn main() {
+    let first_three = (10..20).take(3).collect()
+    println("{first_three}")
+    let after_seven = (10..20).skip(7).collect()
+    println("{after_seven}")
+    let window = (0..100).skip(5).take(4).collect()
+    println("{window}")
+    let too_many = (0..2).take(9).collect()
+    println("{too_many}")
+    let none = (0..3).skip(3).collect()
+    println("{none}")
+    let pages = ["i", "ii", "iii", "iv"]
+    let middle = pages.into_iter().skip(1).take(2).collect()
+    println("{middle}")
+}

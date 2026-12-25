@@ -1,0 +1,12 @@
+// A closure passed to each may mutate variables of the enclosing function.
+fn main() {
+    let steps = [3, 4, 5]
+    var total = 0
+    var seen = 0
+    steps.each(s => { total += s; seen += 1 })
+    println("{total} {seen}")
+    steps.each(s => println("step {s}"))
+    var trail: List<i64> = List.new()
+    steps.each(s => trail.push(s * 10))
+    println("{trail}")
+}

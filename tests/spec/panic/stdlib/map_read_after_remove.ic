@@ -1,0 +1,10 @@
+//! panic: key
+fn main() {
+    var rooms: Map<i64, str> = Map.new()
+    rooms[101] = "lab"
+    rooms[102] = "store"
+    println("{rooms[101]}")
+    let closed = rooms.remove(101)
+    println("{closed}")
+    println("{rooms[101]}")
+}

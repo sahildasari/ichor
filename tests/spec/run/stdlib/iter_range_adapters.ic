@@ -1,0 +1,13 @@
+// Ranges are iterators: map, filter, fold and collect work on them directly.
+fn main() {
+    let squares = (1..6).map(n => n * n).collect()
+    println("{squares}")
+    let odd = (0..10).filter(n => n % 2 == 1).collect()
+    println("{odd}")
+    let inclusive = (1..=4).collect()
+    println("{inclusive}")
+    let total = (1..=10).fold(0, (acc, n) => acc + n)
+    println("{total}")
+    let labels = (1..4).map(n => "row {n}").collect()
+    println("{labels}")
+}

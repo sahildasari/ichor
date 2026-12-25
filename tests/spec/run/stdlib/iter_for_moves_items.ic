@@ -1,0 +1,15 @@
+// A for loop over into_iter() owns each item, so items can be moved elsewhere.
+fn main() {
+    let inbox = ["bill", "note", "bill", "card"]
+    var bills: List<str> = List.new()
+    var other: List<str> = List.new()
+    for item in inbox.into_iter() {
+        if item == "bill" {
+            bills.push(item)
+        } else {
+            other.push(item)
+        }
+    }
+    println("{bills}")
+    println("{other}")
+}

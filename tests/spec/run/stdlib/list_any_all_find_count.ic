@@ -1,0 +1,19 @@
+fn main() {
+    let ages = [34, 17, 52, 8]
+    let any_child = ages.any(a => a < 10)
+    let any_elder = ages.any(a => a > 90)
+    println("{any_child} {any_elder}")
+    let all_born = ages.all(a => a > 5)
+    let all_adult = ages.all(a => a >= 18)
+    println("{all_born} {all_adult}")
+    let minor = ages.find(a => a < 18)
+    let elder = ages.find(a => a > 90)
+    println("{minor} {elder}")
+    let adults = ages.count(a => a >= 18)
+    let zeros = ages.count(a => a == 0)
+    println("{adults} {zeros}")
+    let nobody: List<i64> = List.new()
+    let any_none = nobody.any(a => a > 0)
+    let all_none = nobody.all(a => a > 0)
+    println("{any_none} {all_none}")
+}

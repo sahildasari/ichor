@@ -1,0 +1,7 @@
+//! error: E0403 @5
+// A str cannot be moved out of xs[i]; clone it or remove it.
+fn main() {
+    let guests = ["mina", "otto"]
+    let chosen = guests[0]
+    println("{chosen}")
+}

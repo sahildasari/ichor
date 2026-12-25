@@ -1,0 +1,17 @@
+// `for x in xs` reads each element; `for x in &xs` can change it in place.
+fn main() {
+    var prices = [100, 250, 40]
+    for p in prices {
+        println("{p}")
+    }
+    for p in &prices {
+        p += 5
+    }
+    println("{prices}")
+    var names = ["al", "bo"]
+    for n in &names {
+        n.push("!")
+    }
+    println("{names}")
+    println("{prices.len()}")
+}

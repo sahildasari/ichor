@@ -1,0 +1,9 @@
+//! panic: key
+fn main() {
+    var ages: Map<str, i64> = Map.new()
+    ages["ravi"] = 31
+    let known = ages["ravi"]
+    println("{known}")
+    let unknown = ages["lena"]
+    println("{unknown}")
+}

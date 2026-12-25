@@ -1,0 +1,20 @@
+// insert returns the previous value for the key; get clones the value into an Option.
+fn main() {
+    var stock: Map<str, i64> = Map.new()
+    println("{stock.is_empty()}")
+    let before = stock.insert("bolts", 40)
+    println("{before}")
+    let replaced = stock.insert("bolts", 55)
+    println("{replaced}")
+    let nuts = stock.insert("nuts", 7)
+    println("{nuts}")
+    println("{stock.len()} {stock.is_empty()}")
+    let bolts = stock.get("bolts")
+    let gears = stock.get("gears")
+    println("{bolts} {gears}")
+    let has_nuts = stock.has("nuts")
+    let has_gears = stock.has("gears")
+    println("{has_nuts} {has_gears}")
+    let count = stock.get("gears") else 0
+    println("{count}")
+}

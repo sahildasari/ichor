@@ -1,0 +1,16 @@
+// m[k] is a place, so a list stored in a map can be grown where it sits.
+fn main() {
+    var teams: Map<str, List<str>> = Map.new()
+    teams["red"] = ["ana"]
+    teams["blue"] = List.new()
+    teams["red"].push("ben")
+    teams["blue"].push("cho")
+    teams["red"].push("dov")
+    println("{teams}")
+    let reds = teams["red"].len()
+    println("{reds}")
+    let copy = teams.get("blue") else List.new()
+    println("{copy}")
+    let nobody = teams.get("green")
+    println("{nobody}")
+}

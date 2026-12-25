@@ -1,0 +1,15 @@
+// take moves the value out of a place and leaves T.default() behind.
+struct Tray { label: str, cups: i64 }
+
+impl Default for Tray {
+    fn default() -> Tray { Tray { label: "empty", cups: 0 } }
+}
+
+fn main() {
+    var counter = Tray { label: "lunch", cups: 6 }
+    let carried = take(&counter)
+    println("{carried.label} {carried.cups}")
+    println("{counter.label} {counter.cups}")
+    let fresh = Tray.default()
+    println("{fresh.label} {fresh.cups}")
+}

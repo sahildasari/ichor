@@ -1,0 +1,7 @@
+{top: [3, 1], low: []}
+{7: (lamp, true), 2: (desk, false)}
+{b, a} true true
+Some([3, 1])
+Some({b, a})
+{}
+[{7: (lamp, true), 2: (desk, false)}]

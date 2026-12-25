@@ -1,0 +1,7 @@
+//! panic: index
+fn main() {
+    let depths = [4, 8, 15]
+    let last = depths.len() - 1
+    println("{depths[last]}")
+    println("{depths[last + 1]}")
+}

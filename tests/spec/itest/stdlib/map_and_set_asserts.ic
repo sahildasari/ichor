@@ -1,0 +1,31 @@
+//! tests: 3 passed, 0 failed
+fn main() {}
+
+test "map insert returns the old value" {
+    var m: Map<str, i64> = Map.new()
+    assert m.insert("k", 1) == None
+    assert m.insert("k", 2) == Some(1)
+    assert m["k"] == 2
+    assert m.len() == 1
+}
+
+test "keys keep insertion order after a removal" {
+    var m: Map<i64, bool> = Map.new()
+    m[3] = true
+    m[1] = false
+    m[2] = true
+    assert m.remove(1) == Some(false)
+    assert m.keys() == [3, 2]
+    assert m.values() == [true, true]
+    assert !m.has(1)
+}
+
+test "set ignores duplicates" {
+    var s: Set<char> = Set.new()
+    assert s.insert('a')
+    assert !s.insert('a')
+    assert s.len() == 1
+    assert s.has('a')
+    assert s.remove('a')
+    assert s.is_empty()
+}

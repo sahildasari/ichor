@@ -1,0 +1,23 @@
+// Show nests: strings and chars print bare, also inside lists, tuples and options.
+fn main() {
+    let grid = [[1, 2], [3]]
+    println("{grid}")
+    let pairs = [("x", 1), ("y", 2)]
+    println("{pairs}")
+    let maybe = [Some(1.5), None]
+    println("{maybe}")
+    let nested: Option<Option<i64>> = Some(None)
+    println("{nested}")
+    let deep = Some(Some('z'))
+    println("{deep}")
+    let flags = (true, 'c', "s", 2.0)
+    println("{flags}")
+    let wrapped: Result<List<str>, str> = Ok(["a", "b"])
+    println("{wrapped}")
+    let failed: Result<i64, (i64, str)> = Err((404, "gone"))
+    println("{failed}")
+    let unit = ()
+    println("{unit}")
+    let empty: List<List<i64>> = [List.new(), List.new()]
+    println("{empty}")
+}

@@ -1,0 +1,6 @@
+//! error: E0301 @4
+fn main() {
+    var laps = [61, 59]
+    laps.push("sixty")
+    println("{laps}")
+}

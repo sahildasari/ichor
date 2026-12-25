@@ -1,0 +1,10 @@
+[[1, 2], [3]]
+[(x, 1), (y, 2)]
+[Some(1.5), None]
+Some(None)
+Some(Some(z))
+(true, c, s, 2.0)
+Ok([a, b])
+Err((404, gone))
+()
+[[], []]

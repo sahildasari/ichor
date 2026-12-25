@@ -1,0 +1,14 @@
+fn main() {
+    var log = "start"
+    log.push(":")
+    log.push("load")
+    log.push_char('!')
+    println("{log}")
+    println("{log.len()}")
+    log.clear()
+    println("{log.is_empty()}")
+    log.push_char('z')
+    log.push_char('\u{e9}')
+    println("{log}")
+    println("{log.len()}")
+}

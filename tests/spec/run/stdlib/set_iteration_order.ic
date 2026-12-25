@@ -1,0 +1,22 @@
+// A set iterates in insertion order; duplicates do not move, removals leave the rest in place.
+fn main() {
+    let visits = [40, 12, 77, 12, 5, 40, 63]
+    var stops: Set<i64> = Set.new()
+    var repeats = 0
+    for n in visits {
+        if !stops.insert(n) {
+            repeats += 1
+        }
+    }
+    println("{repeats}")
+    println("{stops}")
+    let dropped = stops.remove(77)
+    println("{dropped}")
+    println("{stops}")
+    let late = stops.insert(77)
+    println("{late}")
+    for s in stops {
+        println("{s}")
+    }
+    println("{stops.len()}")
+}

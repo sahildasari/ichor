@@ -1,0 +1,9 @@
+// sort_by orders with a comparison closure that returns an Ordering.
+fn main() {
+    var heights = [160, 185, 172, 149]
+    heights.sort_by((a, b) => if a > b { Less } else if a < b { Greater } else { Equal })
+    println("{heights}")
+    var fruit = ["kiwi", "fig", "banana", "apple"]
+    fruit.sort_by((a, b) => if a.len() < b.len() { Less } else if a.len() > b.len() { Greater } else { Equal })
+    println("{fruit}")
+}

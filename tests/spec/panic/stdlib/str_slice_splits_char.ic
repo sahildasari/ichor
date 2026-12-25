@@ -1,0 +1,7 @@
+//! panic: panic
+// The e-acute occupies bytes 3 and 4, so offset 4 is not a char boundary.
+fn main() {
+    let word = "caf\u{e9}s"
+    println("{word.slice(0, 3)}")
+    println("{word.slice(0, 4)}")
+}

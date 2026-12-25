@@ -1,0 +1,14 @@
+// trim, to_upper and to_lower return new strings and leave the original alone.
+fn main() {
+    let raw = "  Hello World \n"
+    let tidy = raw.trim()
+    println("[{tidy}]")
+    println("{tidy.len()}")
+    println("{tidy.to_upper()}")
+    println("{tidy.to_lower()}")
+    println("{raw.len()}")
+    let padded = " a b "
+    let inner = padded.trim()
+    println("{inner.len()}")
+    println("{tidy}")
+}

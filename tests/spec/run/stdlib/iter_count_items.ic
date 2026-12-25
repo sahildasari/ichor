@@ -1,0 +1,12 @@
+// count() on an iterator consumes it and reports how many items it yielded.
+fn main() {
+    let all = (0..7).count()
+    println("{all}")
+    let multiples = (1..=20).filter(n => n % 5 == 0).count()
+    println("{multiples}")
+    let names = ["ines", "omar", "li"]
+    let short = names.into_iter().filter(n => n.len() < 4).count()
+    println("{short}")
+    let none = (3..3).count()
+    println("{none}")
+}

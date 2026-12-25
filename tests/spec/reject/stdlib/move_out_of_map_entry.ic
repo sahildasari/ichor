@@ -1,0 +1,7 @@
+//! error: E0403 @5
+fn main() {
+    var owners: Map<str, str> = Map.new()
+    owners["rex"] = "sam"
+    let who = owners["rex"]
+    println("{who}")
+}

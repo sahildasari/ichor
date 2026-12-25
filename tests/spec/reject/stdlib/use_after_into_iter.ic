@@ -1,0 +1,7 @@
+//! error: E0401 @6
+// into_iter consumes the list it is called on.
+fn main() {
+    let drops = [3, 1, 2]
+    let doubled = drops.into_iter().map(d => d * 2).collect()
+    println("{doubled} {drops.len()}")
+}

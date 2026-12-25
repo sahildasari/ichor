@@ -1,0 +1,14 @@
+fn main() {
+    let area = 6.25
+    let drop = -1.5
+    let near = 2.75
+    println("{area.sqrt()}")
+    println("{drop.abs()}")
+    println("{drop.floor()} {drop.ceil()} {drop.trunc()}")
+    println("{near.floor()} {near.ceil()} {near.round()} {near.trunc()}")
+    println("{area.min(drop)} {area.max(drop)}")
+    println("{near.clamp(0.0, 1.0)} {near.clamp(0.0, 5.0)}")
+    let quarter = 0.25
+    println("{quarter.sqrt()}")
+    println("{near.show()}")
+}

@@ -1,0 +1,13 @@
+fn main() {
+    let row = "tea,milk,sugar"
+    let cells = row.split(",")
+    println("{cells}")
+    println("{cells.len()}")
+    println("{cells[1]}")
+    let joined = cells.join(" + ")
+    println("{joined}")
+    let whole = "plain".split(",")
+    println("{whole}")
+    let multi = "a::b::c".split("::")
+    println("{multi}")
+}

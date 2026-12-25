@@ -1,0 +1,8 @@
+//! error: E0301 @6
+// len() is a u64; there are no implicit conversions to mix it with an i64.
+fn main() {
+    let name = "ichor"
+    let offset: i64 = 2
+    let total = offset + name.len()
+    println("{total}")
+}

@@ -1,0 +1,16 @@
+// ParseError and IoError are ordinary structs that derive Show and Eq.
+fn main() {
+    let problem = ParseError { text: "4o4" }
+    println("{problem}")
+    println("{problem.text}")
+    let same = ParseError { text: "4o4" }
+    let other = ParseError { text: "404" }
+    println("{problem == same}")
+    println("{problem == other}")
+    println("{problem != other}")
+    let io = IoError { path: "notes.txt", reason: "missing" }
+    println("{io}")
+    println("{io.path} {io.reason}")
+    let wrapped: Result<i64, ParseError> = Err(other)
+    println("{wrapped}")
+}

@@ -1,0 +1,7 @@
+//! panic: panic
+fn main() {
+    let good = try u8.parse("200")
+    println("{good.unwrap()}")
+    let bad = try u8.parse("2000")
+    println("{bad.unwrap()}")
+}

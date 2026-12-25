@@ -1,0 +1,17 @@
+// get and last return clones wrapped in an Option; nothing panics.
+fn main() {
+    let temps = [18, 21, 25]
+    println("{temps.get(0)}")
+    println("{temps.get(2)}")
+    println("{temps.get(3)}")
+    println("{temps.last()}")
+    let none: List<i64> = List.new()
+    println("{none.get(0)}")
+    println("{none.last()}")
+    let warmest = temps.last() else 0
+    println("{warmest}")
+    let names = ["ida", "joe"]
+    let copy = names.get(1)
+    println("{copy}")
+    println("{names}")
+}

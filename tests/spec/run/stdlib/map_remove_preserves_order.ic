@@ -1,0 +1,22 @@
+// Removing an entry keeps the others in order; a key added again goes to the end.
+fn main() {
+    var seats: Map<i64, str> = Map.new()
+    seats[4] = "dana"
+    seats[1] = "ali"
+    seats[9] = "kim"
+    seats[2] = "raj"
+    let left = seats.remove(1)
+    println("{left}")
+    let nobody = seats.remove(7)
+    println("{nobody}")
+    println("{seats}")
+    seats[1] = "zoe"
+    seats[6] = "uma"
+    println("{seats.keys()}")
+    let gone = seats.remove(4)
+    println("{gone}")
+    for (seat, name) in seats {
+        println("{seat} {name}")
+    }
+    println("{seats.len()}")
+}

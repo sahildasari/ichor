@@ -1,0 +1,7 @@
+[ann, bob, cy, dee]
+[zed, ann, bob, cy, dee]
+[zed, ann, bob, cy, dee, eve]
+zed
+cy
+[ann, bob, dee, eve]
+4

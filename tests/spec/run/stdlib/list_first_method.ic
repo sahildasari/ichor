@@ -1,0 +1,13 @@
+// `first` is also a keyword (the `first { ... }` block); after a dot it is the List method.
+fn main() {
+    let temps = [18, 21, 25]
+    println("{temps.first()}")
+    let none: List<i64> = List.new()
+    println("{none.first()}")
+    let coldest = temps.first() else 0
+    println("{coldest}")
+    let names = ["ida", "joe"]
+    let head = names.first()
+    println("{head}")
+    println("{names.len()}")
+}

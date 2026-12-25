@@ -1,0 +1,7 @@
+//! panic: panic
+// unwrap() on None is a bug, not an error.
+fn main() {
+    let scores = [70, 85]
+    println("{scores.get(1).unwrap()}")
+    println("{scores.get(2).unwrap()}")
+}

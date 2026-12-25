@@ -1,0 +1,9 @@
+//! error: E0602
+// Map keys must be Hash + Eq; Spot only derives Eq.
+struct Spot { row: i64, col: i64 } deriving Eq, Show
+
+fn main() {
+    var visits: Map<Spot, i64> = Map.new()
+    visits[Spot { row: 1, col: 2 }] = 1
+    println("{visits.len()}")
+}

@@ -1,0 +1,13 @@
+// replace substitutes every occurrence and returns a new string.
+fn main() {
+    let date = "2031-04-09"
+    let slashed = date.replace("-", "/")
+    println("{slashed}")
+    println("{date}")
+    let unchanged = date.replace("x", "y")
+    println("{unchanged}")
+    let shorter = "a--b--c".replace("--", "")
+    println("{shorter}")
+    let longer = "ab".replace("b", "bbb")
+    println("{longer}")
+}

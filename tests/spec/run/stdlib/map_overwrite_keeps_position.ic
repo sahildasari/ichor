@@ -1,0 +1,13 @@
+// Overwriting the value of an existing key does not move the key in iteration order.
+fn main() {
+    var prices: Map<str, i64> = Map.new()
+    prices["tea"] = 3
+    prices["bun"] = 2
+    prices["jam"] = 5
+    prices["tea"] = 4
+    let old = prices.insert("bun", 6)
+    println("{old}")
+    prices["jam"] += 1
+    println("{prices}")
+    println("{prices.keys()}")
+}

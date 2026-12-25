@@ -1,0 +1,6 @@
+//! error: E0501 @4
+// `?` needs ParseError in the enclosing function's error set; this main declares none.
+fn main() {
+    let port = u16.parse("8080")?
+    println("{port}")
+}

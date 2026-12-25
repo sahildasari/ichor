@@ -1,0 +1,11 @@
+// These inputs have exact IEEE results, so the printed digits are not in doubt.
+fn main() {
+    let zero = 0.0
+    let one = 1.0
+    println("{zero.sin()} {zero.cos()} {zero.tan()}")
+    println("{zero.exp()} {one.ln()}")
+    let minus_one = -1.0
+    let undefined = minus_one.sqrt()
+    println("{undefined.is_nan()}")
+    println("{one.is_nan()}")
+}

@@ -1,0 +1,10 @@
+// `try` turns a fallible parse into a first-class Result.
+fn main() {
+    let good = try i64.parse("365")
+    let bad = try i64.parse("3x5")
+    println("{good}")
+    println("{good.is_ok()} {bad.is_ok()}")
+    println("{good.is_err()} {bad.is_err()}")
+    let days = good.unwrap()
+    println("{days + 1}")
+}

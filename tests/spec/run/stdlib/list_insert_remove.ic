@@ -1,0 +1,16 @@
+// insert shifts later elements right; remove hands back the element and closes the gap.
+fn main() {
+    var queue = ["ann", "cy", "dee"]
+    queue.insert(1, "bob")
+    println("{queue}")
+    queue.insert(0, "zed")
+    println("{queue}")
+    queue.insert(queue.len(), "eve")
+    println("{queue}")
+    let gone = queue.remove(0)
+    println("{gone}")
+    let middle = queue.remove(2)
+    println("{middle}")
+    println("{queue}")
+    println("{queue.len()}")
+}

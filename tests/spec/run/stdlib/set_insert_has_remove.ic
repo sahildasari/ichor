@@ -1,0 +1,20 @@
+// insert reports whether the value was new; remove whether it was present.
+fn main() {
+    var seen: Set<str> = Set.new()
+    println("{seen.is_empty()}")
+    let a = seen.insert("otter")
+    let b = seen.insert("heron")
+    let c = seen.insert("otter")
+    println("{a} {b} {c}")
+    println("{seen.len()}")
+    let has_heron = seen.has("heron")
+    let has_newt = seen.has("newt")
+    println("{has_heron} {has_newt}")
+    let removed = seen.remove("otter")
+    let again = seen.remove("otter")
+    println("{removed} {again}")
+    println("{seen}")
+    seen.clear()
+    println("{seen.len()} {seen.is_empty()}")
+    println("{seen}")
+}

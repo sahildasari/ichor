@@ -1,0 +1,15 @@
+// slice(a, b) takes the bytes from offset a up to, not including, offset b.
+fn main() {
+    let stamp = "2031-04-09"
+    let year = stamp.slice(0, 4)
+    let month = stamp.slice(5, 7)
+    let day = stamp.slice(8, stamp.len())
+    println("{year}")
+    println("{month}")
+    println("{day}")
+    let nothing = stamp.slice(3, 3)
+    println("{nothing.is_empty()}")
+    let accented = "caf\u{e9}s"
+    println("{accented.slice(3, 5)}")
+    println("{accented.slice(5, 6)}")
+}

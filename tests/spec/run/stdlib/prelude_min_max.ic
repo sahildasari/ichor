@@ -1,0 +1,11 @@
+// The prelude functions min and max work on any pair of one Ord type.
+fn main() {
+    println("{min(3, 9)} {max(3, 9)}")
+    println("{min(-4, -40)} {max(-4, -40)}")
+    println("{min(2.5, 0.5)} {max(2.5, 0.5)}")
+    println("{min('q', 'c')} {max('q', 'c')}")
+    let a: u8 = 200
+    let b: u8 = 17
+    println("{max(a, b) - min(a, b)}")
+    println("{min(7, 7)}")
+}

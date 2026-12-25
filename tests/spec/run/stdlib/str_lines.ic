@@ -1,0 +1,10 @@
+fn main() {
+    let poem = "roses\nviolets\nsugar"
+    let rows = poem.lines()
+    println("{rows.len()}")
+    for row in rows {
+        println("> {row}")
+    }
+    let single = "one line".lines()
+    println("{single}")
+}

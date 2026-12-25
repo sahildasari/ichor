@@ -1,0 +1,5 @@
+[Stop { name: quay, zone: 1 }, Stop { name: hill, zone: 3 }]
+[Free, Flat(250), Zoned { from: 1, to: 3 }]
+Stop { name: dock, zone: 2 }
+Some(9)
+{child: Free, adult: Flat(300)}

@@ -1,0 +1,20 @@
+// m[k] = v inserts or overwrites; m[k] reads; compound assignment updates an existing entry.
+fn main() {
+    var votes: Map<str, i64> = Map.new()
+    votes["red"] = 1
+    votes["blue"] = 4
+    votes["red"] = 2
+    let red = votes["red"]
+    println("{red}")
+    votes["blue"] += 3
+    votes["red"] *= 10
+    votes["blue"] -= 1
+    let blue = votes["blue"]
+    let red_now = votes["red"]
+    println("{blue} {red_now}")
+    println("{votes.len()}")
+    var by_year: Map<i64, str> = Map.new()
+    by_year[1969] = "moon"
+    by_year[1957] = "sputnik"
+    println("{by_year[1957]} {by_year[1969]}")
+}

@@ -1,0 +1,11 @@
+// Built-in types implement Ord, so their cmp method can drive sort_by.
+fn main() {
+    var bids = [30, 12, 45, 8]
+    bids.sort_by((a, b) => b.cmp(a))
+    println("{bids}")
+    bids.sort_by((a, b) => a.cmp(b))
+    println("{bids}")
+    var tags = ["delta", "alpha", "charlie"]
+    tags.sort_by((a, b) => b.cmp(a))
+    println("{tags}")
+}

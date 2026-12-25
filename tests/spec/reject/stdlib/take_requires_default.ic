@@ -1,0 +1,8 @@
+//! error: E0602 @6
+struct Token { id: i64 } deriving Show
+
+fn main() {
+    var current = Token { id: 4 }
+    let old = take(&current)
+    println("{old} {current}")
+}

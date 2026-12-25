@@ -1,0 +1,10 @@
+// pop takes from the end, so a list drains in reverse order.
+fn main() {
+    var pending = ["wash", "dry", "fold"]
+    while let Some(job) = pending.pop() {
+        println("{job}")
+    }
+    println("{pending.len()}")
+    let next = pending.pop() else "rest"
+    println("{next}")
+}

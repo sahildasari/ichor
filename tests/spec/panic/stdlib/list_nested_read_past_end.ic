@@ -1,0 +1,7 @@
+//! panic: index
+// The second row is shorter than the first.
+fn main() {
+    let rows = [[1, 2, 3], [4, 5]]
+    println("{rows[0][2]}")
+    println("{rows[1][2]}")
+}

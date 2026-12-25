@@ -1,0 +1,12 @@
+// into_iter consumes the list; adapters chain lazily and collect builds a new list.
+fn main() {
+    let readings = [4, 9, 16, 25, 36]
+    let picked = readings.into_iter()
+        .filter(r => r % 2 == 0)
+        .map(r => r / 2)
+        .collect()
+    println("{picked}")
+    let words = ["tide", "reef", "kelp"]
+    let shouted = words.into_iter().map(w => w.to_upper()).collect()
+    println("{shouted}")
+}

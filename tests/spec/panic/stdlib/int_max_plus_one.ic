@@ -1,0 +1,8 @@
+//! panic: overflow
+fn main() {
+    var ticket = u16.MAX - 1
+    ticket += 1
+    println("{ticket == u16.MAX}")
+    ticket += 1
+    println("{ticket}")
+}

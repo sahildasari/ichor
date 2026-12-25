@@ -1,0 +1,15 @@
+// sort() orders by Ord: numbers by value, strings by bytes (uppercase first).
+fn main() {
+    var laps = [42, 7, 19, 7, -3]
+    laps.sort()
+    println("{laps}")
+    var words = ["pear", "Fig", "apple", "fig"]
+    words.sort()
+    println("{words}")
+    var marks = ['c', 'a', 'b']
+    marks.sort()
+    println("{marks}")
+    var empty: List<i64> = List.new()
+    empty.sort()
+    println("{empty}")
+}

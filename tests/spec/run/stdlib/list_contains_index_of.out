@@ -1,0 +1,6 @@
+true
+false
+Some(2)
+Some(0)
+None
+true Some(0) false

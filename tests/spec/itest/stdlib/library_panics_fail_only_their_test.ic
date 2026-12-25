@@ -1,0 +1,27 @@
+//! tests: 2 passed, 3 failed
+fn main() {}
+
+test "reading inside the list is fine" {
+    let xs = [1, 2, 3]
+    assert xs[2] == 3
+}
+
+test "reading past the end panics" {
+    let xs = [1, 2, 3]
+    assert xs[3] == 0
+}
+
+test "reading a missing map key panics" {
+    let m: Map<str, i64> = Map.new()
+    assert m["nope"] == 0
+}
+
+test "unwrap of None panics" {
+    var xs: List<i64> = List.new()
+    assert xs.pop().unwrap() == 1
+}
+
+test "the runner keeps going" {
+    assert max(1, 2) == 2
+    assert min(1, 2) == 1
+}

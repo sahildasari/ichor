@@ -1,0 +1,6 @@
+//! error: E0502 @4
+fn main() {
+    let raw: List<u8> = [111, 107]
+    str.from_utf8(raw)
+    println("done")
+}

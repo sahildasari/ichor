@@ -1,0 +1,9 @@
+//! panic: index
+// Assigning through xs[i] never grows the list.
+fn main() {
+    var slots = [0, 0]
+    slots[1] = 7
+    println("{slots}")
+    slots[2] = 9
+    println("{slots}")
+}

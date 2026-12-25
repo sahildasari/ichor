@@ -1,0 +1,7 @@
+//! error: E0404 @5
+fn main() {
+    var low = 1
+    var high = 2
+    swap(&low, high)
+    println("{low} {high}")
+}

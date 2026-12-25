@@ -1,0 +1,6 @@
+//! error: E0404 @4
+fn main() {
+    let motto = "slow"
+    let old = replace(&motto, "steady")
+    println("{old} {motto}")
+}

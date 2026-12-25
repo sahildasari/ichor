@@ -1,0 +1,15 @@
+// extend appends another list; slice(a, b) clones the elements a up to, not including, b.
+fn main() {
+    var route = ["oslo", "bergen"]
+    let more = ["tromso", "alta"]
+    route.extend(more)
+    println("{route}")
+    println("{route.len()}")
+    let middle = route.slice(1, 3)
+    println("{middle}")
+    let tail = route.slice(2, route.len())
+    println("{tail}")
+    let none = route.slice(1, 1)
+    println("{none}")
+    println("{route}")
+}

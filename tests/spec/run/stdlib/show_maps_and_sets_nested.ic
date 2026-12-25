@@ -1,0 +1,23 @@
+// Maps print as {k: v}, sets as {a, b}, both in insertion order and at any depth.
+fn main() {
+    var shelves: Map<str, List<i64>> = Map.new()
+    shelves["top"] = [3, 1]
+    shelves["low"] = List.new()
+    println("{shelves}")
+    var by_id: Map<i64, (str, bool)> = Map.new()
+    by_id[7] = ("lamp", true)
+    by_id[2] = ("desk", false)
+    println("{by_id}")
+    var tags: Set<char> = Set.new()
+    let added_b = tags.insert('b')
+    let added_a = tags.insert('a')
+    println("{tags} {added_b} {added_a}")
+    let lookup = shelves.get("top")
+    println("{lookup}")
+    let boxed = Some(tags)
+    println("{boxed}")
+    let none: Set<i64> = Set.new()
+    println("{none}")
+    let listed = [by_id]
+    println("{listed}")
+}

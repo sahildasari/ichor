@@ -1,0 +1,7 @@
+//! error: E0410 @5
+// Two elements of one list always count as overlapping places; xs.swap(i, j) is the way.
+fn main() {
+    var cards = [3, 9, 4]
+    swap(&cards[0], &cards[2])
+    println("{cards}")
+}

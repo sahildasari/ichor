@@ -1,0 +1,10 @@
+fn main() {
+    let dash = "-="
+    println("{dash.repeat(3)}")
+    println("{dash.repeat(1)}")
+    let none = dash.repeat(0)
+    println("{none.is_empty()}")
+    let rule = "+" + "-".repeat(5) + "+"
+    println("{rule}")
+    println("{dash}")
+}

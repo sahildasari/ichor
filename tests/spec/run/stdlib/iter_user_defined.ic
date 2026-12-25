@@ -1,0 +1,24 @@
+// A type that implements Iterator can be driven by `for` or by calling next.
+struct Countdown { left: i64 }
+
+impl Iterator for Countdown {
+    type Item = i64
+
+    fn next(inout self) -> i64? {
+        if self.left == 0 { return None }
+        self.left -= 1
+        Some(self.left + 1)
+    }
+}
+
+fn main() {
+    var launch = Countdown { left: 3 }
+    for n in launch {
+        println("{n}")
+    }
+    println("liftoff")
+    var manual = Countdown { left: 1 }
+    let a = manual.next()
+    let b = manual.next()
+    println("{a} {b}")
+}
