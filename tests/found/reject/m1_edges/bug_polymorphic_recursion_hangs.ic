@@ -3,7 +3,7 @@
 // program cannot be monomorphised (SPEC §4). `ichor check` accepts it; `run`/`build`/`emit-c`
 // then never finish. It must be rejected with a diagnostic instead.
 fn grow<T>(x: T, n: i64) -> i64 {
-    if n == 0 { 0 } else { grow((x, x), n - 1) }
+    if n == 0 { 0 } else { grow((x.clone(), x.clone()), n - 1) }
 }
 
 fn main() {

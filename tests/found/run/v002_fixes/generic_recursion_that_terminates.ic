@@ -3,9 +3,9 @@ fn depth<T>(x: T, n: i64) -> i64 {
     if n == 0 { 0 } else { 1 + depth(x, n - 1) }
 }
 
-fn wrap3<T: Show>(x: T) -> str { wrap2([x]) }
-fn wrap2<T: Show>(x: T) -> str { wrap1([x]) }
-fn wrap1<T: Show>(x: T) -> str { "{[x]}" }
+fn wrap3<T: Show>(x: T) -> str { wrap2([x.clone()]) }
+fn wrap2<T: Show>(x: T) -> str { wrap1([x.clone()]) }
+fn wrap1<T: Show>(x: T) -> str { "{[x.clone()]}" }
 
 struct Tree<T> { kids: List<Tree<T>>, v: T } deriving Show
 

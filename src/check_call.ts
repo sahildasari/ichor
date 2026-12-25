@@ -27,11 +27,9 @@ import {
   prune, unify, typeStr, isCopy, freshVar, ERROR, UNIT, substType, makeSubst, fieldTypeIn, APP_ARITY,
 } from "./types.ts";
 
+/** Was this field access written in parentheses? Its span then includes them (parse_expr.ts), and a field access itself never ends with `)`. */
 function isParenthesised(e: A.Expr): boolean {
-  const text = e.span.file.text;
-  let i = e.span.end;
-  while (i < text.length && /\s/.test(text[i]!)) i++;
-  return text[i] === ")";
+  return e.span.file.text[e.span.end - 1] === ")";
 }
 
 /** The struct or enum type as seen without arguments (for messages). */
@@ -579,7 +577,7 @@ export const exprHandlers: ExprHandlers = {
       return cx.errorExpr(e.span);
     }
     // `(value.field)(args)` calls the function value held in the field (SPEC.md §10); the
-    // parser drops the parentheses, so the source text is consulted
+    // parser keeps no node for the parentheses, only their span
     if (callee.kind === "Field" && !isParenthesised(callee)) {
       // `module.f(..)`, `module.Variant(..)`
       if (callee.obj.kind === "Name" && callee.obj.typeArgs === null) {
