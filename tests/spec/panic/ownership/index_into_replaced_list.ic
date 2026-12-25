@@ -1,4 +1,4 @@
-//! panic: index
+//! panic: index_into_replaced_list.ic:6
 fn main() {
     var queue = ["alpha", "beta"]
     let drained = replace(&queue, List.new())
