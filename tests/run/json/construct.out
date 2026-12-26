@@ -1,0 +1,11 @@
+{"name":"Ada","scores":[10.0,20.5,null],"admin":false}
+Some(Str(Ada))
+Array([Number(10.0), Number(20.5), Null])
+None
+None
+None
+true
+true
+true
+false
+{"x":1.0,"y":2.0}

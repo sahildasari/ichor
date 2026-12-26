@@ -1,0 +1,66 @@
+import std.json.{Json, JsonError}
+
+fn show(text: str) -> str {
+    match try Json.parse(text) {
+        Ok(v) => v.encode(),
+        Err(e) => "ERR " + e.show(),
+    }
+}
+
+fn main() {
+    // scalars and whitespace
+    println(show("null"))
+    println(show("  true  "))
+    println(show("false"))
+    println(show("-0"))
+    println(show("0"))
+    println(show("123"))
+    println(show("-12.5"))
+    println(show("1e3"))
+    println(show("2.5E-2"))
+    println(show("0.000001"))
+    // strings and escapes
+    println(show("\"\""))
+    println(show("\"hello\""))
+    println(show("\"a\\nb\\tc\\rd\\be\\ff\""))
+    println(show("\"quote:\\\" backslash:\\\\ slash:\\/\""))
+    println(show("\"\\u0041\\u00e9\\u4e2d\\uD83D\\uDE00\""))
+    println(show("\"é中😀\""))
+    println(show("\"\\u0001A\\u001f\""))
+    // structure
+    println(show("[]"))
+    println(show("\{\}"))
+    println(show("[1,[2,[3]]]"))
+    println(show("\{\"a\":1,\"b\":[true,null],\"c\":\{\}\}"))
+    println(show(" \t\r\n [ 1 , \{ \"x\" : \"y\" \} ] \n"))
+    // duplicate keys: first position, last value
+    println(show("\{\"a\":1,\"b\":2,\"a\":3\}"))
+    // numbers at the edges of f64
+    println(show("9007199254740993"))
+    println(show("1e-400"))
+    println(show("-1.7976931348623157e308"))
+    // errors, one of each kind
+    println(show(""))
+    println(show("[1,"))
+    println(show("\"abc"))
+    println(show("[1 x]"))
+    println(show("\{\"a\" 1\}"))
+    println(show("+1"))
+    println(show("nul"))
+    println(show("[1,]"))
+    println(show("\"\\q\""))
+    println(show("\"\\u12x4\""))
+    println(show("\"\\uD800\""))
+    println(show("\"\\uDC00\""))
+    println(show("\"\\uD800\\u0041\""))
+    println(show("01"))
+    println(show("1."))
+    println(show(".5"))
+    println(show("-"))
+    println(show("1e"))
+    println(show("1e999"))
+    println(show("-1e999"))
+    println(show("[1,2"))
+    println(show("\{\} []"))
+    println(show("true false"))
+}

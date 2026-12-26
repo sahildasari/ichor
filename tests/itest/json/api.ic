@@ -1,0 +1,97 @@
+//! tests: 9 passed, 0 failed
+import std.json.{Json, JsonError}
+
+fn err_of(text: str) -> JsonError {
+    match try Json.parse(text) {
+        Ok(_) => panic("expected an error"),
+        Err(e) => e,
+    }
+}
+
+test "scalars parse to the matching variant" {
+    assert Json.parse("null")? == Json.Null
+    assert Json.parse("true")? == Json.Bool(true)
+    assert Json.parse("false")? == Json.Bool(false)
+    assert Json.parse("12.5")? == Json.Number(12.5)
+    assert Json.parse("-3")? == Json.Number(-3.0)
+    assert Json.parse("\"hi\"")? == Json.Str("hi")
+}
+
+test "encode writes the compact form" {
+    assert Json.parse(" [ 1 , \{ \"a\" : [ true , null ] \} ] ")?.encode() == "[1.0,\{\"a\":[true,null]\}]"
+    assert Json.parse("\"a\\nb\"")?.encode() == "\"a\\nb\""
+}
+
+test "objects keep insertion order and take the last duplicate" {
+    assert Json.parse("\{\"z\":1,\"a\":2,\"z\":3\}")?.encode() == "\{\"z\":3.0,\"a\":2.0\}"
+    assert Json.parse("\{\"a\":\{\"b\":1\},\"c\":[2,3]\}")?.get("c").unwrap().show() == "Array([Number(2.0), Number(3.0)])"
+}
+
+test "unicode escapes and surrogate pairs" {
+    assert Json.parse("\"\\u0041\"")? == Json.Str("A")
+    assert Json.parse("\"\\u00e9\"")? == Json.Str("é")
+    assert Json.parse("\"\\uD83D\\uDE00\"")? == Json.Str("😀")
+    assert Json.parse("\"\\/\\\\\\\"\"")? == Json.Str("/\\\"")
+}
+
+test "errors carry a 1-based line and column" {
+    match err_of("[1,\n  x]") {
+        JsonError.UnexpectedChar { line, column, found } => {
+            assert line == 2 && column == 3 && found == 'x'
+        }
+        e => panic("wrong error: {e}"),
+    }
+    match err_of("1e999") {
+        JsonError.NumberTooLarge { line, column } => { assert line == 1 && column == 1 },
+        e => panic("wrong error: {e}"),
+    }
+    match err_of("\{\} []") {
+        JsonError.TrailingText { line, column } => { assert line == 1 && column == 4 },
+        e => panic("wrong error: {e}"),
+    }
+}
+
+test "every error variant is reachable" {
+    match err_of("") {
+        JsonError.UnexpectedEnd { .. } => {}
+        e => panic("wrong error: {e}"),
+    }
+    match err_of("\"\\q\"") {
+        JsonError.BadEscape { found, .. } => { assert found == 'q' },
+        e => panic("wrong error: {e}"),
+    }
+    match err_of("\"\\uD800\"") {
+        JsonError.BadUnicode { .. } => {}
+        e => panic("wrong error: {e}"),
+    }
+    match err_of("01") {
+        JsonError.BadNumber { .. } => {}
+        e => panic("wrong error: {e}"),
+    }
+    match err_of("[".repeat(129)) {
+        JsonError.TooDeep { limit, .. } => { assert limit == 128 },
+        e => panic("wrong error: {e}"),
+    }
+}
+
+test "get returns a clone of an object member" {
+    let v = Json.parse("\{\"a\":\{\"b\":[1,2]\},\"c\":3\}")?
+    assert v.get("a").unwrap().get("b").is_some()
+    assert v.get("c") == Some(Json.Number(3.0))
+    assert v.get("zz") == None
+    assert Json.Number(1.0).get("a") == None
+}
+
+test "non-finite numbers encode as null" {
+    let inf = f64.parse("1e999")?
+    assert Json.Number(inf).encode() == "null"
+    assert Json.Number(inf - inf).encode() == "null"
+    assert Json.Number(0.0).encode() == "0.0"
+}
+
+prop "encode then parse gives the same value" (n: i64 in -1000..=1000, s: str) {
+    var fields: Map<str, Json> = Map.new()
+    fields[s.clone()] = Json.Array([Json.Number(f64(n)), Json.Str(s.clone()), Json.Bool(true)])
+    let v = Json.Object(fields)
+    assert Json.parse(v.encode())? == v
+}

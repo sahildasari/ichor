@@ -1,0 +1,21 @@
+import std.json.{Json, JsonError, MAX_DEPTH}
+
+fn err_of(text: str) -> str {
+    match try Json.parse(text) {
+        Ok(v) => "ok: " + v.encode(),
+        Err(e) => e.show(),
+    }
+}
+
+fn main() ! JsonError {
+    // line and column are 1-based; the column counts characters
+    println(err_of("[1,\n  x]"))
+    println(err_of("\n\n  \{\"a\": [1,\n   2,\n   y]}"))
+    println(err_of("[1,\n\tbad]"))
+    // nesting: MAX_DEPTH levels parse, one more fails
+    println(err_of("[".repeat(MAX_DEPTH) + "]".repeat(MAX_DEPTH)))
+    println(err_of("[".repeat(MAX_DEPTH + 1)))
+    // a deep but legal document still encodes
+    let deep = Json.parse("[".repeat(MAX_DEPTH) + "1" + "]".repeat(MAX_DEPTH))?
+    println(deep.encode().len())
+}

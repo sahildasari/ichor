@@ -1,0 +1,34 @@
+import std.json.{Json, JsonError}
+
+fn main() ! JsonError {
+    // building values by hand
+    var fields: Map<str, Json> = Map.new()
+    fields["name"] = Json.Str("Ada")
+    fields["scores"] = Json.Array([Json.Number(10.0), Json.Number(20.5), Json.Null])
+    fields["admin"] = Json.Bool(false)
+    let doc = Json.Object(fields)
+    println(doc.encode())
+
+    // `get` clones the member; it works on objects only
+    println(doc.get("name").show())
+    println(doc.get("scores").unwrap().show())
+    println(doc.get("missing").show())
+    println(Json.Null.get("name").show())
+    println(Json.Array([]).get("name").show())
+
+    // the original is untouched: `get` cloned
+    println(doc.get("admin").unwrap() == Json.Bool(false))
+
+    // Default is Null; values compare by content
+    println(Json.default() == Json.Null)
+    println(Json.parse("[1,\"a\"]")? == Json.Array([Json.Number(1.0), Json.Str("a")]))
+    println(Json.parse("\{\"a\":1,\"b\":2\}")? != Json.parse("\{\"b\":2,\"a\":1\}")?)
+
+    // a parsed document can be modified and encoded again
+    var again = Json.parse("\{\"x\": 1\}")?
+    match &again {
+        Object(fs) => { fs["y"] = Json.Number(2.0) },
+        _ => {}
+    }
+    println(again.encode())
+}

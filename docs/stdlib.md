@@ -6,7 +6,7 @@ concurrency types from §11) gathered in one place.
 
 Where the specification gives a full signature, it is shown. Where it gives only a name, only
 the name is shown; the examples use those operations in the obvious way. The compiler
-implements everything listed here except the last section, `std.json`.
+implements everything listed here.
 
 Reading the signatures: a plain parameter reads its argument, `own` takes it, and `inout`
 modifies it ([ownership.md](ownership.md)). A method that changes its receiver needs a
@@ -380,7 +380,53 @@ See [concurrency.md](concurrency.md).
 | `Mutex<T>` | `Mutex.new(own v: T)`; `lock(f: fn(inout T) -> R) -> R` |
 | `Atomic` | `Atomic.new(v: i64)`; `load()`; `store(v)`; `add(v) -> i64` (returns the new value) |
 
-## Not implemented: `std.json`
+## std.json
 
-The specification marks `std.json` (a `Json` enum, `parse`, `encode`, `deriving Json`) as a
-stretch goal that is not required for 1.0. It does not exist yet.
+`import std.json` provides `Json`, a value type for JSON data, with a parser and an encoder.
+
+| Name | Meaning |
+|---|---|
+| `Json` | `Null`, `Bool(bool)`, `Number(f64)`, `Str(str)`, `Array(List<Json>)`, `Object(Map<str, Json>)`; derives `Eq`, `Show`, `Default` (`Json.default()` is `Null`) |
+| `Json.parse(text: str) -> Json ! JsonError` | parse one JSON document |
+| `v.encode() -> str` | the document in compact form (no extra whitespace) |
+| `v.get(key: str) -> Json?` | a clone of an object member; `None` for the other variants and missing keys |
+| `MAX_DEPTH` | the deepest nesting `parse` accepts: 128 levels of arrays and objects |
+
+`JsonError` is an enum; every variant carries a 1-based `line` and `column` (the column counts
+characters): `UnexpectedEnd`, `UnexpectedChar { found }`, `BadEscape { found }`, `BadUnicode`,
+`BadNumber`, `NumberTooLarge`, `TooDeep { limit }`, `TrailingText`.
+
+Decisions worth knowing:
+
+- All numbers are `f64`. An integer that does not fit exactly loses precision
+  (`9007199254740993` parses as `9007199254740992.0`), a number too small becomes `0.0` or the
+  nearest subnormal, and a number whose magnitude overflows `f64` (`1e999`) is `NumberTooLarge`.
+- `parse` accepts exactly the JSON grammar: whitespace is space, tab, CR and LF; strings may
+  not contain raw control characters; the escapes are `\" \\ \/ \b \f \n \r \t` and `\uXXXX`,
+  where `\uXXXX` must be a Unicode scalar value (surrogate pairs combine).
+- A repeated object key keeps its first position and takes the last value. Object equality
+  ignores member order, like `Map`.
+- `encode` writes `null` for a `Number` that is NaN or infinite, because JSON has no such
+  value. Strings are quoted with the short escapes where they exist and `\u00XX` for other
+  control characters; everything else is written as UTF-8. `encode` is recursive, so a `Json`
+  built by hand and nested pathologically deep can overflow the stack (a panic, like any
+  deeply nested value).
+- There is no `deriving Json` for user types.
+
+```ichor
+import std.json.{Json}
+
+fn main() {
+    let doc = Json.parse(" \{\"name\": \"Ada\", \"scores\": [10, 20.5]} ") else Json.Null
+    println(doc.encode())                                            // {"name":"Ada","scores":[10.0,20.5]}
+    match doc.get("name") {
+        Some(Json.Str(name)) => println("hello, {name}"),           // hello, Ada
+        _ => println("no name"),
+    }
+    println(doc.get("nickname").show())                              // None
+    match try Json.parse("[1, x]") {
+        Ok(v) => println(v.encode()),
+        Err(e) => println(e.show()),                                // UnexpectedChar { line: 1, column: 5, found: x }
+    }
+}
+```

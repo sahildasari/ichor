@@ -244,3 +244,38 @@ prop "dedup keeps exactly the distinct values" (xs: List<i64>) {
     assert out.all(x => out.count(y => y == x) == 1)
 }
 ```
+
+## Read a JSON config file
+
+`Json.parse` fails with a `JsonError` that carries the line and column, so `catch` can show
+exactly where the file went wrong.
+
+```ichor
+import std.json.{Json, JsonError}
+
+fn text_of(doc: Json, key: str) -> str {
+    match doc.get(key) {
+        Some(Json.Str(s)) => s,
+        _ => "",
+    }
+}
+
+fn main() {
+    let text = Fs.read("config.json") else {
+        eprintln("cannot read config.json")
+        return
+    }
+    let doc = Json.parse(text) catch {
+        e: JsonError => {
+            eprintln("config.json: {e.show()}")
+            return
+        }
+    }
+    let name = text_of(doc, "name")
+    let port = text_of(doc, "port")
+    println("name: {name}, port: {port}")
+}
+```
+
+`main` uses `Fs` without saying so: `main` implicitly has every host capability. In a
+function that is not `main`, the signature would need `uses Fs`.

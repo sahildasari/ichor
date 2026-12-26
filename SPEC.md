@@ -908,7 +908,42 @@ iterator types have no names: pass them to a generic function (`<I: Iterator>`) 
 adapters (`map`, `filter`) take their closure with `own`, so it is escaping (§10); `fold` and
 the eager `List` methods borrow theirs.
 
-**`std.json` (stretch):** `Json` enum, `parse`, `encode`, `deriving Json`.
+**`std.json`:** `import std.json` provides a `Json` value type, a parser and an encoder.
+
+```ichor
+enum Json {
+    Null,
+    Bool(bool),
+    Number(f64),
+    Str(str),
+    Array(List<Json>),
+    Object(Map<str, Json>),
+} deriving Eq, Show, Default        // `Json.default()` is `Null`
+```
+
+- `Json.parse(text: str) -> Json ! JsonError` parses one JSON document. `v.encode() -> str`
+  writes it back in compact form (no extra whitespace). `v.get(key: str) -> Json?` returns a
+  clone of the value of an object member (`None` for the other variants and missing keys).
+- `JsonError` is an enum whose variants all carry a 1-based `line` and `column` (the column
+  counts characters, not bytes): `UnexpectedEnd`, `UnexpectedChar { found: char }`,
+  `BadEscape { found: char }`, `BadUnicode`, `BadNumber`, `NumberTooLarge`,
+  `TooDeep { limit: u64 }`, `TrailingText`.
+- `parse` accepts exactly the JSON grammar: whitespace is space, tab, CR and LF; a string may
+  not contain raw control characters; the escapes are `\" \\ \/ \b \f \n \r \t \uXXXX`, and
+  `\uXXXX` must be a Unicode scalar value (a high surrogate must be followed by a `\uYYYY` low
+  surrogate; the pair combines). Numbers follow the JSON grammar (`-?(0|[1-9][0-9]*)` with an
+  optional fraction and exponent) and become `f64`: an integer that does not fit exactly
+  loses precision, a number too small becomes `0.0` or the nearest subnormal, and a number
+  whose magnitude overflows `f64` is `NumberTooLarge`. A number literal longer than 400
+  characters is `BadNumber`.
+- Nesting is limited to `MAX_DEPTH` (128) levels of arrays and objects; deeper input is
+  `TooDeep`. A repeated object key keeps its first position and takes the last value.
+- `encode` writes `null` for a `Number` that is NaN or infinite, because JSON has no such
+  value; every other `Number` round-trips through `parse`. Strings are quoted with the short
+  escapes where they exist and `\u00XX` for other control characters; everything else,
+  including non-ASCII text, is written as UTF-8. `encode` is recursive: a `Json` built by
+  hand and nested more deeply than the stack allows panics, like any deeply nested value.
+- A `deriving Json` (encode/decode of user types) is not in v1.
 
 ---
 

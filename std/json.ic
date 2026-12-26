@@ -1,0 +1,456 @@
+// std.json: JSON text <-> `Json` values (SPEC.md §12). Everything here is ordinary Ichor.
+//
+// `Json.parse` is a recursive-descent parser that tracks the 1-based line and column of
+// every error. `Json.encode` writes the compact form. Numbers are all `f64`; see SPEC.md
+// for the decisions on precision, overflow, duplicate keys and non-finite values.
+
+// The deepest nesting `Json.parse` accepts, in levels of arrays and objects.
+pub const MAX_DEPTH: u64 = 128
+
+// `f64`'s largest finite value: `n.show()` of anything larger is not a JSON number.
+const F64_MAX: f64 = 1.7976931348623157e308
+
+pub enum Json {
+    Null,
+    Bool(bool),
+    Number(f64),
+    Str(str),
+    Array(List<Json>),
+    Object(Map<str, Json>),
+} deriving Eq, Show, Default
+
+pub enum JsonError {
+    UnexpectedEnd { line: u64, column: u64 },
+    UnexpectedChar { line: u64, column: u64, found: char },
+    BadEscape { line: u64, column: u64, found: char },
+    BadUnicode { line: u64, column: u64 },
+    BadNumber { line: u64, column: u64 },
+    NumberTooLarge { line: u64, column: u64 },
+    TooDeep { line: u64, column: u64, limit: u64 },
+    TrailingText { line: u64, column: u64 },
+} deriving Show, Eq
+
+// ---------------------------------------------------------------- the parser
+
+struct Parser {
+    chars: List<char>,
+    pos: u64,
+    line: u64,
+    column: u64,
+    tmp: List<u8>,
+}
+
+impl Parser {
+    fn new(text: str) -> Parser {
+        Parser { chars: text.chars(), pos: 0, line: 1, column: 1, tmp: List.new() }
+    }
+
+    // `line`/`column` always describe the character `chars[pos]` would return: the place
+    // where the next error is reported.
+    fn peek(self) -> char? { self.chars.get(self.pos) }
+
+    fn peek_is(self, c: char) -> bool { self.peek() == Some(c) }
+
+    fn peek_digit(self) -> bool {
+        match self.peek() {
+            Some(c) => c >= '0' && c <= '9',
+            None => false,
+        }
+    }
+
+    fn advance(inout self) {
+        let c = self.chars[self.pos]
+        self.pos += 1
+        if c == '\n' {
+            self.line += 1
+            self.column = 1
+        } else {
+            self.column += 1
+        }
+    }
+
+    fn next(inout self) -> char ! JsonError {
+        let c = self.peek() else raise UnexpectedEnd { line: self.line, column: self.column }
+        self.advance()
+        c
+    }
+
+    // JSON whitespace is exactly space, tab, carriage return and line feed.
+    fn skip_space(inout self) {
+        while self.pos < self.chars.len() {
+            let c = self.chars[self.pos]
+            if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
+                self.advance()
+            } else {
+                break
+            }
+        }
+    }
+
+    fn expect_char(inout self, want: char) ! JsonError {
+        let l = self.line
+        let c0 = self.column
+        let c = self.next()?
+        if c != want { raise UnexpectedChar { line: l, column: c0, found: c } }
+    }
+
+    fn expect_word(inout self, word: str) ! JsonError {
+        for c in word.chars() { self.expect_char(c)? }
+    }
+
+    // The bytes of one Unicode scalar value, appended to `self.tmp`.
+    fn push_utf8(inout self, cp: u32) {
+        if cp < 0x80 {
+            self.tmp.push(u8.wrap(cp))
+        } else if cp < 0x800 {
+            self.tmp.push(u8.wrap(0xC0 | (cp >> 6)))
+            self.tmp.push(u8.wrap(0x80 | (cp & 0x3F)))
+        } else if cp < 0x10000 {
+            self.tmp.push(u8.wrap(0xE0 | (cp >> 12)))
+            self.tmp.push(u8.wrap(0x80 | ((cp >> 6) & 0x3F)))
+            self.tmp.push(u8.wrap(0x80 | (cp & 0x3F)))
+        } else {
+            self.tmp.push(u8.wrap(0xF0 | (cp >> 18)))
+            self.tmp.push(u8.wrap(0x80 | ((cp >> 12) & 0x3F)))
+            self.tmp.push(u8.wrap(0x80 | ((cp >> 6) & 0x3F)))
+            self.tmp.push(u8.wrap(0x80 | (cp & 0x3F)))
+        }
+    }
+
+    // Exactly four hex digits; the value of a `\uXXXX` escape.
+    fn hex4(inout self) -> u32 ! JsonError {
+        var v: u32 = 0
+        for _ in 0..4 {
+            let l = self.line
+            let c0 = self.column
+            let c = self.next()?
+            let d = match c {
+                '0'..='9' => u32(c) - u32('0'),
+                'a'..='f' => u32(c) - u32('a') + 10,
+                'A'..='F' => u32(c) - u32('A') + 10,
+                _ => raise BadEscape { line: l, column: c0, found: c },
+            }
+            v = v * 16 + d
+        }
+        v
+    }
+
+    // The `\uXXXX` escape; `self.tmp` receives the UTF-8 bytes of the character.
+    fn unicode_escape(inout self) ! JsonError {
+        let l0 = self.line
+        let c0 = self.column
+        var cp = self.hex4()?
+        if cp >= 0xD800 && cp <= 0xDBFF {
+            // a high surrogate must be followed by `\u` and a low surrogate
+            let l = self.line
+            let c0 = self.column
+            let c = self.next()?
+            if c != '\\' { raise BadUnicode { line: l, column: c0 } }
+            let l2 = self.line
+            let c2 = self.column
+            let u = self.next()?
+            if u != 'u' { raise BadUnicode { line: l2, column: c2 } }
+            let lo = self.hex4()?
+            if lo < 0xDC00 || lo > 0xDFFF {
+                raise BadUnicode { line: l0, column: c0 }
+            }
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
+        } else if cp >= 0xDC00 && cp <= 0xDFFF {
+            raise BadUnicode { line: l0, column: c0 }
+        }
+        self.push_utf8(cp)
+    }
+
+    // The escape after a backslash inside a string; `self.tmp` receives the bytes.
+    fn escape(inout self) ! JsonError {
+        let l = self.line
+        let c0 = self.column
+        let c = self.next()?
+        match c {
+            '"' => self.tmp.push(34),
+            '\\' => self.tmp.push(92),
+            '/' => self.tmp.push(47),
+            'b' => self.tmp.push(8),
+            'f' => self.tmp.push(12),
+            'n' => self.tmp.push(10),
+            'r' => self.tmp.push(13),
+            't' => self.tmp.push(9),
+            'u' => self.unicode_escape()?,
+            _ => raise BadEscape { line: l, column: c0, found: c },
+        }
+    }
+
+    // A quoted string; the closing quote is consumed. Raw control characters are not
+    // allowed by JSON and are rejected.
+    fn string(inout self) -> str ! JsonError {
+        self.expect_char('"')?
+        self.tmp = List.new()
+        loop {
+            let l = self.line
+            let c0 = self.column
+            let c = self.next()?
+            match c {
+                '"' => break,
+                '\\' => self.escape()?,
+                _ => {
+                    if u32(c) < 0x20 {
+                        raise UnexpectedChar { line: l, column: c0, found: c }
+                    }
+                    self.push_utf8(u32(c))
+                }
+            }
+        }
+        // `push_utf8` only ever writes valid UTF-8, so this cannot fail.
+        str.from_utf8(take(&self.tmp)) else unreachable()
+    }
+
+    // A JSON number: `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`, as an `f64`.
+    fn number(inout self) -> f64 ! JsonError {
+        let l0 = self.line
+        let c0 = self.column
+        var text = ""
+        if self.peek_is('-') {
+            text.push_char('-')
+            self.advance()
+        }
+        match self.peek() {
+            Some('0') => {
+                text.push_char('0')
+                self.advance()
+                if self.peek_digit() {
+                    raise BadNumber { line: self.line, column: self.column }
+                }
+            }
+            Some(c) if c >= '1' && c <= '9' => {
+                while self.peek_digit() {
+                    let d = self.next()?
+                    text.push_char(d)
+                }
+            }
+            _ => raise BadNumber { line: self.line, column: self.column },
+        }
+        if self.peek_is('.') {
+            text.push_char('.')
+            self.advance()
+            if !self.peek_digit() {
+                raise BadNumber { line: self.line, column: self.column }
+            }
+            while self.peek_digit() {
+                let d = self.next()?
+                text.push_char(d)
+            }
+        }
+        if self.peek_is('e') || self.peek_is('E') {
+            let e = self.next()?
+            text.push_char(e)
+            if self.peek_is('+') || self.peek_is('-') {
+                let s = self.next()?
+                text.push_char(s)
+            }
+            if !self.peek_digit() {
+                raise BadNumber { line: self.line, column: self.column }
+            }
+            while self.peek_digit() {
+                let d = self.next()?
+                text.push_char(d)
+            }
+        }
+        // The grammar above is a subset of what `f64.parse` accepts, so this fails only
+        // for a literal longer than 400 characters.
+        let n = f64.parse(text) else raise BadNumber { line: l0, column: c0 }
+        if n > F64_MAX || n < -F64_MAX {
+            raise NumberTooLarge { line: l0, column: c0 }
+        }
+        n
+    }
+
+    // `depth` is the number of arrays and objects this one is inside.
+    fn array(inout self, depth: u64) -> Json ! JsonError {
+        if depth >= MAX_DEPTH {
+            raise TooDeep { line: self.line, column: self.column, limit: MAX_DEPTH }
+        }
+        self.expect_char('[')?
+        var items: List<Json> = List.new()
+        self.skip_space()
+        if self.peek_is(']') {
+            self.advance()
+            return Array(items)
+        }
+        loop {
+            items.push(self.value(depth + 1)?)
+            self.skip_space()
+            let l = self.line
+            let c0 = self.column
+            let c = self.next()?
+            match c {
+                ',' => {}
+                ']' => break,
+                _ => raise UnexpectedChar { line: l, column: c0, found: c },
+            }
+        }
+        Array(items)
+    }
+
+    fn object(inout self, depth: u64) -> Json ! JsonError {
+        if depth >= MAX_DEPTH {
+            raise TooDeep { line: self.line, column: self.column, limit: MAX_DEPTH }
+        }
+        self.expect_char('{')?
+        var fields: Map<str, Json> = Map.new()
+        self.skip_space()
+        if self.peek_is('}') {
+            self.advance()
+            return Object(fields)
+        }
+        loop {
+            self.skip_space()
+            let key = self.string()?
+            self.skip_space()
+            self.expect_char(':')?
+            let value = self.value(depth + 1)?
+            // a repeated key keeps its first position and takes this (last) value
+            fields.insert(key, value)
+            self.skip_space()
+            let l = self.line
+            let c0 = self.column
+            let c = self.next()?
+            match c {
+                ',' => {}
+                '}' => break,
+                _ => raise UnexpectedChar { line: l, column: c0, found: c },
+            }
+        }
+        Object(fields)
+    }
+
+    fn value(inout self, depth: u64) -> Json ! JsonError {
+        self.skip_space()
+        let l = self.line
+        let c0 = self.column
+        let c = self.peek() else raise UnexpectedEnd { line: l, column: c0 }
+        match c {
+            'n' => {
+                self.expect_word("null")?
+                Null
+            }
+            't' => {
+                self.expect_word("true")?
+                Bool(true)
+            }
+            'f' => {
+                self.expect_word("false")?
+                Bool(false)
+            }
+            '"' => Str(self.string()?),
+            '[' => self.array(depth)?,
+            '{' => self.object(depth)?,
+            '-' | '0'..='9' => Number(self.number()?),
+            _ => raise UnexpectedChar { line: l, column: c0, found: c },
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Json
+
+impl Json {
+    fn parse(text: str) -> Json ! JsonError {
+        var parser = Parser.new(text)
+        let value = parser.value(0)?
+        parser.skip_space()
+        if parser.pos < parser.chars.len() {
+            raise TrailingText { line: parser.line, column: parser.column }
+        }
+        value
+    }
+
+    // A clone of the value of an object member; `None` for the other variants.
+    fn get(self, key: str) -> Json? {
+        match self {
+            Object(fields) => fields.get(key),
+            _ => None,
+        }
+    }
+
+    fn encode(self) -> str {
+        var out = ""
+        self.__write(&out)
+        out
+    }
+
+    fn __write(self, inout out: str) {
+        match self {
+            Null => out.push("null"),
+            Bool(b) => {
+                if b { out.push("true") } else { out.push("false") }
+            }
+            Number(n) => {
+                // JSON has no NaN or infinity; `null` is the least wrong encoding.
+                if n.is_nan() || n > F64_MAX || n < -F64_MAX {
+                    out.push("null")
+                } else {
+                    out.push(n.show())
+                }
+            }
+            Str(s) => write_quoted(s, &out),
+            Array(items) => {
+                out.push("[")
+                var first = true
+                for item in items {
+                    if !first { out.push(",") }
+                    first = false
+                    item.__write(&out)
+                }
+                out.push("]")
+            }
+            Object(fields) => {
+                out.push("\{")
+                var first = true
+                for (key, value) in fields {
+                    if !first { out.push(",") }
+                    first = false
+                    write_quoted(key, &out)
+                    out.push(":")
+                    value.__write(&out)
+                }
+                out.push("\}")
+            }
+        }
+    }
+}
+
+// `s` as a JSON string literal, quotes included. Control characters get the `\u00XX`
+// form; everything else is written as UTF-8.
+fn write_quoted(s: str, inout out: str) {
+    out.push("\"")
+    for c in s.chars() {
+        match c {
+            '"' => out.push("\\\""),
+            '\\' => out.push("\\\\"),
+            '\n' => out.push("\\n"),
+            '\r' => out.push("\\r"),
+            '\t' => out.push("\\t"),
+            '\u{8}' => out.push("\\b"),
+            '\u{C}' => out.push("\\f"),
+            _ => {
+                if u32(c) < 0x20 {
+                    out.push("\\u00")
+                    out.push(hex_digit((u32(c) >> 4) & 0xF))
+                    out.push(hex_digit(u32(c) & 0xF))
+                } else {
+                    out.push_char(c)
+                }
+            }
+        }
+    }
+    out.push("\"")
+}
+
+fn hex_digit(d: u32) -> str {
+    var s = ""
+    if d < 10 {
+        s.push_char(char(u8.wrap(d + u32('0'))))
+    } else {
+        s.push_char(char(u8.wrap(d - 10 + u32('a'))))
+    }
+    s
+}

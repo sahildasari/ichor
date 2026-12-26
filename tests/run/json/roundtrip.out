@@ -1,0 +1,49 @@
+null
+true
+false
+-0.0
+0.0
+123.0
+-12.5
+1000.0
+0.025
+0.000001
+""
+"hello"
+"a\nb\tc\rd\be\ff"
+"quote:\" backslash:\\ slash:/"
+"Aé中😀"
+"é中😀"
+"\u0001A\u001f"
+[]
+{}
+[1.0,[2.0,[3.0]]]
+{"a":1.0,"b":[true,null],"c":{}}
+[1.0,{"x":"y"}]
+{"a":3.0,"b":2.0}
+9007199254740992.0
+0.0
+-1.7976931348623157e308
+ERR UnexpectedEnd { line: 1, column: 1 }
+ERR UnexpectedEnd { line: 1, column: 4 }
+ERR UnexpectedEnd { line: 1, column: 5 }
+ERR UnexpectedChar { line: 1, column: 4, found: x }
+ERR UnexpectedChar { line: 1, column: 6, found: 1 }
+ERR UnexpectedChar { line: 1, column: 1, found: + }
+ERR UnexpectedEnd { line: 1, column: 4 }
+ERR UnexpectedChar { line: 1, column: 4, found: ] }
+ERR BadEscape { line: 1, column: 3, found: q }
+ERR BadEscape { line: 1, column: 6, found: x }
+ERR BadUnicode { line: 1, column: 8 }
+ERR BadUnicode { line: 1, column: 4 }
+ERR BadUnicode { line: 1, column: 8 }
+ERR BadNumber { line: 1, column: 2 }
+ERR BadNumber { line: 1, column: 3 }
+ERR UnexpectedChar { line: 1, column: 1, found: . }
+ERR BadNumber { line: 1, column: 2 }
+ERR BadNumber { line: 1, column: 3 }
+ERR NumberTooLarge { line: 1, column: 1 }
+ERR NumberTooLarge { line: 1, column: 1 }
+ERR UnexpectedEnd { line: 1, column: 5 }
+ERR TrailingText { line: 1, column: 4 }
+ERR TrailingText { line: 1, column: 6 }
