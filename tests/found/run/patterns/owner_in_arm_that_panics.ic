@@ -1,0 +1,9 @@
+enum Bad { A } deriving Show
+fn f(n: i64) -> str ! Bad { if n == 0 { raise A } else { "x" } }
+fn g(n: i64) uses Console {
+    match try f(n) {
+        Ok(o) => panic("accepted: {o}"),
+        Err(e) => println("{e}"),
+    }
+}
+fn main() { g(0) }

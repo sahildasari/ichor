@@ -17,6 +17,8 @@ error[E0401]: use of moved value `name`
 The wording of the message and the notes may change between versions; the code does not.
 Warnings use `warning[W....]` and never fail the build.
 
+`ichor explain E0401` prints the entry for a code in the terminal.
+
 | Range | Area |
 |---|---|
 | [`E01xx`](#e01xx--syntax) | syntax |
@@ -26,6 +28,7 @@ Warnings use `warning[W....]` and never fail the build.
 | [`E05xx`](#e05xx--errors-capabilities-tasks) | errors, capabilities, tasks |
 | [`E06xx`](#e06xx--traits) | traits |
 | [`E07xx`, `E09xx`](#e07xx-and-e09xx--tests-and-the-compiler) | tests, and the compiler itself |
+| [`W00xx`](#w00xx--warnings) | warnings |
 
 ## E01xx — syntax
 
@@ -728,3 +731,36 @@ Property parameters are generated, so their types need `Arbitrary`. **Fix:**
 This is not a mistake in your program. The construct is part of the language, and the
 compiler you are running does not support it yet; the message names the construct. The
 README's Status section lists what the current version covers.
+
+## W00xx — warnings
+
+### W0001 — unreachable match arm
+
+```ichor
+fn size(n: i64) -> str {
+    match n {
+        0 => "none",
+        _ => "some",
+        1 => "one",
+    }
+}
+
+fn main() { println(size(1)) }    // some
+```
+
+Arms are tried from the top, and the ones before this arm already take every value it could
+match. **Fix:** move the arm up, or remove it.
+
+### W0002 — a number in braces inside a string
+
+```ichor
+fn main() {
+    println("a{2}")          // a2
+    println(r"a{2}")         // a{2}
+    println("a\{2}")         // a{2}
+}
+```
+
+Braces in a string insert the value of an expression, and `2` is one, so the braces disappear.
+In a pattern or a template that is rarely what was meant. **Fix:** use a raw string, `r"a{2}"`,
+or escape the brace, `"a\{2}"`.

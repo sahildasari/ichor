@@ -77,8 +77,8 @@ export function checkBlock(cx: Checker, e: A.Block, expected: Type | null, disca
     const n = e.stmts.length;
     e.stmts.forEach((s, i) => {
       if (i === n - 1 && s.kind === "ExprStmt") {
+        // an undecided literal stays open: another branch or the statement around decides it
         tail = cx.checkExpr(s.expr, discard ? null : expected, discard);
-        cx.finishLiterals();
         return;
       }
       const ts = cx.checkStmt(s);
@@ -304,9 +304,7 @@ export const exprHandlers: ExprHandlers = {
         if (byRef) for (const l of (binds as Map<string, LocalVar>).values()) l.mode = "inout";
         declareBindings(cx, binds);
         const guard = arm.guard ? cx.expect(arm.guard, BOOL) : null;
-        cx.finishLiterals();
         const body = join.add(cx.checkExpr(arm.body, join.hint(), join.discard));
-        cx.finishLiterals();
         arms.push({ pat, guard, body, span: arm.span });
       });
     }

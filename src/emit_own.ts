@@ -91,6 +91,7 @@ export function ownLocal(f: FnGen, l: LocalVar): void {
   if (!needsDrop(f, l.type)) return;
   const flag = `${localCName(l)}_live`;
   f.line(`bool ${flag} = true;`);
+  f.line(`(void)${flag};`); // nothing reads it if every way out of the scope is a panic
   f.flags.set(l, flag);
   f.scope.owned.push(l);
 }

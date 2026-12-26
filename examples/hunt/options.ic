@@ -1,0 +1,155 @@
+// options.ic -- the command line.
+
+pub const USAGE: str = r"usage: hunt [options] PATTERN [PATH...]
+
+Prints the lines that match PATTERN, a regular expression, in the files under each PATH
+(the current directory if there is none; `-` is standard input).
+
+  -i            ignore the case of ASCII letters
+  -w            match whole words only
+  -F            PATTERN is plain text
+  -v            print the lines that do not match
+  -n, -N        print line numbers (the default), or do not
+  -o            print only the matching part of each line
+  -c            print the number of matching lines of each file
+  -l            print only the names of files with a match
+  -C NUM        print NUM lines of context around each match
+  -t EXT        search only files that end in .EXT; may be repeated
+  -a            search hidden files and directories too
+  --color       colour matches
+  -h, --help    print this text
+
+The exit status is 0 if a line was printed, 1 if none was, and 2 after an error."
+
+pub enum Style { Lines, Parts, Counts, Names } deriving Eq, Copy, Show
+
+pub struct Options {
+    pattern: str,
+    paths: List<str>,
+    fold: bool,
+    words: bool,
+    fixed: bool,
+    invert: bool,
+    numbers: bool,
+    style: Style,
+    context: u64,
+    endings: List<str>,
+    hidden: bool,
+    color: bool,
+} deriving Eq, Show
+
+pub enum UsageError {
+    Help,
+    NoPattern,
+    Unknown { option: str },
+    NeedsValue { option: str },
+    NotANumber { option: str, value: str },
+} deriving Eq, Show
+
+pub fn explain(e: UsageError) -> str {
+    match e {
+        Help => USAGE,
+        NoPattern => "no pattern given",
+        Unknown { option } => "unknown option `{option}`",
+        NeedsValue { option } => "`{option}` needs a value",
+        NotANumber { option, value } => "`{option}` needs a number, not `{value}`",
+    }
+}
+
+pub fn parse(args: List<str>) -> Options ! UsageError {
+    var o = Options {
+        pattern: "", paths: [], fold: false, words: false, fixed: false, invert: false,
+        numbers: true, style: Lines, context: 0, endings: [], hidden: false, color: false,
+    }
+    var words: List<str> = []
+    var only_words = false
+    var i: u64 = 0
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if only_words || arg == "-" || !arg.starts_with("-") {
+            words.push(arg)
+        } else if arg == "--" {
+            only_words = true
+        } else if arg == "--help" {
+            raise Help
+        } else if arg == "--color" {
+            o.color = true
+        } else if arg.starts_with("--") {
+            raise Unknown { option: arg }
+        } else {
+            // several letters may share one dash; the value of `-C` or `-t` is the rest of the
+            // argument, or the next one
+            for at in 1..arg.len() {
+                let letter = arg.byte(at)
+                if letter == 67 || letter == 116 {
+                    let option = if letter == 67 { "-C" } else { "-t" }
+                    var value = arg.slice(at + 1, arg.len())
+                    if value.is_empty() {
+                        if i == args.len() { raise NeedsValue { option } }
+                        value = args[i].clone()
+                        i += 1
+                    }
+                    if letter == 67 {
+                        o.context = u64.parse(value) else raise NotANumber { option, value }
+                    } else {
+                        o.endings.push(".{value}")
+                    }
+                    break
+                }
+                set_flag(&o, letter) else raise Unknown { option: arg }
+            }
+        }
+    }
+    if words.is_empty() { raise NoPattern }
+    o.pattern = words.remove(0)
+    o.paths = words
+    o
+}
+
+fn set_flag(inout o: Options, letter: u8) -> ()? {
+    match char(letter) {
+        'i' => o.fold = true,
+        'w' => o.words = true,
+        'F' => o.fixed = true,
+        'v' => o.invert = true,
+        'n' => o.numbers = true,
+        'N' => o.numbers = false,
+        'o' => o.style = Parts,
+        'c' => o.style = Counts,
+        'l' => o.style = Names,
+        'a' => o.hidden = true,
+        _ => return None,
+    }
+    Some(())
+}
+
+test "words and flags" {
+    let o = parse(["-iN", "needle", "src", "-o", "--", "-x"])?
+    assert o.pattern == "needle"
+    assert o.paths == ["src", "-x"]
+    assert o.fold && !o.numbers && !o.words
+    assert o.style == Parts
+}
+
+test "options with a value" {
+    let o = parse(["-C3", "-t", "ic", "-wtmd", "x"])?
+    assert o.context == 3
+    assert o.words
+    assert o.endings == [".ic", ".md"]
+}
+
+test "mistakes" {
+    refuses([], "no pattern given")
+    refuses(["-z", "x"], "unknown option `-z`")
+    refuses(["--what", "x"], "unknown option `--what`")
+    refuses(["x", "-C"], "`-C` needs a value")
+    refuses(["x", "-Cy"], "`-C` needs a number, not `y`")
+}
+
+fn refuses(args: List<str>, message: str) {
+    match try parse(args) {
+        Ok(o) => panic("accepted: {o}"),
+        Err(e) => { assert explain(e) == message },
+    }
+}

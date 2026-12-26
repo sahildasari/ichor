@@ -251,9 +251,7 @@ function catchExpr(cx: Checker, e: Extract<A.Expr, { kind: "Catch" }>, expected:
       }
       declareBindings(cx, binds);
       const guard = arm.guard ? cx.expect(arm.guard, BOOL) : null;
-      cx.finishLiterals();
       const body = loose ? cx.checkExpr(arm.body, null, true) : cx.expect(arm.body, type);
-      cx.finishLiterals();
       if (ok) arms.push({ errType, pat, guard, body, span: arm.span });
       else arms.push({ errType: null, pat: { kind: "Wild", type: ERROR, span: p.span }, guard: null, body, span: arm.span });
     });

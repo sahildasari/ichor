@@ -1,0 +1,134 @@
+// search.ic -- walking directories, searching text and printing what was found.
+
+import options.{Options, Style, Lines, Parts, Counts, Names}
+import pattern.{Pattern, Span}
+
+// Symbolic links can make a directory contain itself.
+const MAX_DEPTH: u64 = 64
+
+pub struct Totals { files: u64, lines: u64, errors: u64 } deriving Eq, Show, Copy
+
+pub fn new_totals() -> Totals { Totals { files: 0, lines: 0, errors: 0 } }
+
+// Searches `path`: every file below it if it is a directory. `named` is true for a path from the
+// command line, which is searched whatever it is called.
+pub fn walk(inout p: Pattern, o: Options, path: str, named: bool, depth: u64, inout totals: Totals) uses Fs, Console {
+    let names = Fs.list(path) else {
+        if named || wanted(o, path) { search_file(&p, o, path, named, &totals) }
+        return
+    }
+    if depth == MAX_DEPTH {
+        eprintln("hunt: {path}: too many levels of directories")
+        totals.errors += 1
+        return
+    }
+    for name in names {
+        if name.starts_with(".") && !o.hidden { continue }
+        let inner = if path == "." { name.clone() } else if path.ends_with("/") { path + name } else { "{path}/{name}" }
+        walk(&p, o, inner, false, depth + 1, &totals)
+    }
+}
+
+fn wanted(o: Options, path: str) -> bool {
+    o.endings.is_empty() || o.endings.any(e => path.ends_with(e))
+}
+
+fn search_file(inout p: Pattern, o: Options, path: str, named: bool, inout totals: Totals) uses Fs, Console {
+    let text = Fs.read(path) catch {
+        e => {
+            // a file found on the way that is not text is no mistake
+            if named || !e.reason.contains("UTF-8") {
+                eprintln("hunt: {path}: {e.reason}")
+                totals.errors += 1
+            }
+            return
+        },
+    }
+    if text.contains("\0") && !named { return }
+    totals.files += 1
+    totals.lines += search_text(&p, o, path, text)
+}
+
+// Prints the matches in one text and returns the number of matching lines.
+pub fn search_text(inout p: Pattern, o: Options, path: str, text: str) -> u64 uses Console {
+    if !o.invert && !p.might_match(text) {
+        if o.style == Counts { println("{path}:0") }
+        return 0
+    }
+    let lines = text.lines()
+    var count: u64 = 0
+    var printed: u64 = 0            // lines before this one are printed or skipped for good
+    for (i, line) in lines.enumerate() {
+        if p.matches(line) == o.invert { continue }
+        count += 1
+        match o.style {
+            Counts => {},
+            Names => {
+                println(path)
+                return 1
+            },
+            Parts => if !o.invert { print_parts(&p, o, path, i, line) },
+            Lines => {
+                let first = max(printed, i - min(i, o.context))
+                if o.context > 0 && printed > 0 && first > printed { println("--") }
+                for k in first..i { println("{label(o, path, k, "-")}{lines[k]}") }
+                println(label(o, path, i, ":") + highlight(&p, o, line))
+                printed = i + 1
+                // the context after this match, up to the next one, which prints itself
+                while printed < lines.len() && printed <= i + o.context {
+                    if p.matches(lines[printed]) != o.invert { break }
+                    println("{label(o, path, printed, "-")}{lines[printed]}")
+                    printed += 1
+                }
+            },
+        }
+    }
+    if o.style == Counts { println("{path}:{count}") }
+    count
+}
+
+fn label(o: Options, path: str, index: u64, mark: str) -> str {
+    if o.numbers { "{path}{mark}{index + 1}{mark}" } else { "{path}{mark}" }
+}
+
+fn after_char(line: str, at: u64) -> u64 {
+    var next = at + 1
+    while next < line.len() && line.byte(next) & 0xc0 == 0x80 { next += 1 }
+    next
+}
+
+// All the matches in a line that are not empty.
+fn all_matches(inout p: Pattern, line: str) -> List<Span> {
+    var out: List<Span> = []
+    var at: u64 = 0
+    while at < line.len() {
+        let Some(s) = p.find(line, at) else { break }
+        if s.end > s.start {
+            out.push(s)
+            at = s.end
+        } else if s.end < line.len() {
+            at = after_char(line, s.end)
+        } else {
+            break
+        }
+    }
+    out
+}
+
+fn print_parts(inout p: Pattern, o: Options, path: str, index: u64, line: str) uses Console {
+    for s in all_matches(&p, line) {
+        println(label(o, path, index, ":") + line.slice(s.start, s.end))
+    }
+}
+
+fn highlight(inout p: Pattern, o: Options, line: str) -> str {
+    if !o.color || o.invert { return line.clone() }
+    var out = ""
+    var at: u64 = 0
+    for s in all_matches(&p, line) {
+        out.push(line.slice(at, s.start))
+        out.push("\u{1b}[1;33m{line.slice(s.start, s.end)}\u{1b}[0m")
+        at = s.end
+    }
+    out + line.slice(at, line.len())
+}

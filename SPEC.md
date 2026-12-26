@@ -93,7 +93,7 @@ There are no null values, no implicit conversions, and no untyped values.
 ### Literals and inference
 
 Local types are inferred. An integer literal takes its type from context (annotation,
-parameter type, the other operand); with no constraint it is `i64`. A float literal is `f64`
+parameter type, the other operand, another branch of the same `if`, `match` or `catch`); with no constraint it is `i64`. A float literal is `f64`
 unless context says `f32`. A literal that does not fit its type is `E0311`.
 The counter of `for i in 0..8`, a range of two literals, is `i64` like any other undecided
 integer, unless the body of the loop is only correct when it is a `u64` (as in `xs[i]`): then
@@ -639,7 +639,7 @@ The test doubles are in the prelude:
 | Double | Made with | Extras |
 |---|---|---|
 | `BufferConsole` | `BufferConsole.new()`, `BufferConsole.with_input(lines: List<str>)` | `push_input(line)`, `output() -> str` (what `print`/`println` wrote), `errors() -> str` (what `eprintln` wrote); `read_line` yields the input lines in order, then `None` |
-| `MemFs` | `MemFs.new()` | a flat map from path to contents; a missing file is an `IoError` with reason `no such file`; `list(dir)` yields the names under `dir/` (every path for `""`), in the order they were first written |
+| `MemFs` | `MemFs.new()` | a flat map from path to contents; a missing file is an `IoError` with reason `no such file`; `list(dir)` yields the names under `dir/` (every path for `""`), in the order they were first written, and fails with `not a directory` if `dir` is a file |
 | `FakeClock` | `FakeClock.new()` (time 0), `FakeClock.at(ms)` | `advance(ms)` |
 | `FakeEnv` | `FakeEnv.new()` (no arguments, no variables) | `set(name, value)`, `set_args(args: List<str>)` |
 | `SeededRandom` | `SeededRandom.new(seed: u64)` | the same seed gives the same sequence |
@@ -967,6 +967,8 @@ enum Json {
   recording has next, or one more than it has, the replay stops with exit status 71.
   `ichor build FILE --recordable` — an executable that records to `$ICHOR_RECORD` if that is set.
   Programs that start tasks (§11) are rejected by all three.
+  `ichor explain CODE` — print what an error code means, with an example and the usual fix; exit
+  status 1 if there is no such code.
   `ichor parse FILE` — print the syntax tree as JSON. `ichor lsp [FILE]` — a language
   server for editors: JSON-RPC (the Language Server Protocol) over standard input and
   output. Open documents are checked like `ichor check`, unsaved text included, and the
@@ -1038,4 +1040,5 @@ error[E0401]: use of moved value `name`
 | `E0701` | invalid `test`/`prop` item (e.g. non-`Arbitrary` property parameter) |
 | `E0999` | construct is valid Ichor but not implemented by this compiler version yet |
 
-Warnings use `warning[W....]` and never fail the build.
+Warnings use `warning[W....]` and never fail the build: `W0001` an unreachable match arm, `W0002` an
+interpolation that is only an integer literal (`"a{2}"`, which is the text `a2`).

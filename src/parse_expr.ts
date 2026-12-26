@@ -268,7 +268,7 @@ function strLiteral(p: Parser, t: Token): A.Expr {
     const sub = new Parser([...part.tokens, eof], p.diags);
     const e = parseExpr(sub);
     if (sub.peek().kind !== "eof") {
-      sub.error(`unexpected ${sub.describe(sub.peek())} in string interpolation; write \`\\{\` for a literal brace`);
+      sub.error(`unexpected ${sub.describe(sub.peek())} in string interpolation; write \`\\{\` for a literal brace, or \`r"..."\` for text without interpolation`);
     }
     parts.push(e);
   }
@@ -489,7 +489,8 @@ function parseKeywordExpr(p: Parser, t: Token): A.Expr {
       return { kind: "Spawn", span: p.spanFrom(t.span), expr };
     }
   }
-  return p.error(`expected an expression, found ${p.describe(t)}`);
+  return p.error(`expected an expression, found ${p.describe(t)}`, undefined, "E0101",
+    t.text === "assert" || t.text === "let" || t.text === "var" ? `\`${t.text}\` is a statement: write \`{ ${t.text} .. }\` to use it here` : "");
 }
 
 function parseArm(p: Parser, isCatch: boolean): A.MatchArm {

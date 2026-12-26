@@ -9,6 +9,7 @@
 //   ichor audit FILE [--allow LIST] what the program can reach outside itself
 //   ichor emit-c FILE [--test]      print the generated C
 //   ichor parse FILE                print the syntax tree as JSON
+//   ichor explain CODE              what an error code means and how to fix it
 //   ichor lsp [FILE]                language server: JSON-RPC over stdio
 //   ichor --version
 //
@@ -26,6 +27,7 @@ import { astToJson } from "./ast.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { usesTasks } from "./emit_task.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, parseFile, version } from "./driver.ts";
+import { codeOf, explain } from "./explain.ts";
 import { runLsp } from "./lsp.ts";
 
 const USAGE = `ichor ${version()} - the Ichor compiler
@@ -41,6 +43,7 @@ usage:
         [--cases N] [--seed N]             property tests: cases to try, random seed
   ichor audit FILE                         list what a program can reach: files, time, ...
         [--allow Console,Fs.read,...]      and fail if it can reach anything else
+  ichor explain CODE                       what an error such as E0401 means, with a fix
   ichor emit-c FILE [--test]               print the generated C
   ichor parse FILE                         print the syntax tree as JSON
   ichor lsp [FILE]                         language server for editors (JSON-RPC over stdio)
@@ -77,7 +80,11 @@ function report(diags: Diagnostics): void {
   const text = diags.render();
   if (text) err(text + "\n");
   const n = diags.errorCount();
-  if (n > 0) err(`error: could not compile: ${n} error${n === 1 ? "" : "s"}\n`);
+  if (n > 0) {
+    err(`error: could not compile: ${n} error${n === 1 ? "" : "s"}\n`);
+    const first = diags.list.find((d) => d.severity === "error")!;
+    err(`for an explanation with an example: ichor explain ${first.code}\n`);
+  }
 }
 
 interface Args {
@@ -284,6 +291,18 @@ function main(argv: string[]): number {
     }
     case "audit":
       return cmdAudit(a);
+    case "explain": {
+      const [name, more] = a.positional;
+      if (name === undefined || more !== undefined) throw new UsageError("`ichor explain` takes one code: `ichor explain E0401`");
+      const code = codeOf(name);
+      const text = code === null ? null : explain(code);
+      if (text === null) {
+        err(`error: there is no error code \`${name}\`\n`);
+        return 1;
+      }
+      out(text);
+      return 0;
+    }
     case "emit-c": {
       const fe = checkFile(oneFile(a, cmd), a.testMode ? "test" : "run");
       report(fe.diags);

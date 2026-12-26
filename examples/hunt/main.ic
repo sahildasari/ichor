@@ -1,0 +1,99 @@
+// hunt -- search the text files under a directory for a regular expression.
+//
+// A complete program rather than a demonstration of one feature: a command line, a matcher of
+// its own (pattern.ic), a directory walk, and tests that run the whole program against files,
+// a console and arguments that exist only in memory.
+//
+//   ichor run examples/hunt/main.ic -- -t ic 'fn \w+' examples
+//   ichor test examples/hunt
+//   ichor audit examples/hunt/main.ic        reads files and the console, writes no file
+
+import options
+import pattern
+import search
+
+// Everything but the exit: returns the status.
+fn hunt() -> i32 uses Console, Fs, Env {
+    let o = options.parse(Env.args()) catch {
+        options.Help => {
+            println(options.USAGE)
+            return 0
+        },
+        e => {
+            eprintln("hunt: {options.explain(e)}; try --help")
+            return 2
+        },
+    }
+    let compiled = if o.fixed { try pattern.compile_fixed(o.pattern, o.fold, o.words) } else { try pattern.compile(o.pattern, o.fold, o.words) }
+    var p = match compiled {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln("hunt: {pattern.explain(e)}")
+            return 2
+        },
+    }
+    var totals = search.new_totals()
+    if o.paths.is_empty() { search.walk(&p, o, ".", true, 0, &totals) }
+    for path in o.paths {
+        if path == "-" {
+            var text = ""
+            while let Some(line) = Console.read_line() { text.push(line + "\n") }
+            totals.lines += search.search_text(&p, o, "(input)", text)
+        } else {
+            search.walk(&p, o, path, true, 0, &totals)
+        }
+    }
+    if totals.errors > 0 { 2 } else if totals.lines > 0 { 0 } else { 1 }
+}
+
+fn main() { exit(hunt()) }
+
+// ---------------------------------------------------------------- the whole program, in memory
+
+fn files() -> Map<str, str> {
+    var m: Map<str, str> = Map.new()
+    m["src/a.txt"] = "one fish\ntwo fish\nred bird\nblue fish\n"
+    m["src/deep/b.md"] = "no birds here\n"
+    m["src/.hidden"] = "a fish\n"
+    m["src/data.bin"] = "fish\0fish\n"
+    m
+}
+
+// Runs hunt with these arguments and returns its status and everything it printed.
+fn run(args: List<str>, input: List<str>) -> (i32, str) {
+    var console = BufferConsole.with_input(input)
+    var env = FakeEnv.new()
+    env.set_args(args)
+    let status = with Console = &console, Fs = MemFs { files: files() }, Env = env { hunt() }
+    (status, console.output() + console.errors())
+}
+
+test "prints path, line number and line" {
+    assert run(["fish", "src"], []) == (0, "src/a.txt:1:one fish\nsrc/a.txt:2:two fish\nsrc/a.txt:4:blue fish\n")
+    assert run(["-N", "bird$", "src"], []) == (0, "src/a.txt:red bird\n")
+    assert run(["shark", "src"], []) == (1, "")
+}
+
+test "hidden files, file endings and a file named on the command line" {
+    assert run(["-al", "fish", "src"], []) == (0, "src/a.txt\nsrc/.hidden\n")
+    assert run(["-t", "md", "bird", "src"], []) == (0, "src/deep/b.md:1:no birds here\n")
+    assert run(["-c", "fish", "src/.hidden"], []) == (0, "src/.hidden:1\n")
+}
+
+test "context" {
+    let text = ["a", "x", "b", "c", "d", "x", "x", "e"]
+    let expected = "(input)-1-a\n(input):2:x\n(input)-3-b\n--\n(input)-5-d\n(input):6:x\n(input):7:x\n(input)-8-e\n"
+    assert run(["-C1", "x", "-"], text) == (0, expected)
+}
+
+test "parts, inverted and coloured" {
+    assert run(["-oN", "[a-z]", "-"], ["1a2b"]) == (0, "(input):a\n(input):b\n")
+    assert run(["-v", "a", "-"], ["a", "b"]) == (0, "(input):2:b\n")
+    assert run(["-N", "--color", "b+", "-"], ["abbc"]) == (0, "(input):a\u{1b}[1;33mbb\u{1b}[0mc\n")
+}
+
+test "mistakes give status 2" {
+    assert run(["(", "src"], []) == (2, "hunt: missing `)` at character 2\n")
+    assert run([], []) == (2, "hunt: no pattern given; try --help\n")
+    assert run(["x", "nowhere"], []).0 == 1        // MemFs has no directories, so nothing is missing
+}

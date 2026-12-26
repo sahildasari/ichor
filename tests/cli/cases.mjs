@@ -3,6 +3,10 @@
 // directory with `files` written to it. `stdout` / `stderr`: exact text, or a RegExp to match.
 // No case may ever end in an internal compiler error (status 101).
 
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 const HELLO = 'fn main() { println("hi") }\n';
 const USAGE = /\nusage:\n {2}ichor run FILE/;
 
@@ -68,7 +72,20 @@ function replays(how, status, stderr) {
 }
 const ASKS = 'fn main() { println(Env.get("A") else "-"); println(Env.get("B") else "-") }\n';
 
+/** examples/: each program against examples/expected/, and the tests written in it. */
+const EXAMPLES = fileURLToPath(new URL("../../examples", import.meta.url));
+const examples = readdirSync(EXAMPLES).filter((f) => f.endsWith(".ic") || existsSync(join(EXAMPLES, f, "main.ic"))).flatMap((f) => {
+  const name = f.replace(/\.ic$/, "");
+  const path = join(EXAMPLES, f);
+  const out = join(EXAMPLES, "expected", `${name}.out`);
+  return [
+    { name: `example_${name}_tests`, args: ["test", path], status: 0, stdout: /\ntests: [1-9]\d* passed, 0 failed\n$/ },
+    ...(existsSync(out) ? [{ name: `example_${name}`, args: ["run", f.endsWith(".ic") ? path : join(path, "main.ic")], status: 0, stdout: readFileSync(out, "utf8") }] : []),
+  ];
+});
+
 export default [
+  ...examples,
   replays("panic", 70, /^panic: boom\n {2}at a\.ic:\d+\n$/),
   replays("deep", 70, "panic: stack overflow\n  at runtime\n"),
   replays("exit", 9, ""),
@@ -227,6 +244,12 @@ Not used: Console
   { name: "crlf", files: { "a.ic": 'fn main() {\r\n  let x = 1 +\r\n    2\r\n  println(x)\r\n}\r\n' }, args: ["run", "a.ic"], status: 0, stdout: "3\n" },
   { name: "empty_file", files: { "a.ic": "" }, args: ["run", "a.ic"], status: 1, stderr: /^error\[E0307\]: missing `main`/ },
   { name: "no_c_compiler", files: { "a.ic": HELLO }, env: { ICHOR_CC: "/no/such/cc", ICHOR_CACHE_DIR: "cache" }, args: ["run", "a.ic"], status: 1, stderr: /^error: cannot run the C compiler `\/no\/such\/cc`/ },
+  { name: "explain", args: ["explain", "E0401"], status: 0, stdout: /^E0401: use of a moved \(or maybe-moved\) value\n[^]*\n {4}fn main\(\) \{\n[^]*Fix:/ },
+  { name: "explain_short", args: ["explain", "w2"], status: 0, stdout: /^W0002: / },
+  { name: "explain_unknown", args: ["explain", "E0400"], status: 1, stderr: "error: there is no error code `E0400`\n" },
+  { name: "explain_nothing", args: ["explain"], status: 2, stderr: USAGE },
+  { name: "error_names_explain", files: { "a.ic": "fn main() { let x: i64 = true }\n" }, args: ["check", "a.ic"], status: 1, stderr: /could not compile: 1 error\nfor an explanation with an example: ichor explain E0301\n$/ },
+  { name: "warn_number_in_braces", files: { "a.ic": 'fn main() { println("a{2}") }\n' }, args: ["run", "a.ic"], status: 0, stdout: "a2\n", stderr: /^warning\[W0002\]/ },
   { name: "test_summary", files: { "a.ic": TESTS }, args: ["test", "a.ic"], status: 1, stdout: /^ok {3}adds\nFAIL breaks\n[^]*\nok {3}holds\ntests: 2 passed, 1 failed\n$/ },
   { name: "test_filter", files: { "a.ic": TESTS }, args: ["test", "a.ic", "-k", "ds"], status: 0, stdout: "ok   adds\nok   holds\ntests: 2 passed, 0 failed\n" },
   {

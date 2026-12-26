@@ -300,6 +300,11 @@ export const exprHandlers: ExprHandlers = {
         continue;
       }
       const te = cx.checkExpr(p, null);
+      if (te.kind === "IntLit") {
+        const n = te.value;
+        cx.diags.warn("W0002", `\`{${n}}\` in a string inserts the number ${n}, without the braces`, p.span,
+          `for a literal brace write \`\\{${n}}\`, or \`r"..."\` for text without interpolation`);
+      }
       const t = cx.resolved(te.type);
       if (t.k === "never") {
         parts.push(cx.coerce(te, UNIT));

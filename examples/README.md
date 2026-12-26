@@ -1,6 +1,6 @@
 # Examples
 
-Longer programs. The output of each is in [`expected/`](expected/), and the test suite checks it.
+Longer programs. The output of most is in [`expected/`](expected/), and the test suite checks it.
 
 | Program | Subject |
 |---|---|
@@ -21,3 +21,16 @@ Longer programs. The output of each is in [`expected/`](expected/), and the test
 bin/ichor run examples/hello.ic
 bin/ichor test examples/word_freq.ic
 ```
+
+[hunt/](hunt/) is a complete tool: it searches a directory for a regular expression, like grep.
+
+```sh
+bin/ichor build examples/hunt/main.ic -o hunt --release
+./hunt -t ic 'fn \w+_file' examples
+```
+
+It has its own matcher, whose running time grows linearly with the length of the text for every
+pattern. Letters outside ASCII are matched, but are not counted as word characters or folded by `-i`.
+Compared with GNU grep 3.11 on this repository's files (17 patterns, 8 option sets), it printed the
+same lines in all 136 cases once lines with non-ASCII characters were left out. It is slower than
+grep: about the same speed when every match contains a fixed word, and 3 to 6 times slower otherwise.
