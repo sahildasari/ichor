@@ -924,10 +924,18 @@ the eager `List` methods borrow theirs.
   `main`, with the place and the functions on the way; the list may contain accesses that never
   happen, but misses none. With `--allow Console,Fs.read` it prints nothing and succeeds if the
   program can reach nothing else, and otherwise lists the rest and exits with 1.
+  `ichor run FILE --record REC` — run, and write every answer the host gives (`Console.read_line`,
+  `Env`, `Fs`, `Clock.now_ms`, the seed of `Random`, the key of `Hasher`) to `REC`.
+  `ichor replay FILE REC` — run with those answers instead of the host: nothing outside the program
+  is read or changed except standard output and standard error, and `Clock.sleep` returns at once.
+  The source may differ from the recorded one; if the program makes a different host call than the
+  recording has next, or one more than it has, the replay stops with exit status 71.
+  `ichor build FILE --recordable` — an executable that records to `$ICHOR_RECORD` if that is set.
+  Programs that start tasks (§11) are rejected by all three.
   `ichor parse FILE` — print the syntax tree as JSON. `ichor --version`, `ichor help`.
   `run` and `test` accept `--release` too.
 - Exit status: 0 on success; 1 for compile errors, failing tests, or an error escaping `main`;
-  70 for a panic; `exit(n)` exits with `n`. The compiler itself exits with 2 for a bad command
+  70 for a panic; 71 for a replay that does not match its recording; `exit(n)` exits with `n`. The compiler itself exits with 2 for a bad command
   line and 101 for an internal error; a program killed by signal `n` gives 128 + `n`.
 
 ### Diagnostics

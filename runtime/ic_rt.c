@@ -2,6 +2,7 @@
 #define _GNU_SOURCE /* the registers of a signal context: ic_on_segv */
 #include "ic_rt.h"
 #include "ic_pow10.h"
+#include "ic_record.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -173,6 +174,7 @@ static void ic_on_segv(int sig, siginfo_t *info, void *context) {
   }
   if (!ic_in_output) fflush(stdout);
   ic_write_err("panic: stack overflow\n  at runtime\n");
+  ic_record_finish();
   _exit(70);
 }
 
@@ -1022,7 +1024,7 @@ void ic_swap(void *a, void *b, size_t size) {
 
 /* ------------------------------------------------------------------ host interfaces */
 
-uint64_t ic_clock_now_ms(void) {
+uint64_t ic_host_clock_now_ms(void) {
   struct timespec ts;
   clock_gettime(CLOCK_REALTIME, &ts);
   return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
@@ -1052,7 +1054,7 @@ uint64_t ic_random_u64(void) {
     bool ok = f != NULL && fread(ic_rand_state, sizeof ic_rand_state, 1, f) == 1;
     if (f != NULL) fclose(f);
     if (!ok || (ic_rand_state[0] | ic_rand_state[1] | ic_rand_state[2] | ic_rand_state[3]) == 0) {
-      uint64_t z = ic_clock_now_ms() ^ 0x9e3779b97f4a7c15u;
+      uint64_t z = ic_host_clock_now_ms() ^ 0x9e3779b97f4a7c15u;
       for (int i = 0; i < 4; i++) {
         z += 0x9e3779b97f4a7c15u;
         uint64_t x = z;
@@ -1061,6 +1063,7 @@ uint64_t ic_random_u64(void) {
         ic_rand_state[i] = x ^ (x >> 31);
       }
     }
+    ic_record_seed(ic_rand_state);
     ic_rand_seeded = true;
   }
   uint64_t *s = ic_rand_state;
@@ -1106,7 +1109,7 @@ static int ic_utf8_step(const uint8_t *p, uint64_t n) {
 }
 
 /* How many bytes at the start of p[0..n) are valid UTF-8 (n if all of them are). */
-static uint64_t ic_utf8_valid(const uint8_t *p, uint64_t n) {
+uint64_t ic_utf8_valid(const uint8_t *p, uint64_t n) {
   uint64_t i = 0;
   while (i < n) {
     uint64_t w;
@@ -1140,7 +1143,7 @@ static ic_str ic_str_lossy(const uint8_t *p, uint64_t n) {
 }
 
 /* Standard input, read in blocks. A line that crosses a block is collected in `line`. */
-bool ic_read_line(ic_str *out) {
+bool ic_host_read_line(ic_str *out) {
   static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
   static uint8_t buf[65536]; /* guarded by lock, like the two positions */
   static size_t at = 0, end = 0;
@@ -1186,7 +1189,7 @@ bool ic_read_line(ic_str *out) {
 static int ic_argc = 0;
 static char **ic_argv = NULL;
 
-ic_list ic_env_args(void) {
+ic_list ic_host_env_args(void) {
   ic_list l = {0, 0, 0};
   for (int i = 1; i < ic_argc; i++) {
     ic_str a = ic_str_lossy((const uint8_t *)ic_argv[i], (uint64_t)strlen(ic_argv[i]));
@@ -1204,7 +1207,7 @@ static char *ic_cstring(ic_str s) {
   return c;
 }
 
-bool ic_env_get(ic_str name, ic_str *out) {
+bool ic_host_env_get(ic_str name, ic_str *out) {
   char *c = ic_cstring(name);
   if (!c) return false;
   const char *v = getenv(c);
@@ -1214,7 +1217,7 @@ bool ic_env_get(ic_str name, ic_str *out) {
   return true;
 }
 
-bool ic_fs_exists(ic_str path) {
+bool ic_host_fs_exists(ic_str path) {
   char *c = ic_cstring(path);
   if (!c) return false;
   bool ok = access(c, F_OK) == 0;
@@ -1339,7 +1342,7 @@ static void ic_set_reason(ic_str *reason, const char *text) {
   ic_push_cstr(reason, text);
 }
 
-bool ic_fs_read(ic_str path, ic_str *out, ic_str *reason) {
+bool ic_host_fs_read(ic_str path, ic_str *out, ic_str *reason) {
   char *c = ic_cstring(path);
   if (!c) {
     ic_set_reason(reason, "the path contains a NUL byte");
@@ -1372,7 +1375,7 @@ bool ic_fs_read(ic_str path, ic_str *out, ic_str *reason) {
   return true;
 }
 
-bool ic_fs_write(ic_str path, ic_str data, bool append, ic_str *reason) {
+bool ic_host_fs_write(ic_str path, ic_str data, bool append, ic_str *reason) {
   char *c = ic_cstring(path);
   if (!c) {
     ic_set_reason(reason, "the path contains a NUL byte");
@@ -1394,7 +1397,7 @@ bool ic_fs_write(ic_str path, ic_str data, bool append, ic_str *reason) {
   return ok;
 }
 
-bool ic_fs_remove(ic_str path, ic_str *reason) {
+bool ic_host_fs_remove(ic_str path, ic_str *reason) {
   char *c = ic_cstring(path);
   if (!c) {
     ic_set_reason(reason, "the path contains a NUL byte");
@@ -1414,7 +1417,7 @@ static int ic_cmp_names(const void *a, const void *b) {
   return x->len < y->len ? -1 : x->len > y->len;
 }
 
-bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason) {
+bool ic_host_fs_list(ic_str path, ic_list *out, ic_str *reason) {
   char *c = ic_cstring(path);
   if (!c) {
     ic_set_reason(reason, "the path contains a NUL byte");

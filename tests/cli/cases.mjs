@@ -30,7 +30,91 @@ fn f<T: Show>(xs: List<T>, own g: fn(T) -> str) -> str ! ParseError uses Console
 }
 `;
 
+/** Uses everything a recording holds; its first line of input selects how it ends. */
+const TOUCHES_ALL = `fn deep(n: u64) -> u64 { if n == 0 { 0 } else { deep(n + 1) + 1 } }
+fn main() ! IoError {
+    let how = Console.read_line() else ""
+    let t = Clock.now_ms()
+    println("{Env.args()} {Env.get("REC_X")} {Env.get("REC_NONE")} {t}")
+    println("{Random.next_u64()} {Random.next_u64()}")
+    var h = Hasher.new()
+    h.write_u64(7)
+    println(h.finish())
+    while let Some(l) = Console.read_line() { println("[{l}]") }
+    println("{Fs.exists("in.txt")} {Fs.exists("none.txt")} {Fs.read("in.txt")?} {Fs.list(".")?}")
+    match try Fs.read("none.txt") { Ok(_) => println("?"), Err(e) => println(e.reason) }
+    Fs.write("out.txt", "written")?
+    Fs.append("out.txt", "more")?
+    Fs.remove("in.txt")?
+    Clock.sleep(20)
+    println(Clock.now_ms() - t >= 20)
+    if how == "panic" { panic("boom") }
+    if how == "deep" { println(deep(1)) }
+    if how == "exit" { exit(9) }
+    Fs.write("no/such/dir", "")?
+}
+`;
+/** Records a run, takes its files away, and replays it: the output has to be the same. */
+function replays(how, status, stderr) {
+  let recorded = "";
+  const keep = { test: (s) => ((recorded = s), /^\[p, q r\] Some\(\u00e9\) None \d+\n/.test(s)) };
+  const same = { test: (s) => s !== "" && s === recorded };
+  for (const m of [keep, same]) Object.setPrototypeOf(m, RegExp.prototype);
+  return {
+    name: `replay_${how}`, files: { "a.ic": TOUCHES_ALL, "in.txt": "hello" }, stdin: `${how}\none\n\nl\u00e4st`,
+    args: ["run", "a.ic", "--record", "r.rec", "--", "p", "q r"], env: { REC_X: "\u00e9" }, status, stderr, stdout: keep,
+    then: [{ args: ["replay", "a.ic", "r.rec"], removes: ["out.txt"], absent: "out.txt", status, stderr, stdout: same }],
+  };
+}
+const ASKS = 'fn main() { println(Env.get("A") else "-"); println(Env.get("B") else "-") }\n';
+
 export default [
+  replays("panic", 70, /^panic: boom\n {2}at a\.ic:\d+\n$/),
+  replays("deep", 70, "panic: stack overflow\n  at runtime\n"),
+  replays("exit", 9, ""),
+  replays("error", 1, /^error: IoError \{ path: no\/such\/dir, reason: No such file or directory \}\n$/),
+  {
+    name: "replay_built_program", files: { "a.ic": ASKS }, args: ["build", "a.ic", "-o", "a", "--recordable", "--release"], status: 0,
+    then: [
+      { exec: "a", env: { A: "1" }, status: 0, stdout: "1\n-\n" },
+      { exec: "a", env: { A: "2", B: "3", ICHOR_RECORD: "r.rec" }, status: 0, stdout: "2\n3\n" },
+      { args: ["replay", "a.ic", "r.rec"], status: 0, stdout: "2\n3\n", stderr: "" },
+    ],
+  },
+  {
+    name: "replay_changed_program", args: ["run", "a.ic", "--record", "r.rec"], env: { A: "1", B: "2" }, status: 0, stdout: "1\n2\n",
+    files: {
+      "a.ic": ASKS,
+      "same.ic": 'fn main() { println("first {Env.get("A") else "-"}"); println(Env.get("B") else "-") }\n',
+      "other.ic": 'fn main() { println(Env.get("A") else "-"); println(Env.get("C") else "-") }\n',
+      "less.ic": 'fn main() { println(Env.get("A") else "-") }\n',
+      "more.ic": ASKS.replace("}\n", '; println(Fs.exists("x")) }\n'),
+    },
+    then: [
+      { args: ["replay", "same.ic", "r.rec"], status: 0, stdout: "first 1\n2\n", stderr: "replay: the program has changed since this recording was made\n" },
+      {
+        args: ["replay", "other.ic", "r.rec"], status: 71, stdout: "1\n",
+        stderr: /\nreplay: the program no longer does what was recorded\n {2}call 2 now: {6}Env\.get\("C"\)\n {2}in the recording: Env\.get\("B"\)\n$/,
+      },
+      { args: ["replay", "less.ic", "r.rec"], status: 0, stdout: "1\n", stderr: /\nreplay: the program ended before the recording did, after 1 calls?\n$/ },
+      { args: ["replay", "more.ic", "r.rec"], status: 71, stdout: "1\n2\n", stderr: /\nreplay: the recording ends here, after 2 calls; the program goes on with Fs\.exists\("x"\)\n$/ },
+    ],
+  },
+  {
+    name: "record_keeps_other_files", files: { "a.ic": HELLO }, args: ["run", "a.ic", "--record", "a.ic"], status: 1, stdout: "",
+    stderr: "error: cannot record to `a.ic`: the file exists and is not a recording\n",
+    then: [
+      { args: ["run", "a.ic", "--record", "r.rec"], status: 0, stdout: "hi\n" },
+      { args: ["run", "a.ic", "--record", "r.rec"], status: 0, stdout: "hi\n" },
+      { args: ["replay", "a.ic", "a.ic"], status: 1, stderr: "error: cannot replay `a.ic`: not a recording\n" },
+      { args: ["replay", "a.ic", "none"], status: 1, stderr: "error: cannot replay `none`: No such file or directory\n" },
+    ],
+  },
+  {
+    name: "record_refuses_tasks", args: ["run", "a.ic", "--record", "r.rec"], status: 1, stdout: "", absent: "r.rec",
+    files: { "a.ic": "fn main() { let (a, b) = gather { 1, 2 }; println(a + b) }\n" }, stderr: /starts tasks.*cannot be recorded/,
+  },
+  { name: "replay_needs_a_recording", args: ["replay", "a.ic"], files: { "a.ic": HELLO }, status: 2, stderr: /takes a program and a recording/ },
   { name: "run", files: { "a.ic": HELLO }, args: ["run", "a.ic"], status: 0, stdout: "hi\n", stderr: "" },
   { name: "run_release", files: { "a.ic": HELLO }, args: ["run", "a.ic", "--release"], status: 0, stdout: "hi\n" },
   {

@@ -2,12 +2,14 @@
 #define _XOPEN_SOURCE 700
 #include "ic_rt.h"
 #include "ic_conc.h"
+#include "ic_record.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
 void ic_conc_sleep(uint64_t ms) {
   fflush(stdout);
+  if (ic_replaying()) return; /* the recorded clock already contains the pause */
   (void)ic_sleep_ms(ms);
 }
 

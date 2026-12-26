@@ -157,6 +157,54 @@ test "an hour passes at once" {
 }
 ```
 
+## Reproduce a crash
+
+This program draws a winner, and now and then it crashes:
+
+```ichor
+fn pick(names: List<str>) -> str uses Random {
+    let i = Random.next_u64() % (names.len() + 1)
+    names[i].clone()
+}
+
+fn main() {
+    var names: List<str> = []
+    while let Some(line) = Console.read_line() { names.push(line) }
+    println("The winner is {pick(names)}")
+}
+```
+
+Record it until it does. The recording holds the input and the random seed, so the crash can be
+repeated as often as needed:
+
+```
+$ printf 'Ana\nBo\n' | ichor run draw.ic --record crash.rec
+panic: index out of range: the index is 2 but the length is 2
+  at draw.ic:3
+```
+
+Add `dbg(i)` before the line that fails and replay. It is the same draw:
+
+```
+$ ichor replay draw.ic crash.rec
+replay: the program has changed since this recording was made
+[draw.ic:3] i = 2
+panic: index out of range: the index is 2 but the length is 2
+  at draw.ic:4
+```
+
+The remainder should be taken by `names.len()`. With that corrected, the recording that crashed
+shows that it works:
+
+```
+$ ichor replay draw.ic crash.rec
+replay: the program has changed since this recording was made
+[draw.ic:3] i = 0
+The winner is Ana
+```
+
+See [recording and replaying a run](cli.md#recording-and-replaying-a-run) for what is recorded.
+
 ## Split work between threads
 
 `gather` runs each expression in its own thread and waits for all of them.

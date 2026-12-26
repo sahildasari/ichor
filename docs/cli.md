@@ -3,7 +3,9 @@
 | Command | What it does |
 |---|---|
 | `ichor run FILE [-- ARGS]` | compile and run; everything after `--` goes to the program |
-| `ichor build FILE [-o OUT] [--release]` | produce an executable |
+| `ichor run FILE --record REC [-- ARGS]` | the same, and record what the program is given ([more](#recording-and-replaying-a-run)) |
+| `ichor replay FILE REC` | run the program again with everything as it was recorded |
+| `ichor build FILE [-o OUT] [--release] [--recordable]` | produce an executable |
 | `ichor check FILE` | check types, ownership and errors without building |
 | `ichor test [FILE\|DIR] [-k TEXT]` | run the `test` and `prop` blocks of a file, or of every `.ic` file below a directory |
 | `ichor audit FILE [--allow LIST]` | list what the program can reach outside itself: files, the clock, the environment, randomness, the console ([more](#auditing-a-program)) |
@@ -16,6 +18,7 @@
 | Option | For | Meaning |
 |---|---|---|
 | `--release` | `build`, `run`, `test` | optimise: `gcc -O3` with link-time optimisation. Slower to build. Checks stay on |
+| `--recordable` | `build` | an executable that records when `ICHOR_RECORD=REC` is set |
 | `-o OUT` | `build` | where to put the executable |
 | `-k TEXT` | `test` | only the tests whose name contains `TEXT` |
 | `--cases N` | `test` | how many inputs each `prop` tries |
@@ -45,9 +48,9 @@ Not used: Clock, Random
 A path or name written in the source is shown; `(computed)` means it is only known when the
 program runs. A test double installed with `with` is not an access. The report may list something
 that never happens, such as a branch that is never taken, but it misses nothing that goes through
-a capability. There is no other way to reach files, time, the environment or random numbers.
-Three things are outside it: `dbg` and panics write to standard error, and any program can use
-memory, processor time and threads. Ichor has no network interface.
+a capability. There is no other way to reach files, the time, the environment or a random number generator.
+Four things are outside it: `dbg` and panics write to standard error, a hash from `Hasher` differs
+from run to run, and any program can use memory, processor time and threads. Ichor has no network interface.
 
 `--allow` turns the report into a check, for example in continuous integration. It fails when the
 program can reach anything that is not on the list:
@@ -55,6 +58,42 @@ program can reach anything that is not on the list:
 ```sh
 ichor audit main.ic --allow Console,Fs.read
 ```
+
+## Recording and replaying a run
+
+What a program does depends only on its source and on what it is given: input, files, arguments,
+environment variables, the time, random numbers. `--record` keeps all of that in a file, in the
+order the program asked for it. `ichor replay` runs the program again and gives it the same
+answers, so a failure that happens once in a while happens every time:
+
+```
+$ printf 'Ana\nBo\n' | ichor run draw.ic --record crash.rec
+panic: index out of range: the index is 2 but the length is 2
+  at draw.ic:3
+$ ichor replay draw.ic crash.rec
+panic: index out of range: the index is 2 but the length is 2
+  at draw.ic:3
+```
+
+A replay touches nothing outside the program. Files are not read, written or removed, and
+`Clock.sleep` returns at once. The program prints as usual.
+
+The source may change between recording and replay, as long as the program still asks for the same
+things in the same order. So you can add `dbg` lines, or fix the bug and check the fix against the
+run that failed. When the program asks for something else, the replay stops with status 71 and
+shows both calls. [Recipes](recipes.md#reproduce-a-crash) has the whole example.
+
+- The recording is complete up to the last call even if the program is killed.
+- For a program that runs somewhere else, build it with `--recordable` and set
+  `ICHOR_RECORD=crash.rec` there. The recording it leaves can be replayed from the source. Without
+  the variable such a program runs as usual; without `--recordable` the recorder is not in the
+  executable at all.
+- A recording contains the text of every file and variable the program read. Look at what that is
+  before you give it to someone. It is created readable by its owner only.
+- Programs that start tasks cannot be recorded yet, because their result can also depend on how
+  the threads interleave. `--record` refuses them.
+- Recording a program that does little but read costs time: 5 million lines of input took 0.31 s
+  instead of 0.17 s on the machine described in [performance](performance.md).
 
 ## Exit status
 
@@ -64,6 +103,7 @@ ichor audit main.ic --allow Console,Fs.read
 | `1` | compile errors, a failing test, or an error that escaped `main` |
 | `2` | wrong use of the `ichor` command |
 | `70` | the program panicked |
+| `71` | a replay stopped because the program asked for something that was not recorded |
 | `101` | an internal error of the compiler: please report it |
 | `128 + n` | the program was killed by signal `n` |
 | other | the program called `exit` with it |
@@ -74,6 +114,7 @@ ichor audit main.ic --allow Console,Fs.read
 |---|---|
 | `ICHOR_CC`, `CC` | the C compiler, tried in this order; the default is `cc`. Only gcc 13 is tested |
 | `ICHOR_CACHE_DIR` | where compiled pieces are kept; the default is `.ichor-cache/` in the checkout, or the system's temporary directory if that is not writable |
+| `ICHOR_RECORD` | read by programs built with `--recordable`: the file to record to |
 | `ICHOR_SANITIZE=1` | build with gcc's AddressSanitizer and UndefinedBehaviorSanitizer, for finding bugs in the compiler itself |
 | `ICHOR_SANITIZE=thread` | the same with ThreadSanitizer |
 

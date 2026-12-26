@@ -35,6 +35,8 @@ import { usesTasks } from "./emit_task.ts";
 export interface EmitOptions {
   /** "program": call `main`; "test": run the `test` blocks */
   mode: "program" | "test";
+  /** can the run be recorded and replayed? if so, what identifies the source (ic_record.h) */
+  recordAs: string | null;
 }
 
 /** One function instance to generate: a function and the type arguments for its generic parameters. */
@@ -289,6 +291,7 @@ export class CGen {
       if (!program.main) ice("no main function");
       entry =
         HOT_MAIN + `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n` +
+        (opts.recordAs !== null ? `  ic_record_init("${opts.recordAs}");\n` : "") +
         `  return ${emitEntry(this)}();\n}\n`;
       this.drain();
     }
@@ -297,6 +300,7 @@ export class CGen {
       '#include "ic_rt.h"',
       '#include "ic_proptest.h"',
       '#include "ic_conc.h"',
+      ...(opts.recordAs !== null ? ['#include "ic_record.h"'] : []),
       "",
       "/* Valid Ichor that gcc -Wall questions: `x == x` (the NaN test) and a function that",
       "   always calls itself. These are properties of the source program, not of this file. */",

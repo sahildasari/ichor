@@ -304,7 +304,10 @@ async function runTest(t) {
   return `unknown test kind ${t.kind}`;
 }
 
-/** One case of tests/cli/cases.mjs. */
+/**
+ * One case of tests/cli/cases.mjs. `then`: more commands in the same directory, each checked
+ * like the first; `exec` runs a program the case has built instead of `ichor`.
+ */
 async function runCli(c) {
   const dir = mkdtempSync(join(tmpdir(), "ichor-cli-"));
   try {
@@ -312,31 +315,42 @@ async function runCli(c) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
       writeFileSync(join(dir, name), text);
     }
-    const r = await new Promise((done) => {
-      const child = spawn(process.execPath, [MAIN, ...c.args], { cwd: dir, env: { ...process.env, ICHOR_STRICT_C: "1", ...c.env } });
-      let stdout = "";
-      let stderr = "";
-      child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
-      child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
-      child.stdin.on("error", () => {});
-      child.stdin.end(c.stdin ?? "");
-      const timer = setTimeout(() => child.kill("SIGKILL"), TIMEOUT_MS);
-      child.on("close", (status, signal) => {
-        clearTimeout(timer);
-        done({ status, signal, stdout, stderr });
-      });
-    });
-    const output = indent(clip(r.stdout + r.stderr));
-    if (r.status !== c.status) return `exit status ${r.status ?? r.signal}, expected ${c.status}\n${output}`;
-    for (const s of ["stdout", "stderr"]) {
-      const want = c[s];
-      if (want !== undefined && !(want instanceof RegExp ? want.test(r[s]) : r[s] === want)) return `unexpected ${s}\n${output}`;
+    for (const [i, step] of [c, ...(c.then ?? [])].entries()) {
+      const problem = await runCliStep(dir, step);
+      if (problem) return i === 0 ? problem : `step ${i + 1}: ${problem}`;
     }
-    if (c.creates && !(statSync(join(dir, c.creates), { throwIfNoEntry: false })?.mode & 0o100)) return `no executable \`${c.creates}\``;
     return null;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+async function runCliStep(dir, c) {
+  for (const f of c.removes ?? []) rmSync(join(dir, f));
+  const r = await new Promise((done) => {
+    const [cmd, args] = c.exec ? [join(dir, c.exec), c.args ?? []] : [process.execPath, [MAIN, ...c.args]];
+    const child = spawn(cmd, args, { cwd: dir, env: { ...process.env, ICHOR_STRICT_C: "1", ...c.env } });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+    child.stdin.on("error", () => {});
+    child.stdin.end(c.stdin ?? "");
+    const timer = setTimeout(() => child.kill("SIGKILL"), TIMEOUT_MS);
+    child.on("close", (status, signal) => {
+      clearTimeout(timer);
+      done({ status, signal, stdout, stderr });
+    });
+  });
+  const output = indent(clip(r.stdout + r.stderr));
+  if (r.status !== c.status) return `exit status ${r.status ?? r.signal}, expected ${c.status}\n${output}`;
+  for (const s of ["stdout", "stderr"]) {
+    const want = c[s];
+    if (want !== undefined && !(want instanceof RegExp ? want.test(r[s]) : r[s] === want)) return `unexpected ${s}\n${output}`;
+  }
+  if (c.creates && !(statSync(join(dir, c.creates), { throwIfNoEntry: false })?.mode & 0o100)) return `no executable \`${c.creates}\``;
+  if (c.absent && existsSync(join(dir, c.absent))) return `\`${c.absent}\` exists`;
+  return null;
 }
 
 // ------------------------------------------------------------------ main

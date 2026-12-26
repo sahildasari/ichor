@@ -1,7 +1,9 @@
 // The `ichor` command line (SPEC.md §13). Loaded by main.ts.
 //
 //   ichor run FILE [-- ARGS]        compile and run
-//   ichor build FILE [-o OUT] [--release]
+//   ichor run FILE --record REC     and keep what the program was given
+//   ichor replay FILE REC           run it again with the same input, clock, files, ...
+//   ichor build FILE [-o OUT] [--release] [--recordable]
 //   ichor check FILE                type-check only
 //   ichor test [FILE|DIR] [-k TEXT] [--seed N] [--cases N]
 //   ichor audit FILE [--allow LIST] what the program can reach outside itself
@@ -10,7 +12,7 @@
 //   ichor --version
 //
 // Exit status: 0 success; 1 compile errors, failing tests; 70 panic (from the program);
-// 2 bad command line; 101 internal compiler error.
+// 71 a replay that no longer matches its recording; 2 bad command line; 101 internal compiler error.
 
 import { writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -21,13 +23,17 @@ import { InternalError, fileProblem, renderDiagnostic } from "./diag.ts";
 import type { Diagnostics } from "./diag.ts";
 import { astToJson } from "./ast.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
+import { usesTasks } from "./emit_task.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, parseFile, version } from "./driver.ts";
 
 const USAGE = `ichor ${version()} - the Ichor compiler
 
 usage:
   ichor run FILE [-- ARGS]                 compile and run a program
+        [--record REC]                     and record what it reads: input, files, time, ...
+  ichor replay FILE REC                    run it again exactly as recorded
   ichor build FILE [-o OUT] [--release]    produce an executable
+        [--recordable]                     that records when ICHOR_RECORD=REC is set
   ichor check FILE                         check a program without building it
   ichor test [FILE|DIR] [-k TEXT]          run the tests of a file or directory
         [--cases N] [--seed N]             property tests: cases to try, random seed
@@ -81,10 +87,12 @@ interface Args {
   seed: string | null;
   cases: string | null;
   allow: string[] | null;
+  record: string | null;
+  recordable: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null };
+  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false };
   for (let i = 0; i < argv.length; i++) {
     const s = argv[i]!;
     const value = (): string => {
@@ -99,6 +107,8 @@ function parseArgs(argv: string[]): Args {
     else if (s === "--release") a.release = true;
     else if (s === "-k") a.filter = value();
     else if (s === "--allow") a.allow = allowList(value());
+    else if (s === "--record") a.record = value();
+    else if (s === "--recordable") a.recordable = true;
     else if (s === "--test") a.testMode = true;
     else if (s === "--seed") a.seed = count(s, value(), 0n, (1n << 64n) - 1n);
     else if (s === "--cases") a.cases = count(s, value(), 1n, 1_000_000_000n);
@@ -163,8 +173,8 @@ function program(exe: string, args: string[]): [string, string[]] {
 }
 
 /** Runs a compiled program with inherited stdio; returns the exit status to pass on. */
-function execute(exe: string, args: string[]): number {
-  const r = spawnSync(...program(exe, args), { stdio: "inherit" });
+function execute(exe: string, args: string[], env: Record<string, string> = {}): number {
+  const r = spawnSync(...program(exe, args), { stdio: "inherit", env: { ...process.env, ...env } });
   if (r.error) throw new BuildError(`cannot run the compiled program: ${r.error.message}`);
   if (r.signal) {
     err(`error: the program was terminated by ${r.signal}\n`);
@@ -174,12 +184,16 @@ function execute(exe: string, args: string[]): number {
   return r.status ?? 1;
 }
 
-function compile(path: string, mode: "run" | "test", release: boolean): string | null {
+function compile(path: string, mode: "run" | "test", release: boolean, recordable = false): string | null {
   const fe = checkFile(path, mode);
   report(fe.diags);
   if (fe.diags.hasErrors() || fe.program === null) return null;
-  const c = generateC(fe.program, mode === "test" ? "test" : "program");
-  return buildExecutable(c, { release });
+  if (recordable && usesTasks(fe.program)) {
+    err(`error: \`${path}\` starts tasks; a run that depends on how threads interleave cannot be recorded yet\n`);
+    return null;
+  }
+  const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable);
+  return buildExecutable(c, { release, recordable });
 }
 
 function collectTestFiles(path: string, out: string[]): void {
@@ -276,7 +290,7 @@ function main(argv: string[]): number {
     }
     case "build": {
       const file = oneFile(a, cmd);
-      const exe = compile(file, "run", a.release);
+      const exe = compile(file, "run", a.release, a.recordable);
       if (exe === null) return 1;
       const out = a.out ?? basename(file).replace(/\.ic$/, "");
       if (out === file) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
@@ -289,9 +303,19 @@ function main(argv: string[]): number {
       return 0;
     }
     case "run": {
-      const exe = compile(oneFile(a, cmd), "run", a.release);
+      const exe = compile(oneFile(a, cmd), "run", a.release, a.record !== null);
       if (exe === null) return 1;
-      return execute(exe, a.rest);
+      return execute(exe, a.rest, a.record !== null ? { ICHOR_RECORD: a.record, ICHOR_REPLAY: "" } : {});
+    }
+    case "replay": {
+      const [file, recording, more] = a.positional;
+      if (file === undefined || recording === undefined || more !== undefined) {
+        throw new UsageError("`ichor replay` takes a program and a recording: `ichor replay main.ic run.rec`");
+      }
+      if (a.rest.length > 0) throw new UsageError("`ichor replay` takes no arguments for the program: they are in the recording");
+      const exe = compile(file, "run", a.release, true);
+      if (exe === null) return 1;
+      return execute(exe, [], { ICHOR_REPLAY: recording, ICHOR_RECORD: "" });
     }
     case "test":
       return cmdTest(a);

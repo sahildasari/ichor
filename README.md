@@ -56,6 +56,8 @@ bin/ichor run examples/hello.ic
 | `ichor build FILE [-o OUT] [--release]` | build an executable |
 | `ichor check FILE` | type and ownership checks |
 | `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` blocks |
+| `ichor run FILE --record REC` | run and record everything the program is given: input, files, time, random seed |
+| `ichor replay FILE REC` | repeat that run exactly, crash included, without touching any file |
 | `ichor audit FILE [--allow LIST]` | list the files, clock, environment and randomness a program can reach |
 | `ichor emit-c FILE` | print the generated C |
 
@@ -98,7 +100,7 @@ before they are timed. To run them on your machine: `node bench/langs.mjs`.
 <!-- STATUS:BEGIN -->
 Version 1.1.0. The language is new and has not been used in production.
 
-The test suite has 1616 tests, all passing. Tests that execute programs also pass under
+The test suite has 1625 tests, all passing. Tests that execute programs also pass under
 AddressSanitizer and UndefinedBehaviorSanitizer, and the concurrency tests under ThreadSanitizer.
 
 Not supported: generic traits, supertraits, generic type aliases, interface implementations for

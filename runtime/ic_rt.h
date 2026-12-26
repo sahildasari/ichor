@@ -652,6 +652,8 @@ void ic_dbg(const char *loc, const char *text, ic_str shown);
 void ic_swap(void *a, void *b, size_t size);
 
 /* host interfaces Console, Clock, Random, Env, Fs (SPEC.md section 9) */
+/* How many of the n bytes at p, from the start, are valid UTF-8: n if all are. */
+uint64_t ic_utf8_valid(const uint8_t *p, uint64_t n);
 /* Reads one line from standard input without its line end; false at the end of input. */
 bool ic_read_line(ic_str *out);
 /* The command-line arguments after the program name, as a `List<str>`. */
