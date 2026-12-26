@@ -31,6 +31,7 @@ Each branch contains the one above it. Merge them in this order.
 | `feature/json` | `std/json.ic`: parse, encode, errors with line and column | complete, needs review |
 | `feature/lsp` | `ichor lsp` and a VS Code extension | complete, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | tested, needs a timing run |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, new video script | complete, needs review |
 
 Checked on 2026-12-26 on `feature/fast-lines`, which contains all of the above: `tsc` clean, 1637 tests
 passed and 0 failed, the same programs clean under AddressSanitizer and UndefinedBehaviorSanitizer,
@@ -60,9 +61,19 @@ that before adding language features.
    9% (0.75 s to 0.68 s on 10 million lines), on a machine that was not fully idle. Remaining cost:
    a string allocated per line in `ic_read_line`, and map lookups. Merging the UTF-8 check and the
    copy into one pass was tried and was slower.
-4. **Write one real program in Ichor**, such as a text search tool, and keep a list of everything
-   that was awkward or missing. Let that list choose the next language work.
-5. **Then, by what step 4 shows:** replay for programs with tasks (design proposal first), calling
+4. **Real programs in Ichor.** The first is `examples/hunt`, a search tool. Fixed because of it: literal
+   types across branches, an unused variable in the generated C, `MemFs.list` on a file, unclear
+   messages for braces in strings. Still awkward, in the order it hurt:
+   - no way to ask whether a path is a directory, or to notice a symbolic link (`Fs.list` failing is
+     the only sign);
+   - a closure bound with `let` cannot read a borrowed parameter, so small helpers become functions;
+   - fields cannot be moved out of an owned local one at a time; the struct has to be destructured;
+   - no conversion from `u32` to `char`;
+   - the generic matcher is 4 to 6.5 times slower than GNU grep; a lazily built automaton would help.
+5. **The new video.** `media/voiceover-script.txt` has 28 new lines and describes scenes that do not exist
+   yet. The published video, `media/data.json` and `media/trailer/scenes.py` still belong to the old
+   16 lines. Build the scenes once the owner has recorded the lines.
+6. **Then, by what step 4 shows:** replay for programs with tasks (design proposal first), calling
    C libraries, generic traits, networking, macOS.
 
 Not now: a package manager (there are no packages), a self-hosted compiler, or more speed work on
