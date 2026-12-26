@@ -70,9 +70,11 @@ that before adding language features.
    - fields cannot be moved out of an owned local one at a time; the struct has to be destructured;
    - no conversion from `u32` to `char`;
    - the generic matcher is 4 to 6.5 times slower than GNU grep; a lazily built automaton would help.
-5. **The new video.** `media/voiceover-script.txt` has 28 new lines and describes scenes that do not exist
-   yet. The published video, `media/data.json` and `media/trailer/scenes.py` still belong to the old
-   16 lines. Build the scenes once the owner has recorded the lines.
+5. **The new video.** The scenes for all 28 lines are built and wait for the owner's voice. They live in
+   `media/`, which is not in git; the owner has a copy. When the recordings are in `media/voice/`, run
+   `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
+   first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
+   the README and `site/src/poster.png`.
 6. **Then, by what step 4 shows:** replay for programs with tasks (design proposal first), calling
    C libraries, generic traits, networking, macOS.
 
