@@ -1,0 +1,10 @@
+//! panic: overflow
+// The counter is close to its limit: the unchecked copy of the loop must not run.
+fn main() {
+    let xs = List.filled(100, 1)
+    var n: u64 = 18446744073709551600
+    for i in 0..xs.len() {
+        if xs[i] == 1 { n += 1 }
+    }
+    println(n)
+}

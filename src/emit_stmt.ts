@@ -14,15 +14,16 @@ import {
 import { Taken, takeNow, ownLocal, assignPlace, emitScrut, takeScrut, ownPattern, needsDrop, dropValue } from "./emit_own.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 
-type Handler<K extends TStmt["kind"]> = (f: FnGen, s: Extract<TStmt, { kind: K }>) => void;
+/** `view`: the C value of a `let` whose string is not copied (emit_view.ts), else null. */
+type Handler<K extends TStmt["kind"]> = (f: FnGen, s: Extract<TStmt, { kind: K }>, view: string | null) => void;
 
 const CMP_OPS = new Set(["==", "!=", "<", "<=", ">", ">="]);
 
 const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
-  Let(f, s) {
+  Let(f, s, view) {
     if (s.pat.kind === "Bind" && s.else === null) {
       // the common case: `let x = e`: the variable takes the value
-      const v = takeNow(f, s.init);
+      const v = view ?? takeNow(f, s.init);
       f.declLocal(s.pat.local, isUnitLike(s.pat.local.type) ? "0" : v);
       ownLocal(f, s.pat.local);
       return;
@@ -95,7 +96,8 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
     }
     const a = vc >= 3 || (vc === 2 && hasIndex(target)) ? f.alias(target.type, dest) : dest;
     const b = emitExpr(f, s.value);
-    const r = binaryExpr(f, s.op, s.target.type, a, b, s.span);
+    const fits = target.kind === "Local" && f.fast !== null && f.fast.counters.has(target.local);
+    const r = fits ? `${a} + ${b}` : binaryExpr(f, s.op, s.target.type, a, b, s.span);
     if (needsDrop(f, target.type)) assignPlace(f, target, dest, f.alias(target.type, r)); // `s += t` makes a new string
     else f.line(`${dest} = ${r};`);
   },
@@ -145,10 +147,10 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
   },
 };
 
-export function emitStmt(f: FnGen, s: TStmt): void {
+export function emitStmt(f: FnGen, s: TStmt, view: string | null = null): void {
   const h = STMT[s.kind] as Handler<TStmt["kind"]> | undefined;
   if (!h) ice(`no emitter for statement kind ${s.kind}`, s.span);
-  h(f, s);
+  h(f, s, view);
 }
 
 /** Is the place inside a `Map` entry (`m[k]`, `m[k].field`)? Finding it hashes the key. */

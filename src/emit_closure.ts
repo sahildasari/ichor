@@ -39,7 +39,7 @@ function state(g: CGen): State {
 }
 
 /** The C type of the code behind a value of this `fn` type, as a cast: `R (*)(void *, A, B *)`. */
-function codeType(g: CGen, t: FnType): string {
+export function codeType(g: CGen, t: FnType): string {
   // the parameter ABI of emit.ts (isRefParam): a read parameter of a type that is not Copy is a pointer
   const ps = t.params.map((p) => (byPointer(p.mode, p.type) ? `${g.ctype(p.type)} *` : g.ctype(p.type)));
   return `${cReturn(g, t.ret, flattenErrs(t.errs))} (*)(${["void *", ...ps].join(", ")})`;
@@ -110,9 +110,23 @@ export function emitFnRef(f: FnGen, e: Extract<TExpr, { kind: "FnRef" }>): strin
   if (uses.length > 0) {
     const ev = f.fresh("env");
     f.line(`struct { ic_env_hdr hdr; const ic_ev *ev[${uses.length}]; } ${ev} = {{0, 0}, {${uses.map((u) => evidence(f, u)).join(", ")}}};`);
-    return `((ic_closure){(ic_fnptr)${thunk}, &${ev}})`;
+    return namedClosure(f, thunk, `&${ev}`);
   }
-  return `((ic_closure){(ic_fnptr)${thunk}, 0})`;
+  return namedClosure(f, thunk, "0");
+}
+
+/** A temporary function value whose code is known. */
+function namedClosure(f: FnGen, code: string, env: string): string {
+  const v = f.fresh("cl");
+  f.line(`ic_closure ${v} = {(ic_fnptr)${code}, ${env}};`);
+  f.tempCode.set(v, code);
+  return v;
+}
+
+/** The C function behind an argument of a `fn` type that was emitted as `c`, if there is only one. */
+export function codeBehind(f: FnGen, e: TExpr, c: string): string | null {
+  if (e.kind === "Local") return f.knownCode.get(e.local) ?? null;
+  return f.tempCode.get(c.replace(/^&/, "")) ?? null;
 }
 
 /** `value(args)` as a C expression; a callee that can fail yields its tagged result. */
@@ -127,7 +141,8 @@ export function callValueString(f: FnGen, e: Extract<TExpr, { kind: "CallValue" 
     f.line(`ic_closure ${c} = ${c0};`);
   }
   const args = emitArgs(f, e.args, true);
-  return `((${codeType(f.g, t)})${c}.fn)(${[`${c}.env`, ...args].join(", ")})`;
+  const code = codeBehind(f, e.callee, c0);
+  return `${code ?? `((${codeType(f.g, t)})${c}.fn)`}(${[`${c}.env`, ...args].join(", ")})`;
 }
 
 export function emitCallValue(f: FnGen, e: Extract<TExpr, { kind: "CallValue" }>): string {
@@ -168,6 +183,8 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   // an `own` parameter belongs to the closure's code, as in emitFn
   for (const p of e.params) if (p.mode === "own") ownLocal(cf, p);
   for (const c of caps) cf.captured.set(c.local, e.escaping ? `ic_e->${slot(c.local)}` : `(*ic_e->${slot(c.local)})`);
+  cf.knownDepth = f.knownDepth;
+  for (const [l, known] of f.knownCode) cf.knownCode.set(l, known);
   evs.forEach(([iface], i) => setEvidence(cf, iface, `ic_e->ev${i}`));
   cf.emitBody(e.body);
   const sig = `static ${cReturn(g, e.ret, cf.errs)} ${code}(${decls.join(", ")})`;
@@ -201,6 +218,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
     const ev = f.fresh("env");
     f.line(`${env} ${ev} = {{0, 0}${caps.map((c) => `, &${f.local(c.local)}`).join("")}${evs.map(([, x]) => `, ${x}`).join("")}};`);
     f.line(`ic_closure ${v} = {(ic_fnptr)${code}, &${ev}};`);
+    f.tempCode.set(v, code);
     return v;
   }
   // deep copy of the environment (`clone()` of a value that holds the closure)

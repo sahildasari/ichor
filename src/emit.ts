@@ -42,10 +42,30 @@ interface FnInstance {
   fn: FnInfo;
   typeArgs: Type[];
   cname: string;
+  /** see KnownCode; empty for an ordinary instance */
+  known: KnownCode;
+  /** how many instances for known closures lead to this one */
+  depth: number;
 }
+
+/**
+ * For the parameters (by index) that every caller of an instance passes the same closure or
+ * named function: the C function behind it. The instance calls that directly, and gcc can
+ * expand it in place; the environment still arrives in the parameter.
+ */
+export type KnownCode = Map<number, string>;
+
+/** A function that passes a new closure to itself would need instances without end. */
+const MAX_KNOWN_DEPTH = 3;
 
 /** Instances of generic functions per program; past this something recurses without end. */
 const MAX_INSTANCES = 20000;
+
+/**
+ * gcc optimises code that runs once for size, and with link-time optimisation it extends that to
+ * the loops of whatever `main` calls once: they are then not vectorised.
+ */
+const HOT_MAIN = "__attribute__((hot)) ";
 
 /** Longest readable part of a generated C name. */
 const MAX_CNAME = 160;
@@ -144,15 +164,17 @@ export class CGen {
   // ------------------------------------------------------------ functions
 
   /** The C name of a function instance; schedules its body for generation. */
-  fnName(fn: FnInfo, typeArgs: Type[] = []): string {
+  fnName(fn: FnInfo, typeArgs: Type[] = [], known: KnownCode = new Map(), depth = 0): string {
     // a trait method: the impl's method for this `Self`, or the trait's default body
     if (fn.trait) ({ fn, typeArgs } = resolveTraitCall(fn, typeArgs));
-    const cname = this.cname(`f:${identityOf(fn)}<${typeArgs.map(typeKey).join(",")}>`, mangleFn(fn, typeArgs));
+    if (depth > MAX_KNOWN_DEPTH) known = new Map();
+    const codes = [...known].map(([i, code]) => `#${i}=${code}`).join("");
+    const cname = this.cname(`f:${identityOf(fn)}<${typeArgs.map(typeKey).join(",")}>${codes}`, mangleFn(fn, typeArgs));
     if (!this.requested.has(cname)) {
       if (this.requested.size >= MAX_INSTANCES) {
         ice(`more than ${MAX_INSTANCES} function instances: \`${fn.name}\` is probably instantiated with ever larger types`, fn.span);
       }
-      const inst = { fn, typeArgs: typeArgs.map(prune), cname };
+      const inst = { fn, typeArgs: typeArgs.map(prune), cname, known, depth: known.size > 0 ? depth : 0 };
       this.requested.set(cname, inst);
       this.queue.push(inst);
     }
@@ -198,6 +220,8 @@ export class CGen {
     this.protos.push(`static inline ${sig};`);
     const f = new FnGen(this, body.ret, fn.module.file.path, fn.module.isPrelude);
     f.errs = errsOfFn(fn, inst.typeArgs);
+    f.knownDepth = inst.depth;
+    for (const [i, code] of inst.known) f.knownCode.set(body.paramLocals[i]!, code);
     bindFnEvidence(f, fn);
     if (body.selfLocal) f.scope.locals.push(body.selfLocal);
     for (const p of body.paramLocals) f.scope.locals.push(p);
@@ -258,13 +282,13 @@ export class CGen {
       this.drain();
       entry =
         `static const ic_test_case ic_tests[] = {\n${cases.join("\n")}\n  {0, 0}\n};\n\n` +
-        `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n  ic_pt_args(argc, argv);\n` +
+        HOT_MAIN + `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n  ic_pt_args(argc, argv);\n` +
         (this.concurrent ? "  ic_test_isolate(ic_task_is_task, ic_task_live);\n" : "") +
         `  return ic_test_main(argc, argv, ic_tests, ${cases.length});\n}\n`;
     } else {
       if (!program.main) ice("no main function");
       entry =
-        `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n` +
+        HOT_MAIN + `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n` +
         `  return ${emitEntry(this)}();\n}\n`;
       this.drain();
     }
@@ -361,6 +385,10 @@ export class FnGen {
   errs: Type[] = [];
   /** the unchecked copy of a range loop is being emitted: its accesses (emit_loop.ts) */
   fast: FastLoop | null = null;
+  /** the C function behind a parameter of a `fn` type (KnownCode), and behind the temporaries that hold closures */
+  knownCode = new Map<LocalVar, string>();
+  tempCode = new Map<string, string>();
+  knownDepth = 0;
   /** a test body: an error escaping through `?` / `raise` fails the test */
   isTest = false;
 

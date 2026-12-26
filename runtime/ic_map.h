@@ -86,7 +86,7 @@
  * ---------------------------------------------------------------------------
  *  The struct
  * ---------------------------------------------------------------------------
- * `ic_map` is a plain struct (thirteen machine words) whose fields are private.
+ * `ic_map` is a plain struct (sixteen machine words) whose fields are private.
  * It
  *   - must be initialised with ic_map_init / ic_map_init_aligned (or be the
  *     destination of ic_map_clone) before any other use;
@@ -305,6 +305,9 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -499,35 +502,46 @@ typedef void (*ic_map_clone_fn)(void *dst, const void *src, void *ctx);
 /*
  * All fields are private.  Representation (for maintainers):
  *
- *   entries   dense array of `cap` slots of `stride` bytes, in insertion
- *             order.  A slot is  [u64 tag][pad][key][pad][value][pad].
- *             tag == 0 marks a removed slot (tombstone); otherwise it is the
- *             key's hash with bit 63 forced to 1.  Slots [0, used) have been
- *             written; slots [0, head) are all tombstones.
- *             In a map made with ic_map_init_str the slot is
- *             [u64 tag][u64 head][key][pad][value][pad], where `head` holds the
- *             first 8 bytes of the key's text (ic_priv_head8).
- *   index     open-addressing table (linear probing, backward-shift
- *             deletion, power-of-two size, load <= 2/3) of u64 cells:
- *             0 = empty, else (low 32 bits of hash) << 32 | (slot number + 1).
- *             It holds live entries only.  NULL while the map has at most 8
- *             slots: such maps are searched linearly.
+ *   entries   dense array of `cap` slots of `stride` bytes, in insertion order. A slot is
+ *             [key][pad][value][pad]; in a map made with ic_map_init_str it is
+ *             [u64 head][key][pad][value][pad], where `head` holds the first 8 bytes of the
+ *             key's text (ic_priv_head8).  Slots [0, used) have been written.
+ *   hashes    in the same block, after the slots: for each slot the key's hash with bit 63
+ *             forced to 1, or 0 if the entry was removed.  Slots [0, head) are all removed.
+ *             A lookup through the index does not read this array.
+ *   index     open-addressing table (linear probing, power-of-two size) of u32 cells.  The low
+ *             bits of a cell (`slot_mask`) hold the slot number + 2, the others bits of the
+ *             hash (IC_MAP_FRAG).  IC_MAP_EMPTY and IC_MAP_GONE (a removed entry: probes go
+ *             on) are not cells of any slot.  At most 7/8 of the cells are not empty.  The
+ *             first IC_MAP_GROUP cells are repeated after the last one, so that a group of
+ *             cells can be read at any position.  NULL while the map has at most 8 slots:
+ *             such maps are searched linearly.
  */
 typedef struct ic_map {
     unsigned char *entries;
-    uint64_t *index;
+    uint64_t *hashes;
+    uint32_t *index;
     size_t len;        /* live entries                                       */
-    size_t used;       /* slots in use, live + tombstones                    */
+    size_t used;       /* slots in use, live + removed                       */
     size_t head;       /* no live slot below this                            */
     size_t cap;        /* slots allocated                                    */
     size_t index_mask; /* index size - 1 (0 when index == NULL)              */
+    size_t index_used; /* cells that are not empty                           */
+    uint32_t slot_mask;
+    bool str_keys;     /* the slots have a `head` word (ic_map_init_str)     */
     size_t key_size;
     size_t val_size;
     size_t key_off;    /* offset of the key within a slot                    */
     size_t val_off;    /* offset of the value RELATIVE TO THE KEY; 0 for sets */
-    size_t stride;     /* slot size                                          */
-    bool str_keys;     /* the slots have a `head` word (ic_map_init_str)     */
+    size_t stride;     /* slot size, at least 1                              */
 } ic_map;
+
+#define IC_MAP_EMPTY 0u
+#define IC_MAP_GONE 1u
+#define IC_MAP_GROUP 8u
+/* The hash bits kept in index cells (before masking): not those that choose the position, nor
+ * bit 63, which `hashes` does not store. */
+#define IC_MAP_FRAG(hash) ((uint32_t)((hash) >> 31))
 
 /* How a string key begins (ic_str of ic_rt.h does): text and length in bytes. */
 typedef struct ic_map_str_key {
@@ -541,7 +555,7 @@ static inline ic_map_str_key ic_map_priv_str_key(const void *key) {
     return k;
 }
 
-#define IC_MAP_LIVE (UINT64_C(1) << 63) /* set in the tag of every live slot */
+#define IC_MAP_LIVE (UINT64_C(1) << 63) /* set in the hash of every live slot */
 
 void ic_map_init(ic_map *m, size_t key_size, size_t val_size);
 void ic_map_init_aligned(ic_map *m, size_t key_size, size_t key_align,
@@ -592,10 +606,10 @@ static inline size_t ic_map_priv_align(size_t size) {
 static inline ic_map_layout ic_map_priv_layout(size_t key_size, size_t key_align, size_t val_size,
                                                size_t val_align, bool str_keys) {
     ic_map_layout l;
-    size_t align = sizeof(uint64_t);
+    size_t words = str_keys ? sizeof(uint64_t) : 0;
+    size_t align = str_keys ? sizeof(uint64_t) : 1;
     if (key_align > align) align = key_align;
     if (val_align > align) align = val_align;
-    size_t words = (str_keys ? 2 : 1) * sizeof(uint64_t);
     l.key_off = (words + key_align - 1) & ~(key_align - 1);
     size_t end = l.key_off + key_size, val_abs = l.key_off;
     if (val_size) {
@@ -604,6 +618,7 @@ static inline ic_map_layout ic_map_priv_layout(size_t key_size, size_t key_align
     }
     l.val_off = val_abs - l.key_off;
     l.stride = (end + align - 1) & ~(align - 1);
+    if (l.stride == 0) l.stride = 1;
     return l;
 }
 
@@ -611,81 +626,111 @@ static inline ic_map_layout ic_map_priv_layout(size_t key_size, size_t key_align
  * SIZE_MAX if the map has no index.  Returns the uninitialised value. */
 void *ic_map_priv_add(ic_map *m, uint64_t hash, const void *key, size_t ipos);
 
+/* Bit i of the result: do the hash bits of cells[i] equal `frag`?  Bit i of *empty: is the cell empty? */
+static inline unsigned ic_map_priv_group(const uint32_t *cells, uint32_t slot_mask, uint32_t frag, unsigned *empty) {
+#if defined(__SSE2__)
+    __m128i a = _mm_loadu_si128((const __m128i *)(const void *)cells);
+    __m128i b = _mm_loadu_si128((const __m128i *)(const void *)(cells + 4));
+    __m128i keep = _mm_set1_epi32((int)~slot_mask), want = _mm_set1_epi32((int)frag), none = _mm_setzero_si128();
+    __m128i hit = _mm_packs_epi32(_mm_cmpeq_epi32(_mm_and_si128(a, keep), want),
+                                  _mm_cmpeq_epi32(_mm_and_si128(b, keep), want));
+    __m128i gap = _mm_packs_epi32(_mm_cmpeq_epi32(a, none), _mm_cmpeq_epi32(b, none));
+    unsigned bits = (unsigned)_mm_movemask_epi8(_mm_packs_epi16(hit, gap));
+    *empty = bits >> 8;
+    return bits & 0xFF;
+#else
+    unsigned hit = 0, gap = 0;
+    for (unsigned i = 0; i < IC_MAP_GROUP; i++) {
+        hit |= (unsigned)((cells[i] & ~slot_mask) == frag) << i;
+        gap |= (unsigned)(cells[i] == IC_MAP_EMPTY) << i;
+    }
+    *empty = gap;
+    return hit;
+#endif
+}
+
+typedef uint64_t (*ic_map_hash_fn)(const void *key);
+
 /*
  * The body of a lookup with everything about the type known when it is compiled: pass the
- * sizes given to ic_map_init (or ic_map_init_str, then str_keys = true) as constants and a
- * visible function as `eq`, and what is left is the probe loop with the comparison inline.
- * Semantics and pointer validity are those of ic_map_find.  A string key of at most 8 bytes
- * is compared within the slot; its text elsewhere in memory is not read, nor is `eq` called.
+ * sizes given to ic_map_init (or ic_map_init_str, then str_keys = true) as constants and
+ * visible functions as `hash_of` and `eq`, and what is left is the probe loop with the
+ * comparison inline.  Semantics and pointer validity are those of ic_map_find.  A string key of
+ * at most 8 bytes is compared within the slot; its text elsewhere in memory is not read, nor is
+ * `eq` called.  `*hash` receives the hash of the key, `*ipos` the index position of the entry,
+ * or of the empty cell that ended the probe (SIZE_MAX if the map has no index).
  */
 __attribute__((always_inline)) static inline void *
-ic_map_priv_probe(const ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq,
-                  size_t key_size, size_t val_size, bool str_keys, size_t *ipos) {
+ic_map_priv_probe(const ic_map *m, ic_map_hash_fn hash_of, const void *key, ic_map_eq_fn eq,
+                  size_t key_size, size_t val_size, bool str_keys, uint64_t *hash, size_t *ipos) {
     ic_map_layout l = ic_map_priv_layout(key_size, ic_map_priv_align(key_size), val_size,
                                          ic_map_priv_align(val_size), str_keys);
-    uint64_t want = hash | IC_MAP_LIVE;
-    uint64_t text_len = 0;
+    uint64_t head = 0, text_len = 0;
     if (str_keys) {
         ic_map_str_key k = ic_map_priv_str_key(key);
         text_len = k.len;
-        want = ic_priv_head8(k.ptr, (size_t)k.len);
+        head = ic_priv_head8(k.ptr, (size_t)k.len);
     }
+    uint64_t h = *hash = hash_of(key);
     unsigned char *entries = m->entries;
-    const uint64_t *index = m->index;
-    size_t mask = m->index_mask;
-    uint32_t frag = (uint32_t)hash;
-    size_t pos = index ? (size_t)frag & mask : m->head;
-    size_t used = m->used;
-    for (;;) {
-        size_t i;
-        if (index) {
-            uint64_t cell = index[pos];
-            if (cell == 0) break;
-            i = (size_t)(uint32_t)cell - 1;
-            if ((uint32_t)(cell >> 32) != frag) {
-                pos = (pos + 1) & mask;
-                continue;
+    const uint32_t *index = m->index;
+#define IC_MAP_PRIV_TRY(i)                                                                          \
+    do {                                                                                            \
+        unsigned char *slot = entries + (i) * l.stride;                                             \
+        unsigned char *stored = slot + l.key_off;                                                   \
+        if (str_keys) {                                                                             \
+            uint64_t have;                                                                          \
+            memcpy(&have, slot, sizeof have);                                                       \
+            if (have == head && ic_map_priv_str_key(stored).len == text_len &&                      \
+                (text_len <= 8 || eq(key, stored, NULL))) return stored + l.val_off;                \
+        } else if (eq(key, stored, NULL)) {                                                         \
+            return stored + l.val_off;                                                              \
+        }                                                                                           \
+    } while (0)
+    if (index) {
+        size_t mask = m->index_mask, pos = (size_t)h & mask;
+        uint32_t slot_mask = m->slot_mask, frag = IC_MAP_FRAG(h) & ~slot_mask;
+        for (;;) {
+            unsigned empty, hit = ic_map_priv_group(index + pos, slot_mask, frag, &empty);
+            for (; hit; hit &= hit - 1) {
+                uint32_t cell = index[pos + (unsigned)__builtin_ctz(hit)] & slot_mask;
+                if (__builtin_expect(cell > IC_MAP_GONE, 1)) {
+                    size_t i = (size_t)cell - 2;
+                    *ipos = (pos + (unsigned)__builtin_ctz(hit)) & mask;
+                    IC_MAP_PRIV_TRY(i);
+                }
             }
-        } else {
-            if (pos >= used) {
-                pos = SIZE_MAX;
-                break;
+            if (__builtin_expect(empty != 0, 1)) {
+                *ipos = (pos + (unsigned)__builtin_ctz(empty)) & mask;
+                return NULL;
             }
-            i = pos;
+            pos = (pos + IC_MAP_GROUP) & mask;
         }
-        unsigned char *slot = entries + i * l.stride;
-        unsigned char *stored = slot + l.key_off;
-        uint64_t have;
-        if (str_keys) {
-            memcpy(&have, slot + sizeof(uint64_t), sizeof have);
-            if (have == want && ic_map_priv_str_key(stored).len == text_len) {
-                uint64_t tag; /* a removed slot of a map without an index keeps its key's bytes */
-                memcpy(&tag, slot, sizeof tag);
-                if (tag != 0 && (text_len <= 8 || eq(key, stored, NULL))) return stored + l.val_off;
-            }
-        } else {
-            memcpy(&have, slot, sizeof have);
-            if (have == want && eq(key, stored, NULL)) return stored + l.val_off;
-        }
-        pos = index ? (pos + 1) & mask : pos + 1;
     }
-    *ipos = pos;
+    *ipos = SIZE_MAX;
+    for (size_t i = m->head, used = m->used; i < used; i++) {
+        if (m->hashes[i] == (h | IC_MAP_LIVE)) IC_MAP_PRIV_TRY(i);
+    }
+#undef IC_MAP_PRIV_TRY
     return NULL;
 }
 
 __attribute__((always_inline)) static inline void *
-ic_map_find_inline(const ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq,
+ic_map_find_inline(const ic_map *m, ic_map_hash_fn hash_of, const void *key, ic_map_eq_fn eq,
                    size_t key_size, size_t val_size, bool str_keys) {
     size_t ipos;
-    return ic_map_priv_probe(m, hash, key, eq, key_size, val_size, str_keys, &ipos);
+    uint64_t hash;
+    if (m->len == 0) return NULL;
+    return ic_map_priv_probe(m, hash_of, key, eq, key_size, val_size, str_keys, &hash, &ipos);
 }
 
 /* ic_map_entry, specialised like ic_map_find_inline; the insertion is out of line. */
 __attribute__((always_inline)) static inline void *
-ic_map_entry_inline(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq,
+ic_map_entry_inline(ic_map *m, ic_map_hash_fn hash_of, const void *key, ic_map_eq_fn eq,
                     size_t key_size, size_t val_size, bool str_keys, bool *existed) {
     size_t ipos;
-    void *v = ic_map_priv_probe(m, hash, key, eq, key_size, val_size, str_keys, &ipos);
+    uint64_t hash;
+    void *v = ic_map_priv_probe(m, hash_of, key, eq, key_size, val_size, str_keys, &hash, &ipos);
     *existed = v != NULL;
     if (v) return v;
     return ic_map_priv_add(m, hash, key, ipos);
@@ -693,32 +738,51 @@ ic_map_entry_inline(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq,
 
 /* What generated code calls: specialised when it is optimised, else the shared functions. */
 #ifdef __OPTIMIZE__
-#define ic_map_find_t(m, hash, key, eq, ks, vs, str) ic_map_find_inline(m, hash, key, eq, ks, vs, str)
-#define ic_map_entry_t(m, hash, key, eq, ks, vs, str, existed)                                      \
-    ic_map_entry_inline(m, hash, key, eq, ks, vs, str, existed)
+#define ic_map_find_t(m, hash_of, key, eq, ks, vs, str) ic_map_find_inline(m, hash_of, key, eq, ks, vs, str)
+#define ic_map_entry_t(m, hash_of, key, eq, ks, vs, str, existed)                                   \
+    ic_map_entry_inline(m, hash_of, key, eq, ks, vs, str, existed)
 #define ic_hash_text(p, n) ic_hash_bytes_inline(p, n)
 #else
-#define ic_map_find_t(m, hash, key, eq, ks, vs, str) ic_map_find(m, hash, key, eq, NULL)
-#define ic_map_entry_t(m, hash, key, eq, ks, vs, str, existed) ic_map_entry(m, hash, key, eq, NULL, existed)
+#define ic_map_find_t(m, hash_of, key, eq, ks, vs, str) ic_map_find(m, hash_of(key), key, eq, NULL)
+#define ic_map_entry_t(m, hash_of, key, eq, ks, vs, str, existed) ic_map_entry(m, hash_of(key), key, eq, NULL, existed)
 #define ic_hash_text(p, n) ic_hash_bytes(p, n)
+#endif
+
+/* Two steps of a removal: ic_map_locate finds the value (or NULL) and the index position, and
+ * ic_map_remove_at takes both, before the map changes.  The outputs are those of ic_map_remove. */
+__attribute__((always_inline)) static inline void *
+ic_map_locate_inline(const ic_map *m, ic_map_hash_fn hash_of, const void *key, ic_map_eq_fn eq,
+                     size_t key_size, size_t val_size, bool str_keys, uint64_t *ipos) {
+    size_t at = 0;
+    uint64_t hash;
+    if (m->len == 0) return NULL;
+    void *v = ic_map_priv_probe(m, hash_of, key, eq, key_size, val_size, str_keys, &hash, &at);
+    *ipos = at;
+    return v;
+}
+void *ic_map_locate(const ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, uint64_t *ipos);
+void ic_map_remove_at(ic_map *m, const void *val, uint64_t ipos, void *key_out, void *val_out);
+#ifdef __OPTIMIZE__
+#define ic_map_locate_t(m, hash_of, key, eq, ks, vs, str, ipos)                                     \
+    ic_map_locate_inline(m, hash_of, key, eq, ks, vs, str, ipos)
+#else
+#define ic_map_locate_t(m, hash_of, key, eq, ks, vs, str, ipos) ic_map_locate(m, hash_of(key), key, eq, ipos)
 #endif
 
 /* Ordered iteration; see the comment at the top of this file. */
 static inline bool ic_map_next(const ic_map *m, size_t *cursor, void **key, void **val) {
     size_t i = *cursor;
     size_t end = m->used;
-    if (i < m->head) i = m->head;
-    for (; i < end; i++) {
-        unsigned char *slot = m->entries + i * m->stride;
-        uint64_t tag;
-        memcpy(&tag, slot, sizeof tag);
-        if (tag != 0) {
-            unsigned char *k = slot + m->key_off;
-            if (key) *key = k;
-            if (val) *val = k + m->val_off;
-            *cursor = i + 1;
-            return true;
-        }
+    if (m->len != end) { /* some entries were removed */
+        if (i < m->head) i = m->head;
+        while (i < end && m->hashes[i] == 0) i++;
+    }
+    if (i < end) {
+        unsigned char *k = m->entries + i * m->stride + m->key_off;
+        if (key) *key = k;
+        if (val) *val = k + m->val_off;
+        *cursor = i + 1;
+        return true;
     }
     *cursor = i;
     return false;

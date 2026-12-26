@@ -44,9 +44,68 @@ typedef struct {
 
 /* ------------------------------------------------------------------ allocation */
 
-void *ic_alloc(uint64_t size);
+/* See ic_mem.c. Running out of memory is a panic; these functions never return NULL. */
+void *ic_alloc_slow(uint64_t size);
+void *ic_alloc_zeroed(uint64_t size);
 void *ic_realloc(void *p, uint64_t size);
-void ic_free(void *p);
+void ic_free_slow(void *p);
+
+#ifndef IC_POOLS
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) || UINTPTR_MAX < UINT64_MAX
+#define IC_POOLS 0
+#else
+#define IC_POOLS 1
+#endif
+#endif
+
+#if IC_POOLS
+#define IC_POOL_MAX 1024u              /* the largest block, in bytes */
+#define IC_POOL_CLASSES (IC_POOL_MAX / 16)
+#define IC_POOL_RUN ((uintptr_t)65536) /* one run holds blocks of one size */
+#define IC_POOL_CHAIN 256u
+/* A free block. The first of a shared chain also links to the next chain. */
+typedef struct ic_pool_block {
+  struct ic_pool_block *next, *chain;
+} ic_pool_block;
+typedef struct ic_pool_local {
+  ic_pool_block *cur, *full;
+  char *run, *run_end; /* the part of the thread's run that was never used */
+  uint64_t count;      /* the length of cur, or more */
+} ic_pool_local;
+extern _Thread_local ic_pool_local ic_pools[IC_POOL_CLASSES];
+extern uintptr_t ic_pool_base, ic_pool_size;
+extern uint8_t ic_pool_class[];
+void ic_pool_rotate(uint32_t c);
+
+static inline void *ic_alloc(uint64_t size) {
+  if (__builtin_expect(size - 1 < IC_POOL_MAX, 1)) {
+    ic_pool_local *l = &ic_pools[(size - 1) / 16];
+    ic_pool_block *b = l->cur;
+    if (__builtin_expect(b != 0, 1)) {
+      l->cur = b->next;
+      l->count--;
+      return b;
+    }
+  }
+  return ic_alloc_slow(size);
+}
+static inline void ic_free(void *p) {
+  uintptr_t at = (uintptr_t)p - ic_pool_base;
+  if (__builtin_expect(at >= ic_pool_size, 0)) {
+    ic_free_slow(p);
+    return;
+  }
+  uint32_t c = ic_pool_class[at / IC_POOL_RUN];
+  ic_pool_local *l = &ic_pools[c];
+  ic_pool_block *b = (ic_pool_block *)p;
+  b->next = l->cur;
+  l->cur = b;
+  if (__builtin_expect(++l->count >= IC_POOL_CHAIN, 0)) ic_pool_rotate(c);
+}
+#else
+static inline void *ic_alloc(uint64_t size) { return ic_alloc_slow(size); }
+static inline void ic_free(void *p) { ic_free_slow(p); }
+#endif
 
 /* ------------------------------------------------------------------ deep structures */
 
@@ -323,6 +382,10 @@ static inline float ic_clamp_f32(float x, float lo, float hi, const char *loc) {
 #define IC_CMP(a, b) (((a) > (b)) - ((a) < (b)))
 /* -1, 0 or 1 for a negative, zero or positive int */
 #define IC_SIGN(x) (((x) > 0) - ((x) < 0))
+/* The tag of the `Ordering` of a negative, zero or positive int: Less, Equal, Greater. Written so
+ * that gcc reduces a later `== Less` to the comparison that made x. */
+static inline uint32_t ic_order(int x) { return x < 0 ? 0u : x == 0 ? 1u : 2u; }
+#define IC_ORDER(a, b) ((uint32_t)((a) >= (b)) + (uint32_t)((a) > (b)))
 
 /*
  * ic_fits_<T>_<i|u|f>(v): is the i64 / u64 / f64 value v exactly representable in T?
@@ -476,53 +539,16 @@ static inline void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size,
 }
 void ic_list_reverse(ic_list *l, size_t size);
 /*
- * The body of a stable sort of `l`, a list of T: insertion sort of short runs, then merges
- * between the list and a buffer of the same size. LESS(a, b) takes two pointers. Whatever LESS
- * answers, the result is a permutation of the list and nothing outside it is touched.
+ * Sorting: ic_sort.h defines a stable sort for one type. Equal integers cannot be told apart, so
+ * long lists of them are sorted by their bytes: these return false, with the list unchanged,
+ * where comparing is the better way.
  */
-#define IC_SORT_RUN 16
-#define IC_SORT_BODY(T, LESS)                                                                      \
-  uint64_t n = l->len;                                                                             \
-  if (n < 2) return;                                                                               \
-  T *src = l->ptr;                                                                                 \
-  for (uint64_t lo = 0; lo < n; lo += IC_SORT_RUN) {                                               \
-    uint64_t hi = n - lo < IC_SORT_RUN ? n : lo + IC_SORT_RUN;                                     \
-    for (uint64_t i = lo + 1; i < hi; i++) {                                                       \
-      T x = src[i];                                                                                \
-      uint64_t j = i;                                                                              \
-      for (; j > lo && LESS(&x, &src[j - 1]); j--) src[j] = src[j - 1];                            \
-      src[j] = x;                                                                                  \
-    }                                                                                              \
-  }                                                                                                \
-  if (n <= IC_SORT_RUN) return;                                                                    \
-  T *scratch = ic_alloc(n * sizeof(T));                                                            \
-  T *dst = scratch;                                                                                \
-  for (uint64_t width = IC_SORT_RUN; width < n; width *= 2) {                                      \
-    for (uint64_t lo = 0; lo < n;) {                                                               \
-      uint64_t mid = n - lo < width ? n : lo + width;                                              \
-      uint64_t hi = n - mid < width ? n : mid + width;                                             \
-      const T *a = src + lo, *a_end = src + mid, *b = a_end, *b_end = src + hi;                    \
-      T *out = dst + lo;                                                                           \
-      if (b < b_end && LESS(b, b - 1)) { /* else the two runs are in order already */              \
-        while (a < a_end && b < b_end) {                                                           \
-          /* from the right run only when strictly smaller: equal elements keep their order */     \
-          bool right = LESS(b, a);                                                                 \
-          *out++ = *(right ? b : a);                                                               \
-          b += right;                                                                              \
-          a += !right;                                                                             \
-        }                                                                                          \
-      }                                                                                            \
-      memcpy(out, a, (size_t)(a_end - a) * sizeof(T));                                             \
-      out += a_end - a;                                                                            \
-      memcpy(out, b, (size_t)(b_end - b) * sizeof(T));                                             \
-      lo = hi;                                                                                     \
-    }                                                                                              \
-    T *t = src;                                                                                    \
-    src = dst;                                                                                     \
-    dst = t;                                                                                       \
-  }                                                                                                \
-  if (src != (T *)l->ptr) memcpy(l->ptr, src, (size_t)n * sizeof(T));                              \
-  ic_free(scratch);
+bool ic_sort_bytes_1(ic_list *l, bool is_signed);
+bool ic_sort_bytes_2(ic_list *l, bool is_signed);
+bool ic_sort_bytes_4(ic_list *l, bool is_signed);
+bool ic_sort_bytes_8(ic_list *l, bool is_signed);
+/* Sorts a List<str>. */
+void ic_sort_str(ic_list *l);
 
 /* Building blocks of List.sort_by (std/prelude.ic). They copy the bytes of elements without
  * destroying or cloning anything; the positions are in range by construction. */
@@ -580,8 +606,6 @@ static inline void *ic_map_must(void *val, const char *loc) {
 /* Destroys every entry (through `drop`, which may be NULL) and releases the map itself. */
 void ic_map_destroy(ic_map *m, ic_map_drop_fn drop);
 /* Removes a key that must be present, moving its key and value out. */
-void ic_map_take(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, void *ctx, void *key_out,
-                 void *val_out, const char *loc);
 
 /* Feeds a string to a hasher (length, then bytes). */
 static inline void ic_hash_str_into(ic_hasher *h, ic_str s) { ic_hasher_write_str(h, s.ptr, (size_t)s.len); }
@@ -591,6 +615,18 @@ ic_list ic_str_chars(ic_str s);
 ic_list ic_str_bytes(ic_str s);
 ic_list ic_str_split(ic_str s, ic_str sep);
 ic_list ic_str_lines(ic_str s);
+/*
+ * The same without copying: the strings are views, whose bytes are those of `s` (cap == 0, like
+ * the bytes of a literal). The compiler uses these where it can see that `s` stays as it is while
+ * they exist (src/emit_view.ts). `sep` is not empty.
+ */
+ic_list ic_str_split_view(ic_str s, ic_str sep);
+ic_list ic_str_lines_view(ic_str s);
+ic_str ic_str_trim_view(ic_str s);
+ic_str ic_str_slice_view(ic_str s, uint64_t a, uint64_t b, const char *loc);
+/* One piece at a time, starting with *pos == 0; false when there is none left. */
+bool ic_str_next_line(ic_str s, uint64_t *pos, ic_str *line);
+bool ic_str_next_part(ic_str s, ic_str sep, uint64_t *pos, ic_str *part);
 bool ic_str_find(ic_str s, ic_str sub, uint64_t *at);
 ic_str ic_str_from_chars(ic_list chars);
 

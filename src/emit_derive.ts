@@ -8,9 +8,9 @@
 import { ice } from "./diag.ts";
 import type { Type, FieldInfo, AppType } from "./types.ts";
 import { prune, typeStr, fieldTypeIn } from "./types.ts";
-import { typeKey, cBytes } from "./emit_types.ts";
+import { typeKey, cBytes, mangleType } from "./emit_types.ts";
 import type { CGen } from "./emit.ts";
-import { fieldName, variantMember } from "./emit.ts";
+import { fieldName, passedByValue, variantMember } from "./emit.ts";
 import { handFn } from "./emit_traits.ts";
 
 type Aggregate = Extract<Type, { k: "tuple" | "struct" | "enum" }>;
@@ -325,6 +325,7 @@ export class DeriveGen {
   /** Name of a `void f(ic_list *)` that sorts a list of the type. */
   sortFn(t0: Type): string {
     const t = prune(t0);
+    if (t.k === "str") return "ic_sort_str";
     const ct = this.g.ctype(t);
     const plain = t.k === "int" || t.k === "bool" || t.k === "char";
     const less = this.define(this.g.helperName("less", t), `static inline bool ${this.g.helperName("less", t)}(${ct} const *a, ${ct} const *b)`, () => [
@@ -332,7 +333,35 @@ export class DeriveGen {
       plain ? "return *a < *b;" : `return ${this.cmpExpr(t, "(*a)", "(*b)")} < 0;`,
     ]);
     const name = this.g.helperName("sort", t);
-    return this.define(name, `static void ${name}(ic_list *l)`, () => [`IC_SORT_BODY(${ct}, ${less})`]);
+    return this.define(name, `static void ${name}(ic_list *l)`, () => {
+      const list = this.sortTemplate(name, ct, "int", `${less}((a), (b))`);
+      const fast = t.k === "int" ? [`if (ic_sort_bytes_${t.bits / 8}(l, ${t.signed})) return;`] : [];
+      return [...fast, `${list}(l, 0);`];
+    });
+  }
+
+  /**
+   * Name of a `void f(ic_list *, ic_closure)` that sorts a list of the type by a comparison that
+   * cannot fail. `code`: the C function behind every closure this one is called with.
+   */
+  sortByFn(t0: Type, code: string): string {
+    const t = prune(t0);
+    const name = this.g.cname(`sortby:${typeKey(t)}:${code}`, `ic_sort_by_${mangleType(t)}`);
+    return this.define(name, `static void ${name}(ic_list *l, ic_closure f)`, () => {
+      const ct = this.g.ctype(t);
+      const arg = (x: string): string => (passedByValue(t) ? `*(${x})` : `(${ct} *)(${x})`);
+      return [`${this.sortTemplate(name, ct, "ic_closure", `((${code})(ctx.env, ${arg("a")}, ${arg("b")}).tag == 0)`)}(l, f);`];
+    });
+  }
+
+  /** Instantiates runtime/ic_sort.h; `less` compares `a` and `b`. Returns the name of the sort. */
+  private sortTemplate(name: string, ct: string, ctx: string, less: string): string {
+    this.protos.push(`static void ${name}_list(ic_list *l, ${ctx} ctx);`);
+    this.bodies.push(
+      `#define IC_SORT_T ${ct}\n#define IC_SORT_FN(part) ${name}_##part\n#define IC_SORT_CTX ${ctx}\n` +
+        `#define IC_SORT_LESS(a, b) ${less}\n#include "ic_sort.h"`,
+    );
+    return `${name}_list`;
   }
 
   // ------------------------------------------------------------ Hash
@@ -433,13 +462,19 @@ export class DeriveGen {
   /** `void *`: the value of the key `*kp` (of the key itself in a set), or null. */
   mapFind(kt: Type, vt: Type | null, map: string, kp: string): string {
     const key = this.keyFns(kt);
-    return `ic_map_find_t(${map}, ${key.hash}(${kp}), ${kp}, ${key.eq}, ${this.mapShape(kt, vt)})`;
+    return `ic_map_find_t(${map}, ${key.hash}, ${kp}, ${key.eq}, ${this.mapShape(kt, vt)})`;
+  }
+
+  /** As mapFind, for a removal: `*pos` receives what `ic_map_remove_at` needs to know. */
+  mapLocate(kt: Type, vt: Type | null, map: string, kp: string, pos: string): string {
+    const key = this.keyFns(kt);
+    return `ic_map_locate_t(${map}, ${key.hash}, ${kp}, ${key.eq}, ${this.mapShape(kt, vt)}, ${pos})`;
   }
 
   /** `void *`: the value of the key, added (uninitialised, with the bytes of the key) if `*found` is false afterwards. */
   mapEntry(kt: Type, vt: Type | null, map: string, kp: string, found: string): string {
     const key = this.keyFns(kt);
-    return `ic_map_entry_t(${map}, ${key.hash}(${kp}), ${kp}, ${key.eq}, ${this.mapShape(kt, vt)}, ${found})`;
+    return `ic_map_entry_t(${map}, ${key.hash}, ${kp}, ${key.eq}, ${this.mapShape(kt, vt)}, ${found})`;
   }
 
   // ------------------------------------------------------------ Default

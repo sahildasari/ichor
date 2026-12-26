@@ -1,0 +1,29 @@
+// Functions are compiled once per closure they are called with: recursion through closures,
+// closures passed on, captured closures and named functions.
+fn twice(f: fn(i64) -> i64, x: i64) -> i64 { f(f(x)) }
+fn pass_on(f: fn(i64) -> i64, x: i64) -> i64 { twice(f, x) + twice(y => f(y) * 2, x) }
+fn deeper(n: i64, f: fn(i64) -> i64) -> i64 {
+    if n == 0 { f(1) } else { deeper(n - 1, x => f(x) + n) }
+}
+fn same(n: i64, f: fn(i64) -> i64) -> i64 {
+    if n == 0 { f(1) } else { same(n - 1, f) + 1 }
+}
+fn triple(x: i64) -> i64 { x * 3 }
+fn choose(b: bool, f: fn(i64) -> i64, g: fn(i64) -> i64) -> i64 { if b { f(10) } else { g(10) } }
+fn owned(own f: fn(i64) -> i64) -> i64 { f(5) }
+
+fn main() {
+    var calls: i64 = 0
+    println(twice(x => { calls += 1
+        x + 1 }, 5))
+    println(calls)
+    println(twice(triple, 5))
+    println(pass_on(x => x + 1, 5))
+    println(pass_on(triple, 1))
+    println(deeper(20, x => x))
+    println(same(20, x => x * 100))
+    println("{choose(true, triple, x => x - 1)} {choose(false, triple, x => x - 1)}")
+    println(owned(x => x + 1))
+    let xs = [3, 1, 2]
+    println("{xs.map(triple)} {xs.map(x => xs.map(y => x * y).len())}")
+}

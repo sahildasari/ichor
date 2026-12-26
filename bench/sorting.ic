@@ -1,0 +1,29 @@
+// sorting.ic -- stable sorts: integers, integers by a computed key, records, and strings.
+//
+// Prints elements from both ends of each sorted list (bench/expected/sorting.out).
+
+struct Rec { key: u64, name: str }
+
+fn rng(inout s: u64) -> u64 {
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    s >> 33
+}
+
+fn main() {
+    var s: u64 = 42
+    var nums: List<u64> = List.new()
+    for _ in 0..1_000_000 { nums.push(rng(&s)) }
+    var by_key = nums.clone()
+    nums.sort()
+    by_key.sort_by((a, b) => (b % 1_000_003).cmp(a % 1_000_003))
+    var recs: List<Rec> = List.new()
+    for i in 0..300_000 { recs.push(Rec { key: rng(&s) % 1000, name: "rec {i}" }) }
+    recs.sort_by((a, b) => a.key.cmp(b.key))
+    var words: List<str> = List.new()
+    for _ in 0..300_000 { words.push("w{rng(&s)}") }
+    words.sort()
+    println("{nums[1000]} {nums[999_999]}")
+    println("{by_key[0] % 1_000_003} {by_key[999_999] % 1_000_003}")
+    println("{recs[0].name} {recs[299_999].name}")
+    println("{words[0]} {words[299_999]}")
+}

@@ -66,26 +66,6 @@ static void ic_report_failure(const char *name) {
 
 /* ------------------------------------------------------------------ allocation */
 
-void *ic_alloc(uint64_t size) {
-  void *p = malloc(size ? (size_t)size : 1);
-  if (!p) {
-    fputs("panic: out of memory\n", stderr);
-    exit(70);
-  }
-  return p;
-}
-
-void *ic_realloc(void *p, uint64_t size) {
-  void *q = realloc(p, size ? (size_t)size : 1);
-  if (!q) {
-    fputs("panic: out of memory\n", stderr);
-    exit(70);
-  }
-  return q;
-}
-
-void ic_free(void *p) { free(p); }
-
 /* A kept block is preceded by its size, so that it can be copied when it "grows". */
 #define IC_KEEP_HEADER (sizeof(max_align_t) > 16 ? sizeof(max_align_t) : 16)
 
@@ -343,12 +323,13 @@ bool ic_str_ends_with(ic_str s, ic_str p) {
 
 static bool ic_is_space(uint8_t c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f'; }
 
-ic_str ic_str_trim(ic_str s) {
+ic_str ic_str_trim_view(ic_str s) {
   uint64_t a = 0, b = s.len;
   while (a < b && ic_is_space(s.ptr[a])) a++;
   while (b > a && ic_is_space(s.ptr[b - 1])) b--;
-  return ic_str_from_bytes(s.ptr + a, b - a);
+  return (ic_str){s.ptr + a, b - a, 0};
 }
+ic_str ic_str_trim(ic_str s) { return ic_str_clone(ic_str_trim_view(s)); }
 
 /* Case mapping covers ASCII letters only; other characters are left unchanged. */
 ic_str ic_str_to_upper(ic_str s) {
@@ -394,7 +375,7 @@ ic_str ic_str_replace(ic_str s, ic_str from, ic_str to) {
   return r;
 }
 
-ic_str ic_str_slice(ic_str s, uint64_t a, uint64_t b, const char *loc) {
+ic_str ic_str_slice_view(ic_str s, uint64_t a, uint64_t b, const char *loc) {
   if (a > b || b > s.len) {
     char msg[128];
     snprintf(msg, sizeof msg, "slice %llu..%llu is out of range for a string of length %llu",
@@ -404,7 +385,10 @@ ic_str ic_str_slice(ic_str s, uint64_t a, uint64_t b, const char *loc) {
   if (!ic_utf8_is_boundary(s, a) || !ic_utf8_is_boundary(s, b)) {
     ic_panic("slice is not on a char boundary", loc);
   }
-  return ic_str_from_bytes(s.ptr + a, b - a);
+  return (ic_str){s.ptr + a, b - a, 0};
+}
+ic_str ic_str_slice(ic_str s, uint64_t a, uint64_t b, const char *loc) {
+  return ic_str_clone(ic_str_slice_view(s, a, b, loc));
 }
 
 void ic_panic_byte(uint64_t i, uint64_t len, const char *loc) {
@@ -451,12 +435,7 @@ void *ic_list_fill(uint64_t n, const void *value, size_t size) {
   bool zero = true;
   for (size_t i = 0; i < size && zero; i++) zero = v[i] == 0;
   if (zero) { /* fresh pages from the system are zero already */
-    void *p = calloc(bytes ? (size_t)bytes : 1, 1);
-    if (!p) {
-      fputs("panic: out of memory\n", stderr);
-      exit(70);
-    }
-    return p;
+    return ic_alloc_zeroed(bytes);
   }
   unsigned char *p = ic_alloc(bytes);
   if (size == 1) {
@@ -525,6 +504,97 @@ void ic_list_reverse(ic_list *l, size_t size) {
   }
 }
 
+/*
+ * Least significant byte first, one pass per byte that differs between elements. A pass costs
+ * about as much as two levels of a quicksort.
+ */
+#define IC_SORT_BYTES(BYTES, T)                                                                    \
+  bool ic_sort_bytes_##BYTES(ic_list *l, bool is_signed) {                                         \
+    size_t n = (size_t)l->len, down = 0, i = 1, levels = 0, passes = 0;                            \
+    if (n < 256) return false;                                                                     \
+    T *v = l->ptr, *src = v, varying = 0;                                                          \
+    T sign = is_signed ? (T)((T)1 << (BYTES * 8 - 1)) : 0; /* negative numbers come first */       \
+    for (; i < n && down <= 4 + i / 16; i++) down += (T)(v[i] ^ sign) < (T)(v[i - 1] ^ sign);      \
+    if (i == n) return false; /* mostly in order */                                                \
+    for (i = 0; i < n; i++) varying |= v[i] ^ v[0];                                                \
+    for (int b = 0; b < BYTES; b++) passes += (varying >> (8 * b) & 0xFF) != 0;                    \
+    for (size_t k = n; k > 1; k /= 2) levels++;                                                    \
+    if (2 * passes > levels) return false;                                                         \
+    T *s = ic_alloc((uint64_t)n * sizeof(T)), *dst = s;                                            \
+    for (int b = 0; b < BYTES; b++) {                                                              \
+      if ((varying >> (8 * b) & 0xFF) == 0) continue;                                              \
+      size_t at[256] = {0}, sum = 0;                                                               \
+      for (i = 0; i < n; i++) at[(src[i] ^ sign) >> (8 * b) & 0xFF]++;                             \
+      for (int k = 0; k < 256; k++) {                                                              \
+        size_t c = at[k];                                                                          \
+        at[k] = sum;                                                                               \
+        sum += c;                                                                                  \
+      }                                                                                            \
+      for (i = 0; i < n; i++) dst[at[(src[i] ^ sign) >> (8 * b) & 0xFF]++] = src[i];               \
+      T *t = src;                                                                                  \
+      src = dst;                                                                                   \
+      dst = t;                                                                                     \
+    }                                                                                              \
+    if (src != v) memcpy(v, src, n * sizeof(T));                                                   \
+    ic_free(s);                                                                                    \
+    return true;                                                                                   \
+  }
+IC_SORT_BYTES(1, uint8_t)
+IC_SORT_BYTES(2, uint16_t)
+IC_SORT_BYTES(4, uint32_t)
+IC_SORT_BYTES(8, uint64_t)
+
+/* A string with its first 8 bytes as a number that orders like them: most comparisons are
+ * decided without following the pointer. */
+typedef struct {
+  uint64_t head;
+  ic_str s;
+} ic_headed_str;
+
+static inline uint64_t ic_str_head(ic_str s) {
+  uint64_t h = 0;
+  if (s.len >= 8) {
+    memcpy(&h, s.ptr, 8);
+  } else if (s.len > 0) {
+    memcpy(&h, s.ptr, (size_t)s.len);
+  }
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  h = __builtin_bswap64(h);
+#endif
+  return h;
+}
+
+static inline bool ic_headed_less(const ic_headed_str *a, const ic_headed_str *b) {
+  if (a->head != b->head) return a->head < b->head;
+  return ic_str_cmp(a->s, b->s) < 0;
+}
+
+#define IC_SORT_T ic_str
+#define IC_SORT_FN(part) ic_sort_plain_str_##part
+#define IC_SORT_CTX int
+#define IC_SORT_LESS(a, b) (ic_str_cmp(*(a), *(b)) < 0)
+#include "ic_sort.h"
+#define IC_SORT_T ic_headed_str
+#define IC_SORT_FN(part) ic_sort_headed_str_##part
+#define IC_SORT_CTX int
+#define IC_SORT_LESS(a, b) ic_headed_less((a), (b))
+#include "ic_sort.h"
+
+void ic_sort_str(ic_list *l) {
+  uint64_t n = l->len;
+  if (n < 64) {
+    ic_sort_plain_str_list(l, 0);
+    return;
+  }
+  ic_str *v = l->ptr;
+  ic_headed_str *h = ic_list_alloc(n, sizeof *h);
+  for (uint64_t i = 0; i < n; i++) h[i] = (ic_headed_str){ic_str_head(v[i]), v[i]};
+  ic_list hl = {h, n, n};
+  ic_sort_headed_str_list(&hl, 0);
+  for (uint64_t i = 0; i < n; i++) v[i] = h[i].s;
+  ic_free(h);
+}
+
 /* Stable bottom-up merge sort between the list's storage and one scratch buffer. */
 void ic_list_move_down(ic_list *l, uint64_t i, uint64_t at, size_t size) {
   unsigned char small[64];
@@ -572,11 +642,6 @@ void ic_map_destroy(ic_map *m, ic_map_drop_fn drop) {
   if (!m) return;
   ic_map_free(m, drop, NULL);
   ic_free(m);
-}
-
-void ic_map_take(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, void *ctx, void *key_out,
-                 void *val_out, const char *loc) {
-  if (!ic_map_remove(m, hash, key, eq, ctx, key_out, val_out)) ic_panic("key not found in the map", loc);
 }
 
 /* ------------------------------------------------------------------ strings and lists */
@@ -637,6 +702,44 @@ static uint64_t ic_utf8_len_at(ic_str s, uint64_t i) {
   return i + n <= s.len ? n : s.len - i;
 }
 
+/* The first byte `b` at or after s.ptr[from], or s.len. Pieces are often short: a few steps
+ * before calling memchr. */
+static inline uint64_t ic_str_byte_from(ic_str s, uint64_t from, uint8_t b) {
+  uint64_t near = s.len - from < 16 ? s.len : from + 16;
+  for (; from < near; from++) {
+    if (s.ptr[from] == b) return from;
+  }
+  if (from == s.len) return from;
+  const uint8_t *at = memchr(s.ptr + from, b, (size_t)(s.len - from));
+  return at ? (uint64_t)(at - s.ptr) : s.len;
+}
+
+/* No empty line after a final line end; "\r\n" ends a line too. */
+bool ic_str_next_line(ic_str s, uint64_t *pos, ic_str *line) {
+  uint64_t start = *pos;
+  if (start >= s.len) return false;
+  uint64_t end = ic_str_byte_from(s, start, '\n');
+  *pos = end + 1;
+  if (end > start && s.ptr[end - 1] == '\r') end--;
+  *line = (ic_str){s.ptr + start, end - start, 0};
+  return true;
+}
+
+/* n separators make n + 1 parts; *pos is UINT64_MAX after the last one. */
+bool ic_str_next_part(ic_str s, ic_str sep, uint64_t *pos, ic_str *part) {
+  uint64_t start = *pos, end;
+  if (start == UINT64_MAX) return false;
+  if (sep.len == 1) {
+    end = ic_str_byte_from(s, start, sep.ptr[0]);
+  } else {
+    int64_t at = ic_str_find_from(s, sep, start);
+    end = at < 0 ? s.len : (uint64_t)at;
+  }
+  *pos = end == s.len ? UINT64_MAX : end + sep.len;
+  *part = (ic_str){s.ptr + start, end - start, 0};
+  return true;
+}
+
 ic_list ic_str_split(ic_str s, ic_str sep) {
   ic_list l = {0, 0, 0};
   if (sep.len == 0) {
@@ -650,29 +753,38 @@ ic_list ic_str_split(ic_str s, ic_str sep) {
     return l;
   }
   uint64_t pos = 0;
-  for (;;) {
-    int64_t at = ic_str_find_from(s, sep, pos);
-    uint64_t end = at < 0 ? s.len : (uint64_t)at;
-    ic_str part = ic_str_copy_of(s.ptr + pos, end - pos);
+  ic_str part;
+  while (ic_str_next_part(s, sep, &pos, &part)) {
+    part = ic_str_clone(part);
     ic_list_push(&l, &part, sizeof part);
-    if (at < 0) break;
-    pos = end + sep.len;
   }
+  return l;
+}
+
+ic_list ic_str_split_view(ic_str s, ic_str sep) {
+  ic_list l = {0, 0, 0};
+  uint64_t pos = 0;
+  ic_str part;
+  while (ic_str_next_part(s, sep, &pos, &part)) ic_list_push(&l, &part, sizeof part);
   return l;
 }
 
 ic_list ic_str_lines(ic_str s) {
   ic_list l = {0, 0, 0};
-  uint64_t start = 0;
-  for (uint64_t i = 0; i <= s.len; i++) {
-    if (i < s.len && s.ptr[i] != '\n') continue;
-    if (i == s.len && start == s.len) break; /* no empty line after a final line end */
-    uint64_t end = i;
-    if (end > start && s.ptr[end - 1] == '\r') end--;
-    ic_str part = ic_str_copy_of(s.ptr + start, end - start);
-    ic_list_push(&l, &part, sizeof part);
-    start = i + 1;
+  uint64_t pos = 0;
+  ic_str line;
+  while (ic_str_next_line(s, &pos, &line)) {
+    line = ic_str_clone(line);
+    ic_list_push(&l, &line, sizeof line);
   }
+  return l;
+}
+
+ic_list ic_str_lines_view(ic_str s) {
+  ic_list l = {0, 0, 0};
+  uint64_t pos = 0;
+  ic_str line;
+  while (ic_str_next_line(s, &pos, &line)) ic_list_push(&l, &line, sizeof line);
   return l;
 }
 

@@ -20,6 +20,7 @@ import { fieldName, variantMember, localCName, passedByValue } from "./emit.ts";
 import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts";
 import { emitStmt } from "./emit_stmt.ts";
+import { forEachView, letView } from "./emit_view.ts";
 import { patTest, patBind, bindingOrs } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
 import { emitClosure, emitFnRef, emitCallValue } from "./emit_closure.ts";
@@ -324,7 +325,7 @@ function zeroValue(f: FnGen, t: Type): string {
 
 /** The iterations of a range loop whose indexes are all known to be in range (emit_loop.ts). */
 function emitFastLoop(f: FnGen, e: Extract<TExpr, { kind: "ForRange" }>, i: string, end: string, onBreak: string): void {
-  const plan = planFastLoop(f, e, end);
+  const plan = planFastLoop(f, e, i, end);
   if (plan === null) return;
   f.open(`for (; ${i} < ${plan.bound}; ${i}++) {`);
   const scope = enterScope(f, "loop");
@@ -448,7 +449,10 @@ export function showValue(f: FnGen, type: Type, value: string): string {
 function blockInto(f: FnGen, e: TBlock, dest: string | null): void {
   f.open("{");
   enterScope(f, "block");
-  for (const s of e.stmts) emitStmt(f, s);
+  e.stmts.forEach((s, i) => {
+    const view = s.kind === "Let" ? letView(f, s, e.tail === null ? e.stmts.slice(i + 1) : [...e.stmts.slice(i + 1), e.tail]) : null;
+    emitStmt(f, s, view);
+  });
   if (e.tail !== null) emitInto(f, e.tail, dest);
   leaveScope(f, prune(e.type).k !== "never");
   f.close();
@@ -903,7 +907,17 @@ const EMIT: Handlers = {
     // the collection: a pointer to the list (frozen for the loop, so the address is stable),
     // or the map handle
     const src = f.fresh("it");
-    if (e.source === "list") {
+    const view = forEachView(f, e);
+    if (view !== null) {
+      // the pieces of a string, one after the other (emit_view.ts)
+      const i = f.fresh("i");
+      f.open(e.enumerate ? `for (uint64_t ${i} = 0; ${view.head}; ${i}++) {` : `while (${view.head}) {`);
+      enterScope(f, "loop");
+      const v = f.fresh("item");
+      f.line(e.enumerate ? `${item} ${v} = {${i}, ${view.piece}};` : `${item} ${v} = ${view.piece};`);
+      f.line(`(void)${v};`);
+      patBind(f, e.pat, v);
+    } else if (e.source === "list") {
       f.line(`ic_list *${src} = &${emitPlace(f, e.iter)};`);
       const i = f.fresh("i");
       const iterType = prune(e.iter.type);

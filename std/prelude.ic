@@ -486,7 +486,9 @@ impl<K: Hash + Eq, V> Map<K, V> {
     }
 
     fn remove(inout self, k: K) -> V? {
-        if self.has(k) { Some(self.__take(k)) } else { None }
+        var cell: u64 = 0
+        let at = self.__locate(k, &cell)
+        if at != 0 { Some(self.__take(at, cell)) } else { None }
     }
 
     fn keys(self) -> List<K> {

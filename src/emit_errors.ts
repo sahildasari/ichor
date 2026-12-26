@@ -18,7 +18,7 @@ import type { Span } from "./diag.ts";
 import type { TExpr } from "./tast.ts";
 import type { Type, FnInfo, EnumType } from "./types.ts";
 import { prune, isCopy, hasTrait, typeStr, makeSubst, substType, UNIT } from "./types.ts";
-import type { CGen } from "./emit.ts";
+import type { CGen, KnownCode } from "./emit.ts";
 import { FnGen, variantMember } from "./emit.ts";
 import { mangleType, typeKey, cStr } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo } from "./emit_scope.ts";
@@ -27,7 +27,7 @@ import { patTest, patBind } from "./emit_pattern.ts";
 import { takeNow, emitGuard, ownPattern, dropValue } from "./emit_own.ts";
 import { emitFallibleGather } from "./emit_task.ts";
 import { evidenceArgs, ifaceCallString, hostEvidence } from "./emit_caps.ts";
-import { callValueString } from "./emit_closure.ts";
+import { callValueString, codeBehind, codeType } from "./emit_closure.ts";
 import { flattenErrs } from "./errsets.ts";
 
 interface ErrState {
@@ -152,10 +152,29 @@ function propagate(f: FnGen, tmp: string, errs: Type[], span: Span): void {
   f.line(`return ${r};`);
 }
 
+/** The arguments of `fn` types, by parameter, whose code is known here: see KnownCode in emit.ts. */
+function knownClosures(f: FnGen, e: Extract<TExpr, { kind: "Call" }>, args: string[]): KnownCode {
+  const known: KnownCode = new Map();
+  const self = e.args.length - e.fn.params.length; // 1: the receiver comes first
+  e.args.forEach((a, i) => {
+    if (i < self || a.mode !== "read" || prune(a.expr.type).k !== "fn") return;
+    const code = codeBehind(f, a.expr, args[i]!);
+    if (code !== null) known.set(i - self, code);
+  });
+  return known;
+}
+
 /** `name(args)` for a call of a user function, with its hidden arguments. */
 export function callString(f: FnGen, e: Extract<TExpr, { kind: "Call" }>): string {
-  const name = f.g.fnName(e.fn, e.typeArgs);
   const args = emitArgs(f, e.args, true);
+  const known = knownClosures(f, e, args);
+  if (e.fn.module.isPrelude && e.fn.name === "sort_by" && errsOfFn(e.fn, e.typeArgs).length === 0) {
+    // the loop in std/prelude.ic is for comparisons that can fail
+    const t = prune(e.args[1]!.expr.type);
+    if (t.k !== "fn") return ice("sort_by without a function", e.span);
+    return `${f.g.derive.sortByFn(e.typeArgs[0]!, known.get(0) ?? `(${codeType(f.g, t)})ctx.fn`)}(${args[0]}, *(${args[1]}))`;
+  }
+  const name = f.g.fnName(e.fn, e.typeArgs, known, f.knownDepth + 1);
   // prelude functions take the location to report panics at
   if (f.g.takesCallerLoc(e.fn, e.typeArgs)) args.push(f.loc(e.span));
   args.push(...evidenceArgs(f, e.fn));

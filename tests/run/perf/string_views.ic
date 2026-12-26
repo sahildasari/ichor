@@ -1,0 +1,94 @@
+// Pieces of a string that the compiler does not copy must behave like copies.
+struct Row { text: str, n: u64 }
+
+fn first_two(s: str) -> str {
+    let parts = s.split(",")
+    "{parts[0]}+{parts[1]}"
+}
+
+fn keep(own s: str) -> str { s }
+
+fn grow(inout s: str) { s.push("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!") }
+
+fn total(parts: List<str>) -> u64 {
+    var n: u64 = 0
+    for p in parts { n += p.len() }
+    n
+}
+
+fn main() {
+    var text = "a,bb,ccc\r\nd,,e\n\nlast"
+    // read only: views
+    for (i, line) in text.lines().enumerate() {
+        let f = line.split(",")
+        println("{i} {f.len()} [{line}] {total(f)}")
+        for p in line.split(",") {
+            if p.is_empty() { continue }
+            if p == "ccc" { break }
+            print("{p};")
+        }
+        println("")
+    }
+    // the source changes during the loop: the pieces must not
+    for line in text.lines() {
+        text.push("#")
+        grow(&text)
+        print("<{line}>")
+    }
+    println(" {text.len()}")
+    // the source changes after the pieces were made
+    var src = "x y z"
+    let words = src.split(" ")
+    src = "gone"
+    grow(&src)
+    println("{words[0]}{words[1]}{words[2]} {src.len()}")
+    var other = "p q"
+    let pq = other.split(" ")
+    grow(&other)
+    println("{pq.join("|")}")
+    // pieces that outlive the source
+    var kept: List<str> = List.new()
+    if true {
+        let inner = "in,ner".to_upper()
+        for p in inner.split(",") { kept.push(p.clone()) }
+        let all = inner.split(",")
+        kept.extend(all)
+    }
+    println(kept.join(" "))
+    // slices and trims
+    let row = Row { text: "  padded text  ", n: 3 }
+    let t = row.text.trim()
+    let s = t.slice(0, 6)
+    println("[{t}] [{s}] {row.n}")
+    let moved = t.slice(7, 11)
+    println(keep(moved))
+    var m: Map<str, u64> = Map.new()
+    for w in "to be or not to be".split(" ") { m.update(w, 0, n => { n += 1 }) }
+    let k = "to be".slice(0, 2)
+    m[k] = 7
+    for (w, n) in m { print("{w}={n} ") }
+    println("")
+    println(first_two("one,two,three"))
+    // separators
+    for p in "a--b----c".split("--") { print("({p})") }
+    for p in "xyz".split("") { print("({p})") }
+    for p in "".split(",") { print("({p})") }
+    for l in "".lines() { print("never {l}") }
+    for l in "\n\r\n".lines() { print("<{l}>") }
+    println("")
+    // a match on a piece, and a return out of the loop
+    println("{find_key("a=1;b=2;c=3", "b")} {find_key("a=1", "z")}")
+    // a temporary as the source
+    for l in make().lines() { print("{l}/") }
+    println("")
+}
+
+fn make() -> str { "tem\npo\nrary".to_upper() }
+
+fn find_key(s: str, key: str) -> str {
+    for pair in s.split(";") {
+        let kv = pair.split("=")
+        if kv[0] == key { return kv[1].clone() }
+    }
+    "none"
+}

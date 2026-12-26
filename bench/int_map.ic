@@ -1,0 +1,26 @@
+// int_map.ic -- counting, looking up, walking and removing integer keys in a Map.
+//
+// (bench/expected/int_map.out)
+
+fn rng(inout s: u64) -> u64 {
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    s >> 33
+}
+
+fn main() {
+    var s: u64 = 42
+    var m: Map<u64, u64> = Map.new()
+    for _ in 0..3_000_000 { m.update(rng(&s) % 500_000, 0, n => { n += 1 }) }
+    var hits: u64 = 0
+    for _ in 0..3_000_000 { hits += m.get(rng(&s) % 1_000_000) else 0 }
+    var mix: u64 = 0
+    for _ in 0..10 { for (k, v) in m { mix = mix +% k * v } }
+    var gone: u64 = 0
+    for _ in 0..1_000_000 {
+        if m.remove(rng(&s) % 500_000).is_some() { gone += 1 }
+    }
+    println(hits)
+    println(mix)
+    println(gone)
+    println(m.len())
+}

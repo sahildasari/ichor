@@ -1,0 +1,73 @@
+// Every path of the sort: sizes around the limits, patterns, equal keys, contradictory orders.
+struct Item { key: i64, at: u64, name: str }
+
+fn next(inout s: u64) -> u64 {
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    s >> 33
+}
+
+fn value(kind: u64, i: u64, n: u64, inout s: u64) -> i64 {
+    match kind {
+        0 => i64.wrap(next(&s))
+        1 => i64.wrap(i)
+        2 => i64.wrap(n - i)
+        3 => i64.wrap(next(&s) % 4)
+        4 => if i % 50 == 0 { i64.wrap(next(&s) % 1000) } else { i64.wrap(i) }
+        5 => i64.wrap(i % 17) - 8
+        _ => 0 - i64.wrap(next(&s))
+    }
+}
+
+fn check(kind: u64, n: u64, inout s: u64) -> bool {
+    var items: List<Item> = List.new()
+    var plain: List<i64> = List.new()
+    var small: List<i8> = List.new()
+    var names: List<str> = List.new()
+    for i in 0..n {
+        let v = value(kind, i, n, &s)
+        items.push(Item { key: v, at: i, name: "n{v}" })
+        plain.push(v)
+        small.push(i8.wrap(v))
+        names.push("k{v % 1000}")
+    }
+    items.sort_by((a, b) => a.key.cmp(b.key))
+    plain.sort()
+    small.sort()
+    names.sort()
+    for i in 1..n {
+        let before = items[i - 1].key
+        let key = items[i].key
+        if before > key || (before == key && items[i - 1].at >= items[i].at) { return false }
+        if items[i].name != "n{key}" || plain[i] != key { return false }
+        if small[i - 1] > small[i] || names[i - 1] > names[i] { return false }
+    }
+    true
+}
+
+fn main() {
+    var s: u64 = 99
+    var bad: u64 = 0
+    let sizes: List<u64> = [0, 1, 2, 7, 8, 9, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129, 255, 256, 257, 1000, 5000]
+    for kind in u64(0)..7 {
+        for n in sizes {
+            if !check(kind, n, &s) {
+                bad += 1
+                println("kind {kind} n {n}")
+            }
+        }
+    }
+    println("bad {bad}")
+    // an order that contradicts itself: any arrangement, but every element exactly once
+    for round in 0..40 {
+        var names: List<str> = List.new()
+        let n = 20 + round * 37
+        for i in 0..n { names.push("name number {i}") }
+        names.sort_by((_, _) => if next(&s) % 3 == 0 { Less } else if next(&s) % 2 == 0 { Greater } else { Equal })
+        var seen: Set<str> = Set.new()
+        for x in names { seen.insert(x.clone()) }
+        if seen.len() != n || names.len() != n { println("lost {round}") }
+        names.sort_by((_, _) => Less)
+        if names.len() != n { println("lost {round}") }
+    }
+    println("done")
+}

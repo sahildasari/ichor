@@ -95,16 +95,19 @@ method("Map", "__find", "read", [elem], U64, "pure", (a, cx) => {
   return `((uint64_t)(uintptr_t)${cx.maps.mapFind(kt, targ(cx.recv, 1), a[0]!, `&${cx.tmp(kt, a[1]!)}`)})`;
 }, false, { hidden: true });
 method("Map", "clear", "inout", [], UNIT, "effect", (a, cx) => `ic_map_clear(*(${a[0]}), ${cx.mapDrop(cx.recv)}, 0)`);
-// removes the entry of a key that is known to be present and yields its value
-method("Map", "__take", "inout", [elem], val, "effect", (a, cx) => {
+// as __find, and stores what __take needs to know
+method("Map", "__locate", "read", [elem, { inout: U64 }], U64, "effect", (a, cx) => {
+  const kt = targ(cx.recv);
+  return `((uint64_t)(uintptr_t)${cx.maps.mapLocate(kt, targ(cx.recv, 1), a[0]!, `&${cx.tmp(kt, a[1]!)}`, a[2]!)})`;
+}, false, { hidden: true });
+// removes the entry that __locate found and yields the value
+method("Map", "__take", "inout", [U64, U64], val, "effect", (a, cx) => {
   const kt = targ(cx.recv, 0);
-  const vt = targ(cx.recv, 1);
-  const k = cx.tmp(kt, a[1]!);
   const oldKey = cx.scratch(kt);
-  const out = cx.scratch(vt);
+  const out = cx.scratch(targ(cx.recv, 1));
   // the stored key leaves the map with the entry and is destroyed; the value goes to the caller
   const dk = cx.drop(kt);
-  return `(ic_map_take(*(${a[0]}), ${probe(cx, kt, k)}, &${oldKey}, &${out}, ${cx.loc}), ${dk === "0" ? "" : `${dk}(&${oldKey}), `}${out})`;
+  return `(ic_map_remove_at(*(${a[0]}), (void *)(uintptr_t)${a[1]}, ${a[2]}, &${oldKey}, &${out}), ${dk === "0" ? "" : `${dk}(&${oldKey}), `}${out})`;
 }, false, { hidden: true });
 
 // the address of the value of a key, as a number: the entry is made if the key is missing (from a

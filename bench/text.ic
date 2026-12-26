@@ -1,0 +1,30 @@
+// text.ic -- builds a table of comma-separated lines, then splits, parses and scans it.
+//
+// Prints its length, the sum of the last column, the longest name and the number of sevens
+// (bench/expected/text.out).
+
+fn main() {
+    var text = ""
+    var s: u64 = 7
+    for i in 0..400_000 {
+        s = s *% 6364136223846793005 +% 1442695040888963407
+        text.push("{i},item{s >> 50},{s >> 40}\n")
+    }
+    var sum: u64 = 0
+    var longest: u64 = 0
+    var sevens: u64 = 0
+    for _ in 0..5 {
+        for line in text.lines() {
+            let fields = line.split(",")
+            sum += u64.parse(fields[2]) else 0
+            longest = max(longest, fields[1].len())
+        }
+        for i in 0..text.len() {
+            if text.byte(i) == 55 { sevens += 1 }
+        }
+    }
+    println(text.len())
+    println(sum)
+    println(longest)
+    println(sevens)
+}

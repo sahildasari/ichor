@@ -1,0 +1,15 @@
+// Counters that end exactly at their limit, and signed ones that start below zero.
+fn main() {
+    let xs = List.filled(100, u8(255))
+    var n: u64 = 18446744073709551515
+    for i in 0..xs.len() { if xs[i] == 255 { n += 1 } }
+    println(n)
+    var m: i64 = -9223372036854775808
+    var k: i64 = 9223372036854775807 - 25500
+    for i in 0..xs.len() {
+        m += i64(xs[i])
+        k += i64(xs[i])
+        m += 2
+    }
+    println("{m} {k}")
+}

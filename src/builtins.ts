@@ -56,6 +56,7 @@ export interface BuiltinEmitCx {
   maps: {
     mapNew(kt: Type, vt: Type | null): string;
     mapFind(kt: Type, vt: Type | null, map: string, kp: string): string;
+    mapLocate(kt: Type, vt: Type | null, map: string, kp: string, pos: string): string;
     mapEntry(kt: Type, vt: Type | null, map: string, kp: string, found: string): string;
   };
   /** name of a generated `int f(const void *, const void *)` comparing two values of `type` */
@@ -241,7 +242,11 @@ method("any", "eq", "read", ["Self"], BOOL, "pure", (a, cx) => cx.eq(cx.recv, a[
 });
 // the method behind `<` (trait `Ord`): the three variants of `Ordering` are numbered 0, 1, 2
 method("any", "cmp", "read", ["Self"], (_t, lang) => (lang.ordering ? { k: "enum", decl: lang.ordering, args: [] } : UNIT), "pure",
-  (a, cx) => `((${cx.ctype(cx.ret)}){.tag = (uint32_t)(IC_SIGN(${cx.cmp(cx.recv, a[0]!, a[1]!)}) + 1)})`, true, {
+  (a, cx) => {
+    const k = cx.recv.k;
+    const tag = k === "int" || k === "char" || k === "bool" ? `IC_ORDER(${a[0]}, ${a[1]})` : `ic_order(${cx.cmp(cx.recv, a[0]!, a[1]!)})`;
+    return `((${cx.ctype(cx.ret)}){.tag = ${tag}})`;
+  }, true, {
     needs: (t) => [[t, "Ord"]],
   });
 // trait `Hash`: feeds the value to a hasher

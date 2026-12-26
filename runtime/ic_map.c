@@ -213,7 +213,7 @@ uint64_t ic_hash_u64(uint64_t x) {
 #define IC_MAP_SMALL_CAP 8u             /* no index up to this many slots    */
 #define IC_MAP_MIN_INDEX 32u
 #define IC_MAP_COMPACT_MIN 16u
-/* floor(2^32 * 2/3): the index has at most 2^32 cells at load <= 2/3. */
+/* floor(2^32 * 2/3): the index has at most 2^32 cells, of which 2/3 refer to a slot. */
 #define IC_MAP_MAX_ENTRIES ((size_t)2863311530u)
 #define IC_MAP_NOT_FOUND SIZE_MAX
 
@@ -221,18 +221,15 @@ static inline unsigned char *icm_slot_at(const ic_map *m, size_t i) {
     return m->entries + i * m->stride;
 }
 
-static inline uint64_t icm_slot_tag(const unsigned char *slot) {
-    uint64_t t;
-    memcpy(&t, slot, sizeof t);
-    return t;
+/* The cell of a slot, given the hash of its key. */
+static inline uint32_t icm_cell(const ic_map *m, uint64_t hash, size_t slot) {
+    return (IC_MAP_FRAG(hash) & ~m->slot_mask) | (uint32_t)(slot + 2);
 }
 
-static inline void icm_slot_set_tag(unsigned char *slot, uint64_t t) {
-    memcpy(slot, &t, sizeof t);
-}
-
-static inline uint64_t icm_index_cell(uint32_t frag, size_t slot) {
-    return (uint64_t)frag << 32 | (uint64_t)(slot + 1);
+/* Writes a cell, and its copy after the end if it has one. */
+static inline void icm_cell_set(ic_map *m, size_t pos, uint32_t cell) {
+    m->index[pos] = cell;
+    if (pos < IC_MAP_GROUP) m->index[m->index_mask + 1 + pos] = cell;
 }
 
 static inline bool icm_key_eq(const ic_map *m, const void *probe, const void *stored,
@@ -258,12 +255,15 @@ static void icm_init(ic_map *m, size_t key_size, size_t key_align, size_t val_si
     ic_map_layout l = ic_map_priv_layout(key_size, key_align, val_size, val_align, str_keys);
 
     m->entries = NULL;
+    m->hashes = NULL;
     m->index = NULL;
     m->len = 0;
     m->used = 0;
     m->head = 0;
     m->cap = 0;
     m->index_mask = 0;
+    m->index_used = 0;
+    m->slot_mask = 0;
     m->key_size = key_size;
     m->val_size = val_size;
     m->key_off = l.key_off;
@@ -289,48 +289,44 @@ void ic_map_init_str(ic_map *m, size_t key_size, size_t val_size) {
 /* ---- index ------------------------------------------------------------- */
 
 /* Put a key known to be absent into the index. */
-static inline void icm_index_put(ic_map *m, uint32_t frag, size_t slot) {
+static inline void icm_index_put(ic_map *m, uint64_t hash, size_t slot) {
     size_t mask = m->index_mask;
-    size_t pos = frag & mask;
-    while (m->index[pos] != 0) pos = (pos + 1) & mask;
-    m->index[pos] = icm_index_cell(frag, slot);
+    size_t pos = (size_t)hash & mask;
+    while (m->index[pos] != IC_MAP_EMPTY) pos = (pos + 1) & mask;
+    icm_cell_set(m, pos, icm_cell(m, hash, slot));
+    m->index_used++;
 }
 
 /* Index position of the cell that refers to `slot` (which must be live). */
-static inline size_t icm_index_pos_of(const ic_map *m, uint32_t frag, size_t slot) {
+static inline size_t icm_index_pos_of(const ic_map *m, uint64_t hash, size_t slot) {
     size_t mask = m->index_mask;
-    size_t pos = frag & mask;
-    while ((uint32_t)m->index[pos] != (uint32_t)(slot + 1)) pos = (pos + 1) & mask;
+    size_t pos = (size_t)hash & mask;
+    uint32_t cell = icm_cell(m, hash, slot);
+    while (m->index[pos] != cell) pos = (pos + 1) & mask;
     return pos;
 }
 
-/* Empty the cell at `pos`, shifting later cells of the same run back so that
- * no probe sequence is broken (no index tombstones are ever needed). */
+/* The entry of the cell at `pos` is gone.  Probes for other keys must still get past the cell,
+ * unless they would stop right after it anyway. */
 static void icm_index_erase(ic_map *m, size_t pos) {
-    uint64_t *ix = m->index;
     size_t mask = m->index_mask;
-    size_t hole = pos, j = pos;
-    for (;;) {
-        j = (j + 1) & mask;
-        uint64_t cell = ix[j];
-        if (cell == 0) break;
-        size_t home = (size_t)(cell >> 32) & mask;
-        /* The cell may move into the hole iff the hole lies on its probe
-         * path, i.e. cyclically within [home, j). */
-        if (((j - home) & mask) >= ((j - hole) & mask)) {
-            ix[hole] = cell;
-            hole = j;
-        }
+    if (m->index[(pos + 1) & mask] != IC_MAP_EMPTY) {
+        icm_cell_set(m, pos, IC_MAP_GONE);
+        return;
     }
-    ix[hole] = 0;
+    do {
+        icm_cell_set(m, pos, IC_MAP_EMPTY);
+        m->index_used--;
+        pos = (pos - 1) & mask;
+    } while (m->index[pos] == IC_MAP_GONE);
 }
 
 static void icm_index_rebuild(ic_map *m) {
     if (!m->index) return;
-    memset(m->index, 0, (m->index_mask + 1) * sizeof(uint64_t));
+    memset(m->index, 0, (m->index_mask + 1 + IC_MAP_GROUP) * sizeof(uint32_t));
+    m->index_used = 0;
     for (size_t i = m->head; i < m->used; i++) {
-        uint64_t tag = icm_slot_tag(icm_slot_at(m, i));
-        if (tag != 0) icm_index_put(m, (uint32_t)tag, i);
+        if (m->hashes[i] != 0) icm_index_put(m, m->hashes[i], i);
     }
 }
 
@@ -341,30 +337,25 @@ static void icm_index_rebuild(ic_map *m) {
  * cell that ended the probe (if not). */
 static size_t icm_lookup(const ic_map *m, uint64_t hash, const void *key,
                      ic_map_eq_fn eq, void *ctx, size_t *ipos) {
-    uint64_t tag = hash | IC_MAP_LIVE;
+    uint64_t live = hash | IC_MAP_LIVE;
     if (!m->index) {
         for (size_t i = m->head; i < m->used; i++) {
-            const unsigned char *slot = icm_slot_at(m, i);
-            if (icm_slot_tag(slot) == tag && icm_key_eq(m, key, slot + m->key_off, eq, ctx)) {
-                return i;
-            }
+            if (m->hashes[i] == live && icm_key_eq(m, key, icm_slot_at(m, i) + m->key_off, eq, ctx)) return i;
         }
         return IC_MAP_NOT_FOUND;
     }
-    const uint64_t *ix = m->index;
     size_t mask = m->index_mask;
-    uint32_t frag = (uint32_t)hash;
-    size_t pos = frag & mask;
+    size_t pos = (size_t)hash & mask;
+    uint32_t frag = IC_MAP_FRAG(hash) & ~m->slot_mask;
     for (;;) {
-        uint64_t cell = ix[pos];
-        if (cell == 0) {
+        uint32_t cell = m->index[pos];
+        if (cell == IC_MAP_EMPTY) {
             *ipos = pos;
             return IC_MAP_NOT_FOUND;
         }
-        if ((uint32_t)(cell >> 32) == frag) {
-            size_t i = (size_t)(uint32_t)cell - 1;
-            const unsigned char *slot = icm_slot_at(m, i);
-            if (icm_slot_tag(slot) == tag && icm_key_eq(m, key, slot + m->key_off, eq, ctx)) {
+        if (cell != IC_MAP_GONE && (cell & ~m->slot_mask) == frag) {
+            size_t i = (size_t)(cell & m->slot_mask) - 2;
+            if (m->hashes[i] == live && icm_key_eq(m, key, icm_slot_at(m, i) + m->key_off, eq, ctx)) {
                 *ipos = pos;
                 return i;
             }
@@ -379,20 +370,18 @@ static size_t icm_lookup(const ic_map *m, uint64_t hash, const void *key,
  * index cells of moved entries are redirected (cost: one probe per moved
  * entry, independent of the index size); otherwise the caller rebuilds. */
 static void icm_compact(ic_map *m, bool fix_index) {
-    if (m->used == m->len) return; /* no tombstones (so head == 0 too) */
+    if (m->used == m->len) return; /* nothing was removed (so head == 0 too) */
     bool retarget = fix_index && m->index != NULL;
     size_t stride = m->stride;
     size_t w = 0;
     for (size_t r = m->head; r < m->used; r++) {
-        unsigned char *src = icm_slot_at(m, r);
-        uint64_t tag = icm_slot_tag(src);
-        if (tag == 0) continue;
+        uint64_t hash = m->hashes[r];
+        if (hash == 0) continue;
         if (w != r) {
-            memcpy(icm_slot_at(m, w), src, stride);
-            if (retarget) {
-                uint32_t frag = (uint32_t)tag;
-                m->index[icm_index_pos_of(m, frag, r)] = icm_index_cell(frag, w);
-            }
+            memcpy(icm_slot_at(m, w), icm_slot_at(m, r), stride);
+            m->hashes[w] = hash;
+            /* slots are visited in order, so no other cell refers to slot w any more */
+            if (retarget) icm_cell_set(m, icm_index_pos_of(m, hash, r), icm_cell(m, hash, w));
         }
         w++;
     }
@@ -411,7 +400,7 @@ static size_t icm_plan_capacity(size_t want, size_t *index_cap) {
     uint64_t need = (uint64_t)want + ((uint64_t)want + 1) / 2; /* ceil(1.5 want) */
     uint64_t cells = IC_MAP_MIN_INDEX;
     while (cells < need) cells <<= 1;
-    if (cells > SIZE_MAX / sizeof(uint64_t)) ic_map_panic("map capacity overflow");
+    if (cells > SIZE_MAX / sizeof(uint32_t) - IC_MAP_GROUP) ic_map_panic("map capacity overflow");
     *index_cap = (size_t)cells;
     return (size_t)(cells * 2 / 3);
 }
@@ -426,11 +415,20 @@ static void icm_set_capacity(ic_map *m, size_t want) {
     icm_compact(m, same_index);
 
     if (new_cap != m->cap) {
-        if (new_cap > SIZE_MAX / m->stride) ic_map_panic("map capacity overflow");
-        size_t bytes = new_cap * m->stride;
+        /* the slots, then the hashes at the next multiple of 8 */
+        size_t each = m->stride + sizeof(uint64_t);
+        if (new_cap > (SIZE_MAX / 2 - sizeof(uint64_t)) / each) ic_map_panic("map capacity overflow");
+        size_t hashes_at = (new_cap * m->stride + 7) & ~(size_t)7;
+        size_t bytes = hashes_at + new_cap * sizeof(uint64_t);
+        size_t old_at = (size_t)((unsigned char *)m->hashes - m->entries);
+        if (new_cap < m->cap) memmove(m->entries + hashes_at, m->hashes, m->used * sizeof(uint64_t));
         void *p = m->entries ? IC_REALLOC(m->entries, bytes) : IC_MALLOC(bytes);
         if (!p) ic_map_panic("out of memory");
+        if (m->entries && new_cap > m->cap) {
+            memmove((unsigned char *)p + hashes_at, (unsigned char *)p + old_at, m->used * sizeof(uint64_t));
+        }
         m->entries = (unsigned char *)p;
+        m->hashes = (uint64_t *)(void *)(m->entries + hashes_at);
         m->cap = new_cap;
     }
     if (!same_index) {
@@ -438,12 +436,16 @@ static void icm_set_capacity(ic_map *m, size_t want) {
             IC_FREE(m->index);
             m->index = NULL;
             m->index_mask = 0;
+            m->index_used = 0;
         }
         if (new_index_cap) {
-            void *p = IC_MALLOC(new_index_cap * sizeof(uint64_t));
+            void *p = IC_MALLOC((new_index_cap + IC_MAP_GROUP) * sizeof(uint32_t));
             if (!p) ic_map_panic("out of memory");
-            m->index = (uint64_t *)p;
+            m->index = (uint32_t *)p;
             m->index_mask = new_index_cap - 1;
+            uint64_t slots = 4; /* a power of two above every slot number + 2 */
+            while (slots < (uint64_t)new_cap + 2) slots <<= 1;
+            m->slot_mask = (uint32_t)(slots - 1);
             icm_index_rebuild(m);
         }
     }
@@ -487,23 +489,28 @@ void *ic_map_priv_add(ic_map *m, uint64_t hash, const void *key, size_t ipos) {
         ic_map_reserve(m, 1); /* may compact, re-allocate, re-index */
         ipos = SIZE_MAX;
     }
+    /* every removal may leave a cell that is not empty: start afresh before they fill the index */
+    if (m->index && m->index_used >= m->index_mask + 1 - (m->index_mask + 1) / 8) {
+        icm_index_rebuild(m);
+        ipos = SIZE_MAX;
+    }
     size_t i = m->used;
     unsigned char *slot = icm_slot_at(m, i);
-    icm_slot_set_tag(slot, hash | IC_MAP_LIVE);
+    m->hashes[i] = hash | IC_MAP_LIVE;
     if (m->str_keys) {
         ic_map_str_key k = ic_map_priv_str_key(key);
         uint64_t head = ic_priv_head8(k.ptr, (size_t)k.len);
-        memcpy(slot + sizeof(uint64_t), &head, sizeof head);
+        memcpy(slot, &head, sizeof head);
     }
     if (m->key_size) memcpy(slot + m->key_off, key, m->key_size);
     m->used = i + 1;
     m->len++;
     if (m->index) {
-        uint32_t frag = (uint32_t)hash;
         if (ipos != SIZE_MAX) {
-            m->index[ipos] = icm_index_cell(frag, i);
+            icm_cell_set(m, ipos, icm_cell(m, hash, i));
+            m->index_used++;
         } else {
-            icm_index_put(m, frag, i);
+            icm_index_put(m, hash, i);
         }
     }
     return slot + m->key_off + m->val_off;
@@ -529,47 +536,59 @@ bool ic_map_insert(ic_map *m, uint64_t hash, const void *key, const void *val,
     return existed;
 }
 
-bool ic_map_remove(ic_map *m, uint64_t hash, const void *key,
-                   ic_map_eq_fn eq, void *ctx, void *key_out, void *val_out) {
-    size_t ipos = 0;
-    size_t i = icm_lookup(m, hash, key, eq, ctx, &ipos);
-    if (i == IC_MAP_NOT_FOUND) return false;
-
-    unsigned char *slot = icm_slot_at(m, i);
-    unsigned char *k = slot + m->key_off;
+static void icm_remove_slot(ic_map *m, size_t i, size_t ipos, void *key_out, void *val_out) {
+    unsigned char *k = icm_slot_at(m, i) + m->key_off;
     if (key_out && m->key_size) memcpy(key_out, k, m->key_size);
     if (val_out && m->val_size) memcpy(val_out, k + m->val_off, m->val_size);
 
     if (m->index) icm_index_erase(m, ipos);
-    icm_slot_set_tag(slot, 0);
+    m->hashes[i] = 0;
     m->len--;
 
     if (m->len == 0) {
         m->head = 0;
         m->used = 0;
-        return true;
+        return;
     }
     /* At least one live slot remains in [head, used), so these loops stop. */
     if (i + 1 == m->used) {
         do {
             m->used--;
-        } while (icm_slot_tag(icm_slot_at(m, m->used - 1)) == 0);
+        } while (m->hashes[m->used - 1] == 0);
     } else if (i == m->head) {
         do {
             m->head++;
-        } while (icm_slot_tag(icm_slot_at(m, m->head)) == 0);
+        } while (m->hashes[m->head] == 0);
     }
-    size_t tombs = m->used - m->len;
-    if (tombs > m->len && tombs >= IC_MAP_COMPACT_MIN) icm_compact(m, true);
+    size_t removed = m->used - m->len;
+    if (removed > m->len && removed >= IC_MAP_COMPACT_MIN) icm_compact(m, true);
+}
+
+bool ic_map_remove(ic_map *m, uint64_t hash, const void *key,
+                   ic_map_eq_fn eq, void *ctx, void *key_out, void *val_out) {
+    size_t ipos = 0;
+    size_t i = icm_lookup(m, hash, key, eq, ctx, &ipos);
+    if (i == IC_MAP_NOT_FOUND) return false;
+    icm_remove_slot(m, i, ipos, key_out, val_out);
     return true;
+}
+
+void *ic_map_locate(const ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, uint64_t *ipos) {
+    size_t at = 0;
+    size_t i = icm_lookup(m, hash, key, eq, NULL, &at);
+    *ipos = at;
+    return i == IC_MAP_NOT_FOUND ? NULL : icm_slot_at(m, i) + m->key_off + m->val_off;
+}
+
+void ic_map_remove_at(ic_map *m, const void *val, uint64_t ipos, void *key_out, void *val_out) {
+    icm_remove_slot(m, (size_t)((const unsigned char *)val - m->entries) / m->stride, (size_t)ipos, key_out, val_out);
 }
 
 static void icm_drop_all(ic_map *m, ic_map_drop_fn drop, void *ctx) {
     if (!drop) return;
     for (size_t i = m->head; i < m->used; i++) {
-        unsigned char *slot = icm_slot_at(m, i);
-        if (icm_slot_tag(slot) != 0) {
-            unsigned char *k = slot + m->key_off;
+        if (m->hashes[i] != 0) {
+            unsigned char *k = icm_slot_at(m, i) + m->key_off;
             drop(k, k + m->val_off, ctx);
         }
     }
@@ -583,11 +602,11 @@ void ic_map_clear(ic_map *m, ic_map_drop_fn drop, void *ctx) {
             /* Few entries in a big table: empty their cells one by one
              * instead of sweeping the whole table. */
             for (size_t i = m->head; i < m->used; i++) {
-                uint64_t tag = icm_slot_tag(icm_slot_at(m, i));
-                if (tag != 0) m->index[icm_index_pos_of(m, (uint32_t)tag, i)] = 0;
+                if (m->hashes[i] != 0) icm_index_erase(m, icm_index_pos_of(m, m->hashes[i], i));
             }
         } else {
-            memset(m->index, 0, cells * sizeof(uint64_t));
+            memset(m->index, 0, (cells + IC_MAP_GROUP) * sizeof(uint32_t));
+            m->index_used = 0;
         }
     }
     m->len = 0;
@@ -600,36 +619,39 @@ void ic_map_free(ic_map *m, ic_map_drop_fn drop, void *ctx) {
     if (m->entries) IC_FREE(m->entries);
     if (m->index) IC_FREE(m->index);
     m->entries = NULL;
+    m->hashes = NULL;
     m->index = NULL;
     m->len = 0;
     m->used = 0;
     m->head = 0;
     m->cap = 0;
     m->index_mask = 0;
+    m->index_used = 0;
 }
 
 void ic_map_clone(ic_map *dst, const ic_map *src, ic_map_clone_fn clone_key,
                   ic_map_clone_fn clone_val, void *ctx) {
     *dst = *src;
     dst->entries = NULL;
+    dst->hashes = NULL;
     dst->index = NULL;
     dst->len = 0;
     dst->used = 0;
     dst->head = 0;
     dst->cap = 0;
     dst->index_mask = 0;
+    dst->index_used = 0;
     if (src->len == 0) return;
 
     icm_set_capacity(dst, src->len);
     for (size_t i = src->head; i < src->used; i++) {
         const unsigned char *s = icm_slot_at(src, i);
-        uint64_t tag = icm_slot_tag(s);
-        if (tag == 0) continue;
+        if (src->hashes[i] == 0) continue;
         unsigned char *d = icm_slot_at(dst, dst->used);
         const unsigned char *sk = s + src->key_off;
         unsigned char *dk = d + dst->key_off;
-        icm_slot_set_tag(d, tag);
-        if (src->str_keys) memcpy(d + sizeof tag, s + sizeof tag, sizeof(uint64_t));
+        dst->hashes[dst->used] = src->hashes[i];
+        if (src->str_keys) memcpy(d, s, sizeof(uint64_t));
         if (clone_key) {
             clone_key(dk, sk, ctx);
         } else if (src->key_size) {

@@ -9,6 +9,10 @@
 // loop), then from there to `hi` as written. If every index is in range the second loop does not
 // run; otherwise it panics at the same iteration, after the same effects, as the plain loop.
 //
+// The same goes for counters. `n += 1` and `sum += u64(byte)` add at most a known amount per
+// iteration: when the variable is far enough from its limit for all iterations of the unchecked
+// copy, that copy adds without a test; when it is not, the checked copy runs the whole loop.
+//
 // The lists are found before the loop without panicking: a list that is itself an element out of
 // range (`c[i]` with a bad `i`) counts as empty, which leaves the whole loop to the checked copy.
 
@@ -23,6 +27,8 @@ type ForRangeT = Extract<TExpr, { kind: "ForRange" }>;
 export interface FastLoop {
   local: LocalVar;
   base: Map<string, string>;
+  /** variables whose `+=` cannot overflow in this copy */
+  counters: ReadonlySet<LocalVar>;
 }
 
 /** Builtins that change elements but never the length of a list. */
@@ -222,11 +228,36 @@ function address(f: FnGen, e: TExpr): string {
   return v;
 }
 
+/** The most that `x += e` can add, for operands with a small range; null for others. */
+function largest(e: TExpr): bigint | null {
+  if (e.kind === "IntLit") return e.value >= 0n ? e.value : null;
+  const from = e.kind === "Conv" && e.mode === "lossless" ? prune(e.operand.type) : null;
+  return from !== null && from.k === "int" && !from.signed && from.bits <= 32 ? (1n << BigInt(from.bits)) - 1n : null;
+}
+
+/** The variables that the body only ever changes by adding small amounts, with the most per iteration. */
+function countersOf(body: TExpr): Map<LocalVar, bigint> {
+  const found = new Map<LocalVar, bigint>();
+  const other = new Set<LocalVar>();
+  walk(body, (x) => {
+    if (x.kind === "Let" && x.pat.kind === "Bind") other.add(x.pat.local);
+    if (x.kind !== "Assign" || x.target.kind !== "Local") return;
+    const l = x.target.local;
+    const t = prune(l.type);
+    const most = x.op === "+" && t.k === "int" && t.bits === 64 ? largest(x.value) : null;
+    if (most === null) other.add(l);
+    // (every statement of the body runs at most once per iteration: keepsLists allows no loops)
+    else found.set(l, (found.get(l) ?? 0n) + most);
+  });
+  for (const [l, most] of found) if (other.has(l) || most === 0n || most >= 1n << 62n) found.delete(l);
+  return found;
+}
+
 /**
  * Emits the declarations for the unchecked copy of the loop and returns what it accesses with
  * the bound of its loop variable; null if the loop has nothing to gain (then nothing is emitted).
  */
-export function planFastLoop(f: FnGen, e: ForRangeT, end: string): { fast: FastLoop; bound: string } | null {
+export function planFastLoop(f: FnGen, e: ForRangeT, start: string, end: string): { fast: FastLoop; bound: string } | null {
   const t = prune(e.local.type);
   if (t.k !== "int" || t.name !== "u64" || !keepsLists(e.body)) return null;
   const varies = new Set<LocalVar>([e.local]);
@@ -255,7 +286,13 @@ export function planFastLoop(f: FnGen, e: ForRangeT, end: string): { fast: FastL
   }
   f.line(`uint64_t ${bound} = ${end};`);
   for (const len of lens) f.line(`if ((${len}) < ${bound}) ${bound} = ${len};`);
-  return { fast: { local: e.local, base }, bound };
+  const counters = countersOf(e.body);
+  for (const [l, most] of counters) {
+    const t = prune(l.type);
+    const max = t.k === "int" && t.signed ? "(uint64_t)INT64_MAX" : "UINT64_MAX";
+    f.line(`if (${bound} > ${start} && ${bound} - ${start} > (${max} - (uint64_t)${f.local(l)}) / UINT64_C(${most})) ${bound} = ${start};`);
+  }
+  return { fast: { local: e.local, base, counters: new Set(counters.keys()) }, bound };
 }
 
 /** The unchecked C lvalue of an access in the fast copy of a loop, or null. */

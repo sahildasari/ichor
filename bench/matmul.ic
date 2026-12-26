@@ -1,0 +1,33 @@
+// matmul.ic -- dense matrix product, each row a list of its own, in i-k-j order.
+//
+// Adds the product to the result three times and prints its trace (bench/expected/matmul.out).
+
+const N: u64 = 600
+
+// An N by N matrix with f(i, j) in row i and column j.
+fn matrix(f: fn(u64, u64) -> f64) -> List<List<f64>> {
+    var rows: List<List<f64>> = List.with_capacity(N)
+    for i in 0..N {
+        var row: List<f64> = List.with_capacity(N)
+        for j in 0..N { row.push(f(i, j)) }
+        rows.push(row)
+    }
+    rows
+}
+
+fn main() {
+    let a = matrix((i, j) => f64(i + j))
+    let b = matrix((i, j) => f64(i * j % 7))
+    var c = matrix((_, _) => 0.0)
+    for _ in 0..3 {
+        for i in 0..N {
+            for k in 0..N {
+                let f = a[i][k]
+                for j in 0..N { c[i][j] += f * b[k][j] }
+            }
+        }
+    }
+    var trace = 0.0
+    for i in 0..N { trace += c[i][i] }
+    println(i64.sat(trace))
+}
