@@ -55,6 +55,10 @@ void ic_free(void *p);
  * closures) must not need stack in proportion to its depth. Each generated destructor that can
  * recurse goes through ic_drop_enter / ic_drop_leave: past IC_DROP_DEPTH nested levels it puts
  * the value on a list (ic_drop_later) that the outermost destructor empties.
+ *
+ * Where the compiler can see the whole recursion (no closures or maps in it), only its
+ * outermost call does that: the levels below receive their depth as an argument, starting from
+ * ic_drop_depth, and compare it with IC_DROP_DEPTH.
  */
 #define IC_DROP_DEPTH 200
 typedef void (*ic_drop_fn)(void *value);
@@ -158,16 +162,6 @@ _Noreturn void ic_assert_fail(const char *text, const char *loc, const ic_str *l
 /* ------------------------------------------------------------------ checked integer arithmetic */
 
 #define IC_INT_COMMON(N, T, UT, BITS)                                                              \
-  static inline T ic_add_##N(T a, T b, const char *loc) {                                          \
-    T r;                                                                                           \
-    if (__builtin_add_overflow(a, b, &r)) ic_panic_overflow(loc);                                  \
-    return r;                                                                                      \
-  }                                                                                                \
-  static inline T ic_sub_##N(T a, T b, const char *loc) {                                          \
-    T r;                                                                                           \
-    if (__builtin_sub_overflow(a, b, &r)) ic_panic_overflow(loc);                                  \
-    return r;                                                                                      \
-  }                                                                                                \
   static inline T ic_mul_##N(T a, T b, const char *loc) {                                          \
     T r;                                                                                           \
     if (__builtin_mul_overflow(a, b, &r)) ic_panic_overflow(loc);                                  \
@@ -214,8 +208,38 @@ _Noreturn void ic_assert_fail(const char *text, const char *loc, const ic_str *l
     return r;                                                                                      \
   }
 
+/*
+ * Unsigned + and - are checked with ordinary arithmetic, not with __builtin_add_overflow: gcc
+ * emits the same `add; jc`, but knows the range of an ordinary sum. That lets it remove the
+ * checks (and index checks) that follow from an earlier one, and treat `i = i + 1` as a loop
+ * counter.
+ */
+#define IC_INT_ADD_SUB_UNSIGNED(N, T)                                                              \
+  static inline T ic_add_##N(T a, T b, const char *loc) {                                          \
+    T r = (T)(a + b);                                                                              \
+    if (r < a) ic_panic_overflow(loc);                                                             \
+    return r;                                                                                      \
+  }                                                                                                \
+  static inline T ic_sub_##N(T a, T b, const char *loc) {                                          \
+    if (a < b) ic_panic_overflow(loc);                                                             \
+    return (T)(a - b);                                                                             \
+  }
+
+#define IC_INT_ADD_SUB_SIGNED(N, T)                                                                \
+  static inline T ic_add_##N(T a, T b, const char *loc) {                                          \
+    T r;                                                                                           \
+    if (__builtin_add_overflow(a, b, &r)) ic_panic_overflow(loc);                                  \
+    return r;                                                                                      \
+  }                                                                                                \
+  static inline T ic_sub_##N(T a, T b, const char *loc) {                                          \
+    T r;                                                                                           \
+    if (__builtin_sub_overflow(a, b, &r)) ic_panic_overflow(loc);                                  \
+    return r;                                                                                      \
+  }
+
 #define IC_INT_SIGNED(N, T, UT, TMIN, TMAX, BITS)                                                  \
   IC_INT_COMMON(N, T, UT, BITS)                                                                    \
+  IC_INT_ADD_SUB_SIGNED(N, T)                                                                      \
   static inline T ic_div_##N(T a, T b, const char *loc) {                                          \
     if (b == 0) ic_panic_div_zero(loc);                                                            \
     if (b == -1 && a == TMIN) ic_panic_overflow(loc);                                              \
@@ -245,6 +269,7 @@ _Noreturn void ic_assert_fail(const char *text, const char *loc, const ic_str *l
 
 #define IC_INT_UNSIGNED(N, T, TMAX, BITS)                                                          \
   IC_INT_COMMON(N, T, T, BITS)                                                                     \
+  IC_INT_ADD_SUB_UNSIGNED(N, T)                                                                    \
   static inline T ic_div_##N(T a, T b, const char *loc) {                                          \
     if (b == 0) ic_panic_div_zero(loc);                                                            \
     return (T)(a / b);                                                                             \
@@ -391,6 +416,15 @@ typedef struct {
 } ic_list;
 
 ic_list ic_list_with_capacity(uint64_t cap, size_t size);
+/* Storage holding n (not 0) copies of a value of `size` bytes. */
+void *ic_list_fill(uint64_t n, const void *value, size_t size);
+/* A list of n copies of a value that owns nothing. Inline, so that the C compiler sees the
+ * length of the list where it is made, and can drop index checks against it. */
+__attribute__((always_inline)) static inline ic_list ic_list_filled(uint64_t n, const void *value, size_t size) {
+  return (ic_list){n ? ic_list_fill(n, value, size) : 0, n, n};
+}
+/* The same for a value that has to be cloned: clone(dst, src) makes the copy at dst. */
+ic_list ic_list_filled_clone(uint64_t n, const void *value, size_t size, void (*clone)(void *, const void *));
 /* Panics with "<what>: the index is i but the length is len". */
 _Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len, const char *loc);
 /* Pointer to element i; panics when i >= len. Inline: it is the body of every `xs[i]`. */
@@ -415,8 +449,10 @@ void ic_list_remove(ic_list *l, uint64_t i, void *out, size_t size, const char *
 void ic_list_truncate(ic_list *l, uint64_t n);
 void ic_swap(void *a, void *b, size_t size);
 static inline void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size, const char *loc) {
-  if (__builtin_expect(i >= l->len, 0)) ic_panic_index("swap index out of range", i, l->len, loc);
-  if (__builtin_expect(j >= l->len, 0)) ic_panic_index("swap index out of range", j, l->len, loc);
+  /* j first: loops that swap from both ends know i < j, which makes the check of i redundant */
+  if (__builtin_expect(j >= l->len || i >= l->len, 0)) {
+    ic_panic_index("swap index out of range", i >= l->len ? i : j, l->len, loc);
+  }
   unsigned char *a = (unsigned char *)l->ptr + i * size;
   unsigned char *b = (unsigned char *)l->ptr + j * size;
   if (size <= 16) { /* the usual element: two fixed-size copies once `size` is known */
@@ -463,10 +499,14 @@ static inline void ic_box_free(ic_box b) { ic_free(b); }
  * copy of the handle sees the same entries.
  */
 ic_map *ic_map_new(size_t key_size, size_t val_size);
-/* Pointer to the value of a key; panics when the key is missing (`m[k]`). */
-void *ic_map_at(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, const char *loc);
-/* `m[k] = v`: inserts or overwrites. */
-void ic_map_set(ic_map *m, uint64_t hash, const void *key, const void *val, ic_map_eq_fn eq, size_t val_size);
+/* A map whose keys are `str` (see ic_map_init_str). */
+ic_map *ic_map_new_str(size_t key_size, size_t val_size);
+/* The result of a lookup for `m[k]`: panics when the key is missing. */
+_Noreturn void ic_map_no_key(const char *loc);
+static inline void *ic_map_must(void *val, const char *loc) {
+  if (__builtin_expect(val == 0, 0)) ic_map_no_key(loc);
+  return val;
+}
 /* Destroys every entry (through `drop`, which may be NULL) and releases the map itself. */
 void ic_map_destroy(ic_map *m, ic_map_drop_fn drop);
 /* Removes a key that must be present, moving its key and value out. */

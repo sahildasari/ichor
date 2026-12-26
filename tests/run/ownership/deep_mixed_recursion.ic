@@ -1,0 +1,36 @@
+// Destroying deep values does not need stack in proportion to their depth: recursion through
+// boxes, through lists, through both by turns, and through a type that has a recursion inside.
+enum Chain { End, Link(u64, Box<Chain>) }
+struct Tree { name: str, kids: List<Tree> }
+enum Even { Zero, FromOdd(Box<Odd>) }
+struct Odd { rest: List<Even>, note: str }
+enum Outer { Stop, More(Chain, Box<Outer>) }
+
+fn chain(n: u64) -> Chain {
+    var c = End
+    for i in 0..n { c = Link(i, Box.new(c)) }
+    c
+}
+
+fn main() {
+    {
+        let c = chain(300_000)
+        match c { Link(n, _) => println(n), End => println("end") }
+    }
+    {
+        var t = Tree { name: "leaf", kids: [] }
+        for i in 0..200_000 { t = Tree { name: "n{i % 10}", kids: [t] } }
+        println("{t.name} {t.kids.len()}")
+    }
+    {
+        var e = Zero
+        for _ in 0..100_000 { e = FromOdd(Box.new(Odd { rest: [e], note: "o" + "k" })) }
+        match e { FromOdd(o) => println(o.note), Zero => println("zero") }
+    }
+    {
+        var o = Stop
+        for i in 0..2_000 { o = More(chain(u64.wrap(i % 500)), Box.new(o)) }
+        match o { More(_, _) => println("more"), Stop => println("stop") }
+    }
+    println("done")
+}

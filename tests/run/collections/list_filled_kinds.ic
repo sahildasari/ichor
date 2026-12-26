@@ -1,0 +1,35 @@
+// `List.filled`: zero and non-zero values, elements of several sizes, elements that own memory.
+struct Cell { a: u8, b: f64, c: bool } deriving Copy, Show
+enum Shape { Dot, Line(u64), Word(str) } deriving Show
+
+fn main() {
+    println(List.filled(3, false))
+    println(List.filled(3, true))
+    println(List.filled(4, u8.MAX))
+    println(List.filled(2, -1))
+    println(List.filled(2, 0.0))
+    println(List.filled(2, -0.0))
+    println(List.filled(2, Cell { a: 7, b: 0.5, c: true }))
+    let none: List<u64?> = List.filled(2, None)
+    println(none)
+    let empty: List<str> = List.filled(0, "x")
+    println("{empty} {empty.len()}")
+
+    // each element is a value of its own, and the list grows like any other
+    var words = List.filled(3, "ab" + "c")
+    words[1].push("!")
+    words.push("d")
+    println(words)
+    var rows = List.filled(2, List.filled(2, 1))
+    rows[0][1] = 5
+    rows[1].push(9)
+    println(rows)
+    var shapes = List.filled(2, Word("w"))
+    shapes[0] = Line(3)
+    shapes.push(Dot)
+    println(shapes)
+    var flags = List.filled(5, true)
+    flags[4] = false
+    flags.push(true)
+    println("{flags} {flags.len()}")
+}

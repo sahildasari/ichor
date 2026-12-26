@@ -1,0 +1,7 @@
+12
+{abcdefgh0: 200, abcdefgh3: 3, abcdefgh6: 6, abcdefgh9: 9, abcdefgh12: 12, abcdefgh15: 15, abcdefgh18: 18, abcdefgh21: 21, abcdefgh24: 24, abcdefgh27: 27, abcdefgh30: 30, abcdefgh33: 33, abcdefgh36: 36, abcdefgh39: 39, abcdefgh1: 100}
+true
+0 15 100
+100 100 true false
+true false true
+false true false true

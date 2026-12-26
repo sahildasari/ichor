@@ -24,6 +24,12 @@ const targ = (t: Type, i = 0): Type => (prune(t) as AppType).args[i]!;
 
 stat("List", "new", [], "Self", "pure", () => `((ic_list){0, 0, 0})`);
 stat("List", "with_capacity", [U64], "Self", "pure", (a, cx) => `ic_list_with_capacity(${a[0]}, sizeof(${cx.ctype(targ(cx.ret))}))`);
+stat("List", "__filled", [U64, elem], "Self", "pure", (a, cx) => {
+  const t = targ(cx.ret);
+  const clone = cx.cloneFn(t);
+  const args = `${a[0]}, &${cx.tmp(t, a[1]!)}, sizeof(${cx.ctype(t)})`;
+  return clone === "0" ? `ic_list_filled(${args})` : `ic_list_filled_clone(${args}, ${clone})`;
+}, false, { hidden: true });
 method("List", "len", "read", [], U64, "pure", (a) => `(${a[0]}).len`);
 method("List", "push", "inout", [{ own: elem }], UNIT, "effect", (a, cx) => {
   const t = targ(cx.recv);
@@ -71,12 +77,17 @@ function probe(cx: { key(t: Type): { hash: string; eq: string } }, keyType: Type
 }
 
 stat("Map", "new", [], "Self", "pure", (_a, cx) =>
-  `ic_map_new(sizeof(${cx.ctype(targ(cx.ret, 0))}), sizeof(${cx.ctype(targ(cx.ret, 1))}))`, false, { needs: keyNeeds });
+  cx.maps.mapNew(targ(cx.ret, 0), targ(cx.ret, 1)), false, { needs: keyNeeds });
 method("Map", "len", "read", [], U64, "pure", (a) => `((uint64_t)ic_map_len(${a[0]}))`);
 method("Map", "has", "read", [elem], BOOL, "pure", (a, cx) => {
   const kt = targ(cx.recv);
-  return `(ic_map_find(${a[0]}, ${probe(cx, kt, cx.tmp(kt, a[1]!))}) != 0)`;
+  return `(${cx.maps.mapFind(kt, targ(cx.recv, 1), a[0]!, `&${cx.tmp(kt, a[1]!)}`)} != 0)`;
 });
+// the address of the value of a key, as a number (0 if the key is missing). Valid until the map changes.
+method("Map", "__find", "read", [elem], U64, "pure", (a, cx) => {
+  const kt = targ(cx.recv);
+  return `((uint64_t)(uintptr_t)${cx.maps.mapFind(kt, targ(cx.recv, 1), a[0]!, `&${cx.tmp(kt, a[1]!)}`)})`;
+}, false, { hidden: true });
 method("Map", "clear", "inout", [], UNIT, "effect", (a, cx) => `ic_map_clear(*(${a[0]}), ${cx.mapDrop(cx.recv)}, 0)`);
 // removes the entry of a key that is known to be present and yields its value
 method("Map", "__take", "inout", [elem], val, "effect", (a, cx) => {
@@ -95,7 +106,6 @@ method("Map", "__take", "inout", [elem], val, "effect", (a, cx) => {
 method("Map", "__slot", "inout", [elem, { own: val }], U64, "effect", (a, cx) => {
   const kt = targ(cx.recv, 0);
   const vt = targ(cx.recv, 1);
-  const fns = cx.key(kt);
   const k = cx.tmp(kt, a[1]!);
   const v = cx.tmp(vt, a[2]!);
   const found = cx.scratch(BOOL);
@@ -103,27 +113,27 @@ method("Map", "__slot", "inout", [elem, { own: val }], U64, "effect", (a, cx) =>
   const m = `*(${a[0]})`;
   const dv = cx.drop(vt);
   const slot = `(void *)(uintptr_t)${at}`;
-  const lookup = `${at} = (uint64_t)(uintptr_t)ic_map_entry(${m}, ${fns.hash}(&${k}), &${k}, ${fns.eq}, 0, &${found})`;
+  const lookup = `${at} = (uint64_t)(uintptr_t)${cx.maps.mapEntry(kt, vt, m, `&${k}`, `&${found}`)}`;
   const fill = `(*(${cx.ctype(kt)} *)ic_map_key_of(${m}, ${slot}) = ${cx.clone(kt, k)}, *(${cx.ctype(vt)} *)${slot} = ${v}, (void)0)`;
   return `(${lookup}, ${found} ? ${dv === "0" ? "(void)0" : `${dv}(&${v})`} : ${fill}, ${at})`;
 }, false, { hidden: true });
 
 // ---------------------------------------------------------------- Set<T>
 
-stat("Set", "new", [], "Self", "pure", (_a, cx) => `ic_map_new(sizeof(${cx.ctype(targ(cx.ret))}), 0)`, false, { needs: keyNeeds });
+stat("Set", "new", [], "Self", "pure", (_a, cx) => cx.maps.mapNew(targ(cx.ret), null), false, { needs: keyNeeds });
 method("Set", "len", "read", [], U64, "pure", (a) => `((uint64_t)ic_map_len(${a[0]}))`);
 method("Set", "has", "read", [elem], BOOL, "pure", (a, cx) => {
   const kt = targ(cx.recv);
-  return `(ic_map_find(${a[0]}, ${probe(cx, kt, cx.tmp(kt, a[1]!))}) != 0)`;
+  return `(${cx.maps.mapFind(kt, null, a[0]!, `&${cx.tmp(kt, a[1]!)}`)} != 0)`;
 });
 method("Set", "insert", "inout", [{ own: elem }], BOOL, "effect", (a, cx) => {
   const kt = targ(cx.recv);
-  const fns = cx.key(kt);
   const k = cx.tmp(kt, a[1]!);
-  // true from the runtime means "was already there": the set keeps its own, this one is destroyed
+  const found = cx.scratch(BOOL);
+  // found: the set keeps its own, this one is destroyed; else the entry took the bytes of this one
   const dk = cx.drop(kt);
-  const insert = `ic_map_insert(*(${a[0]}), ${fns.hash}(&${k}), &${k}, 0, ${fns.eq}, 0, 0)`;
-  return dk === "0" ? `(!${insert})` : `(${insert} ? (${dk}(&${k}), false) : true)`;
+  const insert = `(void)${cx.maps.mapEntry(kt, null, `*(${a[0]})`, `&${k}`, `&${found}`)}`;
+  return dk === "0" ? `(${insert}, !${found})` : `(${insert}, ${found} ? (${dk}(&${k}), false) : true)`;
 });
 method("Set", "remove", "inout", [elem], BOOL, "effect", (a, cx) => {
   const kt = targ(cx.recv);
@@ -138,5 +148,8 @@ method("Set", "clear", "inout", [], UNIT, "effect", (a, cx) => `ic_map_clear(*($
 
 stat("Box", "new", [{ own: elem }], "Self", "pure", (a, cx) => {
   const t = targ(cx.ret);
-  return `ic_box_new(&${cx.tmp(t, a[0]!)}, sizeof(${cx.ctype(t)}))`;
+  // the contents are assigned as a T: gcc then copies the fields, not a block of bytes
+  const v = cx.tmp(t, a[0]!);
+  const box = cx.scratch(cx.ret);
+  return `(${box} = ic_alloc(sizeof(${cx.ctype(t)})), *(${cx.ctype(t)} *)${box} = ${v}, ${box})`;
 });

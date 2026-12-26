@@ -248,7 +248,7 @@ static void test_key_sources(void) {
     /* The key actually installed is one of these kinds: not all zero. */
     ic_hasher h;
     ic_hasher_init(&h);
-    CHECK(icm_key[0] != 0 || icm_key[1] != 0);
+    CHECK(ic_hash_priv_key[0] != 0 || ic_hash_priv_key[1] != 0);
 }
 
 int main(void) {

@@ -97,7 +97,7 @@ export class PropGen {
       const key = derive.keyFns(t.args[0]!);
       const isMap = t.name === "Map";
       const vt = isMap ? this.g.ctype(t.args[1]!) : "";
-      const L = [`ic_map *r = ic_map_new(sizeof(${et}), ${isMap ? `sizeof(${vt})` : "0"});`, loop];
+      const L = [`ic_map *r = ${derive.mapNew(t.args[0]!, isMap ? t.args[1]! : null)};`, loop];
       L.push(`  ${et} k = ${this.gen(t.args[0]!)};`);
       if (isMap) L.push(`  ${vt} v = ${this.gen(t.args[1]!)};`);
       L.push(`  if (ic_map_find(r, ${key.hash}(&k), &k, ${key.eq}, 0)) {`);

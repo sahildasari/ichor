@@ -60,10 +60,10 @@ static inline uint64_t icm_load_le_partial(const unsigned char *p, size_t n) {
 }
 
 void ic_hasher_init_keyed(ic_hasher *h, uint64_t k0, uint64_t k1) {
-    h->v0 = k0 ^ UINT64_C(0x736f6d6570736575);
-    h->v1 = k1 ^ UINT64_C(0x646f72616e646f6d);
-    h->v2 = k0 ^ UINT64_C(0x6c7967656e657261);
-    h->v3 = k1 ^ UINT64_C(0x7465646279746573);
+    h->v0 = k0 ^ IC_SIP_V0;
+    h->v1 = k1 ^ IC_SIP_V1;
+    h->v2 = k0 ^ IC_SIP_V2;
+    h->v3 = k1 ^ IC_SIP_V3;
     h->tail = 0;
     h->ntail = 0;
     h->len = 0;
@@ -101,23 +101,11 @@ void ic_hasher_write_str(ic_hasher *h, const void *bytes, size_t len) {
     ic_hasher_write(h, bytes, len);
 }
 
-uint64_t ic_hasher_finish(const ic_hasher *h) {
-    uint64_t v0 = h->v0, v1 = h->v1, v2 = h->v2, v3 = h->v3;
-    uint64_t b = ((uint64_t)h->len << 56) | h->tail;
-    v3 ^= b;
-    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
-    v0 ^= b;
-    v2 ^= 0xff;
-    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
-    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
-    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
-    return v0 ^ v1 ^ v2 ^ v3;
-}
-
 /* ---- per-process key --------------------------------------------------- */
 
 static pthread_once_t icm_key_once = PTHREAD_ONCE_INIT;
-static uint64_t icm_key[2];
+uint64_t ic_hash_priv_key[2];
+int ic_hash_priv_key_ready;
 
 static bool icm_key_from_getrandom(unsigned char *buf, size_t n) {
 #if defined(__linux__)
@@ -181,7 +169,7 @@ static void icm_key_from_mixing(uint64_t key[2]) {
     ic_hasher_write_u64(&h, (uint64_t)clock());
     ic_hasher_write_u64(&h, (uint64_t)getpid());
     ic_hasher_write_u64(&h, (uint64_t)(uintptr_t)&on_stack); /* stack ASLR */
-    ic_hasher_write_u64(&h, (uint64_t)(uintptr_t)&icm_key);  /* image ASLR */
+    ic_hasher_write_u64(&h, (uint64_t)(uintptr_t)&ic_hash_priv_key);  /* image ASLR */
     key[0] = ic_hasher_finish(&h);
     ic_hasher_write_u8(&h, 1);
     key[1] = ic_hasher_finish(&h);
@@ -190,23 +178,18 @@ static void icm_key_from_mixing(uint64_t key[2]) {
 static void icm_key_init(void) {
     unsigned char buf[16];
     if (icm_key_from_getrandom(buf, sizeof buf) || icm_key_from_urandom(buf, sizeof buf)) {
-        icm_key[0] = icm_load_le64(buf);
-        icm_key[1] = icm_load_le64(buf + 8);
+        ic_hash_priv_key[0] = icm_load_le64(buf);
+        ic_hash_priv_key[1] = icm_load_le64(buf + 8);
     } else {
-        icm_key_from_mixing(icm_key);
+        icm_key_from_mixing(ic_hash_priv_key);
     }
+    __atomic_store_n(&ic_hash_priv_key_ready, 1, __ATOMIC_RELEASE);
 }
 
-void ic_hasher_init(ic_hasher *h) {
-    pthread_once(&icm_key_once, icm_key_init);
-    ic_hasher_init_keyed(h, icm_key[0], icm_key[1]);
-}
+void ic_hash_priv_key_make(void) { pthread_once(&icm_key_once, icm_key_init); }
 
 uint64_t ic_hash_bytes(const void *data, size_t len) {
-    ic_hasher h;
-    ic_hasher_init(&h);
-    ic_hasher_write(&h, data, len);
-    return ic_hasher_finish(&h);
+    return ic_hash_bytes_inline(data, len);
 }
 
 uint64_t ic_hash_str(const void *bytes, size_t len) {
@@ -227,7 +210,6 @@ uint64_t ic_hash_u64(uint64_t x) {
 /* Map                                                                      */
 /* ======================================================================== */
 
-#define IC_MAP_LIVE (UINT64_C(1) << 63) /* set in the tag of every live slot */
 #define IC_MAP_SMALL_CAP 8u             /* no index up to this many slots    */
 #define IC_MAP_MIN_INDEX 32u
 #define IC_MAP_COMPACT_MIN 16u
@@ -259,23 +241,12 @@ static inline bool icm_key_eq(const ic_map *m, const void *probe, const void *st
     return m->key_size == 0 || memcmp(probe, stored, m->key_size) == 0;
 }
 
-static size_t icm_round_up(size_t n, size_t align) {
-    return (n + align - 1) & ~(align - 1);
-}
-
 static bool icm_is_pow2(size_t n) {
     return n != 0 && (n & (n - 1)) == 0;
 }
 
-/* Alignment implied by a size: its largest power-of-two divisor, capped. */
-static size_t icm_align_for_size(size_t size) {
-    size_t a = size & (~size + 1); /* lowest set bit; 0 for size 0 */
-    if (a == 0) return 1;
-    return a > _Alignof(max_align_t) ? _Alignof(max_align_t) : a;
-}
-
-void ic_map_init_aligned(ic_map *m, size_t key_size, size_t key_align,
-                         size_t val_size, size_t val_align) {
+static void icm_init(ic_map *m, size_t key_size, size_t key_align, size_t val_size,
+                     size_t val_align, bool str_keys) {
     if (!icm_is_pow2(key_align) || !icm_is_pow2(val_align) ||
         key_align > _Alignof(max_align_t) || val_align > _Alignof(max_align_t) ||
         key_size % key_align != 0 || val_size % val_align != 0) {
@@ -284,12 +255,7 @@ void ic_map_init_aligned(ic_map *m, size_t key_size, size_t key_align,
     if (key_size > SIZE_MAX / 4 || val_size > SIZE_MAX / 4) {
         ic_map_panic("map capacity overflow");
     }
-    size_t slot_align = sizeof(uint64_t);
-    if (key_align > slot_align) slot_align = key_align;
-    if (val_align > slot_align) slot_align = val_align;
-
-    size_t key_off = icm_round_up(sizeof(uint64_t), key_align);
-    size_t val_abs = val_size ? icm_round_up(key_off + key_size, val_align) : key_off;
+    ic_map_layout l = ic_map_priv_layout(key_size, key_align, val_size, val_align, str_keys);
 
     m->entries = NULL;
     m->index = NULL;
@@ -300,14 +266,24 @@ void ic_map_init_aligned(ic_map *m, size_t key_size, size_t key_align,
     m->index_mask = 0;
     m->key_size = key_size;
     m->val_size = val_size;
-    m->key_off = key_off;
-    m->val_off = val_abs - key_off;
-    m->stride = icm_round_up((val_size ? val_abs + val_size : key_off + key_size), slot_align);
+    m->key_off = l.key_off;
+    m->val_off = l.val_off;
+    m->stride = l.stride;
+    m->str_keys = str_keys;
+}
+
+void ic_map_init_aligned(ic_map *m, size_t key_size, size_t key_align,
+                         size_t val_size, size_t val_align) {
+    icm_init(m, key_size, key_align, val_size, val_align, false);
 }
 
 void ic_map_init(ic_map *m, size_t key_size, size_t val_size) {
-    ic_map_init_aligned(m, key_size, icm_align_for_size(key_size), val_size,
-                        icm_align_for_size(val_size));
+    icm_init(m, key_size, ic_map_priv_align(key_size), val_size, ic_map_priv_align(val_size), false);
+}
+
+void ic_map_init_str(ic_map *m, size_t key_size, size_t val_size) {
+    if (key_size < sizeof(ic_map_str_key)) ic_map_panic("ic_map_init_str: the key is too small");
+    icm_init(m, key_size, ic_map_priv_align(key_size), val_size, ic_map_priv_align(val_size), true);
 }
 
 /* ---- index ------------------------------------------------------------- */
@@ -506,36 +482,40 @@ void *ic_map_find(const ic_map *m, uint64_t hash, const void *key,
     return icm_slot_at(m, i) + m->key_off + m->val_off;
 }
 
-void *ic_map_entry(ic_map *m, uint64_t hash, const void *key,
-                   ic_map_eq_fn eq, void *ctx, bool *existed) {
-    size_t ipos = 0;
-    size_t i = icm_lookup(m, hash, key, eq, ctx, &ipos);
-    if (i != IC_MAP_NOT_FOUND) {
-        if (existed) *existed = true;
-        return icm_slot_at(m, i) + m->key_off + m->val_off;
-    }
-    if (existed) *existed = false;
-
-    bool ipos_valid = m->index != NULL;
+void *ic_map_priv_add(ic_map *m, uint64_t hash, const void *key, size_t ipos) {
     if (m->used == m->cap) {
         ic_map_reserve(m, 1); /* may compact, re-allocate, re-index */
-        ipos_valid = false;
+        ipos = SIZE_MAX;
     }
-    i = m->used;
+    size_t i = m->used;
     unsigned char *slot = icm_slot_at(m, i);
     icm_slot_set_tag(slot, hash | IC_MAP_LIVE);
+    if (m->str_keys) {
+        ic_map_str_key k = ic_map_priv_str_key(key);
+        uint64_t head = ic_priv_head8(k.ptr, (size_t)k.len);
+        memcpy(slot + sizeof(uint64_t), &head, sizeof head);
+    }
     if (m->key_size) memcpy(slot + m->key_off, key, m->key_size);
     m->used = i + 1;
     m->len++;
     if (m->index) {
         uint32_t frag = (uint32_t)hash;
-        if (ipos_valid) {
+        if (ipos != SIZE_MAX) {
             m->index[ipos] = icm_index_cell(frag, i);
         } else {
             icm_index_put(m, frag, i);
         }
     }
     return slot + m->key_off + m->val_off;
+}
+
+void *ic_map_entry(ic_map *m, uint64_t hash, const void *key,
+                   ic_map_eq_fn eq, void *ctx, bool *existed) {
+    size_t ipos = SIZE_MAX;
+    size_t i = icm_lookup(m, hash, key, eq, ctx, &ipos);
+    if (existed) *existed = i != IC_MAP_NOT_FOUND;
+    if (i != IC_MAP_NOT_FOUND) return icm_slot_at(m, i) + m->key_off + m->val_off;
+    return ic_map_priv_add(m, hash, key, ipos);
 }
 
 bool ic_map_insert(ic_map *m, uint64_t hash, const void *key, const void *val,
@@ -649,6 +629,7 @@ void ic_map_clone(ic_map *dst, const ic_map *src, ic_map_clone_fn clone_key,
         const unsigned char *sk = s + src->key_off;
         unsigned char *dk = d + dst->key_off;
         icm_slot_set_tag(d, tag);
+        if (src->str_keys) memcpy(d + sizeof tag, s + sizeof tag, sizeof(uint64_t));
         if (clone_key) {
             clone_key(dk, sk, ctx);
         } else if (src->key_size) {

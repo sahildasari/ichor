@@ -54,23 +54,20 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
       taken.finish();
       const k = f.isTemp(k0) ? k0 : f.alias(target.index.type, k0);
       const v = f.isTemp(v0) ? v0 : f.alias(s.value.type, v0);
-      const key = f.g.derive.keyFns(target.index.type);
+      const kt = target.index.type;
       const vt = f.g.ctype(target.type);
-      if (!needsDrop(f, target.index.type) && !needsDrop(f, target.type)) {
-        f.line(`ic_map_set(${map}, ${key.hash}(&${k}), &${k}, &${v}, ${key.eq}, sizeof(${vt}));`);
-        return;
-      }
-      // an existing entry keeps its key: its old value and the new key are destroyed
-      const h = f.fresh("h");
+      const found = f.fresh("found");
       const slot = f.fresh("slot");
-      f.line(`uint64_t ${h} = ${key.hash}(&${k});`);
-      f.line(`${vt} *${slot} = (${vt} *)ic_map_find(${map}, ${h}, &${k}, ${key.eq}, 0);`);
-      f.open(`if (${slot}) {`);
-      dropValue(f, target.type, `(*${slot})`);
+      f.line(`bool ${found};`);
+      f.line(`${vt} *${slot} = (${vt} *)${f.g.derive.mapEntry(kt, target.type, map, `&${k}`, `&${found}`)};`);
+      // an existing entry keeps its key: its old value and the new key are destroyed
+      if (needsDrop(f, kt) || needsDrop(f, target.type)) {
+        f.open(`if (${found}) {`);
+        dropValue(f, target.type, `(*${slot})`);
+        dropValue(f, kt, k);
+        f.close();
+      }
       f.line(`*${slot} = ${v};`);
-      dropValue(f, target.index.type, k);
-      f.close();
-      f.line(`else ic_map_insert(${map}, ${h}, &${k}, &${v}, ${key.eq}, 0, 0);`);
       return;
     }
     const place = emitPlace(f, target);

@@ -230,9 +230,8 @@ export class DeriveGen {
           ];
         }
         // maps and sets are equal when they hold the same entries, in any order
-        const key = this.keyFns(t.args[0]!);
         const L = ["if (ic_map_len(a) != ic_map_len(b)) return false;", ...this.mapLoop(t, "a")];
-        L.push(`  void *other = ic_map_find(b, ${key.hash}(k), k, ${key.eq}, 0);`, "  if (!other) return false;");
+        L.push(`  void *other = ${this.mapFind(t.args[0]!, t.name === "Map" ? t.args[1]! : null, "b", "k")};`, "  if (!other) return false;");
         if (t.name === "Map") {
           const vt = this.g.ctype(t.args[1]!);
           L.push(`  if (!${this.eqExpr(t.args[1]!, "(*v)", `(*(${vt} *)other)`)}) return false;`);
@@ -399,18 +398,46 @@ export class DeriveGen {
     const hname = this.g.helperName("khash", t);
     const ename = this.g.helperName("keq", t);
     const ct = this.g.ctype(t);
-    const hash = this.define(hname, `static uint64_t ${hname}(const void *k)`, () => [
+    const hash = this.define(hname, `static inline uint64_t ${hname}(const void *k)`, () => t.k === "str" ? [
+      "return ic_hash_text(((ic_str const *)k)->ptr, (size_t)((ic_str const *)k)->len);",
+    ] : [
       "ic_hasher h;",
       "ic_hasher_init(&h);",
       "(void)k;",
       this.hashStmt("&h", t, `(*(${ct} const *)k)`),
       "return ic_hasher_finish(&h);",
     ]);
-    const eq = this.define(ename, `static bool ${ename}(const void *a, const void *b, void *ctx)`, () => [
+    const eq = this.define(ename, `static inline bool ${ename}(const void *a, const void *b, void *ctx)`, () => [
       "(void)a; (void)b; (void)ctx;",
       `return ${this.eqExpr(t, `(*(${ct} const *)a)`, `(*(${ct} const *)b)`)};`,
     ]);
     return { hash, eq };
+  }
+
+  // The four ways generated code uses a map. `k` names a C variable holding the key; the hash is
+  // `${hash}(&${k})` unless it was computed before. Everything about the types is passed as
+  // constants, so that an optimised build gets a lookup specialised for them (ic_map.h).
+
+  private mapShape(kt: Type, vt: Type | null): string {
+    return `sizeof(${this.g.ctype(kt)}), ${vt === null ? "0" : `sizeof(${this.g.ctype(vt)})`}, ${prune(kt).k === "str"}`;
+  }
+
+  /** An empty `Map<kt, vt>`, or `Set<kt>` when `vt` is null. */
+  mapNew(kt: Type, vt: Type | null): string {
+    const make = prune(kt).k === "str" ? "ic_map_new_str" : "ic_map_new";
+    return `${make}(sizeof(${this.g.ctype(kt)}), ${vt === null ? "0" : `sizeof(${this.g.ctype(vt)})`})`;
+  }
+
+  /** `void *`: the value of the key `*kp` (of the key itself in a set), or null. */
+  mapFind(kt: Type, vt: Type | null, map: string, kp: string): string {
+    const key = this.keyFns(kt);
+    return `ic_map_find_t(${map}, ${key.hash}(${kp}), ${kp}, ${key.eq}, ${this.mapShape(kt, vt)})`;
+  }
+
+  /** `void *`: the value of the key, added (uninitialised, with the bytes of the key) if `*found` is false afterwards. */
+  mapEntry(kt: Type, vt: Type | null, map: string, kp: string, found: string): string {
+    const key = this.keyFns(kt);
+    return `ic_map_entry_t(${map}, ${key.hash}(${kp}), ${kp}, ${key.eq}, ${this.mapShape(kt, vt)}, ${found})`;
   }
 
   // ------------------------------------------------------------ Default
@@ -450,9 +477,9 @@ export class DeriveGen {
       if (t.k === "app") {
         const et = this.g.ctype(t.args[0]!);
         if (t.name === "List") return ["return (ic_list){0, 0, 0};"];
-        if (t.name === "Map") return [`return ic_map_new(sizeof(${et}), sizeof(${this.g.ctype(t.args[1]!)}));`];
-        if (t.name === "Set") return [`return ic_map_new(sizeof(${et}), 0);`];
-        return [`${et} v = ${this.defaultExpr(t.args[0]!)};`, `return ic_box_new(&v, sizeof(${et}));`];
+        if (t.name === "Map") return [`return ${this.mapNew(t.args[0]!, t.args[1]!)};`];
+        if (t.name === "Set") return [`return ${this.mapNew(t.args[0]!, null)};`];
+        return [`${et} v = ${this.defaultExpr(t.args[0]!)};`, "ic_box b = ic_alloc(sizeof v);", `*(${et} *)b = v;`, "return b;"];
       }
       const L = [`${ct} r;`, "memset(&r, 0, sizeof r);"];
       const fill = (ms: Member[]): void => {
@@ -487,6 +514,17 @@ export class DeriveGen {
       default:
         return a;
     }
+  }
+
+  /** Name of a `void f(void *dst, const void *src)` that puts a deep copy of `*src` at `dst`, or "0" if copying the bytes does. */
+  cloneVoidFn(t0: Type): string {
+    const t = prune(t0);
+    if (!this.needsDeepClone(t)) return "0";
+    const name = this.g.helperName("clonev", t);
+    const ct = this.g.ctype(t);
+    return this.define(name, `static void ${name}(void *dst, const void *src)`, () => [
+      `*(${ct} *)dst = ${this.cloneExpr(t, `(*(${ct} const *)src)`)};`,
+    ]);
   }
 
   private deep = new Map<string, boolean>();
@@ -525,12 +563,28 @@ export class DeriveGen {
   }
 
   /** A C statement destroying the value in the C lvalue `lv`; "" when there is nothing to do. */
-  dropStmt(t0: Type, lv: string): string {
+  dropStmt(t0: Type, lv: string, depth: string | null = null): string {
     const t = prune(t0);
     if (!this.needsDrop(t)) return "";
     if (t.k === "str") return `ic_str_drop(&${lv});`;
     if (t.k === "fn") return `ic_closure_drop(&${lv});`;
+    if (depth !== null && this.passesDepth(t as Composite)) return `${this.dropDeepFn(t as Composite)}(&${lv}, ${depth});`;
     return `${this.dropFn(t as Composite)}(&${lv});`;
+  }
+
+  /**
+   * `void f(T *v, uint32_t depth)`: destroys a value inside a recursive structure at a known
+   * depth. Only for types with `passesDepth`; the recursion starts in `dropFn`.
+   */
+  private dropDeepFn(t: Composite): string {
+    const name = this.g.helperName("dropd", t);
+    return this.define(name, `static void ${name}(${this.g.ctype(t)} *v, uint32_t depth)`, () => {
+      if (t.k !== "app") return this.dropBody(t, "depth");
+      return [
+        `if (depth > IC_DROP_DEPTH) { ic_drop_later(${this.dropVoidFn(t)}, v, sizeof *v); return; }`,
+        ...this.dropBody(t, "depth + 1"),
+      ];
+    });
   }
 
   /** Name of the generated `void f(T *v)` that destroys `*v` (for types that need it). */
@@ -538,6 +592,13 @@ export class DeriveGen {
     const name = this.g.helperName("drop", t);
     const ct = this.g.ctype(t);
     return this.define(name, `static void ${name}(${ct} *v)`, () => {
+      if (t.k === "app" && this.passesDepth(t)) {
+        return [
+          `if (!ic_drop_enter()) { ic_drop_later(${this.dropVoidFn(t)}, v, sizeof *v); return; }`,
+          `${this.dropDeepFn(t)}(v, ic_drop_depth);`,
+          "ic_drop_leave();",
+        ];
+      }
       const body = this.dropBody(t);
       // a value nested arbitrarily deep is not destroyed by arbitrarily deep recursion (ic_rt.h)
       if (t.k !== "app" || !this.isRecursive(t)) return body;
@@ -552,7 +613,7 @@ export class DeriveGen {
   private recursive = new Map<string, boolean>();
 
   /** Can a value of this type contain another value of the same type? */
-  private isRecursive(t: AppType): boolean {
+  private isRecursive(t: Composite): boolean {
     const goal = typeKey(t);
     const known = this.recursive.get(goal);
     if (known !== undefined) return known;
@@ -574,8 +635,38 @@ export class DeriveGen {
     return r;
   }
 
-  private dropBody(t: Composite): string[] {
-    const each = (ms: Member[]): string[] => ms.map((m) => this.dropStmt(m.type, `(*v)${m.access}`)).filter((l) => l !== "");
+  private depthPassed = new Map<string, boolean>();
+
+  /**
+   * Can the destructor of this type tell the values inside it how deep they are? Yes for a
+   * recursive type made only of structs, enums, tuples, boxes and lists: closures and maps
+   * destroy their contents through function pointers, which have no argument for it.
+   */
+  private passesDepth(t: Composite): boolean {
+    const goal = typeKey(t);
+    const known = this.depthPassed.get(goal);
+    if (known !== undefined) return known;
+    const seen = new Set<string>();
+    const plain = (t0: Type): boolean => {
+      const p = prune(t0);
+      if (p.k === "fn") return false;
+      if (p.k !== "tuple" && p.k !== "struct" && p.k !== "enum" && p.k !== "app") return true;
+      const key = typeKey(p);
+      if (seen.has(key)) return true;
+      seen.add(key);
+      if (p.k === "app") return (p.name === "Box" || p.name === "List") && p.args.every(plain);
+      if (p.k === "tuple") return p.elems.every(plain);
+      const fields = p.k === "struct" ? p.decl.fields : p.decl.variants.flatMap((v) => v.fields);
+      return fields.every((f) => plain(fieldTypeIn(p, f)));
+    };
+    const r = this.isRecursive(t) && plain(t);
+    this.depthPassed.set(goal, r);
+    return r;
+  }
+
+  /** `depth`: the C expression passed on to the values inside that take their depth (`passesDepth`). */
+  private dropBody(t: Composite, depth: string | null = null): string[] {
+    const each = (ms: Member[]): string[] => ms.map((m) => this.dropStmt(m.type, `(*v)${m.access}`, depth)).filter((l) => l !== "");
     if (t.k === "app") {
       if (t.name === "Channel") return ["ic_chan_release(*v);"];
       if (t.name === "Atomic") return ["ic_atomic_free(*v);"];
@@ -585,11 +676,11 @@ export class DeriveGen {
         return [...(inner ? [inner] : []), "ic_mutex_free(*v);"];
       }
       if (t.name === "Box") {
-        const inner = this.dropStmt(t.args[0]!, `(*(${et} *)*v)`);
+        const inner = this.dropStmt(t.args[0]!, `(*(${et} *)*v)`, depth);
         return [...(inner ? [inner] : []), "ic_box_free(*v);"];
       }
       if (t.name === "List") {
-        const inner = this.dropStmt(t.args[0]!, "(*e)");
+        const inner = this.dropStmt(t.args[0]!, "(*e)", depth);
         const L = inner ? [...this.listLoop(t.args[0]!, "(*v)"), "  " + inner, "}"] : [];
         L.push("ic_list_free(v);");
         return L;
@@ -651,7 +742,7 @@ export class DeriveGen {
           ];
         }
         if (t.name === "Box") {
-          return [`${et} c = ${this.cloneExpr(t.args[0]!, `(*(${et} *)v)`)};`, `return ic_box_new(&c, sizeof(${et}));`];
+          return [`${et} c = ${this.cloneExpr(t.args[0]!, `(*(${et} *)v)`)};`, "ic_box b = ic_alloc(sizeof c);", `*(${et} *)b = c;`, "return b;"];
         }
         if (t.name === "List") {
           return [
@@ -666,7 +757,7 @@ export class DeriveGen {
         const key = this.keyFns(t.args[0]!);
         const isMap = t.name === "Map";
         const vt = isMap ? this.g.ctype(t.args[1]!) : "";
-        const L = [`ic_map *r = ic_map_new(sizeof(${et}), ${isMap ? `sizeof(${vt})` : "0"});`, ...this.mapLoop(t, "v")];
+        const L = [`ic_map *r = ${this.mapNew(t.args[0]!, isMap ? t.args[1]! : null)};`, ...this.mapLoop(t, "v")];
         L.push(`  ${et} kc = ${this.cloneExpr(t.args[0]!, "(*k)")};`);
         if (isMap) {
           L.push(`  ${vt} vc = ${this.cloneExpr(t.args[1]!, "(*v)")};`);

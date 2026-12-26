@@ -1746,6 +1746,215 @@ static void run(const char *name, void (*fn)(void)) {
     fflush(stdout);
 }
 
+/* ------------------------------------------------------------------------ */
+/* String-key maps (ic_map_init_str) and the specialised inline lookups       */
+/* ------------------------------------------------------------------------ */
+
+enum { SK_IDS = 700, SK_OPS = 60000 };
+
+/* Text number id: lengths 0..24 around the 8 bytes kept in the slot, many texts that share
+ * their first 8 bytes or differ only in length, and zero bytes. */
+static size_t sk_text(char *buf, uint32_t id) {
+    uint32_t n = id / 7;
+    switch (id % 7) {
+    case 0: return (size_t)sprintf(buf, "%u", n);                    /* 1..3 bytes */
+    case 1: return (size_t)sprintf(buf, "abcd%03u", n % 1000);       /* 7 */
+    case 2: return (size_t)sprintf(buf, "abcde%03u", n % 1000);      /* 8 */
+    case 3: return (size_t)sprintf(buf, "abcdefgh%u", n);            /* 9.., one common head */
+    case 4: return (size_t)sprintf(buf, "abcdefghijklmnop%u", n);    /* 17.. */
+    case 5: memset(buf, 0, 24); return n % 25;                       /* only zero bytes: 0..24 long */
+    default: memcpy(buf, "z\0\0\0", 4); return 4 + (size_t)sprintf(buf + 4, "%u", n);
+    }
+}
+
+static tstr sk_make(uint32_t id) { /* exactly len bytes, so that the sanitizer sees any overread */
+    char buf[48];
+    tstr s;
+    s.len = sk_text(buf, id);
+    s.ptr = malloc(s.len);
+    CHECK(s.ptr != NULL || s.len == 0);
+    if (s.len) memcpy(s.ptr, buf, s.len);
+    return s;
+}
+
+static bool sk_eq(const void *a, const void *b, void *ctx) {
+    const tstr *x = a, *y = b;
+    (void)ctx;
+    return x->len == y->len && (x->len == 0 || memcmp(x->ptr, y->ptr, x->len) == 0);
+}
+
+static void sk_drop(void *k, void *v, void *ctx) {
+    (void)v; (void)ctx;
+    free(((tstr *)k)->ptr);
+}
+
+static void sk_clone(void *dst, const void *src, void *ctx) {
+    const tstr *s = src;
+    tstr d = {malloc(s->len), s->len};
+    (void)ctx;
+    if (s->len) memcpy(d.ptr, s->ptr, s->len);
+    memcpy(dst, &d, sizeof d);
+}
+
+typedef struct { bool in; uint64_t val, seq; } sk_ref;
+
+static void sk_verify(const ic_map *m, const sk_ref *ref) {
+    check_invariants(m);
+    size_t cur = 0, n = 0, expect = 0;
+    uint64_t last = 0;
+    void *k, *v;
+    for (uint32_t id = 0; id < SK_IDS; id++) expect += ref[id].in;
+    CHECK(ic_map_len(m) == expect);
+    while (ic_map_next(m, &cur, &k, &v)) {
+        uint64_t pair[2]; /* id, version */
+        memcpy(pair, v, sizeof pair);
+        CHECK(pair[0] < SK_IDS && ref[pair[0]].in && ref[pair[0]].val == pair[1]);
+        CHECK(ref[pair[0]].seq > last); /* insertion order */
+        last = ref[pair[0]].seq;
+        char buf[48];
+        size_t len = sk_text(buf, (uint32_t)pair[0]);
+        const tstr *ks = k;
+        CHECK(ks->len == len && (len == 0 || memcmp(ks->ptr, buf, len) == 0));
+        uint64_t head, tag;
+        memcpy(&head, (unsigned char *)k - 8, 8);
+        memcpy(&tag, (unsigned char *)k - 16, 8);
+        CHECK(head == ic_priv_head8((const unsigned char *)buf, len) && tag != 0);
+        n++;
+    }
+    CHECK(n == expect);
+}
+
+/* mask: which bits of the hash are kept. 0 makes every key collide. */
+static void sk_differential(uint64_t mask, uint32_t ids, uint32_t ops) {
+    ic_map m;
+    static sk_ref ref[SK_IDS];
+    uint32_t canon[SK_IDS]; /* the zero-byte texts repeat: the first id with the same text */
+    memset(ref, 0, sizeof ref);
+    for (uint32_t i = 0; i < SK_IDS; i++) {
+        char a[48], b[48];
+        size_t la = sk_text(a, i);
+        canon[i] = i;
+        for (uint32_t j = 0; j < i; j++) {
+            if (sk_text(b, j) == la && memcmp(a, b, la) == 0) { canon[i] = j; break; }
+        }
+    }
+    ic_map_init_str(&m, sizeof(tstr), 2 * sizeof(uint64_t));
+    CHECK(m.key_off == 16 && m.str_keys);
+    uint64_t seq = 0;
+    for (uint32_t op = 0; op < ops; op++) {
+        /* phases: mostly inserting, then mostly removing */
+        bool growing = (op / 4000) % 2 == 0;
+        uint32_t id = canon[rnd_below(ids)], what = rnd_below(10);
+        tstr k = sk_make(id);
+        uint64_t h = ic_hash_bytes_inline(k.ptr, k.len) & mask;
+        CHECK((ic_hash_bytes(k.ptr, k.len) & mask) == h);
+        if (what < (growing ? 6u : 2u)) {
+            bool existed;
+            uint64_t *v = op % 2 ? ic_map_entry_inline(&m, h, &k, sk_eq, sizeof(tstr), 16, true, &existed)
+                                 : ic_map_entry(&m, h, &k, sk_eq, NULL, &existed);
+            CHECK(existed == ref[id].in);
+            v[0] = id;
+            v[1] = op;
+            if (existed) {
+                free(k.ptr);
+            } else {
+                tstr *stored = ic_map_key_of(&m, v); /* replaced by a copy, as `update` does */
+                sk_clone(stored, &k, NULL);
+                free(k.ptr);
+                ref[id].seq = ++seq;
+            }
+            ref[id].in = true;
+            ref[id].val = op;
+        } else if (what < 8) {
+            tstr rk;
+            uint64_t rv[2];
+            bool had = ic_map_remove(&m, h, &k, sk_eq, NULL, &rk, rv);
+            CHECK(had == ref[id].in);
+            if (had) {
+                CHECK(sk_eq(&rk, &k, NULL) && rv[0] == id && rv[1] == ref[id].val);
+                free(rk.ptr);
+            }
+            ref[id].in = false;
+            free(k.ptr);
+        } else {
+            uint64_t *a = ic_map_find_inline(&m, h, &k, sk_eq, sizeof(tstr), 16, true);
+            CHECK(a == ic_map_find(&m, h, &k, sk_eq, NULL));
+            CHECK((a != NULL) == ref[id].in);
+            if (a) CHECK(a[0] == id && a[1] == ref[id].val);
+            free(k.ptr);
+        }
+        if (op % 1999 == 0) sk_verify(&m, ref);
+    }
+    sk_verify(&m, ref);
+    ic_map copy;
+    ic_map_clone(&copy, &m, sk_clone, NULL, NULL);
+    sk_verify(&copy, ref);
+    for (uint32_t i = 0; i < ids; i++) {
+        tstr k = sk_make(canon[i]);
+        uint64_t h = ic_hash_bytes(k.ptr, k.len) & mask;
+        CHECK((ic_map_find_inline(&copy, h, &k, sk_eq, sizeof(tstr), 16, true) != NULL) == ref[canon[i]].in);
+        free(k.ptr);
+    }
+    ic_map_free(&copy, sk_drop, NULL);
+    ic_map_clear(&m, sk_drop, NULL);
+    CHECK(ic_map_len(&m) == 0);
+    tstr k = sk_make(3);
+    CHECK(ic_map_find_inline(&m, 0, &k, sk_eq, sizeof(tstr), 16, true) == NULL);
+    free(k.ptr);
+    ic_map_free(&m, sk_drop, NULL);
+}
+
+static void test_str_keys(void) {
+    sk_differential(UINT64_MAX, SK_IDS, SK_OPS);       /* real hashes */
+    sk_differential(UINT64_C(0xF), SK_IDS, SK_OPS / 4); /* 16 hash values */
+    sk_differential(0, 200, SK_OPS / 6);               /* every key collides */
+    sk_differential(UINT64_MAX, 6, SK_OPS / 4);        /* small maps, without an index */
+    ic_map s; /* a set */
+    ic_map_init_str(&s, sizeof(tstr), 0);
+    for (uint32_t i = 0; i < 60; i += 2) {
+        tstr k = sk_make(i * 7 + 3);
+        bool existed;
+        ic_map_entry_inline(&s, ic_hash_bytes(k.ptr, k.len), &k, sk_eq, sizeof(tstr), 0, true, &existed);
+        CHECK(!existed);
+    }
+    for (uint32_t i = 0; i < 60; i++) {
+        tstr k = sk_make(i * 7 + 3);
+        CHECK((ic_map_find_inline(&s, ic_hash_bytes(k.ptr, k.len), &k, sk_eq, sizeof(tstr), 0, true) != NULL) == (i % 2 == 0));
+        free(k.ptr);
+    }
+    ic_map_free(&s, sk_drop, NULL);
+}
+
+static bool u64_key_eq(const void *a, const void *b, void *ctx) {
+    (void)ctx;
+    return memcmp(a, b, 8) == 0;
+}
+
+/* The inline lookups for keys that are not strings agree with the shared ones. */
+static void test_inline_lookup(void) {
+    for (uint64_t mask = 0;; mask = mask ? UINT64_MAX : 3) {
+        ic_map m;
+        ic_map_init(&m, 8, 4);
+        for (uint32_t op = 0; op < 20000; op++) {
+            uint64_t k = rnd_below(mask == UINT64_MAX ? 3000 : 60), h = ic_hash_u64(k) & mask;
+            uint32_t *a = ic_map_find_inline(&m, h, &k, u64_key_eq, 8, 4, false);
+            CHECK(a == ic_map_find(&m, h, &k, u64_key_eq, NULL));
+            CHECK(!a || *a == (uint32_t)k * 3);
+            if (rnd_below(3)) {
+                bool existed;
+                uint32_t *v = ic_map_entry_inline(&m, h, &k, u64_key_eq, 8, 4, false, &existed);
+                CHECK(existed == (a != NULL));
+                *v = (uint32_t)k * 3;
+            } else {
+                CHECK(ic_map_remove(&m, h, &k, u64_key_eq, NULL, NULL, NULL) == (a != NULL));
+            }
+        }
+        check_invariants(&m);
+        ic_map_free(&m, NULL, NULL);
+        if (mask == UINT64_MAX) break;
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--print-hash") == 0) {
         printf("%016" PRIx64 "\n", ic_hash_u64(PROBE_VALUE));
@@ -1784,6 +1993,8 @@ int main(int argc, char **argv) {
     run("map: differential, plain keys and values", test_pod_differential);
     run("map: differential, owned keys and values", test_owned_differential);
     run("map: owned set", test_owned_set);
+    run("map: string keys", test_str_keys);
+    run("map: inline lookups", test_inline_lookup);
     printf("all ic_map tests passed\n");
     return 0;
 }

@@ -1,0 +1,78 @@
+// Maps and sets of `str` keep the first 8 bytes of a key next to its hash. Keys around that
+// length, keys with a common beginning, and keys with zero bytes go in and out of a map that
+// grows and shrinks; a plain list is the model it has to agree with.
+
+const KEYS: u64 = 400
+
+fn text(id: u64) -> str {
+    let n = id / 8
+    match id % 8 {
+        0 => "{n}",
+        1 => "abc{n}",
+        2 => "abcdef{n}",
+        3 => "abcdefg{n}",
+        4 => "abcdefgh{n}",
+        5 => "abcdefghijklmnopq{n}",
+        6 => "\0".repeat(n % 20 + 1) + "{n / 20}",
+        _ => "é{n}ü",
+    }
+}
+
+fn agrees(m: Map<str, u64>, model: List<u64?>) -> bool {
+    var present: u64 = 0
+    for id in 0..KEYS {
+        if m.get(text(id)) != model[id] { return false }
+        if m.has(text(id)) != model[id].is_some() { return false }
+        if model[id].is_some() { present += 1 }
+    }
+    m.len() == present
+}
+
+fn main() {
+    var m: Map<str, u64> = Map.new()
+    var model: List<u64?> = List.filled(KEYS, None)
+    var x: u64 = 12345
+    var good: u64 = 0
+    for round in 0..12 {
+        for step in 0..1500 {
+            x = x *% 6364136223846793005 +% 1442695040888963407
+            let id = (x >> 33) % KEYS
+            let what = (x >> 20) % 10
+            let grows = round % 2 == 0
+            let v = x % 1000
+            if what < (if grows { 6 } else { 1 }) {
+                let old = m.insert(text(id), v)
+                assert old == model[id]
+                model[id] = Some(v)
+            } else if what < 8 {
+                let old = m.remove(text(id))
+                assert old == model[id]
+                model[id] = None
+            } else {
+                m.update(text(id), 5, n => { n += 1 })
+                model[id] = match model[id] { Some(n) => Some(n + 1), None => Some(6) }
+            }
+        }
+        if agrees(m, model) { good += 1 }
+    }
+    println(good)
+
+    // insertion order survives growth, removal and re-insertion
+    var order: Map<str, u64> = Map.new()
+    for id in 0..KEYS / 10 { order[text(id * 8 + 4)] = id }
+    for id in 0..KEYS / 10 { if id % 3 != 0 { order.remove(text(id * 8 + 4)) } }
+    order[text(12)] = 100               // back, at the end
+    order[text(4)] = 200                // still there: keeps its place
+    println(order)
+    let copy = order.clone()
+    println(copy == order)
+    order.clear()
+    println("{order.len()} {copy.len()} {copy[text(12)]}")
+
+    var seen: Set<str> = Set.new()
+    var fresh: u64 = 0
+    for id in 0..KEYS / 2 { if seen.insert(text(id % 100)) { fresh += 1 } }
+    println("{fresh} {seen.len()} {seen.has(text(99))} {seen.has(text(100))}")
+    println("{seen.remove(text(3))} {seen.remove(text(3))} {seen.has(text(4))}")
+    println("{seen.has("")} {seen.insert("")} {seen.insert("")} {seen.has("")}")
+}

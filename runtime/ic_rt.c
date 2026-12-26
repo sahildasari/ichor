@@ -446,6 +446,39 @@ ic_list ic_list_with_capacity(uint64_t cap, size_t size) {
   return l;
 }
 
+void *ic_list_fill(uint64_t n, const void *value, size_t size) {
+  uint64_t bytes;
+  if (__builtin_mul_overflow(n, (uint64_t)size, &bytes) || bytes > (uint64_t)SIZE_MAX / 2) {
+    ic_panic("list too large", "runtime");
+  }
+  const unsigned char *v = value;
+  bool zero = true;
+  for (size_t i = 0; i < size && zero; i++) zero = v[i] == 0;
+  if (zero) { /* fresh pages from the system are zero already */
+    void *p = calloc(bytes ? (size_t)bytes : 1, 1);
+    if (!p) {
+      fputs("panic: out of memory\n", stderr);
+      exit(70);
+    }
+    return p;
+  }
+  unsigned char *p = ic_alloc(bytes);
+  if (size == 1) {
+    memset(p, v[0], (size_t)n);
+  } else if (size == 8) {
+    for (uint64_t i = 0; i < n; i++) memcpy(p + i * 8, v, 8);
+  } else {
+    for (uint64_t i = 0; i < n; i++) memcpy(p + i * size, v, size);
+  }
+  return p;
+}
+
+ic_list ic_list_filled_clone(uint64_t n, const void *value, size_t size, void (*clone)(void *, const void *)) {
+  ic_list l = ic_list_with_capacity(n, size);
+  for (; l.len < n; l.len++) clone((unsigned char *)l.ptr + l.len * size, value);
+  return l;
+}
+
 static inline unsigned char *ic_list_slot(const ic_list *l, uint64_t i, size_t size) {
   return (unsigned char *)l->ptr + i * size;
 }
@@ -552,17 +585,13 @@ ic_map *ic_map_new(size_t key_size, size_t val_size) {
   return m;
 }
 
-void *ic_map_at(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq, const char *loc) {
-  void *v = ic_map_find(m, hash, key, eq, NULL);
-  if (!v) ic_panic("key not found in the map", loc);
-  return v;
+ic_map *ic_map_new_str(size_t key_size, size_t val_size) {
+  ic_map *m = ic_alloc(sizeof *m);
+  ic_map_init_str(m, key_size, val_size);
+  return m;
 }
 
-void ic_map_set(ic_map *m, uint64_t hash, const void *key, const void *val, ic_map_eq_fn eq, size_t val_size) {
-  (void)val_size;
-  /* no destructors yet: an overwritten value is simply replaced */
-  ic_map_insert(m, hash, key, val, eq, NULL, NULL);
-}
+_Noreturn void ic_map_no_key(const char *loc) { ic_panic("key not found in the map", loc); }
 
 void ic_map_destroy(ic_map *m, ic_map_drop_fn drop) {
   if (!m) return;

@@ -295,11 +295,7 @@ impl<T, E> Result<T, E> {
 // ---------------------------------------------------------------- List<T>
 
 impl<T> List<T> {
-    fn filled(n: u64, v: T) -> List<T> {
-        var out: List<T> = List.with_capacity(n)
-        for _ in 0..n { out.push(v.clone()) }
-        out
-    }
+    fn filled(n: u64, v: T) -> List<T> { List.__filled(n, v) }
 
     fn is_empty(self) -> bool { self.len() == 0 }
 
@@ -475,8 +471,9 @@ impl<K: Hash + Eq, V> Map<K, V> {
 
     // An existing key keeps its place in the iteration order.
     fn insert(inout self, own k: K, own v: V) -> V? {
-        if self.has(k) {
-            Some(replace(&self[k], v))
+        let __at = self.__find(k)
+        if __at != 0 {
+            Some(replace(&self[__at], v))
         } else {
             self[k] = v
             None
@@ -484,7 +481,8 @@ impl<K: Hash + Eq, V> Map<K, V> {
     }
 
     fn get(self, k: K) -> V? {
-        if self.has(k) { Some(self[k].clone()) } else { None }
+        let __at = self.__find(k)
+        if __at != 0 { Some(self[__at].clone()) } else { None }
     }
 
     // Inserts `default` if the key is missing, then lets `f` modify the value where it is. The

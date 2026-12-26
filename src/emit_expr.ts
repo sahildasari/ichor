@@ -250,6 +250,15 @@ export function emitInto(f: FnGen, e: TExpr, dest: string | null): void {
       emitGroup(f, e, dest);
       return;
   }
+  if (dest !== null && e.kind === "Variant") {
+    // Field by field. The same value as a compound literal reaches `dest` through a copy of the
+    // whole union, which gcc loads back in wider pieces than it was stored in (slow, and it also
+    // writes the bytes that this variant does not use).
+    const values = emitOwnedOperands(f, e.inits.map((i) => i.value));
+    f.line(`${dest}.tag = ${e.variant.index};`);
+    e.inits.forEach((init, i) => f.line(`${dest}.u.${variantMember(e.variant.name)}.${fieldName(init.field.name)} = ${values[i]};`));
+    return;
+  }
   // a value that is stored is taken (moved); an unused one is only evaluated
   const v = dest !== null ? takeNow(f, e) : emitExpr(f, e);
   if (dest !== null) f.line(`${dest} = ${v};`);
@@ -292,8 +301,7 @@ export function emitPlace(f: FnGen, e: TExpr): string {
       }
       if (e.coll === "slot") return `(*(${ct} *)(uintptr_t)${v})`;
       const k = f.isTemp(v) ? v : f.alias(e.index.type, v); // the key is only borrowed
-      const key = f.g.derive.keyFns(e.index.type);
-      return `(*(${ct} *)ic_map_at(${base}, ${key.hash}(&${k}), &${k}, ${key.eq}, ${loc}))`;
+      return `(*(${ct} *)ic_map_must(${f.g.derive.mapFind(e.index.type, e.type, base, `&${k}`)}, ${loc}))`;
     }
     default: {
       const v = emitExpr(f, e);
@@ -396,8 +404,10 @@ function builtinCx(f: FnGen, e: Extract<TExpr, { kind: "Builtin" }>): BuiltinEmi
     // the copy owns nothing: the argument is borrowed, or was taken by the call already
     tmp: (type, expr) => (f.isTemp(expr) ? expr : f.alias(type, expr)),
     drop: (type) => f.g.derive.dropVoidFn(type),
+    cloneFn: (type) => f.g.derive.cloneVoidFn(type),
     mapDrop: (type) => f.g.derive.mapDropFn(type),
     key: (type) => f.g.derive.keyFns(type),
+    maps: f.g.derive,
     cmpFn: (type) => f.g.derive.cmpVoidFn(type),
     some: (opt, expr) => option(opt, "Some", expr),
     none: (opt) => option(opt, "None", null),

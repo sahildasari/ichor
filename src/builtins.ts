@@ -52,11 +52,19 @@ export interface BuiltinEmitCx {
   tmp(type: Type, expr: string): string;
   /** names of the generated key functions of a `Map`/`Set` key type: hash, equality */
   key(type: Type): { hash: string; eq: string };
+  /** C for making a map and for looking up `*kp` in one (emit_derive.ts); `vt` is null for a set */
+  maps: {
+    mapNew(kt: Type, vt: Type | null): string;
+    mapFind(kt: Type, vt: Type | null, map: string, kp: string): string;
+    mapEntry(kt: Type, vt: Type | null, map: string, kp: string, found: string): string;
+  };
   /** name of a generated `int f(const void *, const void *)` comparing two values of `type` */
   cmpFn(type: Type): string;
   /** `Some(expr)` / `None` of the option type `opt` */
   /** name of a `void f(void *elem)` that destroys one value of `type` in place, or "0" if it owns nothing */
   drop(type: Type): string;
+  /** name of a `void f(void *dst, const void *src)` that makes a deep copy at `dst`, or "0" if copying the bytes does */
+  cloneFn(type: Type): string;
   /** name of the `ic_map_drop_fn` that destroys one entry of the `Map`/`Set` type, or "0" */
   mapDrop(type: Type): string;
   some(opt: Type, expr: string): string;

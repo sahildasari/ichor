@@ -1,0 +1,29 @@
+// One lookup per operation, also when keys or values own memory: a replaced value and an unused
+// key are destroyed exactly once (checked by the address sanitizer run).
+struct Point { x: i64, y: i64 } deriving Eq, Hash, Show
+struct Name { first: str, last: str } deriving Eq, Hash, Show
+
+fn main() {
+    var grid: Map<Point, List<str>> = Map.new()
+    for i in 0..60 {
+        let p = Point { x: i % 7, y: i % 5 }
+        grid.update(p, [], l => { l.push("{i}") })
+    }
+    println("{grid.len()} {grid[Point { x: 3, y: 3 }]}")
+    grid[Point { x: 3, y: 3 }] = ["replaced"]
+    println(grid[Point { x: 3, y: 3 }])
+    println(grid.insert(Point { x: 3, y: 3 }, ["again"]))
+    println(grid.insert(Point { x: 99, y: 3 }, ["new"]))
+    println(grid.remove(Point { x: 99, y: 3 }))
+
+    var people: Map<Name, str> = Map.new()
+    for i in 0..50 { people[Name { first: "a{i % 10}", last: "b{i % 3}" }] = "person {i}" }
+    println("{people.len()} {people[Name { first: "a4", last: "b2" }]}")
+    println(people.get(Name { first: "a4", last: "b9" }))
+
+    var nested: Map<str, Map<str, u64>> = Map.new()
+    for w in ["one", "a longer key", "one", "a longer key", "eight888"] {
+        nested.update(w, Map.new(), inner => { inner.update(w, 0, n => { n += 1 }) })
+    }
+    println(nested)
+}

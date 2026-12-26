@@ -86,7 +86,7 @@
  * ---------------------------------------------------------------------------
  *  The struct
  * ---------------------------------------------------------------------------
- * `ic_map` is a plain struct (twelve machine words) whose fields are private.
+ * `ic_map` is a plain struct (thirteen machine words) whose fields are private.
  * It
  *   - must be initialised with ic_map_init / ic_map_init_aligned (or be the
  *     destination of ic_map_clone) before any other use;
@@ -110,6 +110,15 @@
  *     same with explicit alignments (powers of two, <= _Alignof(max_align_t),
  *     dividing the respective size).  Use it to save padding when the real
  *     alignment is smaller than what the size suggests (e.g. char[16]).
+ *
+ * ic_map_init_str(m, key_size, val_size)
+ *     for keys that are text: K must begin with a pointer to the bytes and a
+ *     uint64_t length (ic_map_str_key), and two keys must be equal exactly when
+ *     those bytes are.  The map keeps the first 8 bytes of each key next to its
+ *     hash, so that a lookup of a short key does not have to follow the
+ *     pointer.  The bytes at the pointer must be readable when a key is
+ *     inserted; the caller may then replace the stored key by one with the
+ *     same text (a copy it owns).
  *
  * ---------------------------------------------------------------------------
  *  Callbacks
@@ -312,17 +321,34 @@ typedef struct ic_hasher {
     uint32_t len;            /* total bytes written (only mod 256 matters)   */
 } ic_hasher;
 
-void ic_hasher_init(ic_hasher *h);
 void ic_hasher_init_keyed(ic_hasher *h, uint64_t k0, uint64_t k1);
 void ic_hasher_write(ic_hasher *h, const void *data, size_t len);
 void ic_hasher_write_str(ic_hasher *h, const void *bytes, size_t len);
-uint64_t ic_hasher_finish(const ic_hasher *h);
 
 uint64_t ic_hash_bytes(const void *data, size_t len);
 uint64_t ic_hash_str(const void *bytes, size_t len);
 uint64_t ic_hash_u64(uint64_t x);
 
-/* Private helpers for the inline integer writes below. */
+/*
+ * The per-process key. Private: read it through ic_hash_key_get only, which creates it on
+ * first use (after that it is one load and a predicted branch).
+ */
+extern uint64_t ic_hash_priv_key[2];
+extern int ic_hash_priv_key_ready;
+void ic_hash_priv_key_make(void);
+static inline const uint64_t *ic_hash_key_get(void) {
+    if (__builtin_expect(!__atomic_load_n(&ic_hash_priv_key_ready, __ATOMIC_ACQUIRE), 0)) {
+        ic_hash_priv_key_make();
+    }
+    return ic_hash_priv_key;
+}
+
+#define IC_SIP_V0 UINT64_C(0x736f6d6570736575)
+#define IC_SIP_V1 UINT64_C(0x646f72616e646f6d)
+#define IC_SIP_V2 UINT64_C(0x6c7967656e657261)
+#define IC_SIP_V3 UINT64_C(0x7465646279746573)
+
+/* Private helpers for the inline functions below. */
 static inline uint64_t ic_hasher_priv_rotl(uint64_t x, unsigned r) {
     return (x << r) | (x >> (64 - r));
 }
@@ -344,6 +370,30 @@ static inline void ic_hasher_priv_compress(ic_hasher *h, uint64_t m) {
     IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
     v0 ^= m;
     h->v0 = v0; h->v1 = v1; h->v2 = v2; h->v3 = v3;
+}
+
+static inline void ic_hasher_init(ic_hasher *h) {
+    const uint64_t *key = ic_hash_key_get();
+    h->v0 = key[0] ^ IC_SIP_V0;
+    h->v1 = key[1] ^ IC_SIP_V1;
+    h->v2 = key[0] ^ IC_SIP_V2;
+    h->v3 = key[1] ^ IC_SIP_V3;
+    h->tail = 0;
+    h->ntail = 0;
+    h->len = 0;
+}
+
+static inline uint64_t ic_hasher_finish(const ic_hasher *h) {
+    uint64_t v0 = h->v0, v1 = h->v1, v2 = h->v2, v3 = h->v3;
+    uint64_t b = ((uint64_t)h->len << 56) | h->tail;
+    v3 ^= b;
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    v0 ^= b;
+    v2 ^= 0xff;
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    return v0 ^ v1 ^ v2 ^ v3;
 }
 
 /* Append the low `nbytes` (1..8) bytes of x; bits above them must be zero. */
@@ -374,6 +424,70 @@ static inline void ic_hasher_write_u64(ic_hasher *h, uint64_t x) {
     ic_hasher_priv_write_le(h, x, 8);
 }
 
+static inline uint64_t ic_priv_load64(const unsigned char *p) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    uint64_t x;
+    memcpy(&x, p, 8);
+    return x;
+#else
+    uint64_t x = 0;
+    for (int i = 0; i < 8; i++) x |= (uint64_t)p[i] << (8 * i);
+    return x;
+#endif
+}
+
+/* The first min(n, 8) bytes at p as a little-endian integer, zero-extended.  Reads no byte
+ * outside [p, p + n). */
+static inline uint64_t ic_priv_head8(const unsigned char *p, size_t n) {
+    if (n >= 8) return ic_priv_load64(p);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if (n >= 4) { /* two loads that may overlap (in equal bytes) */
+        uint32_t lo, hi;
+        memcpy(&lo, p, 4);
+        memcpy(&hi, p + n - 4, 4);
+        return (uint64_t)lo | (uint64_t)hi << (8 * (n - 4));
+    }
+#endif
+    uint64_t x = 0;
+    for (size_t i = 0; i < n; i++) x |= (uint64_t)p[i] << (8 * i);
+    return x;
+}
+
+/*
+ * SipHash-1-3 of a byte string in one call: the same value as ic_hash_bytes.  This is the
+ * hash of a key that is a string and nothing else.  (ic_hasher_write_str also writes the
+ * length first, to keep ("ab", "c") and ("a", "bc") apart; a lone string does not need that,
+ * SipHash itself covers the length.)
+ */
+static inline uint64_t ic_hash_bytes_inline(const void *data, size_t len) {
+    const unsigned char *p = (const unsigned char *)data;
+    const uint64_t *key = ic_hash_key_get();
+    uint64_t v0 = key[0] ^ IC_SIP_V0, v1 = key[1] ^ IC_SIP_V1;
+    uint64_t v2 = key[0] ^ IC_SIP_V2, v3 = key[1] ^ IC_SIP_V3;
+    uint64_t b = (uint64_t)len << 56;
+    if (len < 8) {
+        b |= ic_priv_head8(p, len);
+    } else {
+        const unsigned char *end = p + (len & ~(size_t)7);
+        unsigned rest = (unsigned)(len & 7);
+        for (; p != end; p += 8) {
+            uint64_t m = ic_priv_load64(p);
+            v3 ^= m;
+            IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+            v0 ^= m;
+        }
+        if (rest) b |= ic_priv_load64(p + rest - 8) >> (64 - 8 * rest); /* the last 8 bytes */
+    }
+    v3 ^= b;
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    v0 ^= b;
+    v2 ^= 0xff;
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    IC_HASHER_PRIV_SIPROUND(v0, v1, v2, v3);
+    return v0 ^ v1 ^ v2 ^ v3;
+}
+
 /* ------------------------------------------------------------------------ */
 /* Map                                                                      */
 /* ------------------------------------------------------------------------ */
@@ -390,6 +504,9 @@ typedef void (*ic_map_clone_fn)(void *dst, const void *src, void *ctx);
  *             tag == 0 marks a removed slot (tombstone); otherwise it is the
  *             key's hash with bit 63 forced to 1.  Slots [0, used) have been
  *             written; slots [0, head) are all tombstones.
+ *             In a map made with ic_map_init_str the slot is
+ *             [u64 tag][u64 head][key][pad][value][pad], where `head` holds the
+ *             first 8 bytes of the key's text (ic_priv_head8).
  *   index     open-addressing table (linear probing, backward-shift
  *             deletion, power-of-two size, load <= 2/3) of u64 cells:
  *             0 = empty, else (low 32 bits of hash) << 32 | (slot number + 1).
@@ -409,11 +526,27 @@ typedef struct ic_map {
     size_t key_off;    /* offset of the key within a slot                    */
     size_t val_off;    /* offset of the value RELATIVE TO THE KEY; 0 for sets */
     size_t stride;     /* slot size                                          */
+    bool str_keys;     /* the slots have a `head` word (ic_map_init_str)     */
 } ic_map;
+
+/* How a string key begins (ic_str of ic_rt.h does): text and length in bytes. */
+typedef struct ic_map_str_key {
+    const unsigned char *ptr;
+    uint64_t len;
+} ic_map_str_key;
+/* (a copy: the bytes are those of another struct type, which C may not read as this one) */
+static inline ic_map_str_key ic_map_priv_str_key(const void *key) {
+    ic_map_str_key k;
+    memcpy(&k, key, sizeof k);
+    return k;
+}
+
+#define IC_MAP_LIVE (UINT64_C(1) << 63) /* set in the tag of every live slot */
 
 void ic_map_init(ic_map *m, size_t key_size, size_t val_size);
 void ic_map_init_aligned(ic_map *m, size_t key_size, size_t key_align,
                          size_t val_size, size_t val_align);
+void ic_map_init_str(ic_map *m, size_t key_size, size_t val_size);
 void ic_map_free(ic_map *m, ic_map_drop_fn drop, void *ctx);
 void ic_map_clear(ic_map *m, ic_map_drop_fn drop, void *ctx);
 void ic_map_reserve(ic_map *m, size_t additional);
@@ -442,6 +575,133 @@ static inline void *ic_map_key_of(const ic_map *m, void *val) {
 static inline void *ic_map_val_of(const ic_map *m, void *key) {
     return (unsigned char *)key + m->val_off;
 }
+
+/* ---- lookups specialised by type ---------------------------------------- */
+
+typedef struct ic_map_layout {
+    size_t key_off, val_off, stride; /* as in ic_map */
+} ic_map_layout;
+
+/* Alignment implied by a size: its largest power-of-two divisor, capped. */
+static inline size_t ic_map_priv_align(size_t size) {
+    size_t a = size & (~size + 1); /* lowest set bit; 0 for size 0 */
+    if (a == 0) return 1;
+    return a > _Alignof(max_align_t) ? _Alignof(max_align_t) : a;
+}
+
+static inline ic_map_layout ic_map_priv_layout(size_t key_size, size_t key_align, size_t val_size,
+                                               size_t val_align, bool str_keys) {
+    ic_map_layout l;
+    size_t align = sizeof(uint64_t);
+    if (key_align > align) align = key_align;
+    if (val_align > align) align = val_align;
+    size_t words = (str_keys ? 2 : 1) * sizeof(uint64_t);
+    l.key_off = (words + key_align - 1) & ~(key_align - 1);
+    size_t end = l.key_off + key_size, val_abs = l.key_off;
+    if (val_size) {
+        val_abs = (end + val_align - 1) & ~(val_align - 1);
+        end = val_abs + val_size;
+    }
+    l.val_off = val_abs - l.key_off;
+    l.stride = (end + align - 1) & ~(align - 1);
+    return l;
+}
+
+/* Out of line: appends a key known to be absent.  `ipos` is the index cell to fill, or
+ * SIZE_MAX if the map has no index.  Returns the uninitialised value. */
+void *ic_map_priv_add(ic_map *m, uint64_t hash, const void *key, size_t ipos);
+
+/*
+ * The body of a lookup with everything about the type known when it is compiled: pass the
+ * sizes given to ic_map_init (or ic_map_init_str, then str_keys = true) as constants and a
+ * visible function as `eq`, and what is left is the probe loop with the comparison inline.
+ * Semantics and pointer validity are those of ic_map_find.  A string key of at most 8 bytes
+ * is compared within the slot; its text elsewhere in memory is not read, nor is `eq` called.
+ */
+__attribute__((always_inline)) static inline void *
+ic_map_priv_probe(const ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq,
+                  size_t key_size, size_t val_size, bool str_keys, size_t *ipos) {
+    ic_map_layout l = ic_map_priv_layout(key_size, ic_map_priv_align(key_size), val_size,
+                                         ic_map_priv_align(val_size), str_keys);
+    uint64_t want = hash | IC_MAP_LIVE;
+    uint64_t text_len = 0;
+    if (str_keys) {
+        ic_map_str_key k = ic_map_priv_str_key(key);
+        text_len = k.len;
+        want = ic_priv_head8(k.ptr, (size_t)k.len);
+    }
+    unsigned char *entries = m->entries;
+    const uint64_t *index = m->index;
+    size_t mask = m->index_mask;
+    uint32_t frag = (uint32_t)hash;
+    size_t pos = index ? (size_t)frag & mask : m->head;
+    size_t used = m->used;
+    for (;;) {
+        size_t i;
+        if (index) {
+            uint64_t cell = index[pos];
+            if (cell == 0) break;
+            i = (size_t)(uint32_t)cell - 1;
+            if ((uint32_t)(cell >> 32) != frag) {
+                pos = (pos + 1) & mask;
+                continue;
+            }
+        } else {
+            if (pos >= used) {
+                pos = SIZE_MAX;
+                break;
+            }
+            i = pos;
+        }
+        unsigned char *slot = entries + i * l.stride;
+        unsigned char *stored = slot + l.key_off;
+        uint64_t have;
+        if (str_keys) {
+            memcpy(&have, slot + sizeof(uint64_t), sizeof have);
+            if (have == want && ic_map_priv_str_key(stored).len == text_len) {
+                uint64_t tag; /* a removed slot of a map without an index keeps its key's bytes */
+                memcpy(&tag, slot, sizeof tag);
+                if (tag != 0 && (text_len <= 8 || eq(key, stored, NULL))) return stored + l.val_off;
+            }
+        } else {
+            memcpy(&have, slot, sizeof have);
+            if (have == want && eq(key, stored, NULL)) return stored + l.val_off;
+        }
+        pos = index ? (pos + 1) & mask : pos + 1;
+    }
+    *ipos = pos;
+    return NULL;
+}
+
+__attribute__((always_inline)) static inline void *
+ic_map_find_inline(const ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq,
+                   size_t key_size, size_t val_size, bool str_keys) {
+    size_t ipos;
+    return ic_map_priv_probe(m, hash, key, eq, key_size, val_size, str_keys, &ipos);
+}
+
+/* ic_map_entry, specialised like ic_map_find_inline; the insertion is out of line. */
+__attribute__((always_inline)) static inline void *
+ic_map_entry_inline(ic_map *m, uint64_t hash, const void *key, ic_map_eq_fn eq,
+                    size_t key_size, size_t val_size, bool str_keys, bool *existed) {
+    size_t ipos;
+    void *v = ic_map_priv_probe(m, hash, key, eq, key_size, val_size, str_keys, &ipos);
+    *existed = v != NULL;
+    if (v) return v;
+    return ic_map_priv_add(m, hash, key, ipos);
+}
+
+/* What generated code calls: specialised when it is optimised, else the shared functions. */
+#ifdef __OPTIMIZE__
+#define ic_map_find_t(m, hash, key, eq, ks, vs, str) ic_map_find_inline(m, hash, key, eq, ks, vs, str)
+#define ic_map_entry_t(m, hash, key, eq, ks, vs, str, existed)                                      \
+    ic_map_entry_inline(m, hash, key, eq, ks, vs, str, existed)
+#define ic_hash_text(p, n) ic_hash_bytes_inline(p, n)
+#else
+#define ic_map_find_t(m, hash, key, eq, ks, vs, str) ic_map_find(m, hash, key, eq, NULL)
+#define ic_map_entry_t(m, hash, key, eq, ks, vs, str, existed) ic_map_entry(m, hash, key, eq, NULL, existed)
+#define ic_hash_text(p, n) ic_hash_bytes(p, n)
+#endif
 
 /* Ordered iteration; see the comment at the top of this file. */
 static inline bool ic_map_next(const ic_map *m, size_t *cursor, void **key, void **val) {
