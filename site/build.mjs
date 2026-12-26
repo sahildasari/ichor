@@ -40,14 +40,20 @@ mkdirSync(join(DIST, 'assets'))
 
 // --- video ---------------------------------------------------------------------------------
 
+// `video` in config.json is a file of this repository, an address, or empty for no trailer.
+const hosted = /^https:/.test(config.video)
 const mp4 = join(ROOT, config.video)
-const video = { file: basename(mp4), poster: 'poster.jpg', length: duration(readFileSync(mp4)), size: `${(statSync(mp4).size / 1e6).toFixed(1)} MB` }
+const video = !config.video ? null : hosted ? { src: config.video, poster: config.videoPoster || null } : { file: basename(mp4), poster: 'poster.jpg', length: duration(readFileSync(mp4)), size: `${(statSync(mp4).size / 1e6).toFixed(1)} MB` }
+if (video && !hosted) {
+video.src = 'media/' + video.file
 copyFileSync(mp4, join(DIST, 'media', video.file))
 const still = spawnSync('ffmpeg', ['-v', 'error', '-ss', String(config.posterAt), '-i', mp4, '-frames:v', '1', '-q:v', '3', join(DIST, 'media', video.poster)])
 if (still.status !== 0) {
   console.warn('note: no ffmpeg, so the poster is ' + config.poster)
   video.poster = 'poster.png'
   copyFileSync(join(ROOT, config.poster), join(DIST, 'media', video.poster))
+}
+video.poster = 'media/' + video.poster
 }
 
 /** Length of an MP4 from its movie header, as "1 min 19 s". */
@@ -67,9 +73,9 @@ const block = name => {
   return m[1]
 }
 const fromReadme = md => render(md, { link: h => /^(https?:|#)/.test(h) ? h : h === 'examples/' ? 'examples/' : /^docs\/.*\.md$/.test(h) ? h.replace('.md', '.html') : repoFile(h) }).html
-// The table and the sentence about it are generated from media/data.json; the rest of the README's
-// benchmark section (causes, how it was measured) is used as it is.
-const benchText = block('BENCH').split(/\n\n+/).filter(p => /^(The likely|word_count is|Measured on)/.test(p)).join('\n\n').replace(/ To run them on your\s+machine:/, ' To run them on your machine: `node bench/run.mjs`.')
+// The tables are generated from media/data.json; the paragraphs of the README's benchmark section
+// that explain them are used as they are.
+const benchText = block('BENCH').split(/\n\n+/).filter(p => /^(Array bounds|The largest|Reading 100|Measured on)/.test(p)).join('\n\n')
 
 const home = landing({ captured, data, status: fromReadme(block('STATUS')), bench: fromReadme(benchText), video, site })
 put('index.html', shell({
@@ -80,8 +86,10 @@ put('index.html', shell({
 // --- documentation -----------------------------------------------------------------------------
 
 const DOCS = [
-  ['tour', 'Tour'], ['ownership', 'Ownership'], ['errors', 'Errors'], ['capabilities', 'Capabilities'], ['testing', 'Testing'],
-  ['concurrency', 'Concurrency'], ['stdlib', 'Standard library'], ['diagnostics', 'Diagnostics'], ['spec', 'Specification'],
+  ['getting-started', 'Getting started', 'Learn'], ['tour', 'Tour'], ['recipes', 'Recipes'],
+  ['ownership', 'Ownership', 'Topics'], ['errors', 'Errors'], ['capabilities', 'Capabilities'], ['testing', 'Testing'],
+  ['concurrency', 'Concurrency'], ['performance', 'Performance'],
+  ['stdlib', 'Standard library', 'Reference'], ['cli', 'Command line'], ['diagnostics', 'Diagnostics'], ['spec', 'Specification'],
 ]
 for (const f of readdirSync(join(ROOT, 'docs'))) {
   if (f.endsWith('.md') && f !== 'README.md' && !DOCS.some(d => d[0] + '.md' === f)) throw new Error(`docs/${f} is not listed in site/build.mjs`)
@@ -91,27 +99,36 @@ const docLink = href => {
   const [path, hash] = href.split('#')
   const to = path === '../SPEC.md' ? 'spec.html' : path === '../examples/' ? '../examples/' : path === '../README.md' ? '../'
     : /^[\w-]+\.md$/.test(path) ? path.replace('README.md', './').replace('.md', '.html') : repoFile(posix.join('docs', path))
-  const id = path === '../README.md' ? { 'get-started': 'run', benchmarks: 'speed' }[hash] ?? hash : hash
+  const id = path === '../README.md' ? { usage: 'run', benchmarks: 'speed' }[hash] ?? hash : hash
   return to && to + (id ? '#' + id : '')
 }
 
 function docPage({ out, name, title, heading = title, html, toc = [], prev, next, page, list, description }) {
-  const items = list.map(([id, label]) => {
+  const items = list.map(([id, label, group]) => {
     const here = id === name
     const inner = here && toc.length ? `<ol>${toc.filter(t => t.level === 2).map(t => `<li><a href="#${t.id}">${t.text}</a></li>`).join('')}</ol>` : ''
-    return `<li><a href="${id === 'index' ? './' : id + '.html'}"${here ? ' aria-current="page"' : ''}>${label}</a>${inner}</li>`
+    return `${group ? `<li class="group">${group}</li>` : ''}<li><a href="${id === 'index' ? './' : id + '.html'}"${here ? ' aria-current="page"' : ''}>${label}</a>${inner}</li>`
   }).join('')
   const step = (p, word) => p ? `<a href="${p[0]}.html"><small>${word}</small>${p[1]}</a>` : '<span></span>'
   put(out, shell({
-    title: `${title}, Ichor`, description, root: '../', page, site, script: false,
-    body: `<div class="book"><nav class="side" aria-label="${page === 'docs' ? 'Documentation' : 'Examples'}"><ul>${items}</ul></nav>
+    title: `${title}, Ichor`, description, root: '../', page, site, script: page === 'docs' ? ['search-index.js', 'docs.js'] : false,
+    body: `<div class="book"><nav class="side" aria-label="${page === 'docs' ? 'Documentation' : 'Examples'}">${page === 'docs' ? SEARCH : ''}<ul>${items}</ul></nav>
 <article><h1>${heading}</h1><div class="text">${html}</div>
 <nav class="turn" aria-label="Previous and next">${step(prev, 'Previous')}${step(next, 'Next')}</nav></article></div>`,
   }))
 }
 
+const SEARCH = '<div class="search" hidden><label for="q">Search the docs</label><input id="q" type="search" autocomplete="off" spellcheck="false"><ol id="hits" hidden></ol><p class="sr" role="status" id="found"></p></div>'
+const plain = h => h.replace(/<pre[\s\S]*?<\/pre>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+const entries = [] // [page, heading, address, text]: one for each section of the documentation
+
 DOCS.forEach(([name, label], i) => {
   const r = render(name === 'spec' ? read('SPEC.md') : read('docs', name + '.md'), { link: docLink })
+  for (const part of r.html.split(/(?=<h[23] )/)) {
+    const h = part.match(/^<h[23] id="([^"]+)"[^>]*>([\s\S]*?)<\/h[23]>/)
+    const body = plain(h ? part.slice(h[0].length) : part)
+    if (h || body) entries.push([label, h ? plain(h[2]) : label, `${name}.html${h ? '#' + h[1] : ''}`, body.slice(0, 700)])
+  }
   docPage({ out: `docs/${name}.html`, name, title: label, heading: esc(r.title), html: r.html, toc: r.toc, prev: DOCS[i - 1], next: DOCS[i + 1], page: 'docs', list: DOCS,
     description: `${label}: documentation of the Ichor programming language.` })
 })
@@ -120,9 +137,9 @@ docPage({ out: 'docs/index.html', name: 'index', title: 'Documentation', html: i
 
 // --- examples ------------------------------------------------------------------------------------
 
-const table = [...readme.matchAll(/^\| \[([\w./]+)\]\(examples\/[\w./]+\) \| (.*) \|$/gm)]
+const table = [...read('examples/README.md').matchAll(/^\| \[([\w./]+)\]\([\w./]+\) \| (.*) \|$/gm)]
 const EXAMPLES = table.map(m => ({ name: m[1].replace(/\.ic$|\/$/, ''), label: m[1], subject: m[2] }))
-if (!EXAMPLES.length) throw new Error('README.md has no table of examples')
+if (!EXAMPLES.length) throw new Error('examples/README.md has no table of examples')
 const exList = EXAMPLES.map(e => [e.name, e.label])
 EXAMPLES.forEach((e, i) => {
   const files = e.label.endsWith('/')
@@ -143,7 +160,8 @@ docPage({ out: 'examples/index.html', name: 'index', title: 'Examples', page: 'e
 // --- assets ----------------------------------------------------------------------------------------
 
 writeFileSync(join(DIST, 'assets/style.css'), read('site/src/style.css') + '\n/* generated by site/build.mjs: which recorded state is visible */\n' + home.css)
-copyFileSync(join(SITE, 'src/site.js'), join(DIST, 'assets/site.js'))
+for (const f of ['site.js', 'docs.js']) copyFileSync(join(SITE, 'src', f), join(DIST, 'assets', f))
+writeFileSync(join(DIST, 'assets/search-index.js'), 'const INDEX = ' + JSON.stringify(entries) + '\n')
 for (const f of readdirSync(join(SITE, 'src/fonts'))) copyFileSync(join(SITE, 'src/fonts', f), join(DIST, 'assets', f))
 writeFileSync(join(DIST, 'assets/mark.svg'), markSvg('#1d1404', '#ffcb05') + '\n')
 writeFileSync(join(DIST, '.nojekyll'), '')
@@ -160,7 +178,8 @@ for (const [path, html] of pages) {
     if (!existsSync(join(DIST, to))) problems.push(`${path}: ${href} does not exist`)
     else if (hash && !pages.get(to)?.includes(`id="${hash}"`)) problems.push(`${path}: ${href} has no such heading`)
   }
-  if (/<(script|link|img|source|video|iframe)[^>]+(src|href)="https?:/.test(html)) problems.push(`${path}: loads something from another host`)
+  const own = hosted ? html.replaceAll(`src="${config.video}"`, '') : html
+  if (/<(script|link|img|source|video|iframe)[^>]+(src|href)="https?:/.test(own)) problems.push(`${path}: loads something from another host`)
 }
 if (problems.length) { console.error(problems.join('\n')); process.exit(1) }
 console.log(`${pages.size} pages in site/dist/`)

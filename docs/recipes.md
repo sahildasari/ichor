@@ -1,0 +1,198 @@
+# Recipes
+
+Short, complete programs for everyday jobs. Each one compiles as shown.
+
+## Read a file line by line
+
+Reading files needs the `Fs` capability, so the function says `uses Fs`.
+
+```ichor
+fn longest_line(path: str) -> str ! IoError uses Fs {
+    var best = ""
+    for line in Fs.read(path)?.lines() {
+        if line.len() > best.len() { best = line.clone() }
+    }
+    best
+}
+
+test "finds the longest line" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("poem.txt", "one\nthree\ntwo")?
+        assert longest_line("poem.txt")? == "three"
+    }
+}
+```
+
+`Fs.read` loads the whole file. For input larger than memory, read standard input instead.
+
+## Process standard input
+
+`Console.read_line` returns `None` at the end of the input.
+
+```ichor
+fn main() {
+    var lines = 0
+    var bytes: u64 = 0
+    while let Some(line) = Console.read_line() {
+        lines += 1
+        bytes += line.len()
+    }
+    println("{lines} lines, {bytes} bytes")    // 0 lines, 0 bytes
+}
+```
+
+## Use the command line arguments
+
+```ichor
+fn main() {
+    let args = Env.args()
+    if args.is_empty() {
+        eprintln("usage: greet NAME...")
+        exit(2)
+    }
+    for name in args { println("Hello, {name}") }
+}
+```
+
+```sh
+ichor run greet.ic -- Ada Grace
+```
+
+`exit` ends the process at once. Prefer returning from `main` when values still have to be
+cleaned up.
+
+## Count things
+
+`update` inserts the default when the key is missing, then changes the value in place.
+
+```ichor
+fn main() {
+    var counts: Map<str, u64> = Map.new()
+    for word in "to be or not to be".split(" ") {
+        counts.update(word, 0, n => { n += 1 })
+    }
+    println(counts)    // {to: 2, be: 2, or: 1, not: 1}
+}
+```
+
+## Sort by more than one key
+
+```ichor
+struct Player { name: str, score: i64 }
+
+fn main() {
+    var players = [
+        Player { name: "Mo", score: 7 },
+        Player { name: "Ann", score: 9 },
+        Player { name: "Bo", score: 7 },
+    ]
+    // best score first, then by name
+    players.sort_by((a, b) => match b.score.cmp(a.score) {
+        Equal => a.name.cmp(b.name),
+        other => other,
+    })
+    for p in players { print("{p.name} ") }
+    println("")    // Ann Bo Mo
+}
+```
+
+`sort_by` is stable, so sorting by the second key and then by the first gives the same order.
+
+## Handle several kinds of failure
+
+`catch` has to cover every error in the set. Remove an arm and the program does not compile.
+
+```ichor
+struct Empty
+struct TooLong { limit: u64 }
+
+fn check_name(name: str) -> str ! Empty | TooLong {
+    let clean = name.trim()
+    if clean.is_empty() { raise Empty }
+    if clean.len() > 8 { raise TooLong { limit: 8 } }
+    clean
+}
+
+fn describe(name: str) -> str {
+    check_name(name) catch {
+        Empty => "a name is needed",
+        TooLong { limit } => "at most {limit} letters",
+    }
+}
+
+fn main() {
+    println(describe("  Iris "))           // Iris
+    println(describe(""))                  // a name is needed
+    println(describe("Bartholomew"))       // at most 8 letters
+}
+```
+
+## Make time and chance testable
+
+A function that uses the clock or random numbers says so, and a test supplies its own.
+
+```ichor
+fn roll() -> u64 uses Random { Random.next_u64() % 6 + 1 }
+
+fn wait_and_time(ms: u64) -> u64 uses Clock {
+    let start = Clock.now_ms()
+    Clock.sleep(ms)
+    Clock.now_ms() - start
+}
+
+test "a die shows one to six" {
+    var random = SeededRandom.new(1)
+    with Random = &random {
+        for _ in 0..100 {
+            let n = roll()
+            assert n >= 1 && n <= 6
+        }
+    }
+}
+
+test "an hour passes at once" {
+    var clock = FakeClock.new()
+    with Clock = &clock { assert wait_and_time(3_600_000) == 3_600_000 }
+}
+```
+
+## Split work between threads
+
+`gather` runs each expression in its own thread and waits for all of them.
+
+```ichor
+fn sum(xs: List<i64>, from: u64, to: u64) -> i64 {
+    var total = 0
+    for i in from..to { total += xs[i] }
+    total
+}
+
+fn main() {
+    let xs = (1..=1000).collect()
+    let half = xs.len() / 2
+    let (a, b) = gather { sum(xs, 0, half), sum(xs, half, xs.len()) }
+    println(a + b)    // 500500
+}
+```
+
+Both threads read `xs` without a copy. That is allowed because neither can outlive the block.
+
+## Check a rule on many inputs
+
+A `prop` is run on random inputs. When it fails, the runner looks for a smaller input that
+fails too, and prints a seed to repeat the run.
+
+```ichor
+fn dedup(own xs: List<i64>) -> List<i64> {
+    var seen: Set<i64> = Set.new()
+    xs.filter(x => seen.insert(x))
+}
+
+prop "dedup keeps exactly the distinct values" (xs: List<i64>) {
+    let out = dedup(xs.clone())
+    assert out.all(x => xs.contains(x))
+    assert xs.all(x => out.contains(x))
+    assert out.all(x => out.count(y => y == x) == 1)
+}
+```

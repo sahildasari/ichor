@@ -630,7 +630,7 @@ fn stamp(note: str) -> str uses Clock {
 }
 
 fn main() {
-    println(stamp("started"))       // main has every host capability
+    println(stamp("started"))       // (main has every host capability)
 }
 
 test "stamp uses the installed clock" {
@@ -739,4 +739,4 @@ fn main() {
 
 Exit status is `0` on success, `1` for compile errors, failing tests or an error escaping
 `main`, and `70` for a panic. Every compile error has a code; they are all listed in
-[diagnostics.md](diagnostics.md).
+[diagnostics.md](diagnostics.md). All options are in [cli.md](cli.md).

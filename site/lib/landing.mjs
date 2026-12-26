@@ -40,6 +40,7 @@ export function landing({ captured, data, status, bench, video, site }) {
 <p class="what">A compiled, memory-safe systems language without a garbage collector or lifetime annotations, where a function’s signature says what can go wrong and what it may touch.</p>
 <p class="ver"><b>${esc(captured.version)}</b> An early release. The language can still change. <a href="#status">What works and what does not</a></p>
 </div>
+<p class="go"><a class="main" href="${DOCS}getting-started.html">Get started</a><a href="${DOCS}">Read the docs</a>${site.repo ? `<a href="${esc(site.repo)}">Source</a>` : ''}</p>
 <h1 aria-label="Ichor">${[...'ICHOR'].map((c, i) => `<span aria-hidden="true"><i style="--i:${i}">${c}</i></span>`).join('')}</h1>
 </section>
 `
@@ -57,9 +58,9 @@ ${row('uses Fs, Clock', 'Everything it may reach outside the program.')}
 </section>
 `
 
-  const trailer = `<section class="mustard trailer" id="trailer" aria-label="Trailer">
-<div class="screen"><video controls playsinline preload="none" poster="media/${video.poster}" width="1920" height="1080" aria-label="Ichor trailer"><source src="media/${video.file}" type="video/mp4"><a href="media/${video.file}">Download the trailer</a></video><button type="button" hidden>Play the trailer</button></div>
-<p>The trailer. ${video.length}, with sound, ${video.size}.</p>
+  const trailer = !video ? '' : `<section class="mustard trailer" id="trailer" aria-label="Trailer">
+<div class="screen"><video controls playsinline preload="none"${video.poster ? ` poster="${esc(video.poster)}"` : ''} width="1920" height="1080" aria-label="Ichor trailer"><source src="${esc(video.src)}" type="video/mp4"><a href="${esc(video.src)}">Download the trailer</a></video><button type="button" hidden>Play the trailer</button></div>
+<p>The trailer${video.length ? `. ${video.length}, with sound, ${video.size}` : ', with sound'}.</p>
 </section>
 `
 
@@ -214,15 +215,29 @@ ${DIAL_OPS.map(o => {
 </div>`)
 
   // --- speed ---------------------------------------------------------------------------------
-  const rows = Object.entries(data.benchmarks.results).map(([name, r]) => ({ name, ...r, ratio: r.ichor_ms / r.c_ms }))
-  const max = Math.max(...rows.map(r => r.ratio), 1) * 1.02
-  const speed = section('speed', 'yellow', 'Speed', `<div class="say wide"><p>${speedText(rows)}</p></div>
-<table class="bench">
-<caption>Time relative to C. The line marks C at 1.00. Shorter is faster.</caption>
-<thead><tr><th scope="col">Program</th><th scope="col" class="n">Ichor / C</th><th scope="col" class="n">C, ms</th><th scope="col" class="n">Ichor, ms</th></tr></thead>
+  const B = data.benchmarks
+  const rows = Object.entries(B.results).map(([name, r]) => ({ name, ...r }))
+  const langs = [...B.languages].filter(l => l.times_ichor).sort((a, b) => a.times_ichor - b.times_ichor)
+  // The bars are to scale for the compiled languages; the interpreted ones are given in words.
+  const near = langs.filter(l => l.times_ichor < 5), far = langs.filter(l => l.times_ichor >= 5)
+  const top = Math.max(...near.map(l => l.times_ichor))
+  const secs = ms => ms >= 9995 ? (ms / 1000).toFixed(0) + ' s' : ms >= 999.5 ? (ms / 1000).toFixed(1) + ' s' : ms.toFixed(0) + ' ms'
+  const cells = all => {
+    const best = Math.min(...langs.map(l => all[l.id]))
+    return langs.map(l => `<td class="${[l.id === 'ichor' && 'us', all[l.id] === best && 'best'].filter(Boolean).join(' ')}">${secs(all[l.id])}</td>`).join('')
+  }
+  const speed = section('speed', 'yellow', 'Speed', `<div class="say wide"><p>${speedText(rows, langs)}</p></div>
+<table class="bench langs">
+<caption>Average run time of ${WORDS[rows.length]} programs, with Ichor as 1. Shorter is faster.</caption>
+<thead class="sr"><tr><th scope="col">Language</th><th scope="col">Times as long as Ichor</th></tr></thead>
 <tbody>
-${rows.map(r => `<tr><th scope="row"><span class="name">${esc(r.name)}</span><span class="track" aria-hidden="true" style="--one:${(1 / max).toFixed(4)}"><span class="c" style="--w:${(Math.min(r.ratio, 1) / max).toFixed(4)}"></span>${r.ratio > 1 ? `<span class="over" style="--w:${((r.ratio - 1) / max).toFixed(4)}"></span>` : ''}</span></th><td class="n ratio">${r.ratio.toFixed(2)}</td><td class="n">${r.c_ms.toFixed(1)}</td><td class="n">${r.ichor_ms.toFixed(1)}</td></tr>`).join('\n')}
+${near.map(l => `<tr class="${l.id === 'ichor' ? 'us' : ''}"><th scope="row">${esc(l.name)}</th><td><span class="bar" style="--w:${(l.times_ichor / top).toFixed(4)}"><span>${l.times_ichor.toFixed(2)}</span></span></td></tr>`).join('\n')}
 </tbody></table>
+<p class="far">${far.map(l => `${esc(l.name)} takes ${l.times_ichor.toFixed(0)} times as long`).join(', ')}.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Times by program and language"><table class="ms">
+<caption>The times behind it: the best run of each program. The fastest in each row is marked.</caption>
+<thead><tr><th scope="col">Program</th>${langs.map(l => `<th scope="col">${esc(l.name)}</th>`).join('')}</tr></thead>
+<tbody>${rows.map(r => `<tr><th scope="row">${esc(r.name)}</th>${cells(r.all_ms)}</tr>`).join('')}${B.stations ? `<tr class="apart"><th scope="row">stations, ${(B.stations.rows / 1e6).toFixed(0)} million lines</th>${cells(B.stations.all_ms)}</tr>` : ''}</tbody></table></div>
 <div class="cols">${bench}</div>`)
 
   // --- run, status, origins ------------------------------------------------------------------
@@ -264,11 +279,10 @@ ${site.repo ? `<pre class="sh" tabindex="0"><code><span class="l">git clone ${es
 function barWidth(v) { return (v.replace('-', '').length / 19).toFixed(3) }
 
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
-function speedText(rows) {
-  const word = n => WORDS[n] ?? String(n)
-  const off = r => Math.round(Math.abs(r.ratio - 1) * 100)
-  const near = rows.filter(r => off(r) <= 10), far = rows.filter(r => off(r) > 10)
-  const cap = t => t[0].toUpperCase() + t.slice(1)
-  const head = near.length ? `${cap(word(near.length))} of ${word(rows.length)} programs run within ${Math.max(...near.map(off))} percent of C, with bounds and overflow checks on.` : ''
-  return head + far.map(r => ` <code>${r.name}</code> takes ` + (r.ratio >= 1.5 ? `${r.ratio.toFixed(1)} times as long.` : `${off(r)} percent ${r.ratio > 1 ? 'longer' : 'less time'}.`)).join('')
+function speedText(rows, langs) {
+  const by = Object.fromEntries(langs.map(l => [l.id, l.times_ichor]))
+  const wins = id => rows.filter(r => r.all_ms.ichor < r.all_ms[id]).length
+  const vs = (id, name) => Math.abs(by[id] - 1) < .02 ? `${name} is level with Ichor` : by[id] > 1
+    ? `${name} takes ${Math.round((by[id] - 1) * 100)} percent longer than Ichor` : `${name} takes ${Math.round((1 - by[id]) * 100)} percent less time than Ichor`
+  return `Averaged over ${WORDS[rows.length]} small programs, ${vs('rust', 'Rust')} and ${vs('c', 'C')}. Ichor is faster than Rust on ${WORDS[wins('rust')]} of them and faster than C on ${WORDS[wins('c')]}. Its bounds and overflow checks are on in every run.`
 }

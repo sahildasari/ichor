@@ -5,7 +5,7 @@ other sections define (conversions from §2, built-in traits from §7, host inte
 concurrency types from §11) gathered in one place.
 
 Where the specification gives a full signature, it is shown. Where it gives only a name, only
-the name is shown; the examples use those operations in the obvious way. Version 1.0.1
+the name is shown; the examples use those operations in the obvious way. The compiler
 implements everything listed here except the last section, `std.json`.
 
 Reading the signatures: a plain parameter reads its argument, `own` takes it, and `inout`
@@ -365,6 +365,10 @@ Capabilities provided by the runtime; see [capabilities.md](capabilities.md).
 | `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` | `FakeClock` (sleep advances virtual time at once) |
 | `Env` | `args() -> List<str>`, `get(name: str) -> str?` | `FakeEnv` |
 | `Random` | `next_u64() -> u64` | `SeededRandom` |
+
+`read_line` returns a line without its line end, and `None` at the end of the input. Reading a file
+that is not valid UTF-8 is an `IoError`; in lines, arguments, environment variables and file names,
+bytes that are not valid UTF-8 are replaced by U+FFFD.
 
 ## Concurrency types
 

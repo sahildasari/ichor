@@ -14,10 +14,11 @@ node site/serve.mjs --base /ichor/     # the same below a path, as GitHub Pages 
 | On the site | Source |
 |---|---|
 | documentation | `docs/*.md` and `SPEC.md` |
-| example programs and their output | `examples/`, `examples/expected/`, the table in `README.md` |
+| example programs and their output | `examples/`, `examples/expected/`, the table in `examples/README.md` |
 | benchmark numbers, the shrinking steps | `media/data.json` |
 | status, and the notes under the benchmarks | the marked blocks in `README.md` |
-| video | `media/out/ichor-demo.mp4`, copied by the build |
+| video | `video` in `config.json`: an `https:` address, a file of this repository, or empty for no trailer |
+| search | built from the documentation, `site/src/docs.js` |
 | programs on the landing page | `site/src/samples.mjs` |
 | their output | `site/src/captured.json`, recorded from `bin/ichor` |
 

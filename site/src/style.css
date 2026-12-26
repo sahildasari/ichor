@@ -68,6 +68,11 @@ section { background: var(--ground); color: var(--fg); padding: clamp(56px, 7.5v
 .hero h1 > span { display: inline-block; font-size: calc(100cqw / 2.969); height: .735em; line-height: 1; letter-spacing: -.035em; vertical-align: top; translate: -.031em 0 }
 .hero h1 i { display: block; font-style: normal; margin-top: -.129em }
 
+.go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(24px, 3vw, 44px) }
+.go a { font: 900 clamp(18px, 1.7vw, 26px)/1 Display, sans-serif; letter-spacing: -.02em; text-decoration: none; padding: .65em .85em .7em; border: var(--rule) solid var(--ink) }
+.go .main { background: var(--ink); color: var(--yellow) }
+.go .main:hover { background: var(--yellow); color: var(--ink) }
+
 /* --- the signature --- */
 
 .signature { padding-block: clamp(28px, 4vw, 64px) }
@@ -211,18 +216,25 @@ figcaption { font-weight: 700; border-top: var(--rule) solid var(--ink); padding
 
 table { border-collapse: collapse; text-align: left; width: 100% }
 .n { text-align: right; font-variant-numeric: tabular-nums }
-.bench { margin-bottom: 40px }
-.bench caption { text-align: left; font-weight: 700; padding-bottom: 14px }
-.bench thead th { border-bottom: var(--rule) solid var(--ink); padding-bottom: 8px; vertical-align: bottom; white-space: nowrap }
-.bench thead .n { padding-left: 18px }
-.bench tbody th { width: 72%; padding: 8px 0; font: 400 clamp(14px, 1.2vw, 18px)/1.3 Code, monospace }
-.bench .name { display: inline-block; width: 10em; vertical-align: middle }
-.bench .track { display: inline-flex; width: calc(100% - 10.2em); height: 38px; vertical-align: middle; position: relative }
-.track::after { content: ""; position: absolute; top: -9px; bottom: -9px; left: calc(100% * var(--one)); width: 0; border-left: 3px dashed var(--cream) }
-.track .c { width: calc(100% * var(--w)); background: var(--ink) }
-.track .over { width: calc(100% * var(--w)); background: var(--oxide) }
-.bench td { padding: 8px 0 8px 18px; font: 400 clamp(14px, 1.2vw, 18px)/1.3 Code, monospace }
-.bench .ratio { font: 900 clamp(24px, 3vw, 48px)/1 Display, sans-serif; letter-spacing: -.03em }
+.bench { margin-bottom: 48px; table-layout: fixed }
+.bench caption, .ms caption { text-align: left; font-weight: 700; padding-bottom: 14px }
+.bench tbody th { width: 7.2em; padding: 5px 0; font: 700 clamp(16px, 1.7vw, 26px)/1.2 Display, sans-serif }
+.bench td { padding: 5px 0 5px 10px; border-left: var(--rule) solid var(--ink) }
+.bench .bar { display: block; position: relative; height: clamp(30px, 3.6vw, 52px); width: calc((100% - 6.5em) * var(--w)); background: var(--ink); font: 900 clamp(22px, 2.8vw, 42px)/1 Display, sans-serif; letter-spacing: -.03em }
+.bench .bar span { position: absolute; left: calc(100% + .35em); top: 50%; transform: translateY(-50%); white-space: nowrap }
+.bench .us .bar { background: var(--oxide) }
+.bench .us th { font-weight: 900 }
+.bench { margin-bottom: 14px }
+.far { margin-bottom: 48px; font-weight: 700 }
+.scroll { overflow-x: auto; margin-bottom: 40px }
+.ms { font: 400 clamp(14px, 1.15vw, 17px)/1.3 Code, monospace; white-space: nowrap }
+.ms caption { font: 700 17px/1.4 Display, sans-serif }
+.ms th, .ms td { padding: 8px 0 8px 20px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--ink) }
+.ms th:first-child { padding-left: 0; text-align: left; font-weight: 400 }
+.ms thead th { border-bottom-width: var(--rule); font-weight: 700 }
+.ms .us { font-weight: 700 }
+.ms .best { box-shadow: inset 0 -5px var(--ink) }
+.ms .apart th, .ms .apart td { border-top: var(--rule) solid var(--ink) }
 .cols { columns: 2; column-gap: calc(var(--gap) * 1.5) }
 .cols p, .cols ul { margin-bottom: 1em; break-inside: avoid }
 .cols ul { padding-left: 1.1em; list-style: square }
@@ -252,6 +264,16 @@ nav.side ul { list-style: none; position: sticky; top: 24px; max-height: calc(10
 nav.side li a { display: block; padding: 5px 8px; margin-left: -8px; font-weight: 700; text-decoration: none }
 nav.side [aria-current] { background: var(--ink); color: var(--yellow) }
 nav.side ol { list-style: none; padding: 6px 0 10px }
+nav.side .group { font: 900 20px/1 Display, sans-serif; letter-spacing: -.02em; margin: 22px 0 6px; padding-top: 12px; border-top: var(--rule) solid var(--ink) }
+nav.side .group:first-child { margin-top: 0 }
+.search { position: relative; margin-bottom: 24px }
+.search label { display: block; font-weight: 700; margin-bottom: 6px }
+.search input { width: 100%; font: 500 17px/1.3 Text, sans-serif; padding: 9px 10px; border: var(--rule) solid var(--ink); border-radius: 0; background: var(--cream); color: var(--ink); appearance: none }
+nav.side #hits { position: absolute; z-index: 3; top: 100%; left: 0; width: min(440px, calc(100vw - 2 * var(--edge))); max-height: 70vh; overflow-y: auto; background: var(--ink); color: var(--yellow); padding: 6px; display: block }
+nav.side #hits[hidden] { display: none }
+nav.side #hits a { margin: 0; padding: 8px 10px; font-weight: 700; font-size: 17px }
+nav.side #hits a:hover, nav.side #hits a:focus-visible { background: var(--yellow); color: var(--ink); outline: 0 }
+#hits small, #hits span { display: block; font-weight: 500; font-size: 14px; line-height: 1.35 }
 nav.side ol a { font-weight: 500; font-size: 15px; line-height: 1.35; padding: 4px 8px }
 article { background: var(--cream); --ground: var(--cream); padding-bottom: 72px; min-width: 0 }
 article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edge) clamp(20px, 2.4vw, 36px); font-size: clamp(36px, 6.6vw, 104px); letter-spacing: -.03em; line-height: 1; overflow-wrap: break-word }
@@ -292,11 +314,10 @@ article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edg
   nav.side { padding: 16px var(--edge) }
   nav.side ul { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 0 18px }
   nav.side ol { display: none }
+  nav.side .group { flex-basis: 100% }
 }
 @media (max-width: 640px) {
   .bar nav { font-size: 15px; gap: 0 12px }
-  .bench thead th { font-size: 14px }
-  .bench thead .n { padding-left: 8px }
   .part { grid-template-columns: 1fr; padding: .7em 0 }
   .part dt { white-space: normal }
   .with-plug { grid-template-columns: minmax(0, 1fr) }
@@ -311,11 +332,6 @@ article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edg
   .results > div, .results > div:first-child { border-left: 0; padding: 12px 0; border-top: 1px solid var(--ink) }
   .results > div:first-child { border-top: 0 }
   .results output { --size: 88px }
-  .bench tbody th { width: auto }
-  .bench .name, .bench .track { display: flex; width: 100% }
-  .bench .track { height: 24px; margin-top: 4px }
-  .bench td { vertical-align: bottom; padding-left: 12px }
-  .bench .ratio { font-size: 24px }
   .tools dl { grid-template-columns: 1fr; gap: 0 }
   .tools dd { margin-bottom: 10px }
 }

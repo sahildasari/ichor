@@ -15,7 +15,7 @@ export function shell({ title, description, root, page, site, body, script }) {
   const nav = [
     ['language', 'Language', root + '#ownership'],
     ['speed', 'Speed', root + '#speed'],
-    ['run', 'Run it', root + '#run'],
+    ['start', 'Get started', root + 'docs/getting-started.html'],
     ['examples', 'Examples', root + 'examples/'],
     ['docs', 'Docs', root + 'docs/'],
     ...(site.repo ? [['source', 'Source', site.repo]] : []),
@@ -48,7 +48,7 @@ ${body}
 <p>Inspired by <a href="${site.blood}">Blood</a>.</p>
 <p>Set in Inter and JetBrains Mono, under the <a href="${root}assets/OFL.txt">SIL Open Font License</a>.</p>
 </footer>
-${script ? `<script src="${root}assets/site.js" defer></script>\n` : ''}</body>
+${(script === true ? ['site.js'] : script || []).map(f => `<script src="${root}assets/${f}" defer></script>\n`).join('')}</body>
 </html>
 `
 }

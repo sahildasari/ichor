@@ -1,329 +1,145 @@
 # Ichor
 
-A compiled, memory-safe systems language without a garbage collector or lifetime annotations,
-where a function's signature says what can go wrong and what it may touch.
-
-**Inspired by Blood.** Ichor was inspired by the
-[Blood language](https://github.com/anomalyco/blood). See [Origins](#origins).
-
-[![Ichor demo video](media/out/ichor-demo-preview.webp)](media/out/ichor-demo.mp4)
-
-Source files end in `.ic`. The compiler translates them to C11 and uses the system C compiler
-to build a native executable. The language is defined in [SPEC.md](SPEC.md);
-[Status](#status) says how much of it the compiler accepts.
-
-## Features
-
-- **Ownership without lifetimes.** A parameter reads, modifies (`inout`) or takes (`own`) its
-  argument. References are never stored in fields or returned, so none can dangle.
-- **Error sets.** `-> T ! A | B` lists the ways a function can fail. Callers must deal with
-  them.
-- **Capabilities.** A function that reaches outside says so with `uses`. The caller decides
-  what it reaches, and a test can substitute its own implementation with `with`.
-- **Checked arithmetic.** Integer overflow panics. Lossy conversions are written out.
-- **Tests in the language.** `test` blocks, and `prop` blocks for property tests with
-  shrinking.
-- **Structured concurrency.** A task cannot outlive the block that started it.
-
-## Get started
-
-You need Node 26 or newer and gcc (tested with gcc 13). There is nothing to install: the
-compiler has no runtime dependencies and runs from a checkout.
-
-Save this as `hello.ic`:
+Ichor is a statically typed, compiled systems language. It is memory-safe without a garbage
+collector or lifetime annotations, and function signatures declare both the errors a function
+can return and the external services it can use. The compiler emits C11 and builds native
+executables with gcc.
 
 ```ichor
-fn main() {
-    println("Hello from Ichor")
+struct Rejected { line: i64 }
+
+fn total(path: str) -> i64 ! IoError | Rejected uses Fs {
+    var sum = 0
+    for (i, line) in Fs.read(path)?.lines().enumerate() {
+        sum += i64.parse(line) else raise Rejected { line: i64.sat(i) + 1 }
+    }
+    sum
+}
+
+test "a malformed line is reported by number" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        Fs.write("in.txt", "4\nx")?
+        let bad = total("in.txt") catch {
+            Rejected { line } => line,
+            IoError { reason, .. } => panic(reason),
+        }
+        assert bad == 2
+    }
 }
 ```
 
-Then, from the root of the checkout:
+## Language
+
+- **Ownership.** Parameters read, modify (`inout`) or consume (`own`) their arguments.
+  References are second-class: they cannot be stored or returned, so no lifetimes are needed.
+- **Error sets.** `-> T ! A | B` lists every error type. `catch` is checked for exhaustiveness.
+- **Capabilities.** I/O, time and randomness are interfaces named in a `uses` clause and
+  supplied by the caller. Tests substitute them with `with`.
+- **Checked arithmetic.** Integer overflow and out-of-range indexing panic in all builds.
+- **Structured concurrency.** `group`, `gather` and `first` join their tasks before returning.
+- **Testing.** `test` and `prop` blocks are built in; failing properties are shrunk.
+
+## Usage
+
+Requires Node 26+ and gcc (tested with gcc 13 on x86-64 Linux). The compiler has no runtime
+dependencies.
 
 ```sh
-bin/ichor run hello.ic
+bin/ichor run examples/hello.ic
 ```
 
-To call it as `ichor` from anywhere, add the checkout's `bin/` directory to your `PATH`.
-
-## Examples
-
-### Ownership
-
-```ichor
-struct Account { owner: str, cents: i64 }
-
-fn describe(a: Account) -> str { "{a.owner} holds {a.cents} cents" }   // read
-fn deposit(inout a: Account, cents: i64) { a.cents += cents }          // modify
-fn close(own a: Account) -> i64 { a.cents }                            // take
-
-fn main() {
-    var acct = Account { owner: "mira", cents: 500 }
-    deposit(&acct, 250)              // `&` marks an argument that may be modified
-    println(describe(acct))          // nothing is copied, `acct` stays usable
-    let paid = close(acct)           // `acct` is moved into `close`
-    println("paid out {paid}")
-    // println(describe(acct))       // error[E0401]: use of moved value `acct`
-}
-```
-
-### Error sets
-
-```ichor
-enum ConfigError { Missing(str), NotANumber(str) }
-struct OutOfRange { value: i64 }
-
-fn lookup(cfg: Map<str, str>, key: str) -> i64 ! ConfigError {
-    let text = cfg.get(key) else raise Missing(key.clone())
-    i64.parse(text) else raise NotANumber(text.clone())
-}
-
-fn port(cfg: Map<str, str>) -> i64 ! ConfigError | OutOfRange {
-    let p = lookup(cfg, "port")?
-    if p < 1 || p > 65535 { raise OutOfRange { value: p } }
-    p
-}
-
-fn main() {
-    var cfg: Map<str, str> = Map.new()
-    cfg["port"] = "80a"
-    let p = port(cfg) catch {
-        Missing(_) => 8080,
-        NotANumber(_) => 8080,
-        e: OutOfRange => e.value.clamp(1, 65535),
-    }
-    println("listening on {p}")
-}
-```
-
-`?` passes a failure up, `else` supplies a fallback, and `catch` must cover the whole set.
-
-### Capabilities
-
-```ichor
-interface Mailer {
-    fn deliver(to: str) ! Bounced
-}
-
-struct Bounced { to: str }
-
-fn welcome(users: List<str>) -> u64 uses Mailer {
-    var sent: u64 = 0
-    for u in users {
-        Mailer.deliver(u) else { continue }
-        sent += 1
-    }
-    sent
-}
-
-struct Outbox { sent: List<str>, blocked: str }
-
-impl Mailer for Outbox {
-    fn deliver(inout self, to: str) ! Bounced {
-        if to == self.blocked { raise Bounced { to: to.clone() } }
-        self.sent.push(to.clone())
-    }
-}
-
-test "welcome skips an address that bounces" {
-    var outbox = Outbox { sent: List.new(), blocked: "ghost@example.test" }
-    with Mailer = &outbox {
-        assert welcome(["ann@example.test", "ghost@example.test"]) == 1
-    }
-    assert outbox.sent == ["ann@example.test"]
-}
-```
-
-Run it with `bin/ichor test`. The console, files, clock, environment and randomness are
-reached the same way.
-
-### Property tests
-
-```ichor
-fn dedup(xs: List<i64>) -> List<i64> {
-    var out: List<i64> = List.new()
-    for x in xs {
-        if !out.contains(x) { out.push(x) }
-    }
-    out
-}
-
-prop "dedup keeps every distinct value" (xs: List<i64>) {
-    let kept = dedup(xs)
-    for x in xs { assert kept.contains(x) }
-}
-```
-
-`ichor test` generates the arguments. When a property fails, it shrinks the input and prints
-the seed that replays it.
-
-### Concurrency
-
-```ichor
-fn sum(lo: u64, hi: u64) -> u64 {
-    var n: u64 = 0
-    for k in lo..hi { n += k }
-    n
-}
-
-fn main() {
-    let (low, high) = gather { sum(0, 500), sum(500, 1000) }
-    println("{low + high}")
-}
-```
-
-`gather` runs both calls as tasks and continues when both have finished.
-
-### Larger programs
-
-[`examples/`](examples/) holds longer programs, with their expected output in
-`examples/expected/`.
-
-| Program | Subject |
+| Command | Description |
 |---|---|
-| [hello.ic](examples/hello.ic) | first program |
-| [word_freq.ic](examples/word_freq.ic) | maps, strings, a file system capability |
-| [ledger.ic](examples/ledger.ic) | parameter modes and ownership |
-| [json.ic](examples/json.ic) | a parser with error sets |
-| [config.ic](examples/config.ic) | layered configuration with two capabilities |
-| [rate_limiter.ic](examples/rate_limiter.ic) | a clock that tests control |
-| [inventory.ic](examples/inventory.ic) | traits and generics |
-| [priority_queue.ic](examples/priority_queue.ic) | a generic heap with property tests |
-| [stack_vm.ic](examples/stack_vm.ic) | an assembler and interpreter |
-| [adventure.ic](examples/adventure.ic) | enums and pattern matching |
-| [parallel_wc.ic](examples/parallel_wc.ic) | tasks and channels |
-| [matrix/](examples/matrix/) | a program split into modules |
-
-## Status
-
-<!-- STATUS:BEGIN -->
-The current version is 1.0.1. The language is new and has not been used in production.
-There is no package manager or language server.
-
-What works, and is covered by the test suite (1594 tests, all passing):
-
-- the core language: structs, enums, patterns, generics, modules, `List`, `Map`, `Set` and `str`;
-- move and borrow checking, and destruction of values on every way out of a scope;
-- traits, closures, function values and iterators;
-- error sets and capabilities, with a test double for each host service;
-- `test` and `prop` blocks, with shrinking;
-- tasks (`group`, `spawn`, `gather`, `first`), channels, mutexes and atomics.
-
-The tests that execute programs also pass under AddressSanitizer and
-UndefinedBehaviorSanitizer (`node tests/run.mjs --asan`), and the concurrency tests pass under
-ThreadSanitizer (`--tsan`).
-
-What the compiler does not accept yet: generic traits, supertraits, generic type aliases,
-interfaces implemented for generic or built-in types, and `for x in &xs` over anything but a
-list. Methods cannot be passed as function values; wrap them in a closure. All of these are
-compile errors, most of them `E0999`.
-
-The programs in [`examples/`](examples/) print their expected output, and their own tests pass.
-<!-- STATUS:END -->
+| `ichor run FILE [-- ARGS]` | compile and run |
+| `ichor build FILE [-o OUT] [--release]` | build an executable |
+| `ichor check FILE` | type and ownership checks |
+| `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` blocks |
+| `ichor emit-c FILE` | print the generated C |
 
 ## Benchmarks
 
 <!-- BENCH:BEGIN -->
-Six small programs, each written once in Ichor and once in C, in [`bench/`](bench/). Both
-versions of a program must print the same result before they are timed.
+Time in milliseconds, best of up to 12 runs, lower is better. The last line is the geometric mean.
 
-| Program | C (ms) | Ichor (ms) | Ichor / C |
-|---|---:|---:|---:|
-| binary_trees | 178.1 | 182.1 | 1.02 |
-| fannkuch | 132.5 | 136.4 | 1.03 |
-| nbody | 196.8 | 210.1 | 1.07 |
-| sieve | 288.8 | 286.3 | 0.99 |
-| spectral_norm | 143.8 | 142.6 | 0.99 |
-| word_count | 166.7 | 197.2 | 1.18 |
+| Program | Ichor | C | Rust | C++ | Zig | Go | Python | Perl |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| binary_trees | 108 | 194 | 209 | 223 | 247 | 276 | 1,273 | 4,927 |
+| fannkuch | 160 | 150 | 167 | 154 | 194 | 183 | 6,014 | 15,629 |
+| nbody | 217 | 204 | 198 | 224 | 153 | 260 | 17,407 | 34,728 |
+| sieve | 272 | 288 | 273 | 286 | 323 | 289 | 11,009 | 37,272 |
+| spectral_norm | 145 | 145 | 154 | 146 | 156 | 156 | 23,370 | 37,271 |
+| word_count | 146 | 153 | 262 | 206 | 122 | 182 | 1,877 | 2,897 |
+| sorting | 170 | 423 | 167 | 293 | 334 | 532 | 1,266 | 2,146 |
+| text | 134 | 94 | 140 | 65 | 80 | 184 | 966 | 682 |
+| int_map | 278 | 116 | 238 | 350 | 207 | 327 | 2,630 | 4,915 |
+| matmul | 161 | 162 | 149 | 162 | 264 | 233 | 21,003 | 27,104 |
+| **mean, Ichor = 1** | **1.00** | **1.02** | **1.11** | **1.12** | **1.12** | **1.43** | **27** | **50** |
 
-Lower is better. Five of the six are within 7 percent of C, and word_count takes 18 percent
-longer. A difference of a percent or two, in either direction, is within the noise: read sieve
-and spectral_norm as level with C, not as faster.
+Array bounds and integer overflow are checked in every Ichor build. Zig is built with `ReleaseFast`,
+which removes its checks; Rust keeps bounds checks and wraps on overflow; C and C++ check neither.
 
-Array bounds and integer overflow are checked in every build, release included. Where gcc can
-prove a check redundant it removes it. That is why spectral_norm does so well: its size is a
-constant in the source. A variant that reads the size at run time took about 1.26 times as long
-as C.
+The largest differences come from libraries. Ichor and Rust hash maps with SipHash, which resists
+crafted input, while Zig uses a faster hash and the C programs a table written for the task.
+binary_trees mostly measures the allocator.
 
-word_count is mostly hash map work, and the two versions do not use the same map. Ichor's
-built-in `Map` hashes with SipHash and a random key, which protects against crafted input, and
-keeps insertion order. The C program has a hand-written table with FNV-1a, a cheaper hash
-without that protection.
+Reading 100 million lines from standard input and grouping them by station, one thread, a line at a
+time: Zig 3.4 s, C 4.3 s, Go 4.6 s, Rust 5.8 s, C++ 6.6 s, Ichor 6.9 s, Python 50.2 s, Perl 52.8 s.
 
-Measured on 2026-12-25 with version 1.0.1 on an Intel Core i7-1165G7 with gcc 13.3.0. Times are
-wall clock, start-up included, best of twelve runs. Both sides were compiled with `-O3`; the
-Ichor build also uses link-time optimisation. To run them on your machine:
-
-```sh
-node bench/run.mjs --runs 12
-```
+Measured on 2026-12-26 on an Intel Core i7-1165G7 under Ubuntu 24.04. The programs are in
+[`bench/`](bench/) and [`bench/langs/`](bench/langs/); all versions must print the same result
+before they are timed. To run them on your machine: `node bench/langs.mjs`.
 <!-- BENCH:END -->
 
-## Tools
+## Status
 
-| Command | What it does |
-|---|---|
-| `ichor run FILE [-- ARGS]` | compile and run a program |
-| `ichor build FILE [-o OUT] [--release]` | produce an executable |
-| `ichor check FILE` | type and ownership checks only |
-| `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` items |
-| `ichor emit-c FILE` | print the generated C |
+<!-- STATUS:BEGIN -->
+Version 1.1.0. The language is new and has not been used in production.
 
-Compile errors carry a code. [docs/diagnostics.md](docs/diagnostics.md) lists each with an
-example and a fix. Syntax highlighting for VS Code and Vim is in [`editors/`](editors/).
+The test suite has 1611 tests, all passing. Tests that execute programs also pass under
+AddressSanitizer and UndefinedBehaviorSanitizer, and the concurrency tests under ThreadSanitizer.
 
-To work on the compiler:
-
-```sh
-npm install                 # TypeScript, used only for type-checking
-npx tsc --noEmit
-node tests/run.mjs          # an optional argument filters by path
-```
+Not supported: generic traits, supertraits, generic type aliases, interface implementations for
+generic or built-in types, and methods as function values. There is no package manager or
+language server. A channel that contains itself is never freed.
+<!-- STATUS:END -->
 
 ## Documentation
 
-- [Tour](docs/tour.md)
-- [Ownership](docs/ownership.md), including its trade-offs
-- [Errors](docs/errors.md)
-- [Capabilities](docs/capabilities.md)
-- [Testing](docs/testing.md)
-- [Concurrency](docs/concurrency.md)
-- [Standard library](docs/stdlib.md)
-- [Diagnostics](docs/diagnostics.md)
-- [Specification](SPEC.md), which wins where it and the other pages disagree
+[Getting started](docs/getting-started.md) ·
+[Tour](docs/tour.md) ·
+[Recipes](docs/recipes.md) ·
+[Ownership](docs/ownership.md) ·
+[Errors](docs/errors.md) ·
+[Capabilities](docs/capabilities.md) ·
+[Testing](docs/testing.md) ·
+[Concurrency](docs/concurrency.md) ·
+[Performance](docs/performance.md) ·
+[Standard library](docs/stdlib.md) ·
+[Command line](docs/cli.md) ·
+[Diagnostics](docs/diagnostics.md) ·
+[Specification](SPEC.md) ·
+[Examples](examples/) ·
+[Editor support](editors/)
 
-## Repository
+## Development
 
-| Path | Contents |
-|---|---|
-| [`bin/`](bin/) | the `ichor` launcher |
-| [`src/`](src/) | the compiler, in TypeScript |
-| [`runtime/`](runtime/) | the C runtime linked into every program |
-| [`std/`](std/) | the standard library, in Ichor |
-| [`tests/`](tests/) | the test suite |
-| [`examples/`](examples/) | example programs |
-| [`bench/`](bench/) | benchmark programs |
-| [`docs/`](docs/) | documentation |
-| [`editors/`](editors/) | editor support |
-| [`media/`](media/) | the demo video and the scripts that render it |
+```sh
+npm install              # TypeScript, for type-checking only
+npx tsc --noEmit
+node tests/run.mjs       # optional argument filters by path; --asan, --tsan
+node tests/docs.mjs      # compiles and runs the code in the documentation
+```
+
+The compiler is in `src/`, the C runtime in `runtime/` and the standard library in `std/`.
 
 ## Origins
 
-Ichor began as a response to the Blood language
-([github.com/anomalyco/blood](https://github.com/anomalyco/blood)). Blood's testable services
-and built-in property tests were the spark. The goal of Ichor is to offer those same strengths
-on a memory model that is sound by construction.
-
-Ichor also draws on:
-
-- Koka and Effekt, for capability passing
-- Hylo, for mutable value semantics
-- Zig, for error sets and test blocks
-- Trio, for structured concurrency
-
-Ichor is original work. It shares no code, text or examples with Blood or with the other
-languages named here.
+Inspired by [Blood](https://github.com/anomalyco/blood), whose testable services and built-in
+property tests prompted the project. Capability passing follows Koka and Effekt, value semantics
+Hylo, error sets Zig, and structured concurrency Trio. The implementation shares no code with
+any of them.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)
