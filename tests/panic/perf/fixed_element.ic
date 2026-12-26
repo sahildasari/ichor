@@ -1,0 +1,11 @@
+//! panic: index out of range: the index is 3
+// The element does not exist: the loop panics where it first reads it, after the earlier effects.
+fn main() {
+    var xs = [1, 2, 3]
+    let i: u64 = 3
+    for j in 0..xs.len() {
+        xs[j] += 1
+        if j == 1 { xs[j] += xs[i] }
+    }
+    println(xs)
+}

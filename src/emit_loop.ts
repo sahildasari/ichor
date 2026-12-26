@@ -9,6 +9,9 @@
 // loop), then from there to `hi` as written. If every index is in range the second loop does not
 // run; otherwise it panics at the same iteration, after the same effects, as the plain loop.
 //
+// An element whose index does not change during the loop (`b[i]` in a loop over `j`) is looked up
+// once before it. If it is out of range, the whole loop is left to the checked copy.
+//
 // The same goes for counters. `n += 1` and `sum += u64(byte)` add at most a known amount per
 // iteration: when the variable is far enough from its limit for all iterations of the unchecked
 // copy, that copy adds without a test; when it is not, the checked copy runs the whole loop.
@@ -27,6 +30,8 @@ type ForRangeT = Extract<TExpr, { kind: "ForRange" }>;
 export interface FastLoop {
   local: LocalVar;
   base: Map<string, string>;
+  /** pointers to the elements that stay the same during the loop, by the key of the place */
+  fixed: Map<string, string>;
   /** variables whose `+=` cannot overflow in this copy */
   counters: ReadonlySet<LocalVar>;
 }
@@ -266,10 +271,21 @@ export function planFastLoop(f: FnGen, e: ForRangeT, start: string, end: string)
     if (x.kind === "Assign" && x.target.kind === "Local") varies.add(x.target.local);
   });
   const found = new Map<string, TExpr>();
+  const elements = new Map<string, TExpr>();
+  const part = new Set<TExpr>(); // looked up as part of a longer place
   walk(e.body, (x) => {
     if (x.kind === "Let" || x.kind === "Assign" || x.kind === "Expr" || x.kind === "Defer" || x.kind === "Assert") return;
     const a = accessOf(x, e.local, varies);
-    if (a !== null && !found.has(a.key)) found.set(a.key, a.obj);
+    if (a !== null) {
+      part.add(a.obj);
+      if (!found.has(a.key)) found.set(a.key, a.obj);
+    } else if (x.kind === "Index" && !part.has(x)) {
+      const key = placeKey(x, varies);
+      if (key !== null) {
+        part.add(x.obj);
+        if (!elements.has(key)) elements.set(key, x);
+      }
+    }
   });
   if (found.size === 0) return null;
   const bound = f.fresh("fast");
@@ -286,13 +302,19 @@ export function planFastLoop(f: FnGen, e: ForRangeT, start: string, end: string)
   }
   f.line(`uint64_t ${bound} = ${end};`);
   for (const len of lens) f.line(`if ((${len}) < ${bound}) ${bound} = ${len};`);
+  const fixed = new Map<string, string>();
+  for (const [key, place] of elements) {
+    const p = address(f, place);
+    f.line(`if (!${p}) ${bound} = ${start};`);
+    fixed.set(key, p);
+  }
   const counters = countersOf(e.body);
   for (const [l, most] of counters) {
     const t = prune(l.type);
     const max = t.k === "int" && t.signed ? "(uint64_t)INT64_MAX" : "UINT64_MAX";
     f.line(`if (${bound} > ${start} && ${bound} - ${start} > (${max} - (uint64_t)${f.local(l)}) / UINT64_C(${most})) ${bound} = ${start};`);
   }
-  return { fast: { local: e.local, base, counters: new Set(counters.keys()) }, bound };
+  return { fast: { local: e.local, base, fixed, counters: new Set(counters.keys()) }, bound };
 }
 
 /** The unchecked C lvalue of an access in the fast copy of a loop, or null. */
@@ -300,6 +322,9 @@ export function fastAccess(f: FnGen, e: TExpr): string | null {
   if (f.fast === null) return null;
   const a = accessOf(e, f.fast.local, NOTHING);
   const b = a && f.fast.base.get(a.key);
-  return b ? `${b}[${f.local(f.fast.local)}]` : null;
+  if (b) return `${b}[${f.local(f.fast.local)}]`;
+  const key = e.kind === "Index" && f.fast.fixed.size > 0 ? placeKey(e, NOTHING) : null;
+  const p = key && f.fast.fixed.get(key);
+  return p ? `(*${p})` : null;
 }
 const NOTHING: ReadonlySet<LocalVar> = new Set();
