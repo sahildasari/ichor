@@ -257,6 +257,12 @@ When you need to assert on something the library double does not record,
 write your own as in [A handler with state](#a-handler-with-state-the-test-double): a
 handler is an ordinary struct with an `impl`.
 
+## See what a program can reach
+
+Because every access is declared, the compiler can list them all: `ichor audit main.ic` names each
+file, clock, environment and randomness access that `main` can get to, and `--allow` turns that
+into a check. See [auditing a program](cli.md#auditing-a-program).
+
 ## Errors you will meet
 
 | Code | Meaning |

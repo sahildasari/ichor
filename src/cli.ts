@@ -4,6 +4,7 @@
 //   ichor build FILE [-o OUT] [--release]
 //   ichor check FILE                type-check only
 //   ichor test [FILE|DIR] [-k TEXT] [--seed N] [--cases N]
+//   ichor audit FILE [--allow LIST] what the program can reach outside itself
 //   ichor emit-c FILE [--test]      print the generated C
 //   ichor parse FILE                print the syntax tree as JSON
 //   ichor --version
@@ -19,6 +20,7 @@ import { constants as osConstants, machine } from "node:os";
 import { InternalError, fileProblem, renderDiagnostic } from "./diag.ts";
 import type { Diagnostics } from "./diag.ts";
 import { astToJson } from "./ast.ts";
+import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, parseFile, version } from "./driver.ts";
 
 const USAGE = `ichor ${version()} - the Ichor compiler
@@ -29,6 +31,8 @@ usage:
   ichor check FILE                         check a program without building it
   ichor test [FILE|DIR] [-k TEXT]          run the tests of a file or directory
         [--cases N] [--seed N]             property tests: cases to try, random seed
+  ichor audit FILE                         list what a program can reach: files, time, ...
+        [--allow Console,Fs.read,...]      and fail if it can reach anything else
   ichor emit-c FILE [--test]               print the generated C
   ichor parse FILE                         print the syntax tree as JSON
   ichor --version
@@ -76,10 +80,11 @@ interface Args {
   testMode: boolean;
   seed: string | null;
   cases: string | null;
+  allow: string[] | null;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null };
+  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null };
   for (let i = 0; i < argv.length; i++) {
     const s = argv[i]!;
     const value = (): string => {
@@ -93,6 +98,7 @@ function parseArgs(argv: string[]): Args {
     } else if (s === "-o") a.out = value();
     else if (s === "--release") a.release = true;
     else if (s === "-k") a.filter = value();
+    else if (s === "--allow") a.allow = allowList(value());
     else if (s === "--test") a.testMode = true;
     else if (s === "--seed") a.seed = count(s, value(), 0n, (1n << 64n) - 1n);
     else if (s === "--cases") a.cases = count(s, value(), 1n, 1_000_000_000n);
@@ -100,6 +106,42 @@ function parseArgs(argv: string[]): Args {
     else a.positional.push(s);
   }
   return a;
+}
+
+/** The value of `--allow`: `Console,Fs.read`; an empty list allows nothing. */
+function allowList(text: string): string[] {
+  const names = text.split(",").map((n) => n.trim()).filter((n) => n !== "");
+  for (const n of names) {
+    const [iface, method, more] = n.split(".");
+    const methods = HOST_METHODS[iface!];
+    if (!methods || more !== undefined || (method !== undefined && !methods.includes(method))) {
+      throw new UsageError(`\`--allow\` does not know \`${n}\`; use ${Object.keys(HOST_METHODS).join(", ")} or a method such as \`Fs.read\``);
+    }
+  }
+  return names;
+}
+const HOST_METHODS: Record<string, string[]> = {
+  Clock: ["now_ms", "sleep"],
+  Console: ["print", "println", "eprintln", "read_line"],
+  Env: ["args", "get", "exit"],
+  Fs: ["read", "write", "append", "exists", "remove", "list"],
+  Random: ["next_u64"],
+};
+
+function cmdAudit(a: Args): number {
+  const fe = checkFile(oneFile(a, "audit"), "run");
+  report(fe.diags);
+  if (fe.diags.hasErrors() || fe.program === null) return 1;
+  const audit = auditProgram(fe.program);
+  if (a.allow === null) {
+    out(renderAudit(audit));
+    return 0;
+  }
+  const extra = notAllowed(audit, a.allow);
+  if (extra.length === 0) return 0;
+  err(renderAudit({ accesses: extra, unused: [] }));
+  err(`error: the program can reach ${extra.length} thing${extra.length === 1 ? "" : "s"} that \`--allow\` does not cover\n`);
+  return 1;
 }
 
 /** The value of `--seed` / `--cases`: a decimal integer in range. */
@@ -223,6 +265,8 @@ function main(argv: string[]): number {
       report(fe.diags);
       return fe.diags.hasErrors() ? 1 : 0;
     }
+    case "audit":
+      return cmdAudit(a);
     case "emit-c": {
       const fe = checkFile(oneFile(a, cmd), a.testMode ? "test" : "run");
       report(fe.diags);

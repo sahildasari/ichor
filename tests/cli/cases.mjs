@@ -58,6 +58,66 @@ export default [
   { name: "status_error", files: { "a.ic": ENDINGS }, args: ["run", "a.ic", "--", "error"], status: 1, stdout: "deferred\n", stderr: "error: Oops { code: 3 }\n" },
   { name: "status_panic", files: { "a.ic": ENDINGS }, args: ["run", "a.ic", "--", "panic"], status: 70, stdout: "", stderr: /^panic: boom\n {2}at a\.ic:7\n$/ },
   { name: "status_ok", files: { "a.ic": ENDINGS }, args: ["run", "a.ic", "--", "ok"], status: 0, stdout: "deferred\n" },
+  {
+    name: "audit_follows_handlers", args: ["audit", "a.ic"], status: 0, stderr: "",
+    // a wrapper around the host's files is an access, an in-memory file system is not; traits,
+    // closures, named functions, tasks, recursion and `exit` are followed, unreachable code is not
+    files: { "a.ic": `struct Logged { n: u64 }
+impl Fs for Logged {
+    fn read(self, path: str) -> str ! IoError uses Fs { Fs.read(path)? }
+    fn write(self, path: str, data: str) ! IoError {}
+    fn append(self, path: str, data: str) ! IoError {}
+    fn exists(self, path: str) -> bool { false }
+    fn remove(self, path: str) ! IoError {}
+    fn list(self, path: str) -> List<str> ! IoError { [] }
+}
+trait Source { fn load(self) -> u64 uses Random }
+struct Dice {}
+impl Source for Dice { fn load(self) -> u64 uses Random { Random.next_u64() } }
+fn draw<S: Source>(s: S) -> u64 uses Random { s.load() }
+fn deep(n: u64) -> str ! IoError uses Fs {
+    if n == 0 { Fs.read("deep.txt")? } else { with Fs = Logged { n: n } { deep(n - 1)? } }
+}
+fn now() -> u64 uses Clock { Clock.now_ms() }
+fn call(f: fn() -> u64) -> u64 { f() }
+fn never() uses Fs { Fs.exists("never.txt") }
+fn stop() uses Env { exit(3) }
+fn main() ! IoError {
+    let fs = MemFs.new()
+    with Fs = fs { let _ = Fs.exists("memory.txt") }
+    let _ = draw(Dice {})
+    let _ = call(() => Clock.now_ms())
+    let _ = call(now)
+    let (_, _) = gather { deep(2), Fs.exists("task.txt") }?
+    stop()
+}
+` },
+    stdout: `Clock
+  now_ms  a.ic:17  main > now
+  now_ms  a.ic:25  main
+
+Env
+  exit  a.ic:20  main > stop
+
+Fs
+  exists "task.txt"  a.ic:27  main
+  read (computed)    a.ic:3   main > deep > deep > Logged.read
+  read "deep.txt"    a.ic:15  main > deep
+
+Random
+  next_u64  a.ic:12  main > draw > Dice.load
+
+Not used: Console
+`,
+  },
+  { name: "audit_nothing", args: ["audit", "a.ic"], files: { "a.ic": "fn main() { let _ = 1 + 1 }\n" }, status: 0, stdout: "This program reaches nothing outside itself.\n" },
+  { name: "audit_allowed", args: ["audit", "a.ic", "--allow", "Console,Fs.read"], files: { "a.ic": 'fn main() { println(Fs.read("x") else "") }\n' }, status: 0, stdout: "", stderr: "" },
+  {
+    name: "audit_not_allowed", args: ["audit", "a.ic", "--allow", "Console,Fs.read"], status: 1, stdout: "",
+    files: { "a.ic": 'fn main() ! IoError {\n    Fs.write("x", "y")?\n    println(Fs.read("x")?)\n}\n' },
+    stderr: 'Fs\n  write "x"  a.ic:2  main\nerror: the program can reach 1 thing that `--allow` does not cover\n',
+  },
+  { name: "audit_unknown_name", args: ["audit", "a.ic", "--allow", "Fs.open"], files: { "a.ic": HELLO }, status: 2, stderr: /does not know `Fs\.open`/ },
   { name: "check_ok", files: { "a.ic": HELLO }, args: ["check", "a.ic"], status: 0, stdout: "", stderr: "" },
   { name: "check_error", files: { "a.ic": "fn main() { x }\n" }, args: ["check", "a.ic"], status: 1, stderr: /^error\[E0201\].*\n {1,}--> a\.ic:1:13\n/ },
   { name: "build_and_name", files: { "a.ic": HELLO }, args: ["build", "a.ic", "-o", "prog"], status: 0, creates: "prog" },

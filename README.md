@@ -35,7 +35,8 @@ test "a malformed line is reported by number" {
   References are second-class: they cannot be stored or returned, so no lifetimes are needed.
 - **Error sets.** `-> T ! A | B` lists every error type. `catch` is checked for exhaustiveness.
 - **Capabilities.** I/O, time and randomness are interfaces named in a `uses` clause and
-  supplied by the caller. Tests substitute them with `with`.
+  supplied by the caller. Tests substitute them with `with`, and `ichor audit` lists everything a
+  program can reach.
 - **Checked arithmetic.** Integer overflow and out-of-range indexing panic in all builds.
 - **Structured concurrency.** `group`, `gather` and `first` join their tasks before returning.
 - **Testing.** `test` and `prop` blocks are built in; failing properties are shrunk.
@@ -55,6 +56,7 @@ bin/ichor run examples/hello.ic
 | `ichor build FILE [-o OUT] [--release]` | build an executable |
 | `ichor check FILE` | type and ownership checks |
 | `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` blocks |
+| `ichor audit FILE [--allow LIST]` | list the files, clock, environment and randomness a program can reach |
 | `ichor emit-c FILE` | print the generated C |
 
 ## Benchmarks
@@ -96,7 +98,7 @@ before they are timed. To run them on your machine: `node bench/langs.mjs`.
 <!-- STATUS:BEGIN -->
 Version 1.1.0. The language is new and has not been used in production.
 
-The test suite has 1611 tests, all passing. Tests that execute programs also pass under
+The test suite has 1616 tests, all passing. Tests that execute programs also pass under
 AddressSanitizer and UndefinedBehaviorSanitizer, and the concurrency tests under ThreadSanitizer.
 
 Not supported: generic traits, supertraits, generic type aliases, interface implementations for

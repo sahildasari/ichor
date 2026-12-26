@@ -920,6 +920,10 @@ the eager `List` methods borrow theirs.
   `ichor check FILE` — type and ownership check only. `ichor test [FILE|DIR] [-k TEXT]
   [--seed N] [--cases N]` — run `test`/`prop` items (of every `.ic` file below a directory; `-k`
   selects the names that contain `TEXT`). `ichor emit-c FILE [--test]` — print generated C.
+  `ichor audit FILE [--allow LIST]` — list every host capability (§9) that can be reached from
+  `main`, with the place and the functions on the way; the list may contain accesses that never
+  happen, but misses none. With `--allow Console,Fs.read` it prints nothing and succeeds if the
+  program can reach nothing else, and otherwise lists the rest and exits with 1.
   `ichor parse FILE` — print the syntax tree as JSON. `ichor --version`, `ichor help`.
   `run` and `test` accept `--release` too.
 - Exit status: 0 on success; 1 for compile errors, failing tests, or an error escaping `main`;
