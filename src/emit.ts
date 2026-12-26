@@ -12,6 +12,7 @@
 // Ichor evaluates left to right; C does not promise that. `emitOperands` (emit_expr.ts) puts
 // operands into temporaries wherever C's unspecified order could be observed.
 
+import type { FastLoop } from "./emit_loop.ts";
 import { ice } from "./diag.ts";
 import type { Span } from "./diag.ts";
 import type { TExpr, LocalVar } from "./tast.ts";
@@ -358,6 +359,8 @@ export class FnGen {
   flags = new Map<LocalVar, string>();
   /** the error set of the function (SPEC.md §8); non-empty: it returns a tagged result */
   errs: Type[] = [];
+  /** the unchecked copy of a range loop is being emitted: its accesses (emit_loop.ts) */
+  fast: FastLoop | null = null;
   /** a test body: an error escaping through `?` / `raise` fails the test */
   isTest = false;
 

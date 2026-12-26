@@ -1,0 +1,19 @@
+//! panic: the index is 3 but the length is 3
+// The loop panics at the first bad index, not before it (the runner cannot see standard output
+// of a panic test: the program checks the effects itself, in the function the index calls).
+fn seen(i: u64, last: i64) -> u64 {
+    if i == 3 { assert last == 7, "the iterations before the bad one did not run" }
+    i
+}
+
+fn main() {
+    var xs = [0, 0, 0]
+    var last = 0
+    for i in 0..4 {
+        let k = seen(i, last)
+        if i > 0 { last = xs[k - 1] }
+        xs[i] = 7
+        last = xs[i]
+    }
+    println(last)
+}

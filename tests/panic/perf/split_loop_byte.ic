@@ -1,0 +1,7 @@
+//! panic: byte 3 of a string of length 3
+fn main() {
+    let s = "abc"
+    var t: u64 = 0
+    for i in 0..=3 { t += u64(s.byte(i)) }
+    println(t)
+}

@@ -47,6 +47,8 @@ export interface EScope {
   defers: Deferred[];
   /** loop scopes: the variable that receives the value of `break value` */
   breakVar: string | null;
+  /** loop scopes: a C statement to run before `break` (the unchecked copy of a range loop: emit_loop.ts) */
+  onBreak?: string;
   /** the block of a `group`: its `ic_group` variable, waited for before anything is destroyed */
   group: string | null;
 }

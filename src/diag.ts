@@ -76,6 +76,16 @@ export class Diagnostics {
     this.list.push(d);
   }
 
+  /** The state to go back to with `restore`, when something is checked again another way. */
+  snapshot(): { list: Diagnostic[]; seen: Set<string> } {
+    return { list: [...this.list], seen: new Set(this.seen) };
+  }
+
+  restore(s: { list: Diagnostic[]; seen: Set<string> }): void {
+    this.list = [...s.list];
+    this.seen = new Set(s.seen);
+  }
+
   error(code: string, message: string, span: Span | null, label = ""): void {
     this.add({ severity: "error", code, message, span, label });
   }

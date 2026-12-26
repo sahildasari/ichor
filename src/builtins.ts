@@ -59,7 +59,7 @@ export interface BuiltinEmitCx {
     mapEntry(kt: Type, vt: Type | null, map: string, kp: string, found: string): string;
   };
   /** name of a generated `int f(const void *, const void *)` comparing two values of `type` */
-  cmpFn(type: Type): string;
+  sortFn(type: Type): string;
   /** `Some(expr)` / `None` of the option type `opt` */
   /** name of a `void f(void *elem)` that destroys one value of `type` in place, or "0" if it owns nothing */
   drop(type: Type): string;

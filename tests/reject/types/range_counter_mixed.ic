@@ -1,0 +1,10 @@
+//! error: E0301 @7
+// Neither i64 nor u64 fits: the errors are those of the default, i64.
+fn signed(n: i64) {}
+fn main() {
+    let xs = [1, 2]
+    for i in 0..2 {
+        println(xs[i])
+        signed(i)
+    }
+}

@@ -24,7 +24,7 @@ const RUNTIME_DIR = join(ROOT, "runtime");
  */
 const RUNTIME_UNITS = ["ic_rt", "ic_map", "ic_tape", "ic_proptest", "ic_task", "ic_conc"];
 const RUNTIME_HEADERS = [
-  "ic_rt.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h",
+  "ic_rt.h", "ic_pow10.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h",
 ];
 /** Large frames touch every page they skip, so that a stack overflow always hits the guard page (ic_rt.c). */
 const STACK_FLAGS = ["-fstack-clash-protection"];

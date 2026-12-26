@@ -387,7 +387,11 @@ ic_str ic_str_to_lower(ic_str s);
 ic_str ic_str_repeat(ic_str s, uint64_t n, const char *loc);
 ic_str ic_str_replace(ic_str s, ic_str from, ic_str to);
 ic_str ic_str_slice(ic_str s, uint64_t a, uint64_t b, const char *loc);
-uint8_t ic_str_byte(ic_str s, uint64_t i, const char *loc);
+_Noreturn void ic_panic_byte(uint64_t i, uint64_t len, const char *loc);
+static inline uint8_t ic_str_byte(ic_str s, uint64_t i, const char *loc) {
+  if (__builtin_expect(i >= s.len, 0)) ic_panic_byte(i, s.len, loc);
+  return (uint8_t)s.ptr[i];
+}
 void ic_str_push(ic_str *s, ic_str t);
 void ic_str_push_char_slow(ic_str *s, uint32_t c);
 /* An ASCII character into spare capacity (cap != 0, so the bytes are heap-owned) is one store. */
@@ -471,8 +475,69 @@ static inline void ic_list_swap(ic_list *l, uint64_t i, uint64_t j, size_t size,
   }
 }
 void ic_list_reverse(ic_list *l, size_t size);
-/* Stable sort; cmp returns <0, 0, >0. */
-void ic_list_sort(ic_list *l, size_t size, int (*cmp)(const void *, const void *));
+/*
+ * The body of a stable sort of `l`, a list of T: insertion sort of short runs, then merges
+ * between the list and a buffer of the same size. LESS(a, b) takes two pointers. Whatever LESS
+ * answers, the result is a permutation of the list and nothing outside it is touched.
+ */
+#define IC_SORT_RUN 16
+#define IC_SORT_BODY(T, LESS)                                                                      \
+  uint64_t n = l->len;                                                                             \
+  if (n < 2) return;                                                                               \
+  T *src = l->ptr;                                                                                 \
+  for (uint64_t lo = 0; lo < n; lo += IC_SORT_RUN) {                                               \
+    uint64_t hi = n - lo < IC_SORT_RUN ? n : lo + IC_SORT_RUN;                                     \
+    for (uint64_t i = lo + 1; i < hi; i++) {                                                       \
+      T x = src[i];                                                                                \
+      uint64_t j = i;                                                                              \
+      for (; j > lo && LESS(&x, &src[j - 1]); j--) src[j] = src[j - 1];                            \
+      src[j] = x;                                                                                  \
+    }                                                                                              \
+  }                                                                                                \
+  if (n <= IC_SORT_RUN) return;                                                                    \
+  T *scratch = ic_alloc(n * sizeof(T));                                                            \
+  T *dst = scratch;                                                                                \
+  for (uint64_t width = IC_SORT_RUN; width < n; width *= 2) {                                      \
+    for (uint64_t lo = 0; lo < n;) {                                                               \
+      uint64_t mid = n - lo < width ? n : lo + width;                                              \
+      uint64_t hi = n - mid < width ? n : mid + width;                                             \
+      const T *a = src + lo, *a_end = src + mid, *b = a_end, *b_end = src + hi;                    \
+      T *out = dst + lo;                                                                           \
+      if (b < b_end && LESS(b, b - 1)) { /* else the two runs are in order already */              \
+        while (a < a_end && b < b_end) {                                                           \
+          /* from the right run only when strictly smaller: equal elements keep their order */     \
+          bool right = LESS(b, a);                                                                 \
+          *out++ = *(right ? b : a);                                                               \
+          b += right;                                                                              \
+          a += !right;                                                                             \
+        }                                                                                          \
+      }                                                                                            \
+      memcpy(out, a, (size_t)(a_end - a) * sizeof(T));                                             \
+      out += a_end - a;                                                                            \
+      memcpy(out, b, (size_t)(b_end - b) * sizeof(T));                                             \
+      lo = hi;                                                                                     \
+    }                                                                                              \
+    T *t = src;                                                                                    \
+    src = dst;                                                                                     \
+    dst = t;                                                                                       \
+  }                                                                                                \
+  if (src != (T *)l->ptr) memcpy(l->ptr, src, (size_t)n * sizeof(T));                              \
+  ic_free(scratch);
+
+/* Building blocks of List.sort_by (std/prelude.ic). They copy the bytes of elements without
+ * destroying or cloning anything; the positions are in range by construction. */
+static inline void ic_list_copy_to(const ic_list *l, ic_list *dst, uint64_t from, uint64_t to, uint64_t n, size_t size) {
+  if (n) memcpy((unsigned char *)dst->ptr + to * size, (unsigned char *)l->ptr + from * size, (size_t)(n * size));
+}
+/* `other` has the capacity for all elements and holds a copy of each: it becomes the storage of
+ * the list, and `other` an empty list with the old storage. */
+static inline void ic_list_adopt(ic_list *l, ic_list *other) {
+  ic_list t = *l;
+  *l = (ic_list){other->ptr, t.len, other->cap};
+  *other = (ic_list){t.ptr, 0, t.cap};
+}
+/* Moves element i to position `at` (at <= i); those between move up by one. */
+void ic_list_move_down(ic_list *l, uint64_t i, uint64_t at, size_t size);
 /* A `List<str>` joined with a separator. */
 ic_str ic_list_join(ic_list l, ic_str sep);
 

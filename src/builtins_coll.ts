@@ -60,8 +60,14 @@ method("List", "extend", "inout", [{ own: "Self" }], UNIT, "effect", (a, cx) =>
 method("List", "reverse", "inout", [], UNIT, "effect", (a, cx) => `ic_list_reverse(${a[0]}, sizeof(${cx.ctype(targ(cx.recv))}))`);
 method("List", "sort", "inout", [], UNIT, "effect", (a, cx) => {
   const t = targ(cx.recv);
-  return `ic_list_sort(${a[0]}, sizeof(${cx.ctype(t)}), ${cx.cmpFn(t)})`;
+  return `${cx.sortFn(t)}(${a[0]})`;
 }, false, { needs: (t) => [[targ(t), "Ord"]] });
+// building blocks of `sort_by`: see ic_list_copy_to, ic_list_adopt and ic_list_move_down in ic_rt.h
+method("List", "__copy_to", "read", [{ inout: "Self" }, U64, U64, U64], UNIT, "effect", (a, cx) =>
+  `ic_list_copy_to(&${a[0]}, ${a[1]}, ${a[2]}, ${a[3]}, ${a[4]}, sizeof(${cx.ctype(targ(cx.recv))}))`, false, { hidden: true });
+method("List", "__adopt", "inout", [{ inout: "Self" }], UNIT, "effect", (a) => `ic_list_adopt(${a[0]}, ${a[1]})`, false, { hidden: true });
+method("List", "__move_down", "inout", [U64, U64], UNIT, "effect", (a, cx) =>
+  `ic_list_move_down(${a[0]}, ${a[1]}, ${a[2]}, sizeof(${cx.ctype(targ(cx.recv))}))`, false, { hidden: true });
 method("List", "join", "read", [STR], STR, "pure", (a) => `ic_list_join(${a[0]}, ${a[1]})`, false, {
   check: (t) => (prune(targ(t)).k === "str" || prune(targ(t)).k === "error" ? null : "`join` works on a `List<str>`"),
 });

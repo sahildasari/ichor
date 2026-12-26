@@ -401,15 +401,25 @@ impl<T> List<T> {
         n
     }
 
-    // Stable. Sorts the positions with a merge sort, then puts the elements in place by swaps
-    // (elements are never copied or moved out of the list).
+    // Stable: insertion sort of short runs, then merges into a second buffer. Between two calls
+    // of `f` this list always holds every element exactly once, so an error from `f` can leave
+    // at any point; the elements in `other` are copies of their bytes that it does not own
+    // (its length stays 0).
     fn sort_by<E>(inout self, f: fn(T, T) -> Ordering ! E) ! E {
         let n = self.len()
-        if n < 2 { return }
-        var idx: List<u64> = List.with_capacity(n)
-        for i in 0..n { idx.push(i) }
-        var buf: List<u64> = List.filled(n, 0)
-        var width: u64 = 1
+        var width: u64 = 8
+        var start: u64 = 0
+        while start < n {
+            let stop = min(start + width, n)
+            for i in start + 1..stop {
+                var at = i
+                while at > start && f(self[i], self[at - 1])? == Less { at -= 1 }
+                if at < i { self.__move_down(i, at) }
+            }
+            start = stop
+        }
+        if n <= width { return }
+        var other: List<T> = List.with_capacity(n)
         while width < n {
             var lo: u64 = 0
             while lo < n {
@@ -418,42 +428,25 @@ impl<T> List<T> {
                 var a = lo
                 var b = mid
                 var k = lo
-                while a < mid && b < hi {
-                    // the right run goes first only when it is strictly smaller
-                    if f(self[idx[b]], self[idx[a]])? == Less {
-                        buf[k] = idx[b]
-                        b += 1
-                    } else {
-                        buf[k] = idx[a]
-                        a += 1
+                if mid < hi && f(self[mid], self[mid - 1])? == Less {
+                    while a < mid && b < hi {
+                        // the right run goes first only when it is strictly smaller
+                        if f(self[b], self[a])? == Less {
+                            self.__copy_to(&other, b, k, 1)
+                            b += 1
+                        } else {
+                            self.__copy_to(&other, a, k, 1)
+                            a += 1
+                        }
+                        k += 1
                     }
-                    k += 1
                 }
-                while a < mid {
-                    buf[k] = idx[a]
-                    a += 1
-                    k += 1
-                }
-                while b < hi {
-                    buf[k] = idx[b]
-                    b += 1
-                    k += 1
-                }
+                self.__copy_to(&other, a, k, mid - a)
+                self.__copy_to(&other, b, k + (mid - a), hi - b)
                 lo = hi
             }
-            swap(&idx, &buf)
-            width = width * 2
-        }
-        // idx[i] is where the element that belongs at i started; rotate each cycle into place
-        for i in 0..n {
-            var cur = i
-            while idx[cur] != i {
-                let from = idx[cur]
-                self.swap(cur, from)
-                idx[cur] = cur
-                cur = from
-            }
-            idx[cur] = cur
+            self.__adopt(&other)
+            width *= 2
         }
     }
 

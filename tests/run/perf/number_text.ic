@@ -1,0 +1,26 @@
+// The text of numbers: the shortest that reads back, and integers at their limits.
+fn main() {
+    println("{i64.MIN} {i64.MAX} {u64.MAX} {i8.MIN} {0} {-7} {99} {100} {101}")
+    println([0.0, -0.0, 1.0, 0.1, 0.3, 100.0, 123456.789, 1e20, 1e21, 1.5e-6, 1.5e-7])
+    println([5e-324, 2.2250738585072014e-308, 1.7976931348623157e308, 9007199254740993.0, 4503599627370497.5])
+    println([0.1 + 0.2, 1.0 / 3.0, 2.0 / 3.0, 1e15, 123456789012345680.0, 7.120236347223045e-307])
+    let small: List<f32> = [0.1, 3.4028235e38, 1e-45, 16777216.0, 0.3333333333, 1.17549435e-38]
+    println(small)
+    var x = 1.0
+    for _ in 0..2000 {
+        x = x * 1.37 + 0.001
+        if x > 1e200 { x = x / 3.3e210 }
+        assert (f64.parse(x.show()) else 0.0) == x
+        assert (f64.parse((-x).show()) else 0.0) == -x
+    }
+    var n: u64 = 1
+    var i: i64 = -1
+    for _ in 0..62 {
+        assert (u64.parse(n.show()) else 0) == n && (i64.parse(i.show()) else 0) == i
+        assert (u64.parse((n - 1).show()) else 9) == n - 1
+        n *= 2
+        i *= 2
+    }
+    println("héllo wörld, plain ascii tail ✓".chars().len())
+    println(str.from_chars("abcdefgh✓ijklmnopq€".chars()))
+}

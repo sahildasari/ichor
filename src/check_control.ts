@@ -190,6 +190,10 @@ function forEach(cx: Checker, e: Extract<A.Expr, { kind: "For" }>, loop: LoopCx)
   });
 }
 
+/** Loops inside each other whose counters are being tried both ways: each level doubles the work. */
+let rangeRetries = 0;
+const MAX_RANGE_RETRIES = 5;
+
 function loopBody(cx: Checker, loop: LoopCx, body: A.Block): TExpr {
   cx.body!.loops.push(loop);
   try {
@@ -355,11 +359,14 @@ export const exprHandlers: ExprHandlers = {
         "both bounds must have the same type",
       );
     }
+    // `for i in 0..8`: nothing here says which integer type `i` has (see below)
+    const v = prune(lo.type);
+    const open = lo.kind === "IntLit" && hi.kind === "IntLit" && v.k === "var" && v.lit === "int" ? v : null;
     const t = cx.resolved(lo.type);
     if (t.k !== "error" && !isIntLike(t) && t !== CHAR && t.k !== "char") {
       cx.error("E0301", `cannot iterate over a range of \`${typeStr(t)}\``, e.iter.span, "expected integers or chars");
     }
-    return cx.scoped(() => {
+    const checkBody = (t: Type): TExpr => cx.scoped(() => {
       let name: string;
       if (e.pat.kind === "PBind") name = e.pat.name.name;
       else if (e.pat.kind === "PWild") name = "_";
@@ -372,6 +379,26 @@ export const exprHandlers: ExprHandlers = {
       const body = loopBody(cx, loop, e.body);
       return { kind: "ForRange", local, lo, hi, inclusive: (e.iter as Extract<A.Expr, { kind: "Range" }>).inclusive, body, type: UNIT, span: e.span };
     });
+    if (open === null || rangeRetries >= MAX_RANGE_RETRIES) return checkBody(t);
+    // The counter is an i64, like any undecided literal, unless the body is only correct with
+    // a u64, the type of indexes: then it is that. Trying is independent of the order of its uses.
+    const before = cx.diags.snapshot();
+    const errors = cx.diags.errorCount();
+    rangeRetries++;
+    try {
+      const signed = checkBody(t);
+      if (cx.diags.errorCount() === errors) return signed;
+      const complaints = cx.diags.snapshot();
+      cx.diags.restore(before);
+      open.ref = U64;
+      const unsigned = checkBody(U64);
+      if (cx.diags.errorCount() === errors) return unsigned;
+      cx.diags.restore(complaints);
+      open.ref = t;
+      return signed;
+    } finally {
+      rangeRetries--;
+    }
   },
 
   Break(cx, e) {

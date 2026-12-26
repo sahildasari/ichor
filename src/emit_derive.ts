@@ -322,15 +322,17 @@ export class DeriveGen {
     });
   }
 
-  /** Name of an `int f(const void *, const void *)` comparing two values of the type (for sorting). */
-  cmpVoidFn(t0: Type): string {
+  /** Name of a `void f(ic_list *)` that sorts a list of the type. */
+  sortFn(t0: Type): string {
     const t = prune(t0);
-    const name = this.g.helperName("cmpv", t);
     const ct = this.g.ctype(t);
-    return this.define(name, `static int ${name}(const void *a, const void *b)`, () => [
+    const plain = t.k === "int" || t.k === "bool" || t.k === "char";
+    const less = this.define(this.g.helperName("less", t), `static inline bool ${this.g.helperName("less", t)}(${ct} const *a, ${ct} const *b)`, () => [
       "(void)a; (void)b;",
-      `return ${this.cmpExpr(t, `(*(${ct} const *)a)`, `(*(${ct} const *)b)`)};`,
+      plain ? "return *a < *b;" : `return ${this.cmpExpr(t, "(*a)", "(*b)")} < 0;`,
     ]);
+    const name = this.g.helperName("sort", t);
+    return this.define(name, `static void ${name}(ic_list *l)`, () => [`IC_SORT_BODY(${ct}, ${less})`]);
   }
 
   // ------------------------------------------------------------ Hash

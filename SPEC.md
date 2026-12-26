@@ -95,6 +95,9 @@ There are no null values, no implicit conversions, and no untyped values.
 Local types are inferred. An integer literal takes its type from context (annotation,
 parameter type, the other operand); with no constraint it is `i64`. A float literal is `f64`
 unless context says `f32`. A literal that does not fit its type is `E0311`.
+The counter of `for i in 0..8`, a range of two literals, is `i64` like any other undecided
+integer, unless the body of the loop is only correct when it is a `u64` (as in `xs[i]`): then
+it is a `u64`.
 Function signatures (parameter and return types) are always written out.
 
 ### Conversions (no `as`)

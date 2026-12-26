@@ -7,6 +7,7 @@
 // Expressions of type `()` / `Never` are emitted as statements and yield "0".
 // A value of a move type produced by an operation always lands in a named temporary.
 
+import { fastAccess, planFastLoop } from "./emit_loop.ts";
 import { ice } from "./diag.ts";
 import type { Span } from "./diag.ts";
 import type { BinOp } from "./ast.ts";
@@ -291,6 +292,8 @@ export function emitPlace(f: FnGen, e: TExpr): string {
     case "Deref":
       return `(*(${f.g.ctype(e.type)} *)${emitPlace(f, e.obj)})`;
     case "Index": {
+      const fast = fastAccess(f, e);
+      if (fast !== null) return fast;
       const base = emitPlace(f, e.obj);
       const ct = f.g.ctype(e.type);
       const loc = f.loc(e.span);
@@ -317,6 +320,22 @@ function zeroValue(f: FnGen, t: Type): string {
   if (p.k === "app" && p.name !== "List") return "0"; // a null handle
   if (primCType(p) !== null && p.k !== "str" && p.k !== "app" && p.k !== "hasher" && p.k !== "fn") return "0";
   return `((${f.g.ctype(p)}){0})`;
+}
+
+/** The iterations of a range loop whose indexes are all known to be in range (emit_loop.ts). */
+function emitFastLoop(f: FnGen, e: Extract<TExpr, { kind: "ForRange" }>, i: string, end: string, onBreak: string): void {
+  const plan = planFastLoop(f, e, end);
+  if (plan === null) return;
+  f.open(`for (; ${i} < ${plan.bound}; ${i}++) {`);
+  const scope = enterScope(f, "loop");
+  scope.onBreak = onBreak; // leaves the checked loop that follows as well
+  const saved = f.fast;
+  f.fast = plan.fast;
+  f.declLocal(e.local, i);
+  emitInto(f, e.body, null);
+  f.fast = saved;
+  leaveScope(f);
+  f.close();
 }
 
 // ---------------------------------------------------------------- operators
@@ -408,7 +427,7 @@ function builtinCx(f: FnGen, e: Extract<TExpr, { kind: "Builtin" }>): BuiltinEmi
     mapDrop: (type) => f.g.derive.mapDropFn(type),
     key: (type) => f.g.derive.keyFns(type),
     maps: f.g.derive,
-    cmpFn: (type) => f.g.derive.cmpVoidFn(type),
+    sortFn: (type) => f.g.derive.sortFn(type),
     some: (opt, expr) => option(opt, "Some", expr),
     none: (opt) => option(opt, "None", null),
   };
@@ -700,6 +719,8 @@ const EMIT: Handlers = {
   },
 
   Builtin(f, e) {
+    const fast = fastAccess(f, e);
+    if (fast !== null) return fast;
     let args = emitArgs(f, e.args);
     if (e.def.atoms) {
       args = args.map((a, i) => (isAtom(a) || e.args[i]!.mode === "inout" ? a : f.alias(e.args[i]!.expr.type, a)));
@@ -858,8 +879,10 @@ const EMIT: Handlers = {
       // `i++` after the last value could overflow, so the step checks for the end first
       const done = f.fresh("done");
       f.line(`bool ${done} = !(${i} <= ${end});`);
+      emitFastLoop(f, e, i, end, `${done} = true;`);
       f.open(`for (; !${done}; ${i} == ${end} ? (void)(${done} = true) : (void)${step}) {`);
     } else {
+      emitFastLoop(f, e, i, end, `${i} = ${end};`);
       f.open(`for (; ${i} < ${end}; ${step}) {`);
     }
     enterScope(f, "loop");
@@ -938,6 +961,7 @@ const EMIT: Handlers = {
       }
     }
     unwindTo(f, loop);
+    if (loop.onBreak !== undefined) f.line(loop.onBreak);
     f.line("break;");
     return "0";
   },

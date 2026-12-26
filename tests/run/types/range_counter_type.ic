@@ -1,0 +1,27 @@
+// The counter of a range of two literals: i64, or u64 where only that is correct.
+fn takes_u64(n: u64) -> u64 { n * 2 }
+fn takes_i64(n: i64) -> i64 { -n }
+fn pick<T>(own a: T, b: T) -> T { a }
+
+fn main() {
+    let xs = [10, 20, 30]
+    for i in 0..3 { println("{i}: {xs[i]}") }       // shown first, indexed later
+    for i in 0..3 {
+        let k = i
+        println(xs[2 - k])
+    }
+    for i in 0..2 { println(takes_i64(i)) }         // i64 stays possible
+    for i in 0..2 { println(i - 5) }                // and is the default
+    for i in 0..=2 { println(takes_u64(i)) }
+    var grid = [[0, 0, 0], [0, 0, 0]]
+    for i in 0..2 { for j in 0..3 { grid[i][j] = i64.wrap(i * 3 + j) } }
+    println(grid)
+    for i in 0..2 {
+        var fresh: List<i64> = List.new()
+        fresh.push(pick(xs[i], 0))
+        println(fresh.map(x => x + 1))
+    }
+    let m = { var m: Map<i64, str> = Map.new(); m[1] = "one"; m }
+    for i in 0..2 { println(m.has(i)) }
+    for i in 0..1 { for j in 0..1 { for k in 0..1 { for l in 0..1 { println([[[[4]]]][i][j][k][l]) } } } }
+}

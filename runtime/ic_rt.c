@@ -1,6 +1,7 @@
 /* Ichor core runtime. See ic_rt.h. */
 #define _GNU_SOURCE /* the registers of a signal context: ic_on_segv */
 #include "ic_rt.h"
+#include "ic_pow10.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -406,14 +407,11 @@ ic_str ic_str_slice(ic_str s, uint64_t a, uint64_t b, const char *loc) {
   return ic_str_from_bytes(s.ptr + a, b - a);
 }
 
-uint8_t ic_str_byte(ic_str s, uint64_t i, const char *loc) {
-  if (i >= s.len) {
-    char msg[128];
-    snprintf(msg, sizeof msg, "index out of bounds: byte %llu of a string of length %llu",
-             (unsigned long long)i, (unsigned long long)s.len);
-    ic_panic(msg, loc);
-  }
-  return s.ptr[i];
+void ic_panic_byte(uint64_t i, uint64_t len, const char *loc) {
+  char msg[128];
+  snprintf(msg, sizeof msg, "index out of bounds: byte %llu of a string of length %llu", (unsigned long long)i,
+           (unsigned long long)len);
+  ic_panic(msg, loc);
 }
 
 /* ------------------------------------------------------------------ List<T> */
@@ -528,35 +526,14 @@ void ic_list_reverse(ic_list *l, size_t size) {
 }
 
 /* Stable bottom-up merge sort between the list's storage and one scratch buffer. */
-void ic_list_sort(ic_list *l, size_t size, int (*cmp)(const void *, const void *)) {
-  uint64_t n = l->len;
-  if (n < 2) return;
-  unsigned char *src = l->ptr;
-  unsigned char *scratch = ic_alloc(n * size);
-  unsigned char *dst = scratch;
-  for (uint64_t width = 1; width < n; width *= 2) {
-    for (uint64_t lo = 0; lo < n; lo += 2 * width) {
-      uint64_t mid = lo + width < n ? lo + width : n;
-      uint64_t hi = lo + 2 * width < n ? lo + 2 * width : n;
-      uint64_t a = lo, b = mid, out = lo;
-      while (a < mid && b < hi) {
-        /* take from the right run only when it is strictly smaller: equal elements keep their order */
-        if (cmp(src + b * size, src + a * size) < 0) {
-          memcpy(dst + out++ * size, src + b++ * size, size);
-        } else {
-          memcpy(dst + out++ * size, src + a++ * size, size);
-        }
-      }
-      if (a < mid) memcpy(dst + out * size, src + a * size, (size_t)((mid - a) * size));
-      out += mid - a;
-      if (b < hi) memcpy(dst + out * size, src + b * size, (size_t)((hi - b) * size));
-    }
-    unsigned char *t = src;
-    src = dst;
-    dst = t;
-  }
-  if (src != (unsigned char *)l->ptr) memcpy(l->ptr, src, (size_t)(n * size));
-  ic_free(scratch);
+void ic_list_move_down(ic_list *l, uint64_t i, uint64_t at, size_t size) {
+  unsigned char small[64];
+  unsigned char *t = size <= sizeof small ? small : ic_alloc(size);
+  unsigned char *base = l->ptr;
+  memcpy(t, base + i * size, size);
+  memmove(base + (at + 1) * size, base + at * size, (size_t)((i - at) * size));
+  memcpy(base + at * size, t, size);
+  if (t != small) ic_free(t);
 }
 
 ic_str ic_list_join(ic_list l, ic_str sep) {
@@ -609,9 +586,20 @@ static ic_str ic_str_copy_of(const uint8_t *p, uint64_t n) { return ic_str_from_
 
 ic_list ic_str_chars(ic_str s) {
   ic_list l = ic_list_with_capacity(s.len, sizeof(uint32_t));
-  uint64_t i = 0;
+  uint32_t *cs = l.ptr;
+  uint64_t i = 0, n_out = 0;
   while (i < s.len) {
-    uint8_t b = s.ptr[i];
+    if (i + 8 <= s.len) { /* eight ASCII characters at a time */
+      uint64_t w;
+      memcpy(&w, s.ptr + i, 8);
+      if ((w & UINT64_C(0x8080808080808080)) == 0) {
+        for (int k = 0; k < 8; k++) cs[n_out + (uint64_t)k] = (uint8_t)s.ptr[i + (uint64_t)k];
+        n_out += 8;
+        i += 8;
+        continue;
+      }
+    }
+    uint8_t b = (uint8_t)s.ptr[i];
     uint32_t c;
     int n;
     if (b < 0x80) {
@@ -628,9 +616,10 @@ ic_list ic_str_chars(ic_str s) {
       n = 4;
     }
     for (int k = 1; k < n && i + (uint64_t)k < s.len; k++) c = (c << 6) | (s.ptr[i + (uint64_t)k] & 0x3Fu);
-    ic_list_push(&l, &c, sizeof c);
+    cs[n_out++] = c;
     i += (uint64_t)n;
   }
+  l.len = n_out;
   return l;
 }
 
@@ -705,16 +694,76 @@ ic_str ic_str_from_chars(ic_list chars) {
 
 static void ic_push_cstr(ic_str *out, const char *s) { ic_str_push_bytes(out, s, (uint64_t)strlen(s)); }
 
+static const char ic_two_digits[201] =
+    "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354"
+    "555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
+
+/* Writes v in decimal so that it ends just before `end`; returns the first character. */
+static char *ic_digits_back(char *end, uint64_t v) {
+  while (v >= 100) {
+    end -= 2;
+    memcpy(end, ic_two_digits + 2 * (v % 100), 2);
+    v /= 100;
+  }
+  if (v >= 10) {
+    end -= 2;
+    memcpy(end, ic_two_digits + 2 * v, 2);
+  } else {
+    *--end = (char)('0' + v);
+  }
+  return end;
+}
+
 void ic_show_i64(ic_str *out, int64_t v) {
-  char buf[32];
-  int n = snprintf(buf, sizeof buf, "%lld", (long long)v);
-  ic_str_push_bytes(out, buf, (uint64_t)n);
+  char buf[24];
+  char *end = buf + sizeof buf;
+  char *p = ic_digits_back(end, v < 0 ? 0 - (uint64_t)v : (uint64_t)v);
+  if (v < 0) *--p = '-';
+  ic_str_push_bytes(out, p, (uint64_t)(end - p));
 }
 
 void ic_show_u64(ic_str *out, uint64_t v) {
-  char buf[32];
-  int n = snprintf(buf, sizeof buf, "%llu", (unsigned long long)v);
-  ic_str_push_bytes(out, buf, (uint64_t)n);
+  char buf[24];
+  char *end = buf + sizeof buf;
+  char *p = ic_digits_back(end, v);
+  ic_str_push_bytes(out, p, (uint64_t)(end - p));
+}
+
+/* The upper 64 bits of g * c, with every lower bit folded into the last one. */
+static uint64_t ic_round_to_odd(const uint64_t g[2], uint64_t c) {
+  unsigned __int128 low = (unsigned __int128)g[1] * c;
+  unsigned __int128 high = (unsigned __int128)g[0] * c + (uint64_t)(low >> 64);
+  return (uint64_t)(high >> 64) | ((uint64_t)high > 1);
+}
+
+/*
+ * The shortest decimal d * 10^k that reads back as c * 2^q, and of those the closest to it
+ * (Raffaello Giulietti's Schubfach algorithm). `edge`: the next value below is only half as far
+ * away as the next one above (c is the smallest significand of its exponent).
+ */
+static uint64_t ic_shortest(uint64_t c, int q, bool edge, int *k_out) {
+  bool even = (c & 1) == 0;
+  int k = (q * 1262611 - (edge ? 524031 : 0)) >> 22;    /* floor(log10(2^q)), or of 3/4 of it */
+  int h = q + ((-k * 1741647) >> 19) + 1;               /* q + floor(log2(10^-k)) + 1 */
+  const uint64_t *g = ic_pow10_table[-k - IC_POW10_MIN];
+  /* four times: the lower bound, the value and the upper bound, in units of 10^k */
+  uint64_t lower = ic_round_to_odd(g, (4 * c - 2 + edge) << h) + !even;
+  uint64_t value = ic_round_to_odd(g, (4 * c) << h);
+  uint64_t upper = ic_round_to_odd(g, (4 * c + 2) << h) - !even;
+  uint64_t s = value / 4;
+  if (s >= 10) { /* one digit fewer? */
+    uint64_t t = s / 10;
+    bool down = lower <= 40 * t, up = 40 * t + 40 <= upper;
+    if (down != up) {
+      *k_out = k + 1;
+      return t + up;
+    }
+  }
+  *k_out = k;
+  bool down = lower <= 4 * s, up = 4 * s + 4 <= upper;
+  if (down != up) return s + up;
+  uint64_t mid = 4 * s + 2;
+  return s + (value > mid || (value == mid && (s & 1)));
 }
 
 /*
@@ -730,26 +779,47 @@ static void ic_show_float(ic_str *out, double v, bool single) {
     ic_push_cstr(out, v > 0 ? "inf" : "-inf");
     return;
   }
-  char sci[40];
-  int max = single ? 9 : 17;
-  for (int prec = 1; prec <= max; prec++) {
-    snprintf(sci, sizeof sci, "%.*e", prec - 1, v);
-    if (single ? (strtof(sci, NULL) == (float)v) : (strtod(sci, NULL) == v)) break;
+  bool neg = signbit(v);
+  char text[24];
+  char *digits = text + sizeof text; /* the significant digits: nd of them, no zeros at the end */
+  int nd = 1, e10 = 0;               /* e10: the exponent of the first digit */
+  if (v == 0) {
+    *--digits = '0';
+  } else {
+    uint64_t bits, frac;
+    int exp, k;
+    if (single) {
+      float f = (float)v;
+      uint32_t b;
+      memcpy(&b, &f, sizeof b);
+      frac = b & 0x7FFFFF;
+      exp = (int)(b >> 23 & 0xFF);
+      bits = 23;
+    } else {
+      uint64_t b;
+      memcpy(&b, &v, sizeof b);
+      frac = b & UINT64_C(0xFFFFFFFFFFFFF);
+      exp = (int)(b >> 52 & 0x7FF);
+      bits = 52;
+    }
+    int bias = (single ? 127 : 1023) + (int)bits;
+    uint64_t c = exp ? frac | UINT64_C(1) << bits : frac;
+    int q = (exp ? exp : 1) - bias;
+    uint64_t d;
+    if (q <= 0 && q >= -(int)bits && (c & ((UINT64_C(1) << -q) - 1)) == 0) {
+      d = c >> -q; /* a whole number below 2^53 (2^24): its own digits are the shortest */
+      k = 0;
+    } else {
+      d = ic_shortest(c, q, frac == 0 && exp > 1, &k);
+    }
+    while (d % 10 == 0) {
+      d /= 10;
+      k++;
+    }
+    digits = ic_digits_back(digits, d);
+    nd = (int)(text + sizeof text - digits);
+    e10 = k + nd - 1;
   }
-  /* sci is [-]d[.ddd]e[+-]XX : split into digits and exponent */
-  char digits[24];
-  int nd = 0;
-  const char *p = sci;
-  bool neg = false;
-  if (*p == '-') {
-    neg = true;
-    p++;
-  }
-  for (; *p && *p != 'e'; p++) {
-    if (*p != '.') digits[nd++] = *p;
-  }
-  int e10 = atoi(p + 1);
-  while (nd > 1 && digits[nd - 1] == '0') nd--;
   char buf[64];
   int n = 0;
   if (neg) buf[n++] = '-';

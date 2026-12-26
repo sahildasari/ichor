@@ -1,0 +1,93 @@
+// `sort` and `sort_by` around the sizes where they switch from insertion to merging: the order,
+// its stability, and that every element is still there once (names are heap strings: a lost or
+// doubled one shows up under AddressSanitizer).
+struct Item { key: i64, at: u64, name: str }
+struct Stop
+
+fn rng(inout s: u64) -> u64 {
+    s = s *% 6364136223846793005 +% 1442695040888963407
+    s >> 33
+}
+
+fn items(n: u64, kinds: u64, inout seed: u64) -> List<Item> {
+    var xs: List<Item> = List.new()
+    for i in 0..n {
+        let key = i64.wrap(rng(&seed) % kinds)
+        xs.push(Item { key, at: i, name: "item number {key} and {i}" })
+    }
+    xs
+}
+
+fn stable(xs: List<Item>) -> bool {
+    for i in 1..xs.len() {
+        let a = xs[i - 1].key
+        let b = xs[i].key
+        if a > b || (a == b && xs[i - 1].at > xs[i].at) { return false }
+    }
+    true
+}
+
+fn intact(xs: List<Item>) -> bool {
+    var seen = List.filled(xs.len(), false)
+    for x in xs {
+        if seen[x.at] || x.name != "item number {x.key} and {x.at}" { return false }
+        seen[x.at] = true
+    }
+    true
+}
+
+fn sort_until(inout xs: List<Item>, calls: i64) ! Stop {
+    var left = calls
+    xs.sort_by((a, b) => {
+        left -= 1
+        if left < 0 { raise Stop }
+        a.key.cmp(b.key)
+    })?
+}
+
+fn main() {
+    var seed: u64 = 7
+    for n in [0, 1, 2, 7, 8, 9, 15, 16, 17, 31, 32, 33, 48, 63, 64, 65, 100, 129, 1000] {
+        let size = u64.wrap(n)
+        var nums: List<i64> = List.new()
+        for _ in 0..size { nums.push(i64.wrap(rng(&seed) % 50) - 25) }
+        let total = nums.sum()
+        nums.sort()
+        for i in 1..nums.len() { assert nums[i - 1] <= nums[i] }
+        assert nums.sum() == total
+
+        var xs = items(size, 9, &seed)
+        xs.sort_by((a, b) => a.key.cmp(b.key))
+        assert stable(xs) && intact(xs), "sort_by of {size}"
+        xs.sort_by((a, b) => b.at.cmp(a.at))        // reversed by position
+        xs.sort_by((a, b) => a.at.cmp(b.at))        // from descending to ascending
+        for i in 0..size { assert xs[i].at == i }
+
+        var words: List<str> = List.new()
+        for _ in 0..size { words.push("w{rng(&seed) % 40}") }
+        words.sort()
+        for i in 1..words.len() { assert words[i - 1] <= words[i] }
+
+        // an error from the comparison leaves the list with all its elements, in some order
+        for calls in [0, 1, 5, 40, 150, 700] {
+            var ys = items(size, 9, &seed)
+            let done = match try sort_until(&ys, calls) { Ok(_) => true, Err(_) => false }
+            assert intact(ys), "after an error at call {calls} of {size}"
+            if done { assert stable(ys) }
+        }
+        // a comparison that contradicts itself still loses nothing
+        var zs = items(size, 9, &seed)
+        zs.sort_by((_, _) => if rng(&seed) % 2 == 0 { Less } else { Greater })
+        assert intact(zs)
+    }
+    var fs = [2.5, -1.0, 0.0, 1e300, -1e300, 0.5]
+    fs.sort()
+    println(fs)
+    var bs = [true, false, true]
+    bs.sort()
+    println(bs)
+    var ts = [(2, "b"), (1, "z"), (2, "a")]
+    ts.sort()
+    println(ts)
+    println("sorted")
+}
