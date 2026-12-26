@@ -129,6 +129,15 @@ const MAKES_VIEW: Record<string, string> = {
   "str.trim": "ic_str_trim_view",
 };
 
+/** The count-bounded variants of the list-making views: pieces into caller storage. */
+const MAKES_VIEW_N: Record<string, string> = {
+  "str.lines": "ic_str_lines_view_n",
+  "str.split": "ic_str_split_view_n",
+};
+
+/** Pieces of a list view kept on the stack; more than this and the heap list is made. */
+const VIEW_STACK_CAP = 8;
+
 /**
  * `let x = source.split(..)` and the like, followed by `rest` in the same block: the C value of
  * `x` if it can be made of views, else null (nothing was emitted then).
@@ -148,6 +157,17 @@ export function letView(f: FnGen, s: Extract<TStmt, { kind: "Let" }>, rest: Tree
     return f.isTemp(v) ? v : f.alias(a.expr.type, v);
   });
   if (e.def.id === "str.slice") args.push(f.loc(e.span));
+  const makeN = Object.hasOwn(MAKES_VIEW_N, e.def.id) ? MAKES_VIEW_N[e.def.id]! : null;
+  if (makeN !== null) {
+    // the pieces usually fit a stack buffer: no list storage to allocate and free. The
+    // result is `ic_list{buf, n, 0}` — cap 0, so nothing treats it as heap storage — and
+    // onlyRead above proved nothing pushes to it, grows it or lets it escape the block.
+    const buf = f.fresh("view_buf");
+    const n = f.fresh("view_n");
+    f.line(`ic_str ${buf}[${VIEW_STACK_CAP}];`);
+    f.line(`uint64_t ${n} = ${makeN}(${[at, ...args].join(", ")}, ${buf}, ${VIEW_STACK_CAP});`);
+    return `(${n} == UINT64_MAX ? ${make}(${[at, ...args].join(", ")}) : (ic_list){${buf}, ${n}, 0})`;
+  }
   return `${make}(${[at, ...args].join(", ")})`;
 }
 

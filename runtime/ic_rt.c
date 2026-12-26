@@ -306,11 +306,17 @@ int ic_str_cmp(ic_str a, ic_str b) {
 /* Byte offset of the first occurrence of sub in s at or after `from`, or -1. */
 static int64_t ic_str_find_from(ic_str s, ic_str sub, uint64_t from) {
   if (sub.len == 0) return from <= s.len ? (int64_t)from : -1;
-  if (sub.len > s.len) return -1;
-  for (uint64_t i = from; i + sub.len <= s.len; i++) {
-    if (s.ptr[i] == sub.ptr[0] && memcmp(s.ptr + i, sub.ptr, (size_t)sub.len) == 0) return (int64_t)i;
+  if (sub.len > s.len || from > s.len - sub.len) return -1;
+  const uint8_t *p = s.ptr;
+  uint64_t last = s.len - sub.len; /* last start that still fits */
+  uint64_t i = from;
+  for (;;) {
+    const uint8_t *hit = memchr(p + i, sub.ptr[0], (size_t)(last - i + 1));
+    if (hit == NULL) return -1;
+    i = (uint64_t)(hit - p);
+    if (sub.len == 1 || memcmp(p + i, sub.ptr, (size_t)sub.len) == 0) return (int64_t)i;
+    i++;
   }
-  return -1;
 }
 
 bool ic_str_contains(ic_str s, ic_str sub) { return ic_str_find_from(s, sub, 0) >= 0; }
@@ -704,16 +710,42 @@ static uint64_t ic_utf8_len_at(ic_str s, uint64_t i) {
   return i + n <= s.len ? n : s.len - i;
 }
 
-/* The first byte `b` at or after s.ptr[from], or s.len. Pieces are often short: a few steps
- * before calling memchr. */
+/* The first byte `b` at or after s.ptr[from], or s.len. A word-at-a-time scan covers the
+ * first 32 bytes (pieces are often short); memchr, which is SIMD, takes over beyond that.
+ * The zero-byte test can only borrow upward from a real match, so the lowest flagged byte
+ * is always a true one. */
 static inline uint64_t ic_str_byte_from(ic_str s, uint64_t from, uint8_t b) {
-  uint64_t near = s.len - from < 16 ? s.len : from + 16;
+  const uint8_t *p = s.ptr;
+  uint64_t left = s.len - from;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  uint64_t near = left < 32 ? left : 32;
+  const uint64_t ones = UINT64_C(0x0101010101010101);
+  const uint64_t highs = UINT64_C(0x8080808080808080);
+  const uint64_t pat = ones * b;
+  uint64_t i = 0;
+  while (i + 8 <= near) {
+    uint64_t w, x, m;
+    memcpy(&w, p + from + i, 8);
+    x = w ^ pat;
+    m = (x - ones) & ~x & highs;
+    if (m) return from + i + ((uint64_t)__builtin_ctzll(m) >> 3);
+    i += 8;
+  }
+  for (; i < near; i++) {
+    if (p[from + i] == b) return from + i;
+  }
+  if (left <= 32) return s.len;
+  const uint8_t *at = memchr(p + from + 32, b, (size_t)(left - 32));
+  return at ? (uint64_t)(at - p) : s.len;
+#else
+  uint64_t near = left < 16 ? s.len : from + 16;
   for (; from < near; from++) {
-    if (s.ptr[from] == b) return from;
+    if (p[from] == b) return from;
   }
   if (from == s.len) return from;
-  const uint8_t *at = memchr(s.ptr + from, b, (size_t)(s.len - from));
-  return at ? (uint64_t)(at - s.ptr) : s.len;
+  const uint8_t *at = memchr(p + from, b, (size_t)(s.len - from));
+  return at ? (uint64_t)(at - p) : s.len;
+#endif
 }
 
 /* No empty line after a final line end; "\r\n" ends a line too. */
@@ -788,6 +820,28 @@ ic_list ic_str_lines_view(ic_str s) {
   ic_str line;
   while (ic_str_next_line(s, &pos, &line)) ic_list_push(&l, &line, sizeof line);
   return l;
+}
+
+/* The pieces of a split into caller storage: the count, or UINT64_MAX when they do not fit
+ * (the caller makes the list the ordinary way then; `out` holds the first `cap` pieces). */
+uint64_t ic_str_split_view_n(ic_str s, ic_str sep, ic_str *out, uint64_t cap) {
+  uint64_t pos = 0, n = 0;
+  ic_str part;
+  while (ic_str_next_part(s, sep, &pos, &part)) {
+    if (n == cap) return UINT64_MAX;
+    out[n++] = part;
+  }
+  return n;
+}
+
+uint64_t ic_str_lines_view_n(ic_str s, ic_str *out, uint64_t cap) {
+  uint64_t pos = 0, n = 0;
+  ic_str line;
+  while (ic_str_next_line(s, &pos, &line)) {
+    if (n == cap) return UINT64_MAX;
+    out[n++] = line;
+  }
+  return n;
 }
 
 bool ic_str_find(ic_str s, ic_str sub, uint64_t *at) {

@@ -622,6 +622,11 @@ ic_list ic_str_lines(ic_str s);
  */
 ic_list ic_str_split_view(ic_str s, ic_str sep);
 ic_list ic_str_lines_view(ic_str s);
+/* The same pieces into caller storage: the count, or UINT64_MAX when they do not fit (the
+ * caller makes the list the ordinary way then). The compiler emits this where the list is
+ * only read (src/emit_view.ts): `ic_list{buf, n, 0}` is not heap storage, like a literal's. */
+uint64_t ic_str_split_view_n(ic_str s, ic_str sep, ic_str *out, uint64_t cap);
+uint64_t ic_str_lines_view_n(ic_str s, ic_str *out, uint64_t cap);
 ic_str ic_str_trim_view(ic_str s);
 ic_str ic_str_slice_view(ic_str s, uint64_t a, uint64_t b, const char *loc);
 /* One piece at a time, starting with *pos == 0; false when there is none left. */

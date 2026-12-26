@@ -1,0 +1,27 @@
+split 0: 1 pieces, 0 bytes, last ``
+split 1: 1 pieces, 30 bytes, last `a piece longer than one word 0`
+split 7: 7 pieces, 210 bytes, last `a piece longer than one word 6`
+split 8: 8 pieces, 240 bytes, last `a piece longer than one word 7`
+split 9: 9 pieces, 270 bytes, last `many: a piece longer than one word 8`
+split 40: 40 pieces, 1230 bytes, last `many: a piece longer than one word 39`
+lines 0: 0
+lines 1: 1
+lines 7: 7
+lines 8: 8
+lines 9: 9
+lines 40: 40
+2: a to b
+3: c to e
+9: 1 to 9
+0: 2 0 ééé 0 1
+1: 2 1 ééé 1 2
+7: 2 7 ééé 7 8
+8: 2 8 ééé 8 9
+9: 2 9 ééé 9 10
+15: 2 15 ééé 15 16
+16: 2 16 ééé 16 17
+31: 2 31 ééé 31 32
+32: 2 32 ééé 32 33
+33: 2 33 ééé 33 34
+64: 2 64 ééé 64 65
+100: 2 100 ééé 100 101

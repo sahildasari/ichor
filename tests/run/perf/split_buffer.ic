@@ -1,0 +1,45 @@
+// `let xs = s.split(..)` and `s.lines()` keep up to 8 pieces in a stack buffer and make a list
+// on the heap beyond that: both sides of the limit, in a loop, returned early and nested.
+fn numbers(n: u64, sep: str) -> str {
+    var s = ""
+    for i in 0..n {
+        if i > 0 { s.push(sep) }
+        s.push("a piece longer than one word {i}")
+    }
+    s
+}
+
+fn last_of(s: str) -> str {
+    let parts = s.split(";")
+    if parts.len() > 8 { return "many: {parts[parts.len() - 1]}" }
+    parts[parts.len() - 1].clone()
+}
+
+fn main() {
+    let sizes: List<u64> = [0, 1, 7, 8, 9, 40]
+    let offsets: List<u64> = [0, 1, 7, 8, 9, 15, 16, 31, 32, 33, 64, 100]
+    for n in sizes {
+        let text = numbers(n, ";")
+        let parts = text.split(";")
+        var bytes: u64 = 0
+        for p in parts { bytes += p.len() }
+        println("split {n}: {parts.len()} pieces, {bytes} bytes, last `{last_of(text)}`")
+    }
+    for n in sizes {
+        let text = numbers(n, "\n")
+        let lines = text.lines()
+        println("lines {n}: {lines.len()}")
+    }
+    let table = "a,b\nc,d,e\n1,2,3,4,5,6,7,8,9"
+    let rows = table.lines()
+    for row in rows {
+        let cells = row.split(",")
+        println("{cells.len()}: {cells[0]} to {cells[cells.len() - 1]}")
+    }
+    // the separator at each offset around the word and 32-byte steps of the search
+    for at in offsets {
+        let text = "x".repeat(at) + "," + "é".repeat(3)
+        let parts = text.split(",")
+        println("{at}: {parts.len()} {parts[0].len()} {parts[1]} {text.find(",").unwrap()} {text.find("éé").unwrap()}")
+    }
+}
