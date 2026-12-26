@@ -1,8 +1,8 @@
 {
   "date": "2026-12-26",
-  "load": 2.17,
+  "load": 0.95,
   "runs": 12,
-  "budget_s": 12,
+  "budget_s": 15,
   "stations": 100000000,
   "languages": [
     {
@@ -10,14 +10,14 @@
       "name": "C",
       "version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
       "flags": "gcc -std=c11 -O3",
-      "times_ichor": 1.02
+      "times_ichor": 1.06
     },
     {
       "id": "cpp",
       "name": "C++",
       "version": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
       "flags": "g++ -std=c++20 -O3",
-      "times_ichor": 1.12
+      "times_ichor": 1.17
     },
     {
       "id": "ichor",
@@ -31,409 +31,409 @@
       "name": "Rust",
       "version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
       "flags": "rustc -C opt-level=3 -C lto=fat -C codegen-units=1 -C panic=abort",
-      "times_ichor": 1.11
+      "times_ichor": 1.14
     },
     {
       "id": "zig",
       "name": "Zig",
       "version": "Zig 0.17.1",
       "flags": "zig build-exe -O ReleaseFast -mcpu=baseline",
-      "times_ichor": 1.12
+      "times_ichor": 1.16
     },
     {
       "id": "go",
       "name": "Go",
       "version": "go version go1.27.5 linux/amd64",
       "flags": "go build, default settings",
-      "times_ichor": 1.43
+      "times_ichor": 1.49
     },
     {
       "id": "python",
       "name": "Python",
       "version": "Python 3.12.3",
       "flags": "CPython, default settings",
-      "times_ichor": 26.87
+      "times_ichor": 26.58
     },
     {
       "id": "perl",
       "name": "Perl",
       "version": "perl v5.38.2",
       "flags": "perl, default settings",
-      "times_ichor": 49.86
+      "times_ichor": 49
     }
   ],
   "results": {
     "binary_trees": {
       "c": {
-        "ms": 193.8,
+        "ms": 175.1,
         "runs": 12
       },
       "cpp": {
-        "ms": 222.9,
+        "ms": 208.3,
         "runs": 12
       },
       "ichor": {
-        "ms": 108.2,
+        "ms": 99.3,
         "runs": 12
       },
       "rust": {
-        "ms": 208.9,
+        "ms": 194.1,
         "runs": 12
       },
       "zig": {
-        "ms": 247.3,
+        "ms": 224.1,
         "runs": 12
       },
       "go": {
-        "ms": 276.4,
+        "ms": 258.3,
         "runs": 12
       },
       "python": {
-        "ms": 1272.8,
-        "runs": 10
+        "ms": 1179,
+        "runs": 12
       },
       "perl": {
-        "ms": 4926.9,
-        "runs": 3
+        "ms": 4394.9,
+        "runs": 4
       }
     },
     "fannkuch": {
       "c": {
-        "ms": 149.7,
+        "ms": 133.5,
         "runs": 12
       },
       "cpp": {
-        "ms": 154.2,
+        "ms": 140.1,
         "runs": 12
       },
       "ichor": {
-        "ms": 160.5,
+        "ms": 145.7,
         "runs": 12
       },
       "rust": {
-        "ms": 167.3,
+        "ms": 150.9,
         "runs": 12
       },
       "zig": {
-        "ms": 194.3,
+        "ms": 174.8,
         "runs": 12
       },
       "go": {
-        "ms": 183.1,
+        "ms": 161.9,
         "runs": 12
       },
       "python": {
-        "ms": 6013.7,
-        "runs": 2
+        "ms": 4900,
+        "runs": 4
       },
       "perl": {
-        "ms": 15629.2,
+        "ms": 12468.3,
         "runs": 2
       }
     },
     "nbody": {
       "c": {
-        "ms": 204.5,
+        "ms": 190.2,
         "runs": 12
       },
       "cpp": {
-        "ms": 224.2,
+        "ms": 217.6,
         "runs": 12
       },
       "ichor": {
-        "ms": 217.2,
+        "ms": 211.5,
         "runs": 12
       },
       "rust": {
-        "ms": 197.5,
+        "ms": 186.1,
         "runs": 12
       },
       "zig": {
-        "ms": 152.9,
+        "ms": 148.8,
         "runs": 12
       },
       "go": {
-        "ms": 260.4,
+        "ms": 253.2,
         "runs": 12
       },
       "python": {
-        "ms": 17406.6,
+        "ms": 15155.2,
         "runs": 2
       },
       "perl": {
-        "ms": 34728.4,
+        "ms": 30271.8,
         "runs": 2
       }
     },
     "sieve": {
       "c": {
-        "ms": 287.8,
+        "ms": 282.7,
         "runs": 12
       },
       "cpp": {
-        "ms": 285.9,
+        "ms": 280,
         "runs": 12
       },
       "ichor": {
-        "ms": 272,
+        "ms": 260.3,
         "runs": 12
       },
       "rust": {
-        "ms": 272.7,
+        "ms": 253.3,
         "runs": 12
       },
       "zig": {
-        "ms": 322.8,
+        "ms": 307.7,
         "runs": 12
       },
       "go": {
-        "ms": 288.8,
+        "ms": 280.8,
         "runs": 12
       },
       "python": {
-        "ms": 11009.1,
+        "ms": 9172.2,
         "runs": 2
       },
       "perl": {
-        "ms": 37271.6,
+        "ms": 31108.9,
         "runs": 2
       }
     },
     "spectral_norm": {
       "c": {
-        "ms": 145.1,
+        "ms": 140,
         "runs": 12
       },
       "cpp": {
-        "ms": 145.7,
+        "ms": 139.6,
         "runs": 12
       },
       "ichor": {
-        "ms": 145,
+        "ms": 140.3,
         "runs": 12
       },
       "rust": {
-        "ms": 154.4,
+        "ms": 152.6,
         "runs": 12
       },
       "zig": {
-        "ms": 155.5,
+        "ms": 153.5,
         "runs": 12
       },
       "go": {
-        "ms": 155.6,
+        "ms": 152.5,
         "runs": 12
       },
       "python": {
-        "ms": 23369.8,
+        "ms": 21793.6,
         "runs": 2
       },
       "perl": {
-        "ms": 37271.1,
+        "ms": 35318.7,
         "runs": 2
       }
     },
     "word_count": {
       "c": {
-        "ms": 153.4,
+        "ms": 141.6,
         "runs": 12
       },
       "cpp": {
-        "ms": 205.7,
+        "ms": 195,
         "runs": 12
       },
       "ichor": {
-        "ms": 146,
+        "ms": 141.4,
         "runs": 12
       },
       "rust": {
-        "ms": 262.3,
+        "ms": 244.7,
         "runs": 12
       },
       "zig": {
-        "ms": 121.9,
+        "ms": 116.7,
         "runs": 12
       },
       "go": {
-        "ms": 181.8,
+        "ms": 174.6,
         "runs": 12
       },
       "python": {
-        "ms": 1877.4,
-        "runs": 6
+        "ms": 1748.5,
+        "runs": 9
       },
       "perl": {
-        "ms": 2896.9,
-        "runs": 4
+        "ms": 2601.5,
+        "runs": 6
       }
     },
     "sorting": {
       "c": {
-        "ms": 422.9,
+        "ms": 406.6,
         "runs": 12
       },
       "cpp": {
-        "ms": 292.7,
+        "ms": 286.7,
         "runs": 12
       },
       "ichor": {
-        "ms": 169.6,
+        "ms": 129,
         "runs": 12
       },
       "rust": {
-        "ms": 167.4,
+        "ms": 158.7,
         "runs": 12
       },
       "zig": {
-        "ms": 333.8,
+        "ms": 330.8,
         "runs": 12
       },
       "go": {
-        "ms": 532.4,
+        "ms": 511.4,
         "runs": 12
       },
       "python": {
-        "ms": 1266,
-        "runs": 10
+        "ms": 1207.6,
+        "runs": 12
       },
       "perl": {
-        "ms": 2145.8,
-        "runs": 6
+        "ms": 2046,
+        "runs": 8
       }
     },
     "text": {
       "c": {
-        "ms": 93.5,
+        "ms": 87,
         "runs": 12
       },
       "cpp": {
-        "ms": 64.8,
+        "ms": 61.2,
         "runs": 12
       },
       "ichor": {
-        "ms": 134.1,
+        "ms": 125.3,
         "runs": 12
       },
       "rust": {
-        "ms": 139.6,
+        "ms": 130.8,
         "runs": 12
       },
       "zig": {
-        "ms": 80.5,
+        "ms": 75.2,
         "runs": 12
       },
       "go": {
-        "ms": 183.5,
+        "ms": 173.7,
         "runs": 12
       },
       "python": {
-        "ms": 965.6,
+        "ms": 922.8,
         "runs": 12
       },
       "perl": {
-        "ms": 682.3,
+        "ms": 645,
         "runs": 12
       }
     },
     "int_map": {
       "c": {
-        "ms": 115.8,
+        "ms": 112.9,
         "runs": 12
       },
       "cpp": {
-        "ms": 350.3,
+        "ms": 341.2,
         "runs": 12
       },
       "ichor": {
-        "ms": 278.3,
+        "ms": 231.6,
         "runs": 12
       },
       "rust": {
-        "ms": 238,
+        "ms": 219.2,
         "runs": 12
       },
       "zig": {
-        "ms": 206.9,
+        "ms": 200.9,
         "runs": 12
       },
       "go": {
-        "ms": 326.6,
+        "ms": 312,
         "runs": 12
       },
       "python": {
-        "ms": 2629.8,
-        "runs": 4
+        "ms": 2403.2,
+        "runs": 7
       },
       "perl": {
-        "ms": 4914.7,
-        "runs": 3
+        "ms": 4546.1,
+        "runs": 4
       }
     },
     "matmul": {
       "c": {
-        "ms": 161.8,
+        "ms": 158.9,
         "runs": 12
       },
       "cpp": {
-        "ms": 162,
+        "ms": 155.2,
         "runs": 12
       },
       "ichor": {
-        "ms": 160.9,
+        "ms": 156.2,
         "runs": 12
       },
       "rust": {
-        "ms": 148.9,
+        "ms": 143.2,
         "runs": 12
       },
       "zig": {
-        "ms": 264.1,
+        "ms": 251.5,
         "runs": 12
       },
       "go": {
-        "ms": 232.9,
+        "ms": 228.4,
         "runs": 12
       },
       "python": {
-        "ms": 21003,
+        "ms": 19865.2,
         "runs": 2
       },
       "perl": {
-        "ms": 27104.4,
+        "ms": 25940.3,
         "runs": 2
       }
     },
     "stations": {
       "c": {
-        "ms": 4313.2,
+        "ms": 3833.8,
         "runs": 3
       },
       "cpp": {
-        "ms": 6561.4,
-        "runs": 2
+        "ms": 5959.3,
+        "runs": 3
       },
       "ichor": {
-        "ms": 6907.3,
+        "ms": 6878.3,
         "runs": 2
       },
       "rust": {
-        "ms": 5767.9,
-        "runs": 2
+        "ms": 5672.9,
+        "runs": 3
       },
       "zig": {
-        "ms": 3367.5,
+        "ms": 2626.4,
         "runs": 3
       },
       "go": {
-        "ms": 4614.4,
+        "ms": 4124.6,
         "runs": 3
       },
       "python": {
-        "ms": 50234.2,
+        "ms": 44874.9,
         "runs": 2
       },
       "perl": {
-        "ms": 52831.5,
+        "ms": 47359.9,
         "runs": 2
       }
     }

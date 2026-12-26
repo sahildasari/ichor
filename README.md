@@ -68,17 +68,17 @@ Time in milliseconds, best of up to 12 runs, lower is better. The last line is t
 
 | Program | Ichor | C | Rust | C++ | Zig | Go | Python | Perl |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| binary_trees | 108 | 194 | 209 | 223 | 247 | 276 | 1,273 | 4,927 |
-| fannkuch | 160 | 150 | 167 | 154 | 194 | 183 | 6,014 | 15,629 |
-| nbody | 217 | 204 | 198 | 224 | 153 | 260 | 17,407 | 34,728 |
-| sieve | 272 | 288 | 273 | 286 | 323 | 289 | 11,009 | 37,272 |
-| spectral_norm | 145 | 145 | 154 | 146 | 156 | 156 | 23,370 | 37,271 |
-| word_count | 146 | 153 | 262 | 206 | 122 | 182 | 1,877 | 2,897 |
-| sorting | 170 | 423 | 167 | 293 | 334 | 532 | 1,266 | 2,146 |
-| text | 134 | 94 | 140 | 65 | 80 | 184 | 966 | 682 |
-| int_map | 278 | 116 | 238 | 350 | 207 | 327 | 2,630 | 4,915 |
-| matmul | 161 | 162 | 149 | 162 | 264 | 233 | 21,003 | 27,104 |
-| **mean, Ichor = 1** | **1.00** | **1.02** | **1.11** | **1.12** | **1.12** | **1.43** | **27** | **50** |
+| binary_trees | 99 | 175 | 194 | 208 | 224 | 258 | 1,179 | 4,395 |
+| fannkuch | 146 | 134 | 151 | 140 | 175 | 162 | 4,900 | 12,468 |
+| nbody | 212 | 190 | 186 | 218 | 149 | 253 | 15,155 | 30,272 |
+| sieve | 260 | 283 | 253 | 280 | 308 | 281 | 9,172 | 31,109 |
+| spectral_norm | 140 | 140 | 153 | 140 | 154 | 152 | 21,794 | 35,319 |
+| word_count | 141 | 142 | 245 | 195 | 117 | 175 | 1,748 | 2,602 |
+| sorting | 129 | 407 | 159 | 287 | 331 | 511 | 1,208 | 2,046 |
+| text | 125 | 87 | 131 | 61 | 75 | 174 | 923 | 645 |
+| int_map | 232 | 113 | 219 | 341 | 201 | 312 | 2,403 | 4,546 |
+| matmul | 156 | 159 | 143 | 155 | 252 | 228 | 19,865 | 25,940 |
+| **mean, Ichor = 1** | **1.00** | **1.06** | **1.14** | **1.17** | **1.16** | **1.49** | **27** | **49** |
 
 Array bounds and integer overflow are checked in every Ichor build. Zig is built with `ReleaseFast`,
 which removes its checks; Rust keeps bounds checks and wraps on overflow; C and C++ check neither.
@@ -88,7 +88,7 @@ crafted input, while Zig uses a faster hash and the C programs a table written f
 binary_trees mostly measures the allocator.
 
 Reading 100 million lines from standard input and grouping them by station, one thread, a line at a
-time: Zig 3.4 s, C 4.3 s, Go 4.6 s, Rust 5.8 s, C++ 6.6 s, Ichor 6.9 s, Python 50.2 s, Perl 52.8 s.
+time: Zig 2.6 s, C 3.8 s, Go 4.1 s, Rust 5.7 s, C++ 6.0 s, Ichor 6.9 s, Python 44.9 s, Perl 47.4 s.
 
 Measured on 2026-12-26 on an Intel Core i7-1165G7 under Ubuntu 24.04. The programs are in
 [`bench/`](bench/) and [`bench/langs/`](bench/langs/); all versions must print the same result
