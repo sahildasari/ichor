@@ -127,7 +127,7 @@ DOCS.forEach(([name, label], i) => {
   for (const part of r.html.split(/(?=<h[23] )/)) {
     const h = part.match(/^<h[23] id="([^"]+)"[^>]*>([\s\S]*?)<\/h[23]>/)
     const body = plain(h ? part.slice(h[0].length) : part)
-    if (h || body) entries.push([label, h ? plain(h[2]) : label, `${name}.html${h ? '#' + h[1] : ''}`, body.slice(0, 700)])
+    if (h || body) entries.push([label, h ? plain(h[2]) : label, `${name}.html${h ? '#' + h[1] : ''}`, body.slice(0, 3000)])
   }
   docPage({ out: `docs/${name}.html`, name, title: label, heading: esc(r.title), html: r.html, toc: r.toc, prev: DOCS[i - 1], next: DOCS[i + 1], page: 'docs', list: DOCS,
     description: `${label}: documentation of the Ichor programming language.` })

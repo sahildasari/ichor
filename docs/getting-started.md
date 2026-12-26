@@ -1,6 +1,6 @@
 # Getting started
 
-From nothing to a small tested program, in about ten minutes.
+From nothing to a small tested program.
 
 ## Install
 

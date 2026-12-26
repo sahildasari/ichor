@@ -235,7 +235,7 @@ ${near.map(l => `<tr class="${l.id === 'ichor' ? 'us' : ''}"><th scope="row">${e
 </tbody></table>
 <p class="far">${far.map(l => `${esc(l.name)} takes ${l.times_ichor.toFixed(0)} times as long`).join(', ')}.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Times by program and language"><table class="ms">
-<caption>The times behind it: the best run of each program. The fastest in each row is marked.</caption>
+<caption>The times behind it: the best run of each program. The fastest in each row is underlined.</caption>
 <thead><tr><th scope="col">Program</th>${langs.map(l => `<th scope="col">${esc(l.name)}</th>`).join('')}</tr></thead>
 <tbody>${rows.map(r => `<tr><th scope="row">${esc(r.name)}</th>${cells(r.all_ms)}</tr>`).join('')}${B.stations ? `<tr class="apart"><th scope="row">stations, ${(B.stations.rows / 1e6).toFixed(0)} million lines</th>${cells(B.stations.all_ms)}</tr>` : ''}</tbody></table></div>
 <div class="cols">${bench}</div>`)
@@ -281,8 +281,8 @@ function barWidth(v) { return (v.replace('-', '').length / 19).toFixed(3) }
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 function speedText(rows, langs) {
   const by = Object.fromEntries(langs.map(l => [l.id, l.times_ichor]))
-  const wins = id => rows.filter(r => r.all_ms.ichor < r.all_ms[id]).length
-  const vs = (id, name) => Math.abs(by[id] - 1) < .02 ? `${name} is level with Ichor` : by[id] > 1
+  const wins = id => rows.filter(r => r.all_ms.ichor * 1.02 < r.all_ms[id]).length
+  const vs = (id, name) => Math.abs(by[id] - 1) < .03 ? `${name} is level with it` : by[id] > 1
     ? `${name} takes ${Math.round((by[id] - 1) * 100)} percent longer than Ichor` : `${name} takes ${Math.round((1 - by[id]) * 100)} percent less time than Ichor`
-  return `Averaged over ${WORDS[rows.length]} small programs, ${vs('rust', 'Rust')} and ${vs('c', 'C')}. Ichor is faster than Rust on ${WORDS[wins('rust')]} of them and faster than C on ${WORDS[wins('c')]}. Its bounds and overflow checks are on in every run.`
+  return `Averaged over ${WORDS[rows.length]} small programs, ${vs('rust', 'Rust')} and ${vs('c', 'C')}. Ichor beats Rust by more than 2 percent on ${WORDS[wins('rust')]} of them, and C on ${WORDS[wins('c')]}. Its bounds and overflow checks are on in every run.`
 }
