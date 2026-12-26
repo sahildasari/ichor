@@ -104,7 +104,7 @@ before they are timed. To run them on your machine: `node bench/langs.mjs`.
 <!-- STATUS:BEGIN -->
 Version 1.1.0. The language is new and has not been used in production.
 
-The test suite has 1636 tests, all passing. Tests that execute programs also pass under
+The test suite has 1637 tests, all passing. Tests that execute programs also pass under
 AddressSanitizer and UndefinedBehaviorSanitizer, and the concurrency tests under ThreadSanitizer.
 
 Not supported: generic traits, supertraits, generic type aliases, interface implementations for
