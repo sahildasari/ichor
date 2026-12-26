@@ -8,6 +8,7 @@
 //   sum of two thousand terms, a long `else if` or method chain).
 
 import { enableCompileCache } from "node:module";
+import { writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread } from "node:worker_threads";
@@ -32,6 +33,19 @@ if (isMainThread) {
   worker.on("exit", (code) => {
     if (process.exitCode === undefined) process.exitCode = code;
   });
+  // `ichor lsp` speaks JSON-RPC over stdio, but a worker's process.stdin is a dummy:
+  // the main thread relays stdin to the worker and the worker's replies back out.
+  if (process.argv[2] === "lsp") {
+    worker.on("message", (m: unknown) => {
+      const out = (m as { lspOut?: unknown }).lspOut;
+      if (typeof out === "string") writeSync(1, out);
+    });
+    process.stdin.on("data", (d: Buffer) => worker.postMessage({ lspIn: d }));
+    process.stdin.on("end", () => worker.postMessage({ lspEnd: true }));
+    process.stdin.resume();
+    // the relayed stdin keeps this process alive after the worker is gone
+    worker.on("exit", (code) => process.exit(code ?? 0));
+  }
 } else {
   await import("./cli.ts");
 }

@@ -23,6 +23,7 @@ src/                 the compiler, TypeScript
   resolve.ts types.ts check*.ts        names, types, traits, effects, errors
   own.ts                               ownership / borrow checking, drop placement
   emit*.ts                             C code generation
+  lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, hover, definition, completion
   diag.ts                              diagnostics (codes from SPEC.md §13)
 runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic

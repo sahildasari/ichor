@@ -74,9 +74,9 @@ export function parseFile(path: string): Frontend {
 }
 
 /** Parses and checks a program with everything it imports. Check `diags.hasErrors()` before using `program`. */
-export function checkFile(path: string, mode: Mode): Frontend {
+export function checkFile(path: string, mode: Mode, sources?: ReadonlyMap<string, string>): Frontend {
   const diags = new Diagnostics();
-  const loaded = loadProgram(path, STD_DIR, diags);
+  const loaded = loadProgram(path, STD_DIR, diags, sources);
   if (loaded === null) return { diags, file: null, ast: null, program: null };
   const fe: Frontend = { diags, file: loaded.entry.file, ast: loaded.entry.ast, program: null };
   // Syntax errors stop here: checking a tree with holes produces misleading follow-up errors.

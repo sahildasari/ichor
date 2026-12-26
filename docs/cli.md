@@ -11,6 +11,7 @@
 | `ichor audit FILE [--allow LIST]` | list what the program can reach outside itself: files, the clock, the environment, randomness, the console ([more](#auditing-a-program)) |
 | `ichor emit-c FILE [--test]` | print the generated C |
 | `ichor parse FILE` | print the syntax tree as JSON |
+| `ichor lsp [FILE]` | language server for editors: errors as you type, hover, go to definition, completion |
 | `ichor --version`, `ichor help` | |
 
 ## Options
@@ -94,6 +95,21 @@ shows both calls. [Recipes](recipes.md#reproduce-a-crash) has the whole example.
   the threads interleave. `--record` refuses them.
 - Recording a program that does little but read costs time: 5 million lines of input took 0.31 s
   instead of 0.17 s on the machine described in [performance](performance.md).
+
+## The language server
+
+`ichor lsp` speaks the Language Server Protocol over standard input and output — the
+protocol editors use. It is not meant to be run by hand; the VS Code extension in
+[`editors/vscode/`](../editors/README.md) starts it. What it does:
+
+- checks every open `.ic` file like `ichor check` does, including text you have not saved,
+  and reports the same diagnostics;
+- hover shows a signature or a type; go to definition jumps to the declaration;
+- completion offers names in scope, fields and methods (triggered by `.`);
+- it survives half-typed code: a file that does not parse gets a diagnostic, and the
+  server answers again as soon as the text checks.
+
+An optional argument is checked as an extra entry file, as if it were open in the editor.
 
 ## Exit status
 

@@ -1,15 +1,21 @@
 # Editor support for Ichor
 
-Syntax highlighting for Ichor source files. The only file extension is `.ic`; the language
-id (VS Code) and filetype (Vim) is `ichor`. Both grammars follow `SPEC.md` §1.
+Syntax highlighting and a language server for Ichor source files. The only file extension is
+`.ic`; the language id (VS Code) and filetype (Vim) is `ichor`. The grammars follow
+`SPEC.md` §1.
 
-There is no language server yet: these files give colours, comment toggling, bracket
-matching and auto-closing only. Errors come from running `ichor check FILE`.
+`ichor lsp` is the language server (`src/lsp.ts`): JSON-RPC over standard input and output.
+It checks open documents like `ichor check` — unsaved text included — and publishes the
+diagnostics, and answers hover (types and signatures), go to definition and completion
+(names in scope, fields, methods). It keeps running on half-typed code. The tests in
+`tests/lsp/` drive it over stdio; `docs/cli.md` has the user-facing description.
 
 ```
 editors/
   vscode/                               VS Code extension folder
-    package.json                        manifest: language `ichor`, extension `.ic`
+    package.json                        manifest: language `ichor`, extension `.ic`,
+                                        `ichor.serverPath` setting
+    extension.js                        the language client: starts `ichor lsp`, no dependencies
     language-configuration.json         comments, brackets, auto-closing pairs, indentation
     syntaxes/ichor.tmLanguage.json      TextMate grammar (scope `source.ichor`)
     test/sample.ic                      one of every token class
@@ -25,7 +31,8 @@ editors/
 The extension is not published to a marketplace. Install it from this checkout in one of
 two ways.
 
-**Link the folder** (picks up later changes to the grammar after "Developer: Reload Window"):
+**Link the folder** (picks up later changes to the grammar and `extension.js` after
+"Developer: Reload Window"):
 
 ```sh
 # Linux / macOS, from the repository root
@@ -47,6 +54,20 @@ code --extensionDevelopmentPath="$PWD/editors/vscode" editors/vscode/test/sample
 Open any `.ic` file; the language mode in the status bar should read "Ichor". To see which
 scope a token received, run "Developer: Inspect Editor Tokens and Scopes" from the command
 palette.
+
+### The language server
+
+With the extension installed, opening an `.ic` file activates `extension.js`, which starts
+`ichor lsp` and speaks LSP to it: diagnostics appear as you type, hover shows types and
+signatures, F12 jumps to a definition, and Ctrl+Space (or `.`) completes names, fields and
+methods. Server messages are in the "Ichor" output channel.
+
+The server command is the first of: the `ichor.serverPath` setting, `node src/main.ts lsp`
+of the checkout the extension folder belongs to (the linked-folder install above), or
+`ichor lsp` with `ichor` on `PATH`. If the server exits it is restarted after a second.
+
+`ichor lsp` is a plain process: any editor that speaks LSP can drive it the same way —
+point it at `ichor lsp` (or `node /path/to/checkout/src/main.ts lsp`).
 
 The TextMate grammar also works in other editors that load `.tmLanguage.json` files
 (Sublime Text, the JetBrains TextMate bundle support, and so on); point them at the

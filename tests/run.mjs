@@ -19,6 +19,7 @@
 //   tests/parse/**   `ichor parse` must succeed; if NAME.ast exists its JSON must match
 //
 //   tests/cli/cases.mjs  the command line itself: options, exit statuses, unreadable files
+//   tests/lsp/cases.mjs  the language server: JSON-RPC over stdin/stdout (tests/lsp/client.mjs)
 //
 // The same five kinds are looked for under tests/spec/<kind>/ and tests/found/<kind>/.
 //
@@ -43,6 +44,8 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import cliCases from "./cli/cases.mjs";
+import lspCases from "./lsp/cases.mjs";
+import { runSession } from "./lsp/client.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MAIN = join(ROOT, "src", "main.ts");
@@ -102,6 +105,8 @@ for (const base of ["tests", "tests/spec", "tests/found"]) {
 }
 // the command line itself: tests/cli/cases.mjs
 for (const c of cliCases) all.push({ kind: "cli", path: `tests/cli/${c.name}`, entry: "", expectBase: "", cli: c });
+// the language server: tests/lsp/cases.mjs
+for (const c of lspCases) all.push({ kind: "lsp", path: `tests/lsp/${c.name}`, entry: "", expectBase: "", lsp: c });
 const tests = all.filter(
   (t) => (filters.length === 0 || filters.some((f) => t.path.includes(f))) && (!(asan || tsan) || ["run", "panic", "itest"].includes(t.kind)),
 );
@@ -353,6 +358,16 @@ async function runCliStep(dir, c) {
   return null;
 }
 
+/** One case of tests/lsp/cases.mjs: a whole server session, ended by shutdown + exit. */
+async function runLspCase(c) {
+  try {
+    await runSession(c.files ?? {}, (s, init) => c.run(s, init));
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 // ------------------------------------------------------------------ main
 
 const started = Date.now();
@@ -365,7 +380,7 @@ const unexpected = [];
 async function one(t) {
   let why;
   try {
-    why = t.kind === "cli" ? await runCli(t.cli) : await runTest(t);
+    why = t.kind === "cli" ? await runCli(t.cli) : t.kind === "lsp" ? await runLspCase(t.lsp) : await runTest(t);
   } catch (e) {
     why = `test driver error: ${e && e.stack ? e.stack : e}`;
   }

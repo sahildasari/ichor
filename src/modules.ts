@@ -60,22 +60,36 @@ function isFile(path: string): boolean {
 /**
  * Parses the entry file and everything it imports. Returns null if the entry file cannot be
  * read (reported as E0203). Problems in imports are reported and loading goes on.
+ *
+ * `sources` (used by the language server) maps an absolute or resolved path to the text the
+ * file should have instead of what is on disk; a path that only exists there still loads.
  */
-export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostics): LoadResult | null {
+export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostics, sources?: ReadonlyMap<string, string>): LoadResult | null {
   const byPath = new Map<string, LoadedModule>();
   const order: LoadedModule[] = [];
   const root = projectRoot(entryPath);
   const preludePath = join(stdDir, "prelude.ic");
 
   const load = (displayPath: string, name: string, isPrelude: boolean): LoadedModule | null => {
-    let text: string;
+    const resolved = resolve(displayPath);
     let real: string;
     try {
       real = realpathSync(displayPath);
-      text = readSourceText(real);
+    } catch {
+      real = resolved;
+    }
+    const overlay = sources?.get(real) ?? sources?.get(resolved) ?? sources?.get(displayPath);
+    let text: string;
+    try {
+      text = overlay ?? readSourceText(real);
     } catch (e) {
-      diags.error("E0203", `cannot read \`${displayPath}\`: ${fileProblem(e)}`, null);
-      return null;
+      if (overlay !== undefined) {
+        // a file the editor has but the disk does not (yet)
+        text = overlay;
+      } else {
+        diags.error("E0203", `cannot read \`${displayPath}\`: ${fileProblem(e)}`, null);
+        return null;
+      }
     }
     const known = byPath.get(real);
     if (known) return known;

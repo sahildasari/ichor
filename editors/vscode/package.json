@@ -9,6 +9,10 @@
   "engines": {
     "vscode": "^1.75.0"
   },
+  "activationEvents": [
+    "onLanguage:ichor"
+  ],
+  "main": "./extension.js",
   "categories": [
     "Programming Languages"
   ],
@@ -36,7 +40,17 @@
         "scopeName": "source.ichor",
         "path": "./syntaxes/ichor.tmLanguage.json"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Ichor",
+      "properties": {
+        "ichor.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the ichor executable used to start the language server. Empty: `ichor` on PATH, or the checkout's src/main.ts when running from a clone."
+        }
+      }
+    }
   },
   "scripts": {
     "test": "node test/check.mjs"

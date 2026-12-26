@@ -9,6 +9,7 @@
 //   ichor audit FILE [--allow LIST] what the program can reach outside itself
 //   ichor emit-c FILE [--test]      print the generated C
 //   ichor parse FILE                print the syntax tree as JSON
+//   ichor lsp [FILE]                language server: JSON-RPC over stdio
 //   ichor --version
 //
 // Exit status: 0 success; 1 compile errors, failing tests; 70 panic (from the program);
@@ -25,6 +26,7 @@ import { astToJson } from "./ast.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { usesTasks } from "./emit_task.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, parseFile, version } from "./driver.ts";
+import { runLsp } from "./lsp.ts";
 
 const USAGE = `ichor ${version()} - the Ichor compiler
 
@@ -41,6 +43,7 @@ usage:
         [--allow Console,Fs.read,...]      and fail if it can reach anything else
   ichor emit-c FILE [--test]               print the generated C
   ichor parse FILE                         print the syntax tree as JSON
+  ichor lsp [FILE]                         language server for editors (JSON-RPC over stdio)
   ichor --version
 `;
 
@@ -319,6 +322,11 @@ function main(argv: string[]): number {
     }
     case "test":
       return cmdTest(a);
+    case "lsp": {
+      if (a.positional.length > 1) throw new UsageError("`ichor lsp` takes at most one entry file");
+      runLsp(a.positional[0] ?? null);
+      return 0;
+    }
     default:
       throw new UsageError(`unknown command \`${cmd}\``);
   }

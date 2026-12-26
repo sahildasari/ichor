@@ -92,10 +92,11 @@ ichor build expenses.ic -o expenses --release
 Without `--release` the build is quick and the program slow. Overflow and bounds checks stay on
 in both.
 
-## Colours in your editor
+## Colours and errors in your editor
 
-There are syntax files for VS Code and Vim in [`editors/`](../editors/README.md). There is no
-language server yet.
+The VS Code extension in [`editors/`](../editors/README.md) gives syntax highlighting and
+starts `ichor lsp`, the language server: errors as you type, hover for types and
+signatures, go to definition and completion. There are also syntax files for Vim.
 
 ## Where to go next
 

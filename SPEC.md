@@ -967,7 +967,12 @@ enum Json {
   recording has next, or one more than it has, the replay stops with exit status 71.
   `ichor build FILE --recordable` — an executable that records to `$ICHOR_RECORD` if that is set.
   Programs that start tasks (§11) are rejected by all three.
-  `ichor parse FILE` — print the syntax tree as JSON. `ichor --version`, `ichor help`.
+  `ichor parse FILE` — print the syntax tree as JSON. `ichor lsp [FILE]` — a language
+  server for editors: JSON-RPC (the Language Server Protocol) over standard input and
+  output. Open documents are checked like `ichor check`, unsaved text included, and the
+  server answers hover, go-to-definition and completion from the typed tree; it keeps
+  running on incomplete code and reports problems as diagnostics. `ichor --version`,
+  `ichor help`.
   `run` and `test` accept `--release` too.
 - Exit status: 0 on success; 1 for compile errors, failing tests, or an error escaping `main`;
   70 for a panic; 71 for a replay that does not match its recording; `exit(n)` exits with `n`. The compiler itself exits with 2 for a bad command
