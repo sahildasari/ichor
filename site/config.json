@@ -1,7 +1,8 @@
 {
   "repo": "https://github.com/sahildasari/ichor-lang",
   "blood": "https://github.com/anomalyco/blood",
-  "video": "",
+  "video": "https://cdn.hackclub.com/01a2b44d-7b2c-753d-9a18-c29f4eb8576f/ichor-demo.mp4",
+  "videoLength": "2:12",
   "poster": "media/out/poster.png",
   "posterAt": 37
 }

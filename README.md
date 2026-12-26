@@ -5,6 +5,10 @@ collector or lifetime annotations, and function signatures declare both the erro
 can return and the external services it can use. The compiler emits C11 and builds native
 executables with gcc.
 
+[![Ichor demo video](media/out/poster.png)](https://cdn.hackclub.com/01a2b44d-7b2c-753d-9a18-c29f4eb8576f/ichor-demo.mp4)
+
+[Watch the demo](https://cdn.hackclub.com/01a2b44d-7b2c-753d-9a18-c29f4eb8576f/ichor-demo.mp4) (2:12, with sound).
+
 ```ichor
 struct Rejected { line: i64 }
 

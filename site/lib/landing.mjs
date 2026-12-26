@@ -60,7 +60,7 @@ ${row('uses Fs, Clock', 'Everything it may reach outside the program.')}
 
   const trailer = !video ? '' : `<section class="mustard trailer" id="trailer" aria-label="Trailer">
 <div class="screen"><video controls playsinline preload="none"${video.poster ? ` poster="${esc(video.poster)}"` : ''} width="1920" height="1080" aria-label="Ichor trailer"><source src="${esc(video.src)}" type="video/mp4"><a href="${esc(video.src)}">Download the trailer</a></video><button type="button" hidden>Play the trailer</button></div>
-<p>The trailer${video.length ? `. ${video.length}, with sound, ${video.size}` : ', with sound'}.</p>
+<p>The trailer${video.length ? `. ${video.length}, with sound${video.size ? `, ${video.size}` : ''}` : ', with sound'}.</p>
 </section>
 `
 

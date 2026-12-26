@@ -43,7 +43,8 @@ mkdirSync(join(DIST, 'assets'))
 // `video` in config.json is a file of this repository, an address, or empty for no trailer.
 const hosted = /^https:/.test(config.video)
 const mp4 = join(ROOT, config.video)
-const video = !config.video ? null : hosted ? { src: config.video, poster: config.videoPoster || null } : { file: basename(mp4), poster: 'poster.jpg', length: duration(readFileSync(mp4)), size: `${(statSync(mp4).size / 1e6).toFixed(1)} MB` }
+const video = !config.video ? null : hosted ? { src: config.video, poster: 'media/poster.png', length: config.videoLength } : { file: basename(mp4), poster: 'poster.jpg', length: duration(readFileSync(mp4)), size: `${(statSync(mp4).size / 1e6).toFixed(1)} MB` }
+if (video && hosted) copyFileSync(join(ROOT, config.poster), join(DIST, 'media', 'poster.png'))
 if (video && !hosted) {
 video.src = 'media/' + video.file
 copyFileSync(mp4, join(DIST, 'media', video.file))
