@@ -27,7 +27,7 @@ const put = (path, text) => {
 }
 
 const config = JSON.parse(read('site/config.json'))
-const data = JSON.parse(read('media/data.json'))
+const data = JSON.parse(read('site/src/data.json'))
 const captured = JSON.parse(read('site/src/captured.json'))
 const version = JSON.parse(read('package.json')).version
 const site = { ...config, repo: config.repo.replace(/\/$/, ''), version }
@@ -74,7 +74,7 @@ const block = name => {
   return m[1]
 }
 const fromReadme = md => render(md, { link: h => /^(https?:|#)/.test(h) ? h : h === 'examples/' ? 'examples/' : /^docs\/.*\.md$/.test(h) ? h.replace('.md', '.html') : repoFile(h) }).html
-// The tables are generated from media/data.json; the paragraphs of the README's benchmark section
+// The tables are generated from site/src/data.json; the paragraphs of the README's benchmark section
 // that explain them are used as they are.
 const benchText = block('BENCH').split(/\n\n+/).filter(p => /^(Array bounds|The largest|Reading 100|Measured on)/.test(p)).join('\n\n')
 

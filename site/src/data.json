@@ -1,0 +1,272 @@
+{
+  "benchmarks": {
+    "PLACEHOLDER": false,
+    "method": "wall clock, start-up included, best of up to 12 runs  -  optimised builds, one thread, one laptop",
+    "command": "node bench/langs.mjs --runs 12",
+    "results": {
+      "binary_trees": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 99.3,
+        "c_ms": 175.1,
+        "all_ms": {
+          "c": 175.1,
+          "cpp": 208.3,
+          "ichor": 99.3,
+          "rust": 194.1,
+          "zig": 224.1,
+          "go": 258.3,
+          "python": 1179,
+          "perl": 4394.9
+        }
+      },
+      "fannkuch": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 145.7,
+        "c_ms": 133.5,
+        "all_ms": {
+          "c": 133.5,
+          "cpp": 140.1,
+          "ichor": 145.7,
+          "rust": 150.9,
+          "zig": 174.8,
+          "go": 161.9,
+          "python": 4900,
+          "perl": 12468.3
+        }
+      },
+      "nbody": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 211.5,
+        "c_ms": 190.2,
+        "all_ms": {
+          "c": 190.2,
+          "cpp": 217.6,
+          "ichor": 211.5,
+          "rust": 186.1,
+          "zig": 148.8,
+          "go": 253.2,
+          "python": 15155.2,
+          "perl": 30271.8
+        }
+      },
+      "sieve": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 260.3,
+        "c_ms": 282.7,
+        "all_ms": {
+          "c": 282.7,
+          "cpp": 280,
+          "ichor": 260.3,
+          "rust": 253.3,
+          "zig": 307.7,
+          "go": 280.8,
+          "python": 9172.2,
+          "perl": 31108.9
+        }
+      },
+      "spectral_norm": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 140.3,
+        "c_ms": 140,
+        "all_ms": {
+          "c": 140,
+          "cpp": 139.6,
+          "ichor": 140.3,
+          "rust": 152.6,
+          "zig": 153.5,
+          "go": 152.5,
+          "python": 21793.6,
+          "perl": 35318.7
+        }
+      },
+      "word_count": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 141.4,
+        "c_ms": 141.6,
+        "all_ms": {
+          "c": 141.6,
+          "cpp": 195,
+          "ichor": 141.4,
+          "rust": 244.7,
+          "zig": 116.7,
+          "go": 174.6,
+          "python": 1748.5,
+          "perl": 2601.5
+        }
+      },
+      "sorting": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 129,
+        "c_ms": 406.6,
+        "all_ms": {
+          "c": 406.6,
+          "cpp": 286.7,
+          "ichor": 129,
+          "rust": 158.7,
+          "zig": 330.8,
+          "go": 511.4,
+          "python": 1207.6,
+          "perl": 2046
+        }
+      },
+      "text": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 125.3,
+        "c_ms": 87,
+        "all_ms": {
+          "c": 87,
+          "cpp": 61.2,
+          "ichor": 125.3,
+          "rust": 130.8,
+          "zig": 75.2,
+          "go": 173.7,
+          "python": 922.8,
+          "perl": 645
+        }
+      },
+      "int_map": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 231.6,
+        "c_ms": 112.9,
+        "all_ms": {
+          "c": 112.9,
+          "cpp": 341.2,
+          "ichor": 231.6,
+          "rust": 219.2,
+          "zig": 200.9,
+          "go": 312,
+          "python": 2403.2,
+          "perl": 4546.1
+        }
+      },
+      "matmul": {
+        "PLACEHOLDER": false,
+        "ichor_ms": 156.2,
+        "c_ms": 158.9,
+        "all_ms": {
+          "c": 158.9,
+          "cpp": 155.2,
+          "ichor": 156.2,
+          "rust": 143.2,
+          "zig": 251.5,
+          "go": 228.4,
+          "python": 19865.2,
+          "perl": 25940.3
+        }
+      }
+    },
+    "captured_with": "ichor 1.1.0",
+    "languages": [
+      {
+        "id": "c",
+        "name": "C",
+        "version": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+        "flags": "gcc -std=c11 -O3",
+        "times_ichor": 1.06
+      },
+      {
+        "id": "cpp",
+        "name": "C++",
+        "version": "g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+        "flags": "g++ -std=c++20 -O3",
+        "times_ichor": 1.17
+      },
+      {
+        "id": "ichor",
+        "name": "Ichor",
+        "version": "ichor 1.1.0",
+        "flags": "ichor build --release",
+        "times_ichor": 1
+      },
+      {
+        "id": "rust",
+        "name": "Rust",
+        "version": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+        "flags": "rustc -C opt-level=3 -C lto=fat -C codegen-units=1 -C panic=abort",
+        "times_ichor": 1.14
+      },
+      {
+        "id": "zig",
+        "name": "Zig",
+        "version": "Zig 0.17.1",
+        "flags": "zig build-exe -O ReleaseFast -mcpu=baseline",
+        "times_ichor": 1.16
+      },
+      {
+        "id": "go",
+        "name": "Go",
+        "version": "go version go1.27.5 linux/amd64",
+        "flags": "go build, default settings",
+        "times_ichor": 1.49
+      },
+      {
+        "id": "python",
+        "name": "Python",
+        "version": "Python 3.12.3",
+        "flags": "CPython, default settings",
+        "times_ichor": 26.58
+      },
+      {
+        "id": "perl",
+        "name": "Perl",
+        "version": "perl v5.38.2",
+        "flags": "perl, default settings",
+        "times_ichor": 49
+      }
+    ],
+    "date": "2026-12-26",
+    "stations": {
+      "rows": 100000000,
+      "all_ms": {
+        "c": 3833.8,
+        "cpp": 5959.3,
+        "ichor": 6878.3,
+        "rust": 5672.9,
+        "zig": 2626.4,
+        "go": 4124.6,
+        "python": 44874.9,
+        "perl": 47359.9
+      }
+    }
+  },
+  "shrink": {
+    "PLACEHOLDER": false,
+    "cases": 100,
+    "failed_at_case": 3,
+    "trace": [
+      "[-65932174862437, -9223372036854775808, -3449581440367574554, -9142236277825035765]",
+      "[-65932174862437, -9223372036854775808, -3449581440367574554]",
+      "[-65932174862437, -9223372036854775808]",
+      "[-65932174862437]",
+      "[-30747551262317]",
+      "[-13155239462257]",
+      "[-4359083562227]",
+      "[-2160044587219]",
+      "[-1060525099715]",
+      "[-510765355963]",
+      "[-235885484087]",
+      "[-98445548149]",
+      "[-29725580180]",
+      "[-12545588188]",
+      "[-3955592192]",
+      "[-1808093193]",
+      "[-734343693]",
+      "[-197468943]",
+      "[-63250255]",
+      "[-29695583]",
+      "[-12918247]",
+      "[-4529579]",
+      "[-335245]",
+      "[-73099]",
+      "[-7562]",
+      "[-3466]",
+      "[-1418]",
+      "[-394]",
+      "[-138]",
+      "[-10]",
+      "[-2]",
+      "[-1]"
+    ],
+    "note": "Recorded from the real shrinker at seed 146: a temporary copy of runtime/ was instrumented to print the first failing input and every candidate it accepted (31 steps, as the unmodified runner reports)."
+  }
+}

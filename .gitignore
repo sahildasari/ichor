@@ -3,9 +3,7 @@ node_modules/
 *.o
 /build/
 .claude/
-media/out/stills/
 __pycache__/
 /site/dist/
-media/voice/**/*.flac
-media/voice/**/*.wav
-media/out/*.mp4
+# The video, its script and the voice recordings stay off GitHub.
+/media/

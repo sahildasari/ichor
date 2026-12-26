@@ -105,7 +105,8 @@ programs where Ichor already wins.
   grow because of it.
 - Hash maps use a random key per process. A recording stores the key.
 - Exit status 70 is a panic, and 71 a replay that no longer matches its recording.
-- `media/README.md` is out of date: it describes the first version of the video.
+- `media/` is ignored by git on purpose: the owner keeps the video files and voice recordings off GitHub.
+  A fresh clone does not have it. Never add it back.
 
 ## Known limits
 

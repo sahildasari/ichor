@@ -1,4 +1,4 @@
-/* Flat colour, hard edges, one ink. The palette is the trailer's (media/trailer/gfx.py). */
+/* Flat colour, hard edges, one ink. The palette is the trailer's. */
 
 @font-face { font-family: Display; src: url(inter-display-black.woff2) format("woff2"); font-weight: 900; font-display: swap }
 @font-face { font-family: Text; src: url(inter-medium.woff2) format("woff2"); font-weight: 500; font-display: swap }

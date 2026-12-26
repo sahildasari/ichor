@@ -2,7 +2,7 @@
 
 import { esc } from './ichor.mjs'
 
-// The drop of the trailer (media/trailer/kit.py), as a polygon, with a lowercase i cut out of it.
+// The drop of the trailer, as a polygon, with a lowercase i cut out of it.
 const DROP = Array.from({ length: 72 }, (_, i) => {
   const a = 2 * Math.PI * i / 72
   return `${(50 + Math.sin(a) * Math.sin(a / 2) ** 1.6 * 50).toFixed(1)},${(50 - Math.cos(a) * 50).toFixed(1)}`

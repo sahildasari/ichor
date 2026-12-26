@@ -1,5 +1,5 @@
 // The landing page. Every program and output comes from site/src/captured.json, every benchmark
-// number and the shrinking trace from media/data.json, and the status text from README.md.
+// number and the shrinking trace from site/src/data.json, and the status text from README.md.
 
 import { esc, highlight, spans, terminal } from './ichor.mjs'
 import { DIAL_OPS, SAMPLES } from '../src/samples.mjs'
@@ -136,7 +136,7 @@ ${stack('cap', caps.map(c => c[0]), id => `<div class="with-plug">${code(S[id], 
 </div>`)
 
   // --- property tests ------------------------------------------------------------------------
-  const shrink = data.snippets.props.shrink
+  const shrink = data.shrink
   const trace = shrink.trace.map(t => t.slice(1, -1).split(', '))
   const last = trace.length - 1
   const bar = v => `<li style="--w:${barWidth(v)}"><span>${v}</span></li>`
