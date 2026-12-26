@@ -645,7 +645,9 @@ The test doubles are in the prelude:
 | `SeededRandom` | `SeededRandom.new(seed: u64)` | the same seed gives the same sequence |
 
 The real `Fs` reads and writes UTF-8 text files; `IoError.reason` is the operating system's
-message. `Fs.list` yields the names in a directory, sorted.
+message. `Fs.list` yields the names in a directory, sorted. Reading a file that is not valid UTF-8 is
+an `IoError`. In lines from `read_line`, program arguments, environment variables and names from
+`Fs.list`, each byte that is not part of valid UTF-8 is replaced by U+FFFD.
 
 ---
 

@@ -1076,21 +1076,110 @@ uint64_t ic_random_u64(void) {
   return result;
 }
 
+/* The length of the UTF-8 sequence at p, 0 if there is none; n > 0 bytes are left. */
+static int ic_utf8_step(const uint8_t *p, uint64_t n) {
+  uint8_t b = p[0];
+  uint32_t cp;
+  int extra;
+  if (b < 0x80) return 1;
+  if ((b & 0xe0) == 0xc0) {
+    cp = b & 0x1f;
+    extra = 1;
+  } else if ((b & 0xf0) == 0xe0) {
+    cp = b & 0x0f;
+    extra = 2;
+  } else if ((b & 0xf8) == 0xf0) {
+    cp = b & 0x07;
+    extra = 3;
+  } else {
+    return 0;
+  }
+  if (n <= (uint64_t)extra) return 0;
+  for (int k = 1; k <= extra; k++) {
+    if ((p[k] & 0xc0) != 0x80) return 0;
+    cp = (cp << 6) | (p[k] & 0x3f);
+  }
+  /* overlong forms, surrogates, and values past the last scalar value */
+  if ((extra == 1 && cp < 0x80) || (extra == 2 && cp < 0x800) || (extra == 3 && cp < 0x10000)) return 0;
+  if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return 0;
+  return extra + 1;
+}
+
+/* How many bytes at the start of p[0..n) are valid UTF-8 (n if all of them are). */
+static uint64_t ic_utf8_valid(const uint8_t *p, uint64_t n) {
+  uint64_t i = 0;
+  while (i < n) {
+    uint64_t w;
+    if (n - i >= 8 && (memcpy(&w, p + i, 8), (w & UINT64_C(0x8080808080808080)) == 0)) {
+      i += 8;
+      continue;
+    }
+    int step = ic_utf8_step(p + i, n - i);
+    if (step == 0) return i;
+    i += (uint64_t)step;
+  }
+  return n;
+}
+
+/* Text from outside the program: each byte that is not part of valid UTF-8 becomes U+FFFD. */
+static ic_str ic_str_lossy(const uint8_t *p, uint64_t n) {
+  uint64_t ok = ic_utf8_valid(p, n);
+  if (ok == n) return ic_str_from_bytes(p, n);
+  ic_str out = {0, 0, 0};
+  while (n > 0) {
+    ic_str_push_bytes(&out, (const char *)p, ok);
+    p += ok;
+    n -= ok;
+    if (n == 0) break;
+    ic_str_push_bytes(&out, "\xEF\xBF\xBD", 3);
+    p++;
+    n--;
+    ok = ic_utf8_valid(p, n);
+  }
+  return out;
+}
+
+/* Standard input, read in blocks. A line that crosses a block is collected in `line`. */
 bool ic_read_line(ic_str *out) {
+  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+  static uint8_t buf[65536]; /* guarded by lock, like the two positions */
+  static size_t at = 0, end = 0;
   ic_str line = {0, 0, 0};
   bool any = false;
-  fflush(stdout);
+  pthread_mutex_lock(&lock);
   for (;;) {
-    int c = fgetc(stdin);
-    if (c == EOF) break;
+    if (at == end) {
+      fflush(stdout); /* a prompt has to be visible before the program waits */
+      ssize_t got;
+      do got = read(STDIN_FILENO, buf, sizeof buf);
+      while (got < 0 && errno == EINTR);
+      if (got <= 0) break;
+      at = 0;
+      end = (size_t)got;
+    }
     any = true;
-    if (c == '\n') break;
-    char ch = (char)c;
-    ic_str_push_bytes(&line, &ch, 1);
+    uint8_t *from = buf + at;
+    uint8_t *stop = memchr(from, '\n', end - at);
+    size_t n = stop ? (size_t)(stop - from) : end - at;
+    at += stop ? n + 1 : n;
+    if (stop && line.len == 0) { /* the usual case: the whole line is in the buffer */
+      if (n > 0 && from[n - 1] == '\r') n--;
+      *out = ic_str_lossy(from, n);
+      pthread_mutex_unlock(&lock);
+      return true;
+    }
+    ic_str_push_bytes(&line, (const char *)from, n);
+    if (stop) break;
   }
+  pthread_mutex_unlock(&lock);
   if (!any) return false;
   if (line.len > 0 && line.ptr[line.len - 1] == '\r') line.len--;
-  *out = line;
+  if (ic_utf8_valid(line.ptr, line.len) == line.len) {
+    *out = line;
+  } else {
+    *out = ic_str_lossy(line.ptr, line.len);
+    ic_free(line.ptr);
+  }
   return true;
 }
 
@@ -1100,7 +1189,7 @@ static char **ic_argv = NULL;
 ic_list ic_env_args(void) {
   ic_list l = {0, 0, 0};
   for (int i = 1; i < ic_argc; i++) {
-    ic_str a = ic_str_from_bytes((const uint8_t *)ic_argv[i], (uint64_t)strlen(ic_argv[i]));
+    ic_str a = ic_str_lossy((const uint8_t *)ic_argv[i], (uint64_t)strlen(ic_argv[i]));
     ic_list_push(&l, &a, sizeof a);
   }
   return l;
@@ -1121,7 +1210,7 @@ bool ic_env_get(ic_str name, ic_str *out) {
   const char *v = getenv(c);
   ic_free(c);
   if (!v) return false;
-  *out = ic_str_from_bytes((const uint8_t *)v, (uint64_t)strlen(v));
+  *out = ic_str_lossy((const uint8_t *)v, (uint64_t)strlen(v));
   return true;
 }
 
@@ -1263,25 +1352,23 @@ bool ic_fs_read(ic_str path, ic_str *out, ic_str *reason) {
     return false;
   }
   ic_str data = {0, 0, 0};
-  char buf[4096];
+  char buf[65536];
   size_t n;
   while ((n = fread(buf, 1, sizeof buf, f)) > 0) ic_str_push_bytes(&data, buf, (uint64_t)n);
   bool failed = ferror(f) != 0;
   int err = errno;
   fclose(f);
   if (failed) {
+    if (data.ptr) ic_free(data.ptr);
     ic_set_reason(reason, strerror(err));
     return false;
   }
-  ic_list bytes = {data.ptr, data.len, data.len};
-  ic_str checked;
-  bool valid = ic_str_from_utf8(bytes, &checked);
-  if (data.ptr) ic_free(data.ptr);
-  if (!valid) {
+  if (ic_utf8_valid(data.ptr, data.len) != data.len) {
+    ic_free(data.ptr);
     ic_set_reason(reason, "the file is not valid UTF-8");
     return false;
   }
-  *out = checked;
+  *out = data;
   return true;
 }
 
@@ -1343,7 +1430,7 @@ bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason) {
   struct dirent *ent;
   while ((ent = readdir(d)) != NULL) {
     if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) continue;
-    ic_str name = ic_str_from_bytes((const uint8_t *)ent->d_name, (uint64_t)strlen(ent->d_name));
+    ic_str name = ic_str_lossy((const uint8_t *)ent->d_name, (uint64_t)strlen(ent->d_name));
     ic_list_push(&names, &name, sizeof name);
   }
   closedir(d);
@@ -1355,38 +1442,8 @@ bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason) {
 /* ------------------------------------------------------------------ parsing */
 
 bool ic_str_from_utf8(ic_list bytes, ic_str *out) {
-  const uint8_t *p = bytes.ptr;
-  uint64_t n = bytes.len, i = 0;
-  while (i < n) {
-    uint8_t b = p[i];
-    uint32_t cp;
-    int extra;
-    if (b < 0x80) {
-      i++;
-      continue;
-    } else if ((b & 0xe0) == 0xc0) {
-      cp = b & 0x1f;
-      extra = 1;
-    } else if ((b & 0xf0) == 0xe0) {
-      cp = b & 0x0f;
-      extra = 2;
-    } else if ((b & 0xf8) == 0xf0) {
-      cp = b & 0x07;
-      extra = 3;
-    } else {
-      return false;
-    }
-    if (n - i <= (uint64_t)extra) return false;
-    for (int k = 1; k <= extra; k++) {
-      if ((p[i + k] & 0xc0) != 0x80) return false;
-      cp = (cp << 6) | (p[i + k] & 0x3f);
-    }
-    /* overlong forms, surrogates, and values past the last scalar value */
-    if ((extra == 1 && cp < 0x80) || (extra == 2 && cp < 0x800) || (extra == 3 && cp < 0x10000)) return false;
-    if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return false;
-    i += (uint64_t)extra + 1;
-  }
-  *out = ic_str_from_bytes(p, n);
+  if (ic_utf8_valid(bytes.ptr, bytes.len) != bytes.len) return false;
+  *out = ic_str_from_bytes(bytes.ptr, bytes.len);
   return true;
 }
 

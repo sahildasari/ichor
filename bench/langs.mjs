@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Times the benchmarks in every language installed on this machine.
 //
-//   node bench/langs.mjs [--only LANG,LANG] [--bench TEXT] [--runs N] [--budget SECONDS] [--json FILE]
+//   node bench/langs.mjs [--only LANG,LANG] [--bench TEXT] [--runs N] [--budget SECONDS] [--json FILE] [--stations ROWS]
 //
 // Each program in bench/langs/ runs the same algorithm as bench/NAME.ic, with the containers
 // its language provides and without vectorised libraries such as NumPy. The output of every run
@@ -12,26 +12,30 @@
 // --quick), and the number of runs is reported. Languages that are not installed are skipped, and
 // so are programs a language has no version of. RUSTC, GO and ZIG name compilers outside PATH.
 //
+// With --stations ROWS the runner also writes that many lines of `station;temperature` to a
+// temporary file (14 bytes a line) and times bench/stations.ic and its counterparts on it, at most
+// three runs each. It is reported by itself and is not part of the average.
+//
 // Native programs are built for the baseline x86-64 processor in every language. Zig is built with
 // ReleaseFast, which removes its overflow and bounds checks; Rust's release mode keeps bounds
 // checks and drops overflow checks; Go keeps bounds checks and wraps; Ichor keeps both.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const src = join(dir, "langs");
-const opt = { only: "", bench: "", runs: 10, budget: 20, json: "", quick: false };
+const opt = { only: "", bench: "", runs: 10, budget: 20, json: "", quick: false, stations: 0 };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const k = argv[i].replace(/^--/, "");
   if (k === "quick") opt.quick = true;
   else if (k in opt && i + 1 < argv.length) opt[k] = typeof opt[k] === "number" ? Number(argv[++i]) : argv[++i];
   else {
-    console.error("usage: node bench/langs.mjs [--only LANG,LANG] [--bench TEXT] [--runs N] [--budget S] [--json FILE] [--quick]");
+    console.error("usage: node bench/langs.mjs [--only LANG,LANG] [--bench TEXT] [--runs N] [--budget S] [--json FILE] [--stations ROWS] [--quick]");
     process.exit(2);
   }
 }
@@ -77,6 +81,7 @@ const LANGS = [
   { id: "perl", name: "Perl", version: () => line("perl", ["-e", 'print "perl $^V"']), flags: "perl, default settings", ...script("pl", "perl") },
 ];
 const BENCHES = ["binary_trees", "fannkuch", "nbody", "sieve", "spectral_norm", "word_count", "sorting", "text", "int_map", "matmul"].filter((b) => b.includes(opt.bench));
+const TIMED = opt.stations > 0 ? [...BENCHES, "stations"] : BENCHES;
 
 const only = opt.only ? opt.only.split(",") : null;
 const langs = [];
@@ -90,8 +95,17 @@ for (const l of LANGS) {
 const results = {};
 let bad = 0;
 const started = loadavg()[0];
-for (const b of BENCHES) {
-  const want = readFileSync(join(dir, "expected", `${b}.out`), "utf8");
+for (const b of TIMED) {
+  const rows = b === "stations" ? { data: join(out, "rows.txt"), answer: join(out, "rows.out") } : null;
+  if (rows) {
+    const gen = join(out, "stations_gen");
+    for (const [cmd, ...args] of [["gcc", "-std=c11", "-O2", join(dir, "stations_gen.c"), "-o", gen], [gen, String(opt.stations), rows.data, rows.answer]]) {
+      const g = spawnSync(cmd, args, { encoding: "utf8" });
+      if (g.status !== 0) throw new Error(`could not write the input: ${g.stderr}`);
+    }
+  }
+  const maxRuns = rows ? Math.min(opt.runs, 3) : opt.runs;
+  const want = readFileSync(rows ? rows.answer : join(dir, "expected", `${b}.out`), "utf8");
   results[b] = {};
   // Build everything first, then take turns, so that drift hits every language alike.
   const live = [];
@@ -112,9 +126,11 @@ for (const b of BENCHES) {
     for (const s of live) {
       if (s.done) continue;
       const [cmd, ...args] = s.l.run(b);
+      const input = rows ? openSync(rows.data, "r") : "ignore";
       const t0 = process.hrtime.bigint();
-      const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 600_000 });
+      const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 600_000, stdio: [input, "pipe", "pipe"] });
       const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+      if (rows) closeSync(input);
       if (r.error || r.status !== 0 || r.stdout !== want) {
         console.error(`${b} ${s.l.name}: wrong output or failure\n${r.error ?? r.stderr}\n${r.stdout.slice(0, 300)}`);
         bad++;
@@ -125,7 +141,7 @@ for (const b of BENCHES) {
       s.best = Math.min(s.best, ms);
       s.runs++;
       s.spent += ms / 1000;
-      s.done = s.runs >= opt.runs || (s.spent >= opt.budget && s.runs >= (opt.quick ? 1 : 2));
+      s.done = s.runs >= maxRuns || (s.spent >= opt.budget && s.runs >= (opt.quick ? 1 : 2));
     }
   }
   for (const s of live) if (s.best !== null) results[b][s.l.id] = { ms: Math.round(s.best * 10) / 10, runs: s.runs };
@@ -144,10 +160,11 @@ console.log(`| Program | ${langs.map((l) => l.name).join(" | ")} |`);
 console.log(`|---|${langs.map(() => "---:|").join("")}`);
 for (const b of BENCHES) console.log(`| ${b} | ${langs.map((l) => results[b][l.id]?.ms.toFixed(0) ?? "-").join(" | ")} |`);
 console.log(`| *relative to Ichor, geometric mean* | ${langs.map((l) => summary[l.id]?.toFixed(2) ?? "-").join(" | ")} |`);
+if (opt.stations > 0) console.log(`\nstations, ${opt.stations} lines, in seconds: ${langs.map((l) => `${l.name} ${results.stations[l.id] ? (results.stations[l.id].ms / 1000).toFixed(2) : "-"}`).join(", ")}`);
 console.log("");
 for (const l of langs) console.log(`- ${l.name}: ${l.v}; ${l.flags}`);
 if (opt.json) {
-  writeFileSync(opt.json, JSON.stringify({ date: new Date().toISOString().slice(0, 10), load: started, runs: opt.runs, budget_s: opt.budget,
+  writeFileSync(opt.json, JSON.stringify({ date: new Date().toISOString().slice(0, 10), load: started, runs: opt.runs, budget_s: opt.budget, stations: opt.stations,
     languages: langs.map((l) => ({ id: l.id, name: l.name, version: l.v, flags: l.flags, times_ichor: summary[l.id] })), results }, null, 2) + "\n");
 }
 process.exit(bad ? 1 : 0);

@@ -1,0 +1,35 @@
+// stations.ic -- lowest, total and highest temperature per station, from lines on standard input.
+//
+// The input (`station;12.3`) and the answer are written by bench/stations_gen.c. One thread,
+// one line at a time.
+
+struct Stats { low: i64, sum: i64, high: i64, count: u64 }
+
+// "-12.3" -> -123
+fn tenths(s: str) -> i64 {
+    var n: i64 = 0
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 48 && b <= 57 { n = n * 10 + i64(b - 48) }
+    }
+    if s.starts_with("-") { -n } else { n }
+}
+
+fn main() {
+    var stations: Map<str, Stats> = Map.new()
+    while let Some(line) = Console.read_line() {
+        let parts = line.split(";")
+        let t = tenths(parts[1])
+        stations.update(parts[0], Stats { low: t, sum: 0, high: t, count: 0 }, s => {
+            s.low = min(s.low, t)
+            s.high = max(s.high, t)
+            s.sum += t
+            s.count += 1
+        })
+    }
+    var names = stations.keys()
+    names.sort()
+    for n in names {
+        println("{n} {stations[n].low} {stations[n].sum} {stations[n].high} {stations[n].count}")
+    }
+}

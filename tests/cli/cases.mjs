@@ -41,6 +41,19 @@ export default [
     name: "run_reads_stdin", args: ["run", "a.ic"], stdin: "one\ntwo", status: 0, stdout: "[one]\n[two]\n",
     files: { "a.ic": 'fn main() { while let Some(l) = Console.read_line() { println("[{l}]") } }\n' },
   },
+  {
+    name: "run_replaces_invalid_utf8_in_stdin", args: ["run", "a.ic"], status: 0,
+    stdin: Buffer.from([0x61, 0xff, 0x62, 0x0d, 0x0a, 0xc3, 0xa9, 0xe2, 0x82, 0x0a, 0x0a, 0xf0, 0x9f, 0x90, 0x9d, 0xed, 0xa0, 0x80]),
+    stdout: "a\uFFFDb 5 3\n\u00e9\uFFFD\uFFFD 8 3\n 0 0\n\u{1F41D}\uFFFD\uFFFD\uFFFD 13 4\n",
+    files: { "a.ic": 'fn main() { while let Some(l) = Console.read_line() { println("{l} {l.len()} {l.chars().len()}") } }\n' },
+  },
+  {
+    // lines longer than the runtime's input buffer, and one that ends exactly at its end
+    name: "run_reads_long_lines", args: ["run", "a.ic"], status: 0,
+    stdin: "x".repeat(65535) + "\n\n" + "\u00e9".repeat(100000) + "\r\nend\r\n" + "z".repeat(70000),
+    stdout: "65535\n0\n200000\n3\n70000\n",
+    files: { "a.ic": "fn main() { while let Some(l) = Console.read_line() { println(l.len()) } }\n" },
+  },
   { name: "status_exit", files: { "a.ic": ENDINGS }, args: ["run", "a.ic", "--", "exit"], status: 7, stdout: "" },
   { name: "status_error", files: { "a.ic": ENDINGS }, args: ["run", "a.ic", "--", "error"], status: 1, stdout: "deferred\n", stderr: "error: Oops { code: 3 }\n" },
   { name: "status_panic", files: { "a.ic": ENDINGS }, args: ["run", "a.ic", "--", "panic"], status: 70, stdout: "", stderr: /^panic: boom\n {2}at a\.ic:7\n$/ },
