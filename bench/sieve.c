@@ -8,7 +8,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #define LIMIT 10000000ull
 #define ROUNDS 10
@@ -16,9 +15,8 @@
 int main(void) {
     uint64_t count = 0, sum = 0, rounds = 0;
     for (int round = 0; round < ROUNDS; round++) {
-        unsigned char *composite = malloc(LIMIT + 1);
+        unsigned char *composite = calloc(LIMIT + 1, 1);
         if (!composite) return 1;
-        memset(composite, 0, LIMIT + 1);
         count = 0;
         sum = 0;
         for (uint64_t i = 2; i <= LIMIT; i++) {

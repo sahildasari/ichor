@@ -197,10 +197,10 @@ fn main() {
 ## Status
 
 <!-- STATUS:BEGIN -->
-The current version is 1.0.0, the first release. It is new and has not been used in production.
+The current version is 1.0.1. The language is new and has not been used in production.
 There is no package manager or language server.
 
-What works, and is covered by the test suite (1590 tests, all passing):
+What works, and is covered by the test suite (1594 tests, all passing):
 
 - the core language: structs, enums, patterns, generics, modules, `List`, `Map`, `Set` and `str`;
 - move and borrow checking, and destruction of values on every way out of a scope;
@@ -229,30 +229,33 @@ versions of a program must print the same result before they are timed.
 
 | Program | C (ms) | Ichor (ms) | Ichor / C |
 |---|---:|---:|---:|
-| binary_trees | 226.0 | 268.6 | 1.19 |
-| fannkuch | 133.8 | 154.9 | 1.16 |
-| nbody | 195.3 | 211.9 | 1.08 |
-| sieve | 288.7 | 329.4 | 1.14 |
-| spectral_norm | 143.8 | 172.5 | 1.20 |
-| word_count | 168.0 | 390.7 | 2.33 |
+| binary_trees | 178.1 | 182.1 | 1.02 |
+| fannkuch | 132.5 | 136.4 | 1.03 |
+| nbody | 196.8 | 210.1 | 1.07 |
+| sieve | 288.8 | 286.3 | 0.99 |
+| spectral_norm | 143.8 | 142.6 | 0.99 |
+| word_count | 166.7 | 197.2 | 1.18 |
 
-Lower is better, and Ichor is slower than C in all six: by 8 to 20 percent in five of them,
-and by a factor of 2.3 in word_count.
+Lower is better. Five of the six are within 7 percent of C, and word_count takes 18 percent
+longer. A difference of a percent or two, in either direction, is within the noise: read sieve
+and spectral_norm as level with C, not as faster.
 
-The likely cost in the first five is the checking that C does not do: array bounds and integer
-overflow are tested at run time in every build. We have not measured each check on its own.
+Array bounds and integer overflow are checked in every build, release included. Where gcc can
+prove a check redundant it removes it. That is why spectral_norm does so well: its size is a
+constant in the source. A variant that reads the size at run time took about 1.26 times as long
+as C.
 
 word_count is mostly hash map work, and the two versions do not use the same map. Ichor's
-built-in `Map` hashes with SipHash and keeps insertion order. The C program has a hand-written
-table with FNV-1a, a cheaper hash. Those are the likely reasons for the gap; how much each
-contributes has not been isolated.
+built-in `Map` hashes with SipHash and a random key, which protects against crafted input, and
+keeps insertion order. The C program has a hand-written table with FNV-1a, a cheaper hash
+without that protection.
 
-Measured on 2026-12-25 with version 1.0.0 on an Intel Core i7-1165G7 with gcc 13.3.0. Times are
-wall clock, start-up included, best of five runs. Both sides were compiled with `-O3`; the
+Measured on 2026-12-25 with version 1.0.1 on an Intel Core i7-1165G7 with gcc 13.3.0. Times are
+wall clock, start-up included, best of twelve runs. Both sides were compiled with `-O3`; the
 Ichor build also uses link-time optimisation. To run them on your machine:
 
 ```sh
-node bench/run.mjs
+node bench/run.mjs --runs 12
 ```
 <!-- BENCH:END -->
 

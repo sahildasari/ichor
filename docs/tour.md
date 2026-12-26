@@ -4,7 +4,7 @@ This page walks through the whole language in the order you would meet it when w
 program. It follows [`SPEC.md`](../SPEC.md); where a topic has its own page, the tour gives the
 short version and links to the long one.
 
-Every sample here compiles and runs with version 1.0.0. The README's
+Every sample here compiles and runs with version 1.0.1. The README's
 [Status](../README.md#status) section lists the parts of the language that version rejects.
 
 Contents: [Hello](#hello) · [Bindings and types](#bindings-and-types) ·

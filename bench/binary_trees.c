@@ -22,26 +22,24 @@ typedef struct Tree {
     struct Tree *left, *right;
 } Tree;
 
-static Tree build(uint64_t depth);
-
-static Tree *boxed(Tree t) {
-    Tree *p = malloc(sizeof(Tree));
-    if (!p) exit(1);
-    *p = t;
-    return p;
+/* Builds a tree of the given depth straight into *t. */
+static void build_into(Tree *t, uint64_t depth) {
+    if (depth == 0) {
+        t->is_node = 0;
+        return;
+    }
+    t->is_node = 1;
+    t->left = malloc(sizeof(Tree));
+    if (!t->left) exit(1);
+    build_into(t->left, depth - 1);
+    t->right = malloc(sizeof(Tree));
+    if (!t->right) exit(1);
+    build_into(t->right, depth - 1);
 }
 
 static Tree build(uint64_t depth) {
     Tree t;
-    if (depth == 0) {
-        t.is_node = 0;
-        t.left = NULL;
-        t.right = NULL;
-    } else {
-        t.is_node = 1;
-        t.left = boxed(build(depth - 1));
-        t.right = boxed(build(depth - 1));
-    }
+    build_into(&t, depth);
     return t;
 }
 

@@ -266,9 +266,9 @@ function barWidth(v) { return (v.replace('-', '').length / 19).toFixed(3) }
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 function speedText(rows) {
   const word = n => WORDS[n] ?? String(n)
-  const slower = rows.filter(r => r.ratio > 1), far = rows.filter(r => r.ratio >= 1.5), near = slower.filter(r => r.ratio < 1.5)
-  const pct = r => Math.round((r.ratio - 1) * 100)
-  const head = slower.length === rows.length ? `Ichor is slower than C in all ${word(rows.length)} programs.` : `Ichor is slower than C in ${word(slower.length)} of ${word(rows.length)} programs.`
-  const mid = near.length ? ` In ${word(near.length)} of them it takes ${Math.min(...near.map(pct))} to ${Math.max(...near.map(pct))} percent longer.` : ''
-  return head + mid + far.map(r => ` <code>${r.name}</code> takes ${r.ratio.toFixed(1)} times as long.`).join('')
+  const off = r => Math.round(Math.abs(r.ratio - 1) * 100)
+  const near = rows.filter(r => off(r) <= 10), far = rows.filter(r => off(r) > 10)
+  const cap = t => t[0].toUpperCase() + t.slice(1)
+  const head = near.length ? `${cap(word(near.length))} of ${word(rows.length)} programs run within ${Math.max(...near.map(off))} percent of C, with bounds and overflow checks on.` : ''
+  return head + far.map(r => ` <code>${r.name}</code> takes ` + (r.ratio >= 1.5 ? `${r.ratio.toFixed(1)} times as long.` : `${off(r)} percent ${r.ratio > 1 ? 'longer' : 'less time'}.`)).join('')
 }
