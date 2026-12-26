@@ -425,6 +425,14 @@ _Noreturn void ic_panic_index(const char *what, uint64_t i, uint64_t len, const 
   ic_panic(msg, loc);
 }
 
+static uint64_t ic_list_bytes(uint64_t n, size_t size) {
+  uint64_t bytes;
+  if (__builtin_mul_overflow(n, (uint64_t)size, &bytes) || bytes > (uint64_t)SIZE_MAX / 2) {
+    ic_panic("list too large", "runtime");
+  }
+  return bytes;
+}
+
 /* Makes room for `extra` more elements. */
 void ic_list_reserve(ic_list *l, uint64_t extra, size_t size) {
   uint64_t need;
@@ -432,25 +440,15 @@ void ic_list_reserve(ic_list *l, uint64_t extra, size_t size) {
   if (need <= l->cap) return;
   uint64_t cap = l->cap ? l->cap * 2 : 4;
   if (cap < need) cap = need;
-  uint64_t bytes;
-  if (__builtin_mul_overflow(cap, (uint64_t)size, &bytes) || bytes > (uint64_t)SIZE_MAX / 2) {
-    ic_panic("list too large", "runtime");
-  }
+  uint64_t bytes = ic_list_bytes(cap, size);
   l->ptr = l->cap ? ic_realloc(l->ptr, bytes) : ic_alloc(bytes);
   l->cap = cap;
 }
 
-ic_list ic_list_with_capacity(uint64_t cap, size_t size) {
-  ic_list l = {0, 0, 0};
-  if (cap) ic_list_reserve(&l, cap, size);
-  return l;
-}
+void *ic_list_alloc(uint64_t n, size_t size) { return ic_alloc(ic_list_bytes(n, size)); }
 
 void *ic_list_fill(uint64_t n, const void *value, size_t size) {
-  uint64_t bytes;
-  if (__builtin_mul_overflow(n, (uint64_t)size, &bytes) || bytes > (uint64_t)SIZE_MAX / 2) {
-    ic_panic("list too large", "runtime");
-  }
+  uint64_t bytes = ic_list_bytes(n, size);
   const unsigned char *v = value;
   bool zero = true;
   for (size_t i = 0; i < size && zero; i++) zero = v[i] == 0;

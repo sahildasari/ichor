@@ -209,16 +209,17 @@ _Noreturn void ic_assert_fail(const char *text, const char *loc, const ic_str *l
   }
 
 /*
- * Unsigned + and - are checked with ordinary arithmetic, not with __builtin_add_overflow: gcc
- * emits the same `add; jc`, but knows the range of an ordinary sum. That lets it remove the
- * checks (and index checks) that follow from an earlier one, and treat `i = i + 1` as a loop
- * counter.
+ * Unsigned + and -: the test is on the overflow flag, but the result is an ordinary sum or
+ * difference, not the value the builtin computed (it is the same number and costs no second
+ * addition). gcc knows the range of an ordinary sum and nothing about the other: this lets it
+ * remove the checks and index checks that follow from earlier ones, and treat `i = i + 1` as a
+ * loop counter.
  */
 #define IC_INT_ADD_SUB_UNSIGNED(N, T)                                                              \
   static inline T ic_add_##N(T a, T b, const char *loc) {                                          \
-    T r = (T)(a + b);                                                                              \
-    if (r < a) ic_panic_overflow(loc);                                                             \
-    return r;                                                                                      \
+    T unused;                                                                                      \
+    if (__builtin_add_overflow(a, b, &unused)) ic_panic_overflow(loc);                             \
+    return (T)(a + b);                                                                             \
   }                                                                                                \
   static inline T ic_sub_##N(T a, T b, const char *loc) {                                          \
     if (a < b) ic_panic_overflow(loc);                                                             \
@@ -415,7 +416,11 @@ typedef struct {
   uint64_t cap;
 } ic_list;
 
-ic_list ic_list_with_capacity(uint64_t cap, size_t size);
+/* Uninitialised storage for n (not 0) elements. */
+void *ic_list_alloc(uint64_t n, size_t size);
+__attribute__((always_inline)) static inline ic_list ic_list_with_capacity(uint64_t cap, size_t size) {
+  return (ic_list){cap ? ic_list_alloc(cap, size) : 0, 0, cap};
+}
 /* Storage holding n (not 0) copies of a value of `size` bytes. */
 void *ic_list_fill(uint64_t n, const void *value, size_t size);
 /* A list of n copies of a value that owns nothing. Inline, so that the C compiler sees the
