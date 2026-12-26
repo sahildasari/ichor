@@ -1,0 +1,54 @@
+// Lesson 8: errors.  Run:  ichor test exercises/solutions/08_errors.ic
+
+enum TimeError { BadFormat, BadNumber(str), OutOfRange } deriving Eq, Show
+
+// "7:30" is 450 minutes after midnight.
+// Raise `BadFormat` if there are not two parts around a `:`, `BadNumber` with the part that is not
+// a number, and `OutOfRange` if the hour is above 23 or the minute above 59.
+fn parse_time(text: str) -> u64 ! TimeError {
+    let parts = text.split(":")
+    if parts.len() != 2 { raise BadFormat }
+    let hour = u64.parse(parts[0]) else raise BadNumber(parts[0].clone())
+    let minute = u64.parse(parts[1]) else raise BadNumber(parts[1].clone())
+    if hour > 23 || minute > 59 { raise OutOfRange }
+    hour * 60 + minute
+}
+
+// The minutes between two times on one day. Pass errors on with `?`.
+// If `to` is earlier than `from`, raise `OutOfRange`.
+fn minutes_between(from: str, to: str) -> u64 ! TimeError {
+    let start = parse_time(from)?
+    let end = parse_time(to)?
+    if end < start { raise OutOfRange }
+    end - start
+}
+
+// A sentence for the user. Use `catch`, with an arm for each error.
+fn explain(from: str, to: str) -> str {
+    let n = minutes_between(from, to) catch {
+        BadFormat => return "write times like 7:30",
+        BadNumber(text) => return "`{text}` is not a number",
+        OutOfRange => return "that is not possible",
+    }
+    "{n} minutes"
+}
+
+test "parse_time" {
+    assert parse_time("7:30")? == 450
+    assert parse_time("0:00")? == 0
+    assert (try parse_time("730")) == Err(BadFormat)
+    assert (try parse_time("7:xx")) == Err(BadNumber("xx"))
+    assert (try parse_time("24:00")) == Err(OutOfRange)
+}
+
+test "minutes_between" {
+    assert minutes_between("9:00", "10:15")? == 75
+    assert (try minutes_between("9:00", "8:00")) == Err(OutOfRange)
+}
+
+test "explain" {
+    assert explain("9:00", "9:05") == "5 minutes"
+    assert explain("9:00", "ten") == "write times like 7:30"
+    assert explain("9:00", "x:00") == "`x` is not a number"
+    assert explain("9:00", "9:99") == "that is not possible"
+}

@@ -1,0 +1,42 @@
+// Lesson 11: generics, traits and closures.  Run:  ichor test exercises/solutions/11_generics.ic
+
+// 1. A trait with one function, `area(self) -> i64`, is declared here. Implement it for both structs.
+trait HasArea { fn area(self) -> i64 }
+
+struct Square { side: i64 }
+struct Field { width: i64, height: i64 }
+
+impl HasArea for Square { fn area(self) -> i64 { self.side * self.side } }
+impl HasArea for Field { fn area(self) -> i64 { self.width * self.height } }
+
+// 2. The total area of a list of anything that has an area.
+fn total_area<T: HasArea>(items: List<T>) -> i64 {
+    items.fold(0, (sum, item) => sum + item.area())
+}
+
+// 3. How many items come after `limit` in the order of their type. Which trait does `>` need?
+fn count_above<T: Ord>(items: List<T>, limit: T) -> u64 {
+    items.count(x => x > limit)
+}
+
+// 4. The names of the people who are at least 18, in capitals. Use `filter` and `map`.
+struct Person { name: str, age: i64 }
+
+fn adults(people: List<Person>) -> List<str> {
+    people.filter(p => p.age >= 18).map(p => p.name.to_upper())
+}
+
+test "areas" {
+    assert total_area([Square { side: 2 }, Square { side: 3 }]) == 13
+    assert total_area([Field { width: 4, height: 5 }]) == 20
+}
+
+test "count_above" {
+    assert count_above([1, 5, 9], 4) == 2
+    assert count_above(["ant", "bee", "cow"], "bee") == 1
+}
+
+test "adults" {
+    let people = [Person { name: "Ida", age: 40 }, Person { name: "Tom", age: 9 }]
+    assert adults(people) == ["IDA"]
+}

@@ -1,0 +1,31 @@
+// Lesson 12: tasks.  Run:  ichor test exercises/12_tasks.ic
+
+fn slow_square(n: i64) -> i64 uses Clock {
+    Clock.sleep(5)
+    n * n
+}
+
+// The sum of three squares, calculated at the same time. Use `gather`.
+fn sum_of_squares(a: i64, b: i64, c: i64) -> i64 uses Clock {
+    0
+}
+
+// The same for a list of any length: one task for each number, which sends its result to the
+// channel. Close the channel after the group, and add up what is in it.
+fn sum_of_all(xs: List<i64>) -> i64 uses Clock {
+    let results: Channel<i64> = Channel.new(0)
+    0
+}
+
+test "sum_of_squares" {
+    with Clock = FakeClock.new() {
+        assert sum_of_squares(1, 2, 3) == 14
+    }
+}
+
+test "sum_of_all" {
+    with Clock = FakeClock.new() {
+        assert sum_of_all([1, 2, 3, 4]) == 30
+        assert sum_of_all([]) == 0
+    }
+}

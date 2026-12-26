@@ -1,0 +1,53 @@
+// Lesson 7: ownership.  Run:  ichor test exercises/07_ownership.ic
+//
+// This file does not compile yet. Repair the functions one at a time, starting with the first
+// error. Change the signatures and bodies, not the tests. `ichor explain E0403` may help.
+
+// Returns the longest word. It only reads the list, so the caller keeps every word.
+fn longest(words: List<str>) -> str {
+    var at: u64 = 0
+    for (i, w) in words.enumerate() {
+        if w.len() > words[at].len() { at = i }
+    }
+    words[at]
+}
+
+// Adds a full stop to the text of the caller.
+fn finish(text: str) {
+    text.push(".")
+}
+
+// Puts a title at the front of a list that the caller gives away. No copies are needed.
+fn with_title(lines: List<str>, title: str) -> List<str> {
+    var out = lines
+    out.insert(0, title)
+    out
+}
+
+// Both names, longest first.
+fn by_length(own a: str, own b: str) -> List<str> {
+    let first = a
+    if b.len() > a.len() { return [b, a] }
+    [first, b]
+}
+
+test "longest" {
+    let words = ["fig", "banana", "kiwi"]
+    assert longest(words) == "banana"
+    assert words.len() == 3
+}
+
+test "finish" {
+    var text = "The end"
+    finish(&text)
+    assert text == "The end."
+}
+
+test "with_title" {
+    assert with_title(["a", "b"], "Letters") == ["Letters", "a", "b"]
+}
+
+test "by_length" {
+    assert by_length("Al", "Barbara") == ["Barbara", "Al"]
+    assert by_length("Carl", "Dee") == ["Carl", "Dee"]
+}

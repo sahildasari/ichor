@@ -1,13 +1,22 @@
 # Ichor
 
-Ichor is a statically typed, compiled systems language. It is memory-safe without a garbage
-collector or lifetime annotations, and function signatures declare both the errors a function
-can return and the external services it can use. The compiler emits C11 and builds native
-executables with gcc.
+Ichor is a compiled, statically typed language for fast programs that are easy to read, test and
+trust. It is memory-safe without a garbage collector or lifetime annotations. A function's signature
+says who owns the data, every error it can return and every outside service it can use, and the
+compiler checks all three. Programs compile to C11 and then to a native executable.
+
+It is meant to be straightforward to learn: one ownership rule, no lifetimes, no exceptions, no hidden
+control flow, and an explanation with an example for every compiler error.
+
+**New here?** [What Ichor is](docs/about.md) ·
+[Get started](docs/getting-started.md) ·
+[Learn it in twelve lessons](docs/learn.md)
 
 [![Ichor demo video](media/out/poster.png)](https://cdn.hackclub.com/01a2b44d-7b2c-753d-9a18-c29f4eb8576f/ichor-demo.mp4)
 
 [Watch the demo](https://cdn.hackclub.com/01a2b44d-7b2c-753d-9a18-c29f4eb8576f/ichor-demo.mp4) (2:12, with sound).
+
+## A first look
 
 ```ichor
 struct Rejected { line: i64 }
@@ -32,6 +41,10 @@ test "a malformed line is reported by number" {
     }
 }
 ```
+
+Read the signature of `total` from left to right: it reads a path without keeping it, returns an
+`i64`, fails only with `IoError` or `Rejected`, and touches nothing but the file system. The test
+gives it a file system in memory, so no file is created.
 
 ## Language
 
@@ -63,6 +76,7 @@ bin/ichor run examples/hello.ic
 | `ichor run FILE --record REC` | run and record everything the program is given: input, files, time, random seed |
 | `ichor replay FILE REC` | repeat that run exactly, crash included, without touching any file |
 | `ichor audit FILE [--allow LIST]` | list the files, clock, environment and randomness a program can reach |
+| `ichor explain CODE` | explain an error such as `E0401`, with an example and a fix |
 | `ichor emit-c FILE` | print the generated C |
 
 ## Benchmarks
@@ -104,7 +118,7 @@ before they are timed. To run them on your machine: `node bench/langs.mjs`.
 <!-- STATUS:BEGIN -->
 Version 1.1.0. The language is new and has not been used in production.
 
-The test suite has 1637 tests, all passing. Tests that execute programs also pass under
+The test suite has 1695 tests, all passing. Tests that execute programs also pass under
 AddressSanitizer and UndefinedBehaviorSanitizer, and the concurrency tests under ThreadSanitizer.
 
 Not supported: generic traits, supertraits, generic type aliases, interface implementations for
@@ -114,7 +128,9 @@ manager. A channel that contains itself is never freed.
 
 ## Documentation
 
+[What Ichor is](docs/about.md) ·
 [Getting started](docs/getting-started.md) ·
+[Course](docs/learn.md) with [exercises](exercises/) ·
 [Tour](docs/tour.md) ·
 [Recipes](docs/recipes.md) ·
 [Ownership](docs/ownership.md) ·

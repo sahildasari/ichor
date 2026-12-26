@@ -1,0 +1,49 @@
+// Lesson 7: ownership.  Run:  ichor test exercises/solutions/07_ownership.ic
+
+// Returns the longest word. It only reads the list, so the caller keeps every word.
+fn longest(words: List<str>) -> str {
+    var at: u64 = 0
+    for (i, w) in words.enumerate() {
+        if w.len() > words[at].len() { at = i }
+    }
+    words[at].clone()
+}
+
+// Adds a full stop to the text of the caller.
+fn finish(inout text: str) {
+    text.push(".")
+}
+
+// Puts a title at the front of a list that the caller gives away. No copies are needed.
+fn with_title(own lines: List<str>, own title: str) -> List<str> {
+    var out = lines
+    out.insert(0, title)
+    out
+}
+
+// Both names, longest first.
+fn by_length(own a: str, own b: str) -> List<str> {
+    if b.len() > a.len() { return [b, a] }
+    [a, b]
+}
+
+test "longest" {
+    let words = ["fig", "banana", "kiwi"]
+    assert longest(words) == "banana"
+    assert words.len() == 3
+}
+
+test "finish" {
+    var text = "The end"
+    finish(&text)
+    assert text == "The end."
+}
+
+test "with_title" {
+    assert with_title(["a", "b"], "Letters") == ["Letters", "a", "b"]
+}
+
+test "by_length" {
+    assert by_length("Al", "Barbara") == ["Barbara", "Al"]
+    assert by_length("Carl", "Dee") == ["Carl", "Dee"]
+}

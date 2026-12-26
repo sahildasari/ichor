@@ -1,0 +1,43 @@
+// Lesson 10: tests and properties.  Run:  ichor test exercises/10_properties.ic
+//
+// `pack` shortens repeated numbers to pairs: [7, 7, 7, 2] becomes [(7, 3), (2, 1)].
+// `unpack` is meant to do the opposite.
+//
+// 1. The property fails. Read the small example it shows, and find the bug in `pack`.
+// 2. The last test describes a second function. Write it, then think of a rule for it.
+
+fn pack(xs: List<u8>) -> List<(u8, u64)> {
+    var out: List<(u8, u64)> = []
+    for x in xs {
+        let n = out.len()
+        if n > 0 && out[n - 1].0 == x {
+            out[n - 1].1 += 1
+        } else {
+            out.push((x, 0))
+        }
+    }
+    out
+}
+
+fn unpack(pairs: List<(u8, u64)>) -> List<u8> {
+    var out: List<u8> = []
+    for (x, times) in pairs {
+        for _ in 0..times { out.push(x) }
+    }
+    out
+}
+
+// The length of the longest run of equal numbers, 0 for an empty list.
+fn longest_run(xs: List<u8>) -> u64 {
+    0
+}
+
+prop "unpacking what was packed gives the original" (xs: List<u8>) {
+    assert unpack(pack(xs)) == xs
+}
+
+test "longest_run" {
+    assert longest_run([7, 7, 7, 2, 2]) == 3
+    assert longest_run([1]) == 1
+    assert longest_run([]) == 0
+}

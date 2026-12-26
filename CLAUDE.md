@@ -25,6 +25,7 @@ src/                 the compiler, TypeScript
   emit*.ts                             C code generation
   lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, hover, definition, completion
   diag.ts                              diagnostics (codes from SPEC.md §13)
+  explain.ts                           `ichor explain`: prints the entry in docs/diagnostics.md
 runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic
 tests/
@@ -41,7 +42,8 @@ tests/
 A test case is a file `NAME.ic`, or a directory `NAME/` holding `main.ic` (plus other modules
 it imports, and `main.out` for run tests). Directives are the first line of the entry file.
 ```
-examples/            example programs
+examples/            example programs; run and tested by tests/cli/cases.mjs
+exercises/           one per lesson of docs/learn.md; must fail as they are, solutions/ must pass
 docs/                user documentation
 ```
 

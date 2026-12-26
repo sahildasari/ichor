@@ -37,10 +37,10 @@ export function landing({ captured, data, status, bench, video, site }) {
   // --- opening -------------------------------------------------------------------------------
   const hero = `<section class="yellow hero" id="top">
 <div class="lead">
-<p class="what">A compiled, memory-safe systems language without a garbage collector or lifetime annotations, where a function’s signature says what can go wrong and what it may touch.</p>
+<p class="what">A compiled, memory-safe systems language without a garbage collector or lifetime annotations, where a function’s signature says what can go wrong and what it may touch. Twelve short lessons teach the language.</p>
 <p class="ver"><b>${esc(captured.version)}</b> An early release. The language can still change. <a href="#status">What works and what does not</a></p>
 </div>
-<p class="go"><a class="main" href="${DOCS}getting-started.html">Get started</a><a href="${DOCS}">Read the docs</a>${site.repo ? `<a href="${esc(site.repo)}">Source</a>` : ''}</p>
+<p class="go"><a class="main" href="${DOCS}learn.html">Learn Ichor</a><a href="${DOCS}about.html">What it is</a><a href="${DOCS}">Docs</a>${site.repo ? `<a href="${esc(site.repo)}">Source</a>` : ''}</p>
 <h1 aria-label="Ichor">${[...'ICHOR'].map((c, i) => `<span aria-hidden="true"><i style="--i:${i}">${c}</i></span>`).join('')}</h1>
 </section>
 `

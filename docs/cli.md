@@ -9,6 +9,7 @@
 | `ichor check FILE` | check types, ownership and errors without building |
 | `ichor test [FILE\|DIR] [-k TEXT]` | run the `test` and `prop` blocks of a file, or of every `.ic` file below a directory |
 | `ichor audit FILE [--allow LIST]` | list what the program can reach outside itself: files, the clock, the environment, randomness, the console ([more](#auditing-a-program)) |
+| `ichor explain CODE` | what an error such as `E0401` means, with an example and the usual fix |
 | `ichor emit-c FILE [--test]` | print the generated C |
 | `ichor parse FILE` | print the syntax tree as JSON |
 | `ichor lsp [FILE]` | language server for editors: errors as you type, hover, go to definition, completion |

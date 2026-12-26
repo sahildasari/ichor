@@ -1,11 +1,17 @@
 # Ichor documentation
 
-New to Ichor? Read [Getting started](getting-started.md), then the [tour](tour.md). The topic pages
-each take one part of the language further.
+- **What is this?** [What Ichor is](about.md): the problem, the design, what it guarantees and when to
+  use something else.
+- **I want to learn it.** [Getting started](getting-started.md) to install it, then
+  [Learn Ichor](learn.md): twelve lessons with exercises, for anyone who has programmed before.
+- **I know Rust, Go or C++ already.** The [tour](tour.md) shows the whole language on one page.
+- **The compiler gave me an error.** `ichor explain E0401`, or [Diagnostics](diagnostics.md).
 
 | Page | What it covers |
 |---|---|
+| [What Ichor is](about.md) | purpose, design, how a program is compiled, guarantees and limits |
 | [Getting started](getting-started.md) | installing, a first program, tests, a release build |
+| [Learn Ichor](learn.md) | a course: twelve lessons, each with a program, a mistake and an exercise |
 | [Tour](tour.md) | the whole language, in the order you would meet it |
 | [Recipes](recipes.md) | short programs for everyday jobs |
 | [Ownership](ownership.md) | parameter modes, moves, borrows, and what the model makes harder |

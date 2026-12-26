@@ -52,7 +52,9 @@ for (const file of files) {
     const near = next && next.lang !== "ichor" && next.line - b.end < 12 ? next.code : "";
     const live = b.code.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
     const error = (b.heading || null) ?? /error\[(E\d{4})\]/.exec(live)?.[1] ?? /^error\[(E\d{4})\]/m.exec(near)?.[1] ?? null;
-    jobs.push({ file, line: b.line, text: b.code, main, tests, error, panics: /^(panic: |FAIL )/m.test(near) || /\/\/ .*\bpanics?\b/.test(b.code) });
+    // a message shown after a mistake has to be the one that the compiler prints
+    const quoted = error && /^error\[E\d{4}\]: .*$/m.exec(near)?.[0] || null;
+    jobs.push({ file, line: b.line, text: b.code, main, tests, error, quoted, panics: /^(panic: |FAIL )/m.test(near) || /\/\/ .*\bpanics?\b/.test(b.code) });
   });
 }
 
@@ -64,6 +66,7 @@ async function verify(j, id) {
   if (j.error) {
     const r = await ichor("check", path);
     if (r.status !== 1 || !r.err.includes(j.error)) fail(`expected ${j.error}\n${r.err}`);
+    else if (j.quoted !== null && !r.err.includes(j.quoted)) fail(`the message is not\n${j.quoted}\nbut\n${r.err}`);
     return;
   }
   for (const [i, l] of j.text.split("\n").entries()) {

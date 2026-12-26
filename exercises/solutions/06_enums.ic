@@ -1,0 +1,50 @@
+// Lesson 6: enums and match.  Run:  ichor test exercises/solutions/06_enums.ic
+
+enum Shape {
+    Square(i64),
+    Rect { width: i64, height: i64 },
+    Dot,
+} deriving Show
+
+// Replace the `_` arm with one arm for each alternative.
+fn area(s: Shape) -> i64 {
+    match s {
+        Square(side) => side * side,
+        Rect { width, height } => width * height,
+        Dot => 0,
+    }
+}
+
+// The position of the first negative number, or `None`.
+fn first_negative(xs: List<i64>) -> u64? {
+    for (i, x) in xs.enumerate() {
+        if x < 0 { return Some(i) }
+    }
+    None
+}
+
+// "nobody", "just Ann" or "Ann and 2 more". Match on `names.first()` or on `names.len()`.
+fn summary(names: List<str>) -> str {
+    match names.len() {
+        0 => "nobody",
+        1 => "just {names[0]}",
+        n => "{names[0]} and {n - 1} more",
+    }
+}
+
+test "area" {
+    assert area(Square(4)) == 16
+    assert area(Rect { width: 2, height: 5 }) == 10
+    assert area(Dot) == 0
+}
+
+test "first_negative" {
+    assert first_negative([4, 2, -1, -5]) == Some(2)
+    assert first_negative([4, 2]) == None
+}
+
+test "summary" {
+    assert summary([]) == "nobody"
+    assert summary(["Ann"]) == "just Ann"
+    assert summary(["Ann", "Bo", "Cy"]) == "Ann and 2 more"
+}

@@ -87,7 +87,7 @@ put('index.html', shell({
 // --- documentation -----------------------------------------------------------------------------
 
 const DOCS = [
-  ['getting-started', 'Getting started', 'Learn'], ['tour', 'Tour'], ['recipes', 'Recipes'],
+  ['about', 'What Ichor is', 'Learn'], ['getting-started', 'Getting started'], ['learn', 'Course'], ['tour', 'Tour'], ['recipes', 'Recipes'],
   ['ownership', 'Ownership', 'Topics'], ['errors', 'Errors'], ['capabilities', 'Capabilities'], ['testing', 'Testing'],
   ['concurrency', 'Concurrency'], ['performance', 'Performance'],
   ['stdlib', 'Standard library', 'Reference'], ['cli', 'Command line'], ['diagnostics', 'Diagnostics'], ['spec', 'Specification'],

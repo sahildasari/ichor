@@ -84,8 +84,25 @@ const examples = readdirSync(EXAMPLES).filter((f) => f.endsWith(".ic") || exists
   ];
 });
 
+/** exercises/: each fails as it is, its solution passes, and both have the same tests. */
+const EXERCISES = fileURLToPath(new URL("../../exercises", import.meta.url));
+const testsIn = (path) => {
+  const text = readFileSync(path, "utf8");
+  return text.slice(text.search(/^(test|prop) /m));
+};
+const exercises = readdirSync(EXERCISES).filter((f) => f.endsWith(".ic")).flatMap((f) => {
+  const [task, solution] = [join(EXERCISES, f), join(EXERCISES, "solutions", f)];
+  if (testsIn(task) !== testsIn(solution)) throw new Error(`exercises/${f} and its solution have different tests`);
+  const name = f.replace(/\.ic$/, "");
+  return [
+    { name: `exercise_${name}`, args: ["test", task], status: 1, stdout: /^tests: 0 passed, \d+ failed\n$/m },
+    { name: `exercise_${name}_solution`, args: ["test", solution], status: 0, stdout: /\ntests: [1-9]\d* passed, 0 failed\n$/ },
+  ];
+});
+
 export default [
   ...examples,
+  ...exercises,
   replays("panic", 70, /^panic: boom\n {2}at a\.ic:\d+\n$/),
   replays("deep", 70, "panic: stack overflow\n  at runtime\n"),
   replays("exit", 9, ""),

@@ -100,7 +100,9 @@ signatures, go to definition and completion. There are also syntax files for Vim
 
 ## Where to go next
 
+- [Learn Ichor](learn.md) is a course of twelve short lessons with exercises. Start here if you are new
+  to compiled languages.
 - The [tour](tour.md) shows the whole language in order.
 - [Recipes](recipes.md) has short programs for everyday jobs.
 - [Ownership](ownership.md) explains the rules that will reject your code first.
-- When the compiler reports a code such as `E0401`, look it up in [diagnostics](diagnostics.md).
+- When the compiler reports a code such as `E0401`, run `ichor explain E0401`.

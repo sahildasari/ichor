@@ -32,5 +32,5 @@ bin/ichor build examples/hunt/main.ic -o hunt --release
 It has its own matcher, whose running time grows linearly with the length of the text for every
 pattern. Letters outside ASCII are matched, but are not counted as word characters or folded by `-i`.
 Compared with GNU grep 3.11 on this repository's files (17 patterns, 8 option sets), it printed the
-same lines in all 136 cases once lines with non-ASCII characters were left out. It is slower than
-grep: about the same speed when every match contains a fixed word, and 3 to 6 times slower otherwise.
+same lines in all 136 cases once lines with non-ASCII characters were left out. It is slower than grep:
+1.3 times for a rare fixed word and 4 to 6.5 times in the other searches timed, on 600 MB of files.

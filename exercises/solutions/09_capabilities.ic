@@ -1,0 +1,40 @@
+// Lesson 9: capabilities.  Run:  ichor test exercises/solutions/09_capabilities.ic
+//
+// The functions need a `uses` clause before they can do their work.
+
+// Adds a line `<milliseconds> <message>` to the end of the file `log.txt`.
+fn log(message: str) ! IoError uses Fs, Clock {
+    Fs.append("log.txt", "{Clock.now_ms()} {message}\n")?
+}
+
+// Prints how many lines `log.txt` has, as `3 entries`. If it cannot be read, prints `no log`.
+fn summary() uses Fs, Console {
+    let text = Fs.read("log.txt") else {
+        println("no log")
+        return
+    }
+    println("{text.lines().len()} entries")
+}
+
+fn main() { summary() }
+
+test "log adds a line with the time" {
+    var files = MemFs.new()
+    with Fs = &files, Clock = FakeClock.at(500) {
+        log("start")?
+        log("stop")?
+        assert Fs.read("log.txt")? == "500 start\n500 stop\n"
+    }
+}
+
+test "summary" {
+    var files = MemFs.new()
+    var console = BufferConsole.new()
+    with Fs = &files, Console = &console, Clock = FakeClock.new() {
+        summary()
+        log("a")?
+        log("b")?
+        summary()
+    }
+    assert console.output() == "no log\n2 entries\n"
+}

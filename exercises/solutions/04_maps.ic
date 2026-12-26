@@ -1,0 +1,30 @@
+// Lesson 4: maps.  Run:  ichor test exercises/solutions/04_maps.ic
+
+// How often each word occurs. Words are separated by one space. Use `update`.
+fn count_words(text: str) -> Map<str, i64> {
+    var counts: Map<str, i64> = Map.new()
+    for word in text.split(" ") { counts.update(word, 0, n => { n += 1 }) }
+    counts
+}
+
+// The price of all the items together. An item without a price costs 100.
+fn bill(prices: Map<str, i64>, items: List<str>) -> i64 {
+    var sum = 0
+    for item in items { sum += prices.get(item) else 100 }
+    sum
+}
+
+test "count_words" {
+    let counts = count_words("to be or not to be")
+    assert counts.len() == 4
+    assert counts.get("to") == Some(2)
+    assert counts.get("not") == Some(1)
+}
+
+test "bill" {
+    var prices: Map<str, i64> = Map.new()
+    prices["tea"] = 250
+    assert bill(prices, ["tea", "tea"]) == 500
+    assert bill(prices, ["tea", "cake"]) == 350
+    assert bill(prices, []) == 0
+}

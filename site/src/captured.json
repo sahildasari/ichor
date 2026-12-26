@@ -20,28 +20,28 @@
    "command": "ichor check flask.ic",
    "exit": 1,
    "code": "struct Flask { label: str, drops: u64 }\n\nfn level(f: Flask) -> u64 { f.drops }\n\nfn refill(inout f: Flask) { f.drops += 3 }\n\nfn empty(own f: Flask) -> u64 { f.drops }\n\nfn main() {\n    var flask = Flask { label: \"ambrosia\", drops: 12 }\n    refill(&flask)\n    println(\"{flask.label}: {level(flask)} drops\")\n    println(\"poured {empty(flask)}\")\n    println(flask.label)\n}\n",
-   "output": "error[E0401]: use of moved value `flask`\n  --> flask.ic:14:13\n   |\n14 |     println(flask.label)\n   |             ^^^^^^^^^^^ moved on line 13\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0401]: use of moved value `flask`\n  --> flask.ic:14:13\n   |\n14 |     println(flask.label)\n   |             ^^^^^^^^^^^ moved on line 13\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0401\n"
   },
   "own_read": {
    "file": "flask.ic",
    "command": "ichor check flask.ic",
    "exit": 1,
    "code": "struct Flask { label: str, drops: u64 }\n\nfn level(f: Flask) -> u64 { f.drops -= 1; f.drops }\n\nfn refill(inout f: Flask) { f.drops += 3 }\n\nfn empty(own f: Flask) -> u64 { f.drops }\n\nfn main() {\n    var flask = Flask { label: \"ambrosia\", drops: 12 }\n    refill(&flask)\n    println(\"{flask.label}: {level(flask)} drops\")\n    println(\"poured {empty(flask)}\")\n}\n",
-   "output": "error[E0402]: cannot assign to `f`: it is a read-only parameter\n --> flask.ic:3:29\n  |\n3 | fn level(f: Flask) -> u64 { f.drops -= 1; f.drops }\n  |                             ^^^^^^^ declare the parameter `inout` to modify it\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0402]: cannot assign to `f`: it is a read-only parameter\n --> flask.ic:3:29\n  |\n3 | fn level(f: Flask) -> u64 { f.drops -= 1; f.drops }\n  |                             ^^^^^^^ declare the parameter `inout` to modify it\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0402\n"
   },
   "own_mark": {
    "file": "flask.ic",
    "command": "ichor check flask.ic",
    "exit": 1,
    "code": "struct Flask { label: str, drops: u64 }\n\nfn level(f: Flask) -> u64 { f.drops }\n\nfn refill(inout f: Flask) { f.drops += 3 }\n\nfn empty(own f: Flask) -> u64 { f.drops }\n\nfn main() {\n    var flask = Flask { label: \"ambrosia\", drops: 12 }\n    refill(flask)\n    println(\"{flask.label}: {level(flask)} drops\")\n    println(\"poured {empty(flask)}\")\n}\n",
-   "output": "error[E0404]: parameter `f` is `inout`: pass a mutable place marked with `&`\n  --> flask.ic:11:12\n   |\n11 |     refill(flask)\n   |            ^^^^^ write `&` before the argument\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0404]: parameter `f` is `inout`: pass a mutable place marked with `&`\n  --> flask.ic:11:12\n   |\n11 |     refill(flask)\n   |            ^^^^^ write `&` before the argument\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0404\n"
   },
   "own_field": {
    "file": "flask.ic",
    "command": "ichor check flask.ic",
    "exit": 1,
    "code": "struct Flask { label: str, drops: u64 }\n\nfn level(f: Flask) -> str { f.label }\n\nfn refill(inout f: Flask) { f.drops += 3 }\n\nfn empty(own f: Flask) -> u64 { f.drops }\n\nfn main() {\n    var flask = Flask { label: \"ambrosia\", drops: 12 }\n    refill(&flask)\n    println(\"{flask.label}: {level(flask)} drops\")\n    println(\"poured {empty(flask)}\")\n}\n",
-   "output": "error[E0403]: cannot move out of `f.label`: it is a field\n --> flask.ic:3:29\n  |\n3 | fn level(f: Flask) -> str { f.label }\n  |                             ^^^^^^^ use `.clone()`, destructure the whole value, or use `replace` / `take`\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0403]: cannot move out of `f.label`: it is a field\n --> flask.ic:3:29\n  |\n3 | fn level(f: Flask) -> str { f.label }\n  |                             ^^^^^^^ use `.clone()`, destructure the whole value, or use `replace` / `take`\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0403\n"
   },
   "err_111": {
    "file": "port.ic",
@@ -55,49 +55,49 @@
    "command": "ichor check port.ic",
    "exit": 1,
    "code": "enum ParseError { Empty, BadDigit(char) }\nstruct TooBig { limit: u64 }\n\nfn parse_port(s: str) -> u64 ! ParseError | TooBig {\n    if s.is_empty() { raise Empty }\n    var n: u64 = 0\n    for c in s.chars() {\n        if c < '0' || c > '9' { raise BadDigit(c) }\n        n = n * 10 + u64(u32(c) - u32('0'))\n    }\n    if n > 65535 { raise TooBig { limit: 65535 } }\n    n\n}\n\nfn main() {\n    let port = parse_port(\"80a\") catch {\n        Empty => 80,\n        BadDigit(c) => { println(\"bad digit {c}\"); 8080 },\n    }\n    println(\"listening on {port}\")\n}\n",
-   "output": "error[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0320\n"
   },
   "err_101": {
    "file": "port.ic",
    "command": "ichor check port.ic",
    "exit": 1,
    "code": "enum ParseError { Empty, BadDigit(char) }\nstruct TooBig { limit: u64 }\n\nfn parse_port(s: str) -> u64 ! ParseError | TooBig {\n    if s.is_empty() { raise Empty }\n    var n: u64 = 0\n    for c in s.chars() {\n        if c < '0' || c > '9' { raise BadDigit(c) }\n        n = n * 10 + u64(u32(c) - u32('0'))\n    }\n    if n > 65535 { raise TooBig { limit: 65535 } }\n    n\n}\n\nfn main() {\n    let port = parse_port(\"80a\") catch {\n        Empty => 80,\n        e: TooBig => e.limit,\n    }\n    println(\"listening on {port}\")\n}\n",
-   "output": "error[E0320]: non-exhaustive match: `BadDigit(_)` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0320]: non-exhaustive match: `BadDigit(_)` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0320\n"
   },
   "err_100": {
    "file": "port.ic",
    "command": "ichor check port.ic",
    "exit": 1,
    "code": "enum ParseError { Empty, BadDigit(char) }\nstruct TooBig { limit: u64 }\n\nfn parse_port(s: str) -> u64 ! ParseError | TooBig {\n    if s.is_empty() { raise Empty }\n    var n: u64 = 0\n    for c in s.chars() {\n        if c < '0' || c > '9' { raise BadDigit(c) }\n        n = n * 10 + u64(u32(c) - u32('0'))\n    }\n    if n > 65535 { raise TooBig { limit: 65535 } }\n    n\n}\n\nfn main() {\n    let port = parse_port(\"80a\") catch {\n        Empty => 80,\n    }\n    println(\"listening on {port}\")\n}\n",
-   "output": "error[E0320]: non-exhaustive match: `BadDigit(_)` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 2 errors\n"
+   "output": "error[E0320]: non-exhaustive match: `BadDigit(_)` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 2 errors\nfor an explanation with an example: ichor explain E0320\n"
   },
   "err_011": {
    "file": "port.ic",
    "command": "ichor check port.ic",
    "exit": 1,
    "code": "enum ParseError { Empty, BadDigit(char) }\nstruct TooBig { limit: u64 }\n\nfn parse_port(s: str) -> u64 ! ParseError | TooBig {\n    if s.is_empty() { raise Empty }\n    var n: u64 = 0\n    for c in s.chars() {\n        if c < '0' || c > '9' { raise BadDigit(c) }\n        n = n * 10 + u64(u32(c) - u32('0'))\n    }\n    if n > 65535 { raise TooBig { limit: 65535 } }\n    n\n}\n\nfn main() {\n    let port = parse_port(\"80a\") catch {\n        BadDigit(c) => { println(\"bad digit {c}\"); 8080 },\n        e: TooBig => e.limit,\n    }\n    println(\"listening on {port}\")\n}\n",
-   "output": "error[E0320]: non-exhaustive match: `Empty` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0320]: non-exhaustive match: `Empty` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0320\n"
   },
   "err_010": {
    "file": "port.ic",
    "command": "ichor check port.ic",
    "exit": 1,
    "code": "enum ParseError { Empty, BadDigit(char) }\nstruct TooBig { limit: u64 }\n\nfn parse_port(s: str) -> u64 ! ParseError | TooBig {\n    if s.is_empty() { raise Empty }\n    var n: u64 = 0\n    for c in s.chars() {\n        if c < '0' || c > '9' { raise BadDigit(c) }\n        n = n * 10 + u64(u32(c) - u32('0'))\n    }\n    if n > 65535 { raise TooBig { limit: 65535 } }\n    n\n}\n\nfn main() {\n    let port = parse_port(\"80a\") catch {\n        BadDigit(c) => { println(\"bad digit {c}\"); 8080 },\n    }\n    println(\"listening on {port}\")\n}\n",
-   "output": "error[E0320]: non-exhaustive match: `Empty` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 2 errors\n"
+   "output": "error[E0320]: non-exhaustive match: `Empty` is not covered\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 2 errors\nfor an explanation with an example: ichor explain E0320\n"
   },
   "err_001": {
    "file": "port.ic",
    "command": "ichor check port.ic",
    "exit": 1,
    "code": "enum ParseError { Empty, BadDigit(char) }\nstruct TooBig { limit: u64 }\n\nfn parse_port(s: str) -> u64 ! ParseError | TooBig {\n    if s.is_empty() { raise Empty }\n    var n: u64 = 0\n    for c in s.chars() {\n        if c < '0' || c > '9' { raise BadDigit(c) }\n        n = n * 10 + u64(u32(c) - u32('0'))\n    }\n    if n > 65535 { raise TooBig { limit: 65535 } }\n    n\n}\n\nfn main() {\n    let port = parse_port(\"80a\") catch {\n        e: TooBig => e.limit,\n    }\n    println(\"listening on {port}\")\n}\n",
-   "output": "error[E0320]: non-exhaustive catch: the error type `ParseError` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0320]: non-exhaustive catch: the error type `ParseError` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0320\n"
   },
   "err_000": {
    "file": "port.ic",
    "command": "ichor check port.ic",
    "exit": 1,
    "code": "enum ParseError { Empty, BadDigit(char) }\nstruct TooBig { limit: u64 }\n\nfn parse_port(s: str) -> u64 ! ParseError | TooBig {\n    if s.is_empty() { raise Empty }\n    var n: u64 = 0\n    for c in s.chars() {\n        if c < '0' || c > '9' { raise BadDigit(c) }\n        n = n * 10 + u64(u32(c) - u32('0'))\n    }\n    if n > 65535 { raise TooBig { limit: 65535 } }\n    n\n}\n\nfn main() {\n    let port = parse_port(\"80a\") catch {\n    }\n    println(\"listening on {port}\")\n}\n",
-   "output": "error[E0320]: non-exhaustive catch: the error type `ParseError` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 2 errors\n"
+   "output": "error[E0320]: non-exhaustive catch: the error type `ParseError` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror[E0320]: non-exhaustive catch: the error type `TooBig` is not handled\n  --> port.ic:16:16\n   |\n16 |     let port = parse_port(\"80a\") catch {\n   |                ^^^^^^^^^^^^^^^^^ add an arm for it, or a `_` arm\n\nerror: could not compile: 2 errors\nfor an explanation with an example: ichor explain E0320\n"
   },
   "cap_test": {
    "file": "scores.ic",
@@ -118,14 +118,14 @@
    "command": "ichor check scores.ic",
    "exit": 1,
    "code": "fn save_score(name: str, score: u64) ! IoError {\n    Fs.append(\"scores.txt\", \"{name} {score}\\n\")?\n}\n\nfn main() ! IoError {\n    save_score(\"mira\", 42)?\n    print(Fs.read(\"scores.txt\")?)\n}\n",
-   "output": "error[E0510]: `Fs.append` needs the `Fs` capability\n --> scores.ic:2:5\n  |\n2 |     Fs.append(\"scores.txt\", \"{name} {score}\\n\")?\n  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ add `uses Fs` to `fn save_score`, or install a handler with `with Fs = ..`\n\nerror: could not compile: 1 error\n"
+   "output": "error[E0510]: `Fs.append` needs the `Fs` capability\n --> scores.ic:2:5\n  |\n2 |     Fs.append(\"scores.txt\", \"{name} {score}\\n\")?\n  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ add `uses Fs` to `fn save_score`, or install a handler with `with Fs = ..`\n\nerror: could not compile: 1 error\nfor an explanation with an example: ichor explain E0510\n"
   },
   "cap_nowith": {
    "file": "scores.ic",
    "command": "ichor test scores.ic",
    "exit": 1,
    "code": "fn save_score(name: str, score: u64) ! IoError uses Fs {\n    Fs.append(\"scores.txt\", \"{name} {score}\\n\")?\n}\n\ntest \"scores land in the file\" {\n    save_score(\"mira\", 42)?\n    assert Fs.read(\"scores.txt\")? == \"mira 42\\n\"\n}\n",
-   "output": "error[E0510]: `save_score` needs the `Fs` capability\n --> scores.ic:6:5\n  |\n6 |     save_score(\"mira\", 42)?\n  |     ^^^^^^^^^^^^^^^^^^^^^^ tests use only `Console` implicitly: install a handler with `with Fs = ..`\n\nerror[E0510]: `Fs.read` needs the `Fs` capability\n --> scores.ic:7:12\n  |\n7 |     assert Fs.read(\"scores.txt\")? == \"mira 42\\n\"\n  |            ^^^^^^^^^^^^^^^^^^^^^ tests use only `Console` implicitly: install a handler with `with Fs = ..`\n\nerror: could not compile: 2 errors\ntests: 0 passed, 0 failed\n"
+   "output": "error[E0510]: `save_score` needs the `Fs` capability\n --> scores.ic:6:5\n  |\n6 |     save_score(\"mira\", 42)?\n  |     ^^^^^^^^^^^^^^^^^^^^^^ tests use only `Console` implicitly: install a handler with `with Fs = ..`\n\nerror[E0510]: `Fs.read` needs the `Fs` capability\n --> scores.ic:7:12\n  |\n7 |     assert Fs.read(\"scores.txt\")? == \"mira 42\\n\"\n  |            ^^^^^^^^^^^^^^^^^^^^^ tests use only `Console` implicitly: install a handler with `with Fs = ..`\n\nerror: could not compile: 2 errors\nfor an explanation with an example: ichor explain E0510\ntests: 0 passed, 0 failed\n"
   },
   "prop_bug": {
    "file": "largest.ic",
@@ -167,7 +167,7 @@
    "command": "ichor check fetch.ic",
    "exit": 1,
    "code": "struct Down { host: str }\n\nfn fetch(host: str, ms: u64) -> str ! Down uses Clock {\n    Clock.sleep(ms)\n    if host == \"south\" { raise Down { host: host.clone() } }\n    \"page from {host}\"\n}\n\nfn main() {\n    var pages = 0\n    group {\n        spawn { fetch(\"north\", 90) else \"\"; pages += 1 }\n        spawn { fetch(\"east\", 40) else \"\"; pages += 1 }\n    }\n    println(pages)\n}\n",
-   "output": "error[E0421]: a task body cannot modify the captured variable `pages`\n  --> fetch.ic:12:45\n   |\n12 |         spawn { fetch(\"north\", 90) else \"\"; pages += 1 }\n   |                                             ^^^^^ tasks share data through `Channel`, `Mutex` or `Atomic` values\n\nerror[E0421]: a task body cannot modify the captured variable `pages`\n  --> fetch.ic:13:44\n   |\n13 |         spawn { fetch(\"east\", 40) else \"\"; pages += 1 }\n   |                                            ^^^^^ tasks share data through `Channel`, `Mutex` or `Atomic` values\n\nerror: could not compile: 2 errors\n"
+   "output": "error[E0421]: a task body cannot modify the captured variable `pages`\n  --> fetch.ic:12:45\n   |\n12 |         spawn { fetch(\"north\", 90) else \"\"; pages += 1 }\n   |                                             ^^^^^ tasks share data through `Channel`, `Mutex` or `Atomic` values\n\nerror[E0421]: a task body cannot modify the captured variable `pages`\n  --> fetch.ic:13:44\n   |\n13 |         spawn { fetch(\"east\", 40) else \"\"; pages += 1 }\n   |                                            ^^^^^ tasks share data through `Channel`, `Mutex` or `Atomic` values\n\nerror: could not compile: 2 errors\nfor an explanation with an example: ichor explain E0421\n"
   },
   "c_out": {
    "file": "total.ic",

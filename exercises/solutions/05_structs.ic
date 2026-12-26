@@ -1,0 +1,37 @@
+// Lesson 5: structs and methods.  Run:  ichor test exercises/solutions/05_structs.ic
+
+struct Tank { litres: i64, capacity: i64 } deriving Eq, Show
+
+impl Tank {
+    // An empty tank.
+    fn new(capacity: i64) -> Tank {
+        Tank { litres: 0, capacity }
+    }
+
+    // How many litres still fit in.
+    fn room(self) -> i64 {
+        self.capacity - self.litres
+    }
+
+    // Pours in as much of `litres` as fits, and returns what is left over.
+    // This changes the tank. What does the signature need for that?
+    fn fill(inout self, litres: i64) -> i64 {
+        let poured = min(litres, self.room())
+        self.litres += poured
+        litres - poured
+    }
+}
+
+test "a new tank is empty" {
+    let t = Tank.new(50)
+    assert t == Tank { litres: 0, capacity: 50 }
+    assert t.room() == 50
+}
+
+test "filling" {
+    var t = Tank.new(50)
+    assert t.fill(30) == 0
+    assert t.room() == 20
+    assert t.fill(30) == 10
+    assert t.litres == 50
+}

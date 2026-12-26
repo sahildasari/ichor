@@ -1,0 +1,32 @@
+// Lesson 2: numbers and text.  Run:  ichor test exercises/solutions/02_numbers_and_text.ic
+
+// Degrees Celsius to degrees Fahrenheit: times 9, divided by 5, plus 32.
+// The argument is a whole number and the result is an `f64`: convert first.
+fn fahrenheit(celsius: i64) -> f64 {
+    f64(celsius) * 9.0 / 5.0 + 32.0
+}
+
+// `label("tea", 3)` is `3 x TEA`.
+fn label(name: str, count: i64) -> str {
+    "{count} x {name.to_upper()}"
+}
+
+// Add `extra` to a volume from 0 to 255, and stop at 255. Look up `sat` in the standard library.
+fn louder(volume: u8, extra: u8) -> u8 {
+    u8.sat(i64(volume) + i64(extra))
+}
+
+test "fahrenheit" {
+    assert fahrenheit(0) == 32.0
+    assert fahrenheit(100) == 212.0
+    assert fahrenheit(21) == 69.8
+}
+
+test "label" {
+    assert label("tea", 3) == "3 x TEA"
+}
+
+test "louder" {
+    assert louder(10, 20) == 30
+    assert louder(250, 20) == 255
+}
