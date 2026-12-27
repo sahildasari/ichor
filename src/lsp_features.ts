@@ -22,7 +22,7 @@ export function moduleOf(program: Program, path: string): ModuleInfo | null {
 
 function* bodies(program: Program): Generator<TExpr> {
   for (const m of program.modules) {
-    for (const f of m.fns) if (f.body !== null) yield f.body;
+    for (const f of m.fns) if (f.body !== null && f.generated !== true) yield f.body;
     for (const t of m.tests) if (t.body !== null) yield t.body;
   }
 }
@@ -250,6 +250,7 @@ function declSites(program: Program): DeclSite[] {
       for (const f of t.methods.values()) add(f.span, signatureOf(f));
     }
     for (const f of m.fns) {
+      if (f.generated === true) continue;
       add(f.span, signatureOf(f));
       if (f.selfLocal !== null) add(f.selfLocal.span, `self: ${typeStr(f.selfType ?? f.selfLocal.type)}`);
       for (const p of f.params) add(p.span, `${modePrefix(p.mode)}${p.name}: ${typeStr(p.type)}`);
@@ -376,7 +377,7 @@ function exprBinds(e: TExpr, out: Binding[]): void {
 function bodyAt(program: Program, path: string, offset: number): { fn: FnInfo | null; test: TestInfo | null } | null {
   for (const m of program.modules) {
     for (const f of m.fns) {
-      if (f.body !== null && f.body.span.file.path === path && f.body.span.start <= offset && offset <= f.body.span.end) {
+      if (f.body !== null && f.generated !== true && f.body.span.file.path === path && f.body.span.start <= offset && offset <= f.body.span.end) {
         return { fn: f, test: null };
       }
     }
@@ -567,7 +568,7 @@ export function completionAt(program: Program, mod: ModuleInfo, path: string, of
     if (name !== undefined) {
       const alias = mod.imports.get(name);
       if (alias !== null && alias !== undefined) {
-        return [...alias.items.values()].filter((i) => i.pub).map((i) => ({ label: i.name, kind: itemKind(i), detail: itemDetail(i) }));
+        return [...alias.items.values()].filter((i) => i.pub && !i.name.startsWith("__")).map((i) => ({ label: i.name, kind: itemKind(i), detail: itemDetail(i) }));
       }
       const tm = typeMemberItems(program, mod, name);
       if (tm !== null) return tm;

@@ -21,7 +21,7 @@ fn main() ! JsonError {
 
     // Default is Null; values compare by content
     println(Json.default() == Json.Null)
-    println(Json.parse("[1,\"a\"]")? == Json.Array([Json.Number(1.0), Json.Str("a")]))
+    println(Json.parse("[1,\"a\"]")? == Json.Array([Json.Int(1), Json.Str("a")]))
     println(Json.parse("\{\"a\":1,\"b\":2\}")? != Json.parse("\{\"b\":2,\"a\":1\}")?)
 
     // a parsed document can be modified and encoded again

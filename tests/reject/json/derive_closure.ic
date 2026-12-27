@@ -1,0 +1,6 @@
+//! error: E0602 @4
+import std.json
+
+struct A { f: fn(i64) -> i64 } deriving Json
+
+fn main() {}

@@ -1,0 +1,6 @@
+//! error: E0101
+import std.json
+
+struct A { x: i64 } deriving Json
+
+fn main() { println($json.encode(1)) }

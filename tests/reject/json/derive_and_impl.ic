@@ -1,0 +1,11 @@
+//! error: E0604
+import std.json
+
+struct A { x: i64 } deriving Json
+
+impl json.JsonType for A {
+    fn to_json(self) -> json.Json { json.Json.Null }
+    fn from_json(value: json.Json) -> A ! json.DecodeError { A { x: 0 } }
+}
+
+fn main() {}

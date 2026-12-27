@@ -35,7 +35,7 @@ fn main() {
     println(show(" \t\r\n [ 1 , \{ \"x\" : \"y\" \} ] \n"))
     // duplicate keys: first position, last value
     println(show("\{\"a\":1,\"b\":2,\"a\":3\}"))
-    // numbers at the edges of f64
+    // numbers at the edges of f64, and one that only an integer holds exactly
     println(show("9007199254740993"))
     println(show("1e-400"))
     println(show("-1.7976931348623157e308"))

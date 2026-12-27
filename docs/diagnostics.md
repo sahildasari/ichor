@@ -103,7 +103,8 @@ fn main() {
 
 No variable, function, type, module, variant or `Type.member` of that name is in scope.
 **Fix:** correct the spelling (`total`), declare it, or `import` it. A missing field or method
-on a *value* is [`E0305`](#e0305--not-callable--no-such-field-or-method) instead.
+on a *value* is [`E0305`](#e0305--not-callable--no-such-field-or-method) instead. `deriving Json`
+is this error until the module has `import std.json`.
 
 ### E0202 — duplicate definition
 
@@ -714,7 +715,8 @@ fn main() {
 
 `sort` needs `T: Ord`, and `Crate` has no ordering. **Fix:** derive or implement the trait:
 `struct Crate { kg: i64 } deriving Eq, Ord`; or avoid the bound with
-`load.sort_by((a, b) => a.kg.cmp(b.kg))`.
+`load.sort_by((a, b) => a.kg.cmp(b.kg))`. A type can derive a trait only if every field has it: for
+`deriving Json`, add it to the types of the fields too.
 
 ### E0603 — orphan impl
 

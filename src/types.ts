@@ -679,6 +679,8 @@ export interface FnInfo {
   trait?: TraitInfo;
   /** set on a method of an `impl Trait for Type` block */
   impl?: ImplInfo;
+  /** written by `deriving Json`: there is no source text to show for it */
+  generated?: boolean;
   // filled in by the body checker:
   body: TExpr | null;
   selfLocal: LocalVar | null;

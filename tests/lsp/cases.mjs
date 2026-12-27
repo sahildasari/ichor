@@ -18,6 +18,15 @@ fn main() {
 }
 `;
 
+const DERIVED = `import std.json
+
+struct Point { x: i64 } deriving Json
+
+fn main() {
+    println(json.encode(Point { x: 1 }))
+}
+`;
+
 const BROKEN = `fn main() {
     let x: i64 = "no"
 `;
@@ -166,6 +175,22 @@ export default [
       });
       const wlabels = (word?.items ?? []).map((i) => i.label);
       assert(wlabels.includes("println"), `word items lack println: ${wlabels.slice(0, 30).join(",")}`);
+    },
+  },
+  {
+    // the impl that `deriving Json` writes stays out of sight
+    name: "derived_json",
+    files: { "derived.ic": DERIVED },
+    run: async (s) => {
+      s.didOpen("derived.ic", DERIVED);
+      const textDocument = { uri: s.uri("derived.ic") };
+      const word = await s.request("textDocument/hover", { textDocument, position: s.posOf(DERIVED, "Json\n") });
+      assert(word === null, `hover on the derive: ${JSON.stringify(word)}`);
+      const at = s.posOf(DERIVED, "json.encode");
+      const items = await s.request("textDocument/completion", { textDocument, position: { line: at.line, character: at.character + 5 } });
+      const labels = (items?.items ?? []).map((i) => i.label);
+      assert(labels.includes("encode") && labels.includes("decode"), `module items: ${labels.join(",")}`);
+      assert(!labels.some((l) => l.startsWith("__")), `internal items: ${labels.join(",")}`);
     },
   },
   {

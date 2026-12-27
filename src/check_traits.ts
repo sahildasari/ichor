@@ -24,7 +24,7 @@ import type { Decls } from "./check_decl.ts";
 import { checkCase } from "./check_decl.ts";
 import { resolveType } from "./check_types.ts";
 import { HOST_CAPS } from "./builtins.ts";
-import type { Type, TypeParam, TraitInfo, ImplInfo, FnInfo, ModuleInfo, Program, Subst, BuiltinTrait } from "./types.ts";
+import type { Type, TypeParam, TraitInfo, ImplInfo, FnInfo, NominalInfo, ModuleInfo, Program, Subst, BuiltinTrait } from "./types.ts";
 import { ERROR, DERIVABLE, prune, typeStr, typeEq, unify, substType, freshVar, makeSubst } from "./types.ts";
 import { findImpl, implementsTrait } from "./traits.ts";
 import { callFn } from "./check_call.ts";
@@ -44,6 +44,8 @@ export class TraitDecls {
   /** bounds written before the module scopes exist (pass 1) */
   pendingBounds: { p: TypeParam; b: A.TypeExpr }[] = [];
   scoped = false;
+  /** the impls that `deriving Json` wrote (derive_json.ts), with their methods once declared */
+  derived: Map<ImplItem, { decl: NominalInfo; fns: FnInfo[] }> = new Map();
   declared: { info: ImplInfo; item: ImplItem }[] = [];
 }
 
@@ -302,6 +304,11 @@ export function declareImpls(d: Decls): void {
       fi.ownerName = ownerName;
       fi.impl = info;
       info.methods.set(fi.name, fi);
+      const derived = d.tr.derived.get(item);
+      if (derived !== undefined) {
+        fi.generated = true;
+        derived.fns.push(fi);
+      }
     }
     d.tr.declared.push({ info, item });
   }

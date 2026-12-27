@@ -1,8 +1,8 @@
 // std.json: JSON text <-> `Json` values (SPEC.md §12). Everything here is ordinary Ichor.
 //
 // `Json.parse` is a recursive-descent parser that tracks the 1-based line and column of
-// every error. `Json.encode` writes the compact form. Numbers are all `f64`; see SPEC.md
-// for the decisions on precision, overflow, duplicate keys and non-finite values.
+// every error. `Json.encode` writes the compact form. See SPEC.md for the decisions on
+// numbers, duplicate keys and non-finite values.
 
 // The deepest nesting `Json.parse` accepts, in levels of arrays and objects.
 pub const MAX_DEPTH: u64 = 128
@@ -13,6 +13,11 @@ const F64_MAX: f64 = 1.7976931348623157e308
 pub enum Json {
     Null,
     Bool(bool),
+    // a number written without a fraction or exponent
+    Int(i64),
+    // the same, above `i64.MAX`: only then does `parse` use it
+    Big(u64),
+    // every other number
     Number(f64),
     Str(str),
     Array(List<Json>),
@@ -204,11 +209,12 @@ impl Parser {
         str.from_utf8(take(&self.tmp)) else unreachable()
     }
 
-    // A JSON number: `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`, as an `f64`.
-    fn number(inout self) -> f64 ! JsonError {
+    // A JSON number: `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`.
+    fn number(inout self) -> Json ! JsonError {
         let l0 = self.line
         let c0 = self.column
         var text = ""
+        var whole = true
         if self.peek_is('-') {
             text.push_char('-')
             self.advance()
@@ -230,6 +236,7 @@ impl Parser {
             _ => raise BadNumber { line: self.line, column: self.column },
         }
         if self.peek_is('.') {
+            whole = false
             text.push_char('.')
             self.advance()
             if !self.peek_digit() {
@@ -241,6 +248,7 @@ impl Parser {
             }
         }
         if self.peek_is('e') || self.peek_is('E') {
+            whole = false
             let e = self.next()?
             text.push_char(e)
             if self.peek_is('+') || self.peek_is('-') {
@@ -255,13 +263,18 @@ impl Parser {
                 text.push_char(d)
             }
         }
+        // `-0` stays a `Number`: an integer has no negative zero
+        if whole && text != "-0" {
+            if let Ok(n) = try i64.parse(text) { return Int(n) }
+            if let Ok(n) = try u64.parse(text) { return Big(n) }
+        }
         // The grammar above is a subset of what `f64.parse` accepts, so this fails only
         // for a literal longer than 400 characters.
         let n = f64.parse(text) else raise BadNumber { line: l0, column: c0 }
         if n > F64_MAX || n < -F64_MAX {
             raise NumberTooLarge { line: l0, column: c0 }
         }
-        n
+        Number(n)
     }
 
     // `depth` is the number of arrays and objects this one is inside.
@@ -344,7 +357,7 @@ impl Parser {
             '"' => Str(self.string()?),
             '[' => self.array(depth)?,
             '{' => self.object(depth)?,
-            '-' | '0'..='9' => Number(self.number()?),
+            '-' | '0'..='9' => self.number()?,
             _ => raise UnexpectedChar { line: l, column: c0, found: c },
         }
     }
@@ -383,6 +396,8 @@ impl Json {
             Bool(b) => {
                 if b { out.push("true") } else { out.push("false") }
             }
+            Int(n) => out.push(n.show()),
+            Big(n) => out.push(n.show()),
             Number(n) => {
                 // JSON has no NaN or infinity; `null` is the least wrong encoding.
                 if n.is_nan() || n > F64_MAX || n < -F64_MAX {
@@ -453,4 +468,392 @@ fn hex_digit(d: u32) -> str {
         s.push_char(char(u8.wrap(d - 10 + u32('a'))))
     }
     s
+}
+
+// ---------------------------------------------------------------- types <-> Json
+
+// Types with a JSON form. `deriving Json` writes the impl for a struct or enum; the impls
+// for the built-in types are below.
+pub trait JsonType {
+    fn to_json(self) -> Json
+    fn from_json(value: Json) -> Self ! DecodeError
+}
+
+pub enum DecodeError {
+    // the text is not JSON (`decode` only)
+    NotJson(JsonError),
+    // a value that does not have the shape the type asks for; `path` says where, as in
+    // `users[3].age`, and is empty for the outermost value
+    Mismatch { path: str, problem: str },
+} deriving Eq
+
+impl Show for DecodeError {
+    fn show(self) -> str {
+        match self {
+            NotJson(e) => e.show(),
+            Mismatch { path, problem } => if path == "" { problem.clone() } else { "{path}: {problem}" },
+        }
+    }
+}
+
+// JSON text for a value of any type that has a JSON form.
+pub fn encode<T: JsonType>(value: T) -> str { value.to_json().encode() }
+
+// The value back from its JSON text.
+pub fn decode<T: JsonType>(text: str) -> T ! DecodeError {
+    let value = Json.parse(text) catch { e: JsonError => raise NotJson(e) }
+    T.from_json(value)?
+}
+
+fn problem(text: str) -> DecodeError { Mismatch { path: "", problem: text.clone() } }
+
+// What was there instead, for "expected .., found ..".
+fn kind(v: Json) -> str {
+    match v {
+        Null => "null",
+        Bool(b) => b.show(),
+        Int(_) | Big(_) | Number(_) => "the number {v.encode()}",
+        Str(_) => "a string",
+        Array(_) => "an array",
+        Object(_) => "an object",
+    }
+}
+
+fn expected(what: str, v: Json) -> DecodeError { problem("expected {what}, found {kind(v)}") }
+
+// `e`, which happened inside the part of a value that `step` names.
+fn inside(step: str, e: DecodeError) -> DecodeError {
+    match e {
+        Mismatch { path, problem } => {
+            let join = if path == "" || path.starts_with("[") { "" } else { "." }
+            Mismatch { path: step + join + path, problem: problem.clone() }
+        }
+        NotJson(_) => e.clone(),
+    }
+}
+
+fn part<T: JsonType>(step: str, v: Json) -> T ! DecodeError {
+    T.from_json(v) catch { e: DecodeError => raise inside(step, e) }
+}
+
+fn misfit(v: Json, name: str) -> DecodeError { problem("{v.encode()} does not fit `{name}`") }
+
+fn whole(v: Json, name: str) -> i64 ! DecodeError {
+    match v {
+        Int(n) => n,
+        Big(_) => raise misfit(v, name),
+        _ => raise expected("a whole number", v),
+    }
+}
+
+impl JsonType for Json {
+    fn to_json(self) -> Json { self.clone() }
+    fn from_json(value: Json) -> Json ! DecodeError { value.clone() }
+}
+
+impl JsonType for bool {
+    fn to_json(self) -> Json { Bool(self) }
+    fn from_json(value: Json) -> bool ! DecodeError {
+        match value { Bool(b) => b, _ => raise expected("true or false", value) }
+    }
+}
+
+impl JsonType for i8 {
+    fn to_json(self) -> Json { Int(i64(self)) }
+    fn from_json(value: Json) -> i8 ! DecodeError {
+        i8.try(whole(value, "i8")?) else raise misfit(value, "i8")
+    }
+}
+
+impl JsonType for i16 {
+    fn to_json(self) -> Json { Int(i64(self)) }
+    fn from_json(value: Json) -> i16 ! DecodeError {
+        i16.try(whole(value, "i16")?) else raise misfit(value, "i16")
+    }
+}
+
+impl JsonType for i32 {
+    fn to_json(self) -> Json { Int(i64(self)) }
+    fn from_json(value: Json) -> i32 ! DecodeError {
+        i32.try(whole(value, "i32")?) else raise misfit(value, "i32")
+    }
+}
+
+impl JsonType for i64 {
+    fn to_json(self) -> Json { Int(self) }
+    fn from_json(value: Json) -> i64 ! DecodeError { whole(value, "i64")? }
+}
+
+impl JsonType for u8 {
+    fn to_json(self) -> Json { Int(i64(self)) }
+    fn from_json(value: Json) -> u8 ! DecodeError {
+        u8.try(whole(value, "u8")?) else raise misfit(value, "u8")
+    }
+}
+
+impl JsonType for u16 {
+    fn to_json(self) -> Json { Int(i64(self)) }
+    fn from_json(value: Json) -> u16 ! DecodeError {
+        u16.try(whole(value, "u16")?) else raise misfit(value, "u16")
+    }
+}
+
+impl JsonType for u32 {
+    fn to_json(self) -> Json { Int(i64(self)) }
+    fn from_json(value: Json) -> u32 ! DecodeError {
+        u32.try(whole(value, "u32")?) else raise misfit(value, "u32")
+    }
+}
+
+impl JsonType for u64 {
+    fn to_json(self) -> Json {
+        match i64.try(self) { Some(n) => Int(n), None => Big(self) }
+    }
+    fn from_json(value: Json) -> u64 ! DecodeError {
+        match value {
+            Big(n) => n,
+            _ => u64.try(whole(value, "u64")?) else raise misfit(value, "u64"),
+        }
+    }
+}
+
+impl JsonType for f64 {
+    // JSON has no NaN or infinity: they become `null`
+    fn to_json(self) -> Json {
+        if self.is_nan() || self > F64_MAX || self < -F64_MAX { Null } else { Number(self) }
+    }
+    fn from_json(value: Json) -> f64 ! DecodeError {
+        match value {
+            Int(n) => f64.from(n),
+            Big(n) => f64.from(n),
+            Number(n) => n,
+            _ => raise expected("a number", value),
+        }
+    }
+}
+
+impl JsonType for f32 {
+    fn to_json(self) -> Json { f64(self).to_json() }
+    fn from_json(value: Json) -> f32 ! DecodeError {
+        let n = f32.from(f64.from_json(value)?)
+        if f64(n) > F64_MAX || f64(n) < -F64_MAX { raise misfit(value, "f32") }
+        n
+    }
+}
+
+impl JsonType for char {
+    fn to_json(self) -> Json { Str(self.show()) }
+    fn from_json(value: Json) -> char ! DecodeError {
+        match value {
+            Str(s) => {
+                let cs = s.chars()
+                if cs.len() != 1 { raise problem("expected a string of one character, found {cs.len()}") }
+                cs[0]
+            }
+            _ => raise expected("a string of one character", value),
+        }
+    }
+}
+
+impl JsonType for str {
+    fn to_json(self) -> Json { Str(self.clone()) }
+    fn from_json(value: Json) -> str ! DecodeError {
+        match value { Str(s) => s.clone(), _ => raise expected("a string", value) }
+    }
+}
+
+impl<T: JsonType> JsonType for T? {
+    fn to_json(self) -> Json {
+        match self { Some(x) => x.to_json(), None => Null }
+    }
+    fn from_json(value: Json) -> T? ! DecodeError {
+        match value { Null => None, _ => Some(T.from_json(value)?) }
+    }
+}
+
+impl<T: JsonType> JsonType for Box<T> {
+    fn to_json(self) -> Json { (*self).to_json() }
+    fn from_json(value: Json) -> Box<T> ! DecodeError { Box.new(T.from_json(value)?) }
+}
+
+impl<T: JsonType> JsonType for List<T> {
+    fn to_json(self) -> Json { Array(self.map(x => x.to_json())) }
+    fn from_json(value: Json) -> List<T> ! DecodeError {
+        var out: List<T> = List.new()
+        match value {
+            Array(items) => {
+                for (i, item) in items.enumerate() { out.push(part("[{i}]", item)?) }
+            }
+            _ => raise expected("an array", value),
+        }
+        out
+    }
+}
+
+impl<T: JsonType + Hash + Eq> JsonType for Set<T> {
+    fn to_json(self) -> Json {
+        var items: List<Json> = List.new()
+        for x in self { items.push(x.to_json()) }
+        Array(items)
+    }
+    fn from_json(value: Json) -> Set<T> ! DecodeError {
+        var out: Set<T> = Set.new()
+        match value {
+            Array(items) => {
+                for (i, item) in items.enumerate() { out.insert(part("[{i}]", item)?) }
+            }
+            _ => raise expected("an array", value),
+        }
+        out
+    }
+}
+
+impl<T: JsonType> JsonType for Map<str, T> {
+    fn to_json(self) -> Json {
+        var out: Map<str, Json> = Map.new()
+        for (k, v) in self { out.insert(k.clone(), v.to_json()) }
+        Object(out)
+    }
+    fn from_json(value: Json) -> Map<str, T> ! DecodeError {
+        var out: Map<str, T> = Map.new()
+        match value {
+            Object(members) => {
+                for (k, v) in members {
+                    var step = "["
+                    write_quoted(k, &step)
+                    step.push("]")
+                    out.insert(k.clone(), part(step, v)?)
+                }
+            }
+            _ => raise expected("an object", value),
+        }
+        out
+    }
+}
+
+impl<A: JsonType, B: JsonType> JsonType for (A, B) {
+    fn to_json(self) -> Json { Array([self.0.to_json(), self.1.to_json()]) }
+    fn from_json(value: Json) -> (A, B) ! DecodeError {
+        (__element(value, 0, 2)?, __element(value, 1, 2)?)
+    }
+}
+
+impl<A: JsonType, B: JsonType, C: JsonType> JsonType for (A, B, C) {
+    fn to_json(self) -> Json { Array([self.0.to_json(), self.1.to_json(), self.2.to_json()]) }
+    fn from_json(value: Json) -> (A, B, C) ! DecodeError {
+        (__element(value, 0, 3)?, __element(value, 1, 3)?, __element(value, 2, 3)?)
+    }
+}
+
+// ---------------------------------------------------------------- what `deriving Json` calls
+// The compiler (src/derive_json.ts) writes an `impl JsonType` that uses these.
+
+pub fn __value<T: JsonType>(x: T) -> Json { x.to_json() }
+
+pub fn __members() -> Map<str, Json> { Map.new() }
+
+pub fn __put<T: JsonType>(inout out: Map<str, Json>, name: str, x: T) {
+    out.insert(name.clone(), x.to_json())
+}
+
+pub fn __object(own members: Map<str, Json>) -> Json { Object(members) }
+
+pub fn __array(own items: List<Json>) -> Json { Array(items) }
+
+pub fn __variant(name: str) -> Json { Str(name.clone()) }
+
+// A variant that holds something: an object with the variant's name as its only member.
+pub fn __variant_with(name: str, own contents: Json) -> Json {
+    var out: Map<str, Json> = Map.new()
+    out.insert(name.clone(), contents)
+    Object(out)
+}
+
+pub fn __expect_object(v: Json) ! DecodeError {
+    match v { Object(_) => {}, _ => raise expected("an object", v) }
+}
+
+// A missing member reads like `null` when the type accepts that (`T?`).
+pub fn __field<T: JsonType>(v: Json, name: str) -> T ! DecodeError {
+    match v {
+        Object(members) => {
+            if members.has(name) {
+                part(name, members[name])?
+            } else {
+                T.from_json(Null) catch { _ => raise inside(name, problem("missing")) }
+            }
+        }
+        _ => raise expected("an object", v),
+    }
+}
+
+pub fn __element<T: JsonType>(v: Json, i: u64, count: u64) -> T ! DecodeError {
+    match v {
+        Array(items) => {
+            if items.len() != count {
+                raise problem("expected an array of {count}, found {items.len()}")
+            }
+            part("[{i}]", items[i])?
+        }
+        _ => raise expected("an array of {count}", v),
+    }
+}
+
+// The name of the variant in `v`.
+pub fn __tag(v: Json) -> str ! DecodeError {
+    match v {
+        Str(s) => return s.clone(),
+        Object(members) => {
+            if members.len() != 1 {
+                raise problem("expected an object with one member, the variant, found {members.len()}")
+            }
+            for (name, _) in members { return name.clone() }
+        }
+        _ => {}
+    }
+    raise expected("a variant", v)
+}
+
+pub fn __no_contents(v: Json, name: str) ! DecodeError {
+    match v {
+        Str(_) => {}
+        _ => raise problem("the variant `{name}` has no contents: expected \"{name}\""),
+    }
+}
+
+// What the variant `name` holds. `__tag` has seen that `name` is the only member.
+pub fn __contents<T: JsonType>(v: Json, name: str) -> T ! DecodeError {
+    match v {
+        Object(members) => part(name, members[name])?,
+        _ => raise bare(name),
+    }
+}
+
+pub fn __contents_element<T: JsonType>(v: Json, name: str, i: u64, count: u64) -> T ! DecodeError {
+    match v {
+        Object(members) => __element(members[name], i, count) catch { e: DecodeError => raise inside(name, e) },
+        _ => raise bare(name),
+    }
+}
+
+pub fn __contents_object(v: Json, name: str) ! DecodeError {
+    match v {
+        Object(members) => __expect_object(members[name]) catch { e: DecodeError => raise inside(name, e) },
+        _ => raise bare(name),
+    }
+}
+
+pub fn __contents_field<T: JsonType>(v: Json, name: str, field: str) -> T ! DecodeError {
+    match v {
+        Object(members) => __field(members[name], field) catch { e: DecodeError => raise inside(name, e) },
+        _ => raise bare(name),
+    }
+}
+
+fn bare(name: str) -> DecodeError {
+    problem("the variant `{name}` needs its contents: expected an object with the member \"{name}\"")
+}
+
+pub fn __unknown(tag: str, names: str) -> DecodeError {
+    problem("unknown variant `{tag}`, expected {names}")
 }

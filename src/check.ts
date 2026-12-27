@@ -293,7 +293,9 @@ export class Checker {
       t.k === "param"
         ? `add the bound \`${t.name}: ${trait}\``
         : user !== null
-          ? `there is no \`impl ${trait} for ${typeStr(t)}\``
+          ? derivable && user.name === "JsonType" && user.module.name === "std.json"
+            ? "add `deriving Json`"
+            : `there is no \`impl ${trait} for ${typeStr(t)}\``
           : derivable && trait !== "Num"
             ? `add \`deriving ${trait}\``
             : "",

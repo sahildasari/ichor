@@ -74,7 +74,7 @@ const ELSEWHERE_TYPES: Record<string, string> = {
 /** For an unknown variable or function. */
 export function nameHint(cx: Checker, name: string): string {
   if (Object.hasOwn(ELSEWHERE_NAMES, name)) return ELSEWHERE_NAMES[name]!;
-  const all = [...cx.localNames(), ...cx.mod.scope.keys(), ...cx.mod.imports.keys(), ...BUILTIN_FNS.keys()];
+  const all = [...cx.localNames(), ...cx.mod.scope.keys(), ...[...cx.mod.imports.keys()].filter((k) => !k.startsWith("$")), ...BUILTIN_FNS.keys()];
   return didYouMean(name, all, "not found in this scope");
 }
 

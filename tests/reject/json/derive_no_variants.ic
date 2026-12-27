@@ -1,0 +1,6 @@
+//! error: E0602 @4
+import std.json
+
+enum Nothing {} deriving Json
+
+fn main() {}

@@ -1,0 +1,6 @@
+//! error: E0202 @4
+import std.json
+
+struct A { x: i64 } deriving Json, Show, Json
+
+fn main() {}

@@ -268,7 +268,8 @@ fn main() {
 ```
 
 - `deriving` follows the closing `}` and asks the compiler to write `Eq`, `Ord`, `Hash`,
-  `Show`, `Copy`, `Default` or `Arbitrary` for the type.
+  `Show`, `Copy`, `Default` or `Arbitrary` for the type. With `import std.json` it can also write
+  [`Json`](stdlib.md#your-own-types-deriving-json), which turns the type into JSON and back.
 - Enum variants are constructors in the module's scope: write `Go(2)` and `Stop`. The
   qualified form `Command.Stop` always works and is required when two enums in scope share a
   variant name (`E0204`).

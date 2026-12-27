@@ -51,9 +51,8 @@ that before adding language features.
    On their approval: clean up the old branches (see "Before going public"), tag `v1.1.0`, make the
    repository public, put `site/dist` on GitHub Pages.
 2. **Review and merge the three branches**, one pull request each, in order. That is 1.2.0.
-   - JSON: every number is an `f64`, so integers above 2^53 lose precision without an error.
-     Decide whether to keep that or add an integer variant before release; it is hard to change
-     afterwards.
+   - JSON: whole numbers are exact since 2026-12-27 (`Int`, `Big`), and `deriving Json` works for
+     structs and enums.
    - LSP: install the extension in a real VS Code and try errors while typing, hover, go to
      definition and completion on a program with several modules.
    - Fast lines: measure on an idle machine. Drop anything that does not measurably help.

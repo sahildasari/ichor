@@ -10,22 +10,21 @@ the test that proves it is finished.
 | 2 | [Try it in the browser](#2-try-it-in-the-browser) | checking done, running programs large | people using the page |
 | 3 | [Networking as a permission](#3-networking-as-a-permission) | done | |
 | 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
-| 5 | [Automatic JSON](#5-automatic-json) | medium | decision B |
+| 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | small to medium | nothing |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | large, uncertain | written design |
 | 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | large | written design |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
-Items 5 and 6 depend on nothing above them, so either can fill a gap between larger ones.
+Item 6 depends on nothing above it, so it can fill a gap between larger ones.
 
 ## Decisions for the owner
 
 - **A. Network access. Decided 2026-12-27:** a program goes online only through `Net`; `build`, `run`,
   `check` and `test` never go online to compile or check.
   One command of the compiler does: `ichor add`, to download packages.
-- **B. Whole numbers in JSON.** `std.json` holds every number as `f64`, so integers above 2^53 lose
-  precision silently. Proposal: add an integer variant before item 5, because changing it later
-  breaks programs.
+- **B. Whole numbers in JSON. Decided 2026-12-27:** `std.json` keeps them exact, as `Int(i64)`, and as
+  `Big(u64)` above the largest `i64`.
 - **C. C code.** Item 9 lets a program step outside the memory safety guarantee. Decide whether
   Ichor wants that at all before any work on it.
 
@@ -93,17 +92,17 @@ no version ranges, no packages from a local directory, no renaming. A permission
 
 ## 5. Automatic JSON
 
-**Goal:** `deriving Json` turns a type into JSON and back.
+**Done 2026-12-27.** `SPEC.md` §12 has the format, `tests/itest/json/derive.ic` the property test that
+encodes and decodes random values of derived types.
 
-**Today:** `std.json` parses and encodes a `Json` value. `deriving Json` is `E0201`, and `SPEC.md` §12
-leaves it out of version 1.
+- `json.encode(value)` and `json.decode<T>(text)` for every type that says `deriving Json`, and for the
+  built-in types.
+- The derive writes an ordinary `impl` in Ichor (`src/derive_json.ts`), which is checked like one written by
+  hand, instead of C code beside the other derives.
+- Errors name the place: `users[3].age: expected a whole number, found a string`.
 
-1. Settle decision B.
-2. Specify the format: structs as objects, enum variants, `None`, missing fields, unknown fields.
-3. Generate the code beside the existing derives in `src/emit_derive.ts`.
-4. Make decoding errors name the place, such as `users[3].age: expected a number`.
-
-**Done when:** a property test encodes and decodes random values of a derived type and gets them back.
+**Left over:** no renaming of members, no default for a missing member other than `None`, no error for
+unknown members, no indented output, no tuples above three.
 
 ## 6. `ichor fix`
 

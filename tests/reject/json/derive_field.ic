@@ -1,0 +1,7 @@
+//! error: E0602 @5
+import std.json
+
+struct B { x: i64 }
+struct A { bs: List<B> } deriving Json
+
+fn main() {}

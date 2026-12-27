@@ -1,0 +1,6 @@
+//! error: E0602 @4
+import std.json
+
+struct A { names: Map<i64, str> } deriving Json
+
+fn main() {}

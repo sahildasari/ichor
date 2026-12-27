@@ -405,7 +405,7 @@ See [concurrency.md](concurrency.md).
 
 | Name | Meaning |
 |---|---|
-| `Json` | `Null`, `Bool(bool)`, `Number(f64)`, `Str(str)`, `Array(List<Json>)`, `Object(Map<str, Json>)`; derives `Eq`, `Show`, `Default` (`Json.default()` is `Null`) |
+| `Json` | `Null`, `Bool(bool)`, `Int(i64)`, `Big(u64)`, `Number(f64)`, `Str(str)`, `Array(List<Json>)`, `Object(Map<str, Json>)`; derives `Eq`, `Show`, `Default` (`Json.default()` is `Null`) |
 | `Json.parse(text: str) -> Json ! JsonError` | parse one JSON document |
 | `v.encode() -> str` | the document in compact form (no extra whitespace) |
 | `v.get(key: str) -> Json?` | a clone of an object member; `None` for the other variants and missing keys |
@@ -417,8 +417,9 @@ characters): `UnexpectedEnd`, `UnexpectedChar { found }`, `BadEscape { found }`,
 
 Decisions worth knowing:
 
-- All numbers are `f64`. An integer that does not fit exactly loses precision
-  (`9007199254740993` parses as `9007199254740992.0`), a number too small becomes `0.0` or the
+- A number without a fraction or exponent is an `Int`, exact over the whole range of `i64`. Above
+  that, up to the largest `u64`, it is a `Big`, also exact. Every other number is a `Number`, the
+  nearest `f64`; so is an integer outside both ranges, which loses precision. A number too small becomes `0.0` or the
   nearest subnormal, and a number whose magnitude overflows `f64` (`1e999`) is `NumberTooLarge`.
 - `parse` accepts exactly the JSON grammar: whitespace is space, tab, CR and LF; strings may
   not contain raw control characters; the escapes are `\" \\ \/ \b \f \n \r \t` and `\uXXXX`,
@@ -430,14 +431,13 @@ Decisions worth knowing:
   control characters; everything else is written as UTF-8. `encode` is recursive, so a `Json`
   built by hand and nested pathologically deep can overflow the stack (a panic, like any
   deeply nested value).
-- There is no `deriving Json` for user types.
 
 ```ichor
 import std.json.{Json}
 
 fn main() {
     let doc = Json.parse(" \{\"name\": \"Ada\", \"scores\": [10, 20.5]} ") else Json.Null
-    println(doc.encode())                                            // {"name":"Ada","scores":[10.0,20.5]}
+    println(doc.encode())                                            // {"name":"Ada","scores":[10,20.5]}
     match doc.get("name") {
         Some(Json.Str(name)) => println("hello, {name}"),           // hello, Ada
         _ => println("no name"),
@@ -449,6 +449,62 @@ fn main() {
     }
 }
 ```
+
+### Your own types: `deriving Json`
+
+`deriving Json` turns a struct or enum into JSON and back. The module has to import `std.json`.
+
+```ichor
+import std.json
+
+enum Role { Guest, Staff { since: i32 } } deriving Json, Show
+struct User { name: str, age: u8, nick: str?, role: Role } deriving Json, Show
+struct Team { users: List<User> } deriving Json, Show
+
+fn main() ! json.DecodeError {
+    let ada = User { name: "Ada", age: 36, nick: None, role: Staff { since: 1843 } }
+    let text = json.encode(Team { users: [ada] })
+    println(text)       // {"users":[{"name":"Ada","age":36,"nick":null,"role":{"Staff":{"since":1843}}}]}
+    let team = json.decode<Team>(text)?
+    println(team.users[0].name)                                      // Ada
+
+    match try json.decode<Team>(text.replace("36", "\"old\"")) {
+        Ok(_) => println("fine"),
+        Err(e) => println(e),   // users[0].age: expected a whole number, found a string
+    }
+}
+```
+
+| Name | Meaning |
+|---|---|
+| `json.encode(value) -> str` | JSON text for a value of any type with a JSON form |
+| `json.decode<T>(text: str) -> T ! DecodeError` | the value back |
+| `value.to_json() -> Json`, `T.from_json(value: Json) -> T ! DecodeError` | the same, to and from a `Json` value |
+| `JsonType` | the trait behind it: use it as a bound (`T: json.JsonType`), or implement it by hand for a form of your own |
+| `DecodeError` | `NotJson(JsonError)` when the text is not JSON; `Mismatch { path, problem }` when it does not have the shape of the type |
+
+What becomes what:
+
+| Type | JSON |
+|---|---|
+| `bool`, `str`, integers, `f64`, `f32` | the same; `char` is a string of one character |
+| `T?` | `null` or the value |
+| `List`, `Set`, tuples of two or three | an array |
+| `Map<str, T>` | an object |
+| struct | an object, one member per field |
+| `Guest` | `"Guest"` |
+| `Staff(x)`, `Pair(x, y)`, `Rect { w: .. }` | `{"Staff": x}`, `{"Pair": [x, y]}`, `{"Rect": {"w": ..}}` |
+
+Rules worth knowing:
+
+- Members the type does not have are ignored. A missing member is an error, unless its field is an
+  option: then it is `None`.
+- An integer field takes only a whole number that fits. `300` for a `u8` and `1.0` for an `i64` are
+  errors, never a changed value.
+- NaN and the infinities are written as `null` and cannot be read back as a number. `Some(None)`
+  reads back as `None`, because both are `null`.
+- A value that nests more than 128 arrays and objects can be written but not read back.
+- A field whose type has no JSON form (a closure, a `Map` with other keys) is `E0602`.
 
 ## std.url
 

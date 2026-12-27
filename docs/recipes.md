@@ -247,35 +247,37 @@ prop "dedup keeps exactly the distinct values" (xs: List<i64>) {
 
 ## Read a JSON config file
 
-`Json.parse` fails with a `JsonError` that carries the line and column, so `catch` can show
-exactly where the file went wrong.
+Describe the file as a struct and let `deriving Json` do the rest. The error names the place that
+is wrong: a line and column when the text is not JSON, otherwise the member, as in ``port: 70000 does
+not fit `u16` ``.
 
 ```ichor
-import std.json.{Json, JsonError}
+import std.json
 
-fn text_of(doc: Json, key: str) -> str {
-    match doc.get(key) {
-        Some(Json.Str(s)) => s,
-        _ => "",
-    }
-}
+struct Config {
+    name: str,
+    port: u16,
+    hosts: List<str>,
+    log_file: str?,     // may be missing
+} deriving Json, Show
 
 fn main() {
     let text = Fs.read("config.json") else {
         eprintln("cannot read config.json")
         return
     }
-    let doc = Json.parse(text) catch {
-        e: JsonError => {
-            eprintln("config.json: {e.show()}")
+    let config = json.decode<Config>(text) catch {
+        e: json.DecodeError => {
+            eprintln("config.json: {e}")
             return
         }
     }
-    let name = text_of(doc, "name")
-    let port = text_of(doc, "port")
-    println("name: {name}, port: {port}")
+    println("name: {config.name}, port: {config.port}")
 }
 ```
+
+`json.encode(config)` gives the text back. For JSON whose shape you do not know, use
+`Json.parse`: [std.json](stdlib.md#stdjson).
 
 `main` uses `Fs` without saying so: `main` implicitly has every host capability. In a
 function that is not `main`, the signature would need `uses Fs`.

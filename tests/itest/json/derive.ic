@@ -1,0 +1,134 @@
+//! tests: 12 passed, 0 failed
+import std.json
+import std.json.{Json, DecodeError}
+
+enum Role { Guest, Staff(u16), Pair(str, i8), Admin { since: i32, by: str? } } deriving Json, Eq, Show, Arbitrary
+
+enum Tree { Leaf(i64), Node(List<Tree>) } deriving Json, Eq, Show, Arbitrary
+
+struct User { name: str, age: u8, role: Role } deriving Json, Eq, Show, Arbitrary
+
+struct Page<T> { users: List<User>, next: u64?, extra: T } deriving Json, Eq, Show, Arbitrary
+
+struct Everything {
+    a: bool,
+    b: char,
+    c: Map<str, List<i16>>,
+    d: Set<u32>,
+    e: (i64, u64),
+    f: (str, bool, i8),
+    g: Box<User>,
+    h: List<Role?>,
+    tree: Tree,
+} deriving Json, Eq, Show, Arbitrary
+
+struct Reading { at: f64, low: f32 } deriving Json, Eq, Show, Arbitrary
+
+struct Empty {} deriving Json, Eq, Show, Arbitrary
+
+struct Index<K: Hash + Eq> { keys: Set<K> } deriving Json, Eq, Show
+
+fn problem<T: json.JsonType>(text: str) -> str {
+    match try json.decode<T>(text) { Ok(_) => "no problem", Err(e) => e.show() }
+}
+
+fn depth(t: Tree) -> u64 {
+    match t {
+        Leaf(_) => 1,
+        Node(ts) => 1 + ts.fold(0, (d, t) => max(d, depth(t))),
+    }
+}
+
+prop "decode gives back what encode wrote" (x: Everything) {
+    // each `Node` is an object and an array; `decode` reads `MAX_DEPTH` levels of them
+    assume(depth(x.tree) < 60)
+    assert try json.decode<Everything>(json.encode(x)) == Ok(x)
+}
+
+prop "a generic type, a list of structs, an option" (x: Page<(i64, str)>) {
+    assert try json.decode<Page<(i64, str)>>(json.encode(x)) == Ok(x)
+}
+
+prop "finite floats come back exactly" (x: Reading) {
+    assume(x.at - x.at == 0.0 && x.low - x.low == 0.0)
+    assert try json.decode<Reading>(json.encode(x)) == Ok(x)
+}
+
+test "the format" {
+    let u = User { name: "Ada", age: 36, role: Admin { since: 1843, by: None } }
+    assert json.encode(u) == "\{\"name\":\"Ada\",\"age\":36,\"role\":\{\"Admin\":\{\"since\":1843,\"by\":null\}\}\}"
+    assert json.encode([Guest, Staff(3), Pair("x", -1)]) == "[\"Guest\",\{\"Staff\":3\},\{\"Pair\":[\"x\",-1]\}]"
+    assert json.encode(Empty {}) == "\{\}"
+    assert json.encode(Reading { at: 1.0, low: 0.5 }) == "\{\"at\":1.0,\"low\":0.5\}"
+}
+
+test "a missing option is None, an unknown member is ignored" {
+    let page = json.decode<Page<bool>>("\{\"users\": [], \"extra\": true, \"color\": 3\}")?
+    assert page == Page { users: [], next: None, extra: true }
+}
+
+test "a problem names the place" {
+    let one = "\{\"name\":\"a\",\"age\":1,\"role\":\"Guest\"\}"
+    let old = "\{\"name\":\"a\",\"age\":\"old\",\"role\":\"Guest\"\}"
+    assert problem<Page<bool>>("\{\"users\":[{one},{one},{one},{old}],\"extra\":true\}") == "users[3].age: expected a whole number, found a string"
+    assert problem<Page<bool>>("\{\"users\":[]\}") == "extra: missing"
+    assert problem<User>("[]") == "expected an object, found an array"
+    assert problem<Map<str, List<bool>>>("\{\"a b\":[true,null]\}") == "[\"a b\"][1]: expected true or false, found null"
+    assert problem<Empty>("3") == "expected an object, found the number 3"
+}
+
+test "a problem in an enum" {
+    assert problem<Role>("\"Boss\"") == "unknown variant `Boss`, expected `Guest`, `Staff`, `Pair` or `Admin`"
+    assert problem<Role>("\{\"Staff\":-1\}") == "Staff: -1 does not fit `u16`"
+    assert problem<Role>("\{\"Pair\":[\"a\"]\}") == "Pair: expected an array of 2, found 1"
+    assert problem<Role>("\{\"Pair\":[\"a\",\"b\"]\}") == "Pair[1]: expected a whole number, found a string"
+    assert problem<Role>("\{\"Admin\":\{\}\}") == "Admin.since: missing"
+    assert problem<Role>("\"Staff\"") == "the variant `Staff` needs its contents: expected an object with the member \"Staff\""
+    assert problem<Role>("\{\"Guest\":null\}") == "the variant `Guest` has no contents: expected \"Guest\""
+    assert problem<Role>("\{\}") == "expected an object with one member, the variant, found 0"
+    assert problem<Role>("7") == "expected a variant, found the number 7"
+}
+
+test "numbers never change silently" {
+    assert problem<u8>("256") == "256 does not fit `u8`"
+    assert problem<i64>("9223372036854775808") == "9223372036854775808 does not fit `i64`"
+    assert problem<u64>("-1") == "-1 does not fit `u64`"
+    assert problem<i32>("1.0") == "expected a whole number, found the number 1.0"
+    assert problem<f32>("1e300").ends_with("does not fit `f32`")
+    assert problem<char>("\"ab\"") == "expected a string of one character, found 2"
+    assert json.decode<f64>("3")? == 3.0
+}
+
+test "NaN and the infinities have no JSON form" {
+    let inf = f64.parse("1e999")?
+    assert json.encode([inf, inf - inf, 1.0]) == "[null,null,1.0]"
+    assert problem<f64>("null") == "expected a number, found null"
+}
+
+test "the two kinds of error" {
+    match try json.decode<User>("\{\n  oops") {
+        Err(DecodeError.NotJson(e)) => { assert e == json.JsonError.UnexpectedChar { line: 2, column: 3, found: 'o' } }
+        _ => panic("expected a syntax error"),
+    }
+    match try json.decode<List<u8>>("[1,true]") {
+        Err(DecodeError.Mismatch { path, problem }) => { assert path == "[1]" && problem == "expected a whole number, found true" }
+        _ => panic("expected a mismatch"),
+    }
+}
+
+test "a value nested deeper than MAX_DEPTH cannot be read back" {
+    var t = Leaf(1)
+    for _ in 0..64 { t = Node([t]) }
+    match try json.decode<Tree>(json.encode(t)) {
+        Err(DecodeError.NotJson(json.JsonError.TooDeep { limit, .. })) => { assert limit == json.MAX_DEPTH }
+        _ => panic("expected TooDeep"),
+    }
+}
+
+test "a type's own bounds, and a Json value inside a type" {
+    let ix = json.decode<Index<str>>("\{\"keys\":[\"a\",\"b\",\"a\"]\}")?
+    assert ix.keys.len() == 2
+    let page = json.decode<Page<Json>>("\{\"users\":[],\"extra\":[1,\{\}]\}")?
+    assert page.extra.encode() == "[1,\{\}]"
+    assert page.to_json().get("next") == Some(Json.Null)
+}

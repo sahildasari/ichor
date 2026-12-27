@@ -1,4 +1,5 @@
-//! tests: 9 passed, 0 failed
+//! tests: 13 passed, 0 failed
+import std.json
 import std.json.{Json, JsonError}
 
 fn err_of(text: str) -> JsonError {
@@ -13,18 +14,18 @@ test "scalars parse to the matching variant" {
     assert Json.parse("true")? == Json.Bool(true)
     assert Json.parse("false")? == Json.Bool(false)
     assert Json.parse("12.5")? == Json.Number(12.5)
-    assert Json.parse("-3")? == Json.Number(-3.0)
+    assert Json.parse("-3")? == Json.Int(-3)
     assert Json.parse("\"hi\"")? == Json.Str("hi")
 }
 
 test "encode writes the compact form" {
-    assert Json.parse(" [ 1 , \{ \"a\" : [ true , null ] \} ] ")?.encode() == "[1.0,\{\"a\":[true,null]\}]"
+    assert Json.parse(" [ 1 , \{ \"a\" : [ true , null ] \} ] ")?.encode() == "[1,\{\"a\":[true,null]\}]"
     assert Json.parse("\"a\\nb\"")?.encode() == "\"a\\nb\""
 }
 
 test "objects keep insertion order and take the last duplicate" {
-    assert Json.parse("\{\"z\":1,\"a\":2,\"z\":3\}")?.encode() == "\{\"z\":3.0,\"a\":2.0\}"
-    assert Json.parse("\{\"a\":\{\"b\":1\},\"c\":[2,3]\}")?.get("c").unwrap().show() == "Array([Number(2.0), Number(3.0)])"
+    assert Json.parse("\{\"z\":1,\"a\":2,\"z\":3\}")?.encode() == "\{\"z\":3,\"a\":2\}"
+    assert Json.parse("\{\"a\":\{\"b\":1\},\"c\":[2,3]\}")?.get("c").unwrap().show() == "Array([Int(2), Int(3)])"
 }
 
 test "unicode escapes and surrogate pairs" {
@@ -77,7 +78,7 @@ test "every error variant is reachable" {
 test "get returns a clone of an object member" {
     let v = Json.parse("\{\"a\":\{\"b\":[1,2]\},\"c\":3\}")?
     assert v.get("a").unwrap().get("b").is_some()
-    assert v.get("c") == Some(Json.Number(3.0))
+    assert v.get("c") == Some(Json.Int(3))
     assert v.get("zz") == None
     assert Json.Number(1.0).get("a") == None
 }
@@ -89,9 +90,35 @@ test "non-finite numbers encode as null" {
     assert Json.Number(0.0).encode() == "0.0"
 }
 
+test "whole numbers are exact up to u64.MAX" {
+    assert Json.parse("9007199254740993")? == Json.Int(9_007_199_254_740_993)
+    assert Json.parse(i64.MIN.show())? == Json.Int(i64.MIN)
+    assert Json.parse(i64.MAX.show())? == Json.Int(i64.MAX)
+    assert Json.parse("9223372036854775808")? == Json.Big(9_223_372_036_854_775_808)
+    assert Json.parse(u64.MAX.show())? == Json.Big(u64.MAX)
+    assert Json.parse(u64.MAX.show())?.encode() == "18446744073709551615"
+}
+
+test "whole numbers outside i64 and u64 become the nearest f64" {
+    assert Json.parse("18446744073709551616")? == Json.Number(18446744073709551616.0)
+    assert Json.parse("-9223372036854775809")? == Json.Number(-9223372036854775808.0)
+}
+
+test "a fraction, an exponent or a negative zero makes a Number" {
+    assert Json.parse("1.0")? == Json.Number(1.0)
+    assert Json.parse("1e3")? == Json.Number(1000.0)
+    assert Json.parse("-0")?.encode() == "-0.0"
+    assert Json.parse("1")? != Json.parse("1.0")?
+}
+
+prop "every i64 and u64 survives" (a: i64, b: u64) {
+    assert Json.parse(json.encode((a, b)))?.encode() == "[{a},{b}]"
+    assert try json.decode<(i64, u64)>("[{a},{b}]") == Ok((a, b))
+}
+
 prop "encode then parse gives the same value" (n: i64 in -1000..=1000, s: str) {
     var fields: Map<str, Json> = Map.new()
-    fields[s.clone()] = Json.Array([Json.Number(f64(n)), Json.Str(s.clone()), Json.Bool(true)])
+    fields[s.clone()] = Json.Array([Json.Number(f64.from(n)), Json.Int(n), Json.Str(s.clone()), Json.Bool(true)])
     let v = Json.Object(fields)
     assert Json.parse(v.encode())? == v
 }

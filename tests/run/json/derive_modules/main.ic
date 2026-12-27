@@ -1,0 +1,35 @@
+import std.json.{encode, decode, DecodeError}
+import shapes
+import shapes.{Option2}
+
+struct Map2<Json> { out: Json, value: Json, tag: str, self_: List<Option2> } deriving Json, Show
+
+// an impl by hand works beside the derived ones
+struct Celsius { degrees: f64 } deriving Show
+
+impl std_json.JsonType for Celsius {
+    fn to_json(self) -> std_json.Json { std_json.Json.Str("{self.degrees} C") }
+    fn from_json(value: std_json.Json) -> Celsius ! DecodeError {
+        match value {
+            std_json.Json.Str(s) if s.ends_with(" C") => {
+                let n = f64.parse(s.replace(" C", "")) else raise Mismatch { path: "", problem: "bad temperature" }
+                Celsius { degrees: n }
+            }
+            _ => raise Mismatch { path: "", problem: "expected a temperature" },
+        }
+    }
+}
+
+struct Room { name: str, warmth: Celsius } deriving Json, Show
+
+import std.json as std_json
+
+fn main() ! DecodeError {
+    let m = Map2 { out: 1, value: 2, tag: "t", self_: [Option2.Some(shapes.DecodeError { value: 7 }), Option2.None] }
+    println(encode(m))
+    println(decode<Map2<i64>>(encode(m))?)
+    let text = encode([Room { name: "attic", warmth: Celsius { degrees: 31.5 } }])
+    println(text)
+    println(decode<List<Room>>(text)?)
+    println(try decode<List<Room>>("[\{\"name\": \"attic\", \"warmth\": \"hot\"\}]"))
+}

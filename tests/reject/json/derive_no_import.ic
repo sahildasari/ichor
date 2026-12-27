@@ -1,0 +1,5 @@
+//! error: E0201 @3
+
+struct A { x: i64 } deriving Json
+
+fn main() {}

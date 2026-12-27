@@ -1,0 +1,6 @@
+// The import may have any form or name, and the names of this module do not disturb the derive.
+import std.json as data
+
+pub struct Json { x: i64 } deriving Show
+pub struct DecodeError { value: i64 } deriving Json, Show
+pub enum Option2 { Some(DecodeError), None } deriving Json, Show

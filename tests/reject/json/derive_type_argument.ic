@@ -1,0 +1,11 @@
+//! error: E0602 @8
+import std.json
+
+struct Plain { x: i64 }
+struct Wrap<T> { inner: T } deriving Json
+
+fn text(w: Wrap<Plain>) -> str {
+    json.encode(w)
+}
+
+fn main() {}

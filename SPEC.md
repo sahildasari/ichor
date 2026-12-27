@@ -479,7 +479,7 @@ fn total<T: Shape>(xs: List<T>) -> f64 { xs.fold(0.0, (acc, s) => acc + s.area()
 | `Iterator` | `type Item`; `next(inout self) -> Self.Item?` | `for` | no |
 | `Arbitrary` | (compiler-provided) | `prop` | yes |
 
-`deriving A, B` follows the closing `}` of a struct or enum. Every field must have the derived
+`deriving A, B` follows the closing `}` of a struct or enum. `deriving Json` belongs to `std.json` (§12). Every field must have the derived
 trait (`E0602`; `E0408` for `Copy`). On a generic type the derive is conditional: a field
 whose type is a generic parameter is assumed to have the trait, and an instance has the trait
 only when its type arguments do (`Pair<i64, str>` is `Eq` but not `Copy`). The derived
@@ -1027,7 +1027,9 @@ the eager `List` methods borrow theirs.
 enum Json {
     Null,
     Bool(bool),
-    Number(f64),
+    Int(i64),                       // a whole number
+    Big(u64),                       // a whole number above `i64.MAX`
+    Number(f64),                    // every other number
     Str(str),
     Array(List<Json>),
     Object(Map<str, Json>),
@@ -1045,18 +1047,64 @@ enum Json {
   not contain raw control characters; the escapes are `\" \\ \/ \b \f \n \r \t \uXXXX`, and
   `\uXXXX` must be a Unicode scalar value (a high surrogate must be followed by a `\uYYYY` low
   surrogate; the pair combines). Numbers follow the JSON grammar (`-?(0|[1-9][0-9]*)` with an
-  optional fraction and exponent) and become `f64`: an integer that does not fit exactly
-  loses precision, a number too small becomes `0.0` or the nearest subnormal, and a number
-  whose magnitude overflows `f64` is `NumberTooLarge`. A number literal longer than 400
-  characters is `BadNumber`.
+  optional fraction and exponent). One without a fraction or exponent becomes an `Int`, or a
+  `Big` when it is above `i64.MAX` and fits `u64`; both are exact. Every other number becomes a
+  `Number`, the nearest `f64`: also an integer outside both ranges, which loses precision, and
+  `-0`, because integers have no negative zero. A number too small becomes `0.0` or the nearest
+  subnormal, and a number whose magnitude overflows `f64` is `NumberTooLarge`. A number literal
+  longer than 400 characters is `BadNumber`. `Int(1)` and `Number(1.0)` are different values and
+  are written differently, `1` and `1.0`.
 - Nesting is limited to `MAX_DEPTH` (128) levels of arrays and objects; deeper input is
   `TooDeep`. A repeated object key keeps its first position and takes the last value.
 - `encode` writes `null` for a `Number` that is NaN or infinite, because JSON has no such
-  value; every other `Number` round-trips through `parse`. Strings are quoted with the short
+  value; every other `Number` round-trips through `parse`, and so do `Int` and every `Big` above
+  `i64.MAX`. Strings are quoted with the short
   escapes where they exist and `\u00XX` for other control characters; everything else,
   including non-ASCII text, is written as UTF-8. `encode` is recursive: a `Json` built by
   hand and nested more deeply than the stack allows panics, like any deeply nested value.
-- A `deriving Json` (encode/decode of user types) is not in v1.
+
+**`deriving Json`** gives a struct or enum a JSON form. The module needs an import of `std.json`
+in any form (`E0201`).
+
+```ichor
+struct User { name: str, age: u8, nick: str? } deriving Json
+
+let text = json.encode(user)                  // {"name":"Ada","age":36,"nick":null}
+let user = json.decode<User>(text)?           // fails with a json.DecodeError
+```
+
+- It implements the trait `JsonType`: `to_json(self) -> Json` and the static function
+  `from_json(value: Json) -> Self ! DecodeError`. The trait can also be implemented by hand
+  (not as well as derived: `E0604`) and used as a bound.
+- `json.encode<T: JsonType>(value: T) -> str` is `value.to_json().encode()`, and
+  `json.decode<T: JsonType>(text: str) -> T ! DecodeError` parses and then calls `from_json`.
+- Every field needs a JSON form (`E0602`), and so does an enum: at least one variant. On a generic
+  type the derive holds for the type arguments that have a JSON form.
+
+| Type | JSON |
+|---|---|
+| `bool`, `str` | the same; `char` is a string of one character |
+| integers | a number without fraction or exponent; `1.0` is not accepted, nor a value that does not fit |
+| `f64`, `f32` | a number; NaN and the infinities are written as `null`, which is not read back. A number for an `f32` is rounded to the nearest one |
+| `T?` | `null` for `None`, otherwise the value: a `Some` whose contents are written as `null` reads back as `None` |
+| `List<T>`, `Set<T>`, tuples of two or three | an array |
+| `Map<str, T>` | an object; other key types have no JSON form |
+| `Box<T>` | its contents |
+| `Json` | itself |
+| struct | an object with the fields in declaration order |
+| enum variant `A` | `"A"` |
+| `A(x)` | `{"A": x}` |
+| `A(x, y)` | `{"A": [x, y]}` |
+| `A { x: .. }` | `{"A": {"x": ..}}` |
+
+- Reading a struct ignores members it does not know. A missing member reads like `null` if its
+  type accepts that (`T?`, `Json`); otherwise it is an error.
+- `DecodeError` is `NotJson(JsonError)` (from `decode` only) or `Mismatch { path: str, problem: str }`.
+  It shows as `users[3].age: expected a whole number, found a string`. The path names fields and
+  variants, `[i]` an element and `["key"]` a member of a `Map`; it is empty for the outermost value.
+- `decode` reads what `encode` wrote and gives an equal value, except for the cases in the table
+  (NaN, infinities, `Some` of something written as `null`) and values whose JSON is nested deeper
+  than `MAX_DEPTH`.
 
 **`std.url`:** `import std.url` provides `encode(text: str) -> str` for putting text into an address:
 ASCII letters, digits and `-._~` stay, every other byte becomes `%XX`. `/`, `?` and `&` are encoded

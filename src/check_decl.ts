@@ -13,6 +13,8 @@ import type { CheckOptions } from "./check.ts";
 import { resolveType } from "./check_types.ts";
 import { evalConst } from "./consteval.ts";
 import { checkInstances } from "./check_inst.ts";
+import { JSON_ALIAS, jsonImpl } from "./derive_json.ts";
+import { implementsTrait } from "./traits.ts";
 import { isUpper } from "./parse_pattern.ts";
 import { resolveErrorSet } from "./check_errors.ts";
 import { resolveUses, resolveInterface, HOST_INTERFACES, hostInterface } from "./check_caps.ts";
@@ -25,7 +27,7 @@ import { noteParamType } from "./check_fnuses.ts";
 import { checkShareable } from "./check_task.ts";
 import type {
   Type, FnInfo, StructInfo, EnumInfo, ConstInfo, ModuleInfo, Program, NominalInfo, FieldInfo, VariantInfo,
-  TypeParam, ItemInfo, AliasInfo, AppName, InterfaceInfo, IfaceImpl,
+  TypeParam, ItemInfo, AliasInfo, AppName, InterfaceInfo, IfaceImpl, TraitInfo,
 } from "./types.ts";
 import {
   ERROR, UNIT, STR, DERIVABLE, BOUND_TRAITS, APP_ARITY, hasTrait, nominalType, prune, typeStr, substType, makeSubst, typeEq,
@@ -771,9 +773,16 @@ class Decls {
     const cx = this.cx;
     cx.mod = this.mod;
     for (const decl of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
+      let json = false;
       for (const d of decl.ast.deriving) {
+        if (d.name === "Json") {
+          if (json) cx.error("E0202", "`Json` is derived more than once", d.span);
+          else this.recordJson(decl, d);
+          json = true;
+          continue;
+        }
         if (!DERIVABLE.has(d.name)) {
-          cx.error("E0201", `\`${d.name}\` is not a derivable trait`, d.span, "derivable: Eq, Ord, Hash, Show, Copy, Default, Arbitrary");
+          cx.error("E0201", `\`${d.name}\` is not a derivable trait`, d.span, "derivable: Eq, Ord, Hash, Show, Copy, Default, Arbitrary, Json");
           continue;
         }
         if (decl.derives.has(d.name)) {
@@ -785,9 +794,61 @@ class Decls {
     }
   }
 
+  /** `deriving Json`: an impl of `JsonType` of `std.json`, which the module has to import. */
+  private recordJson(decl: NominalInfo, at: A.Ident): void {
+    const cx = this.cx;
+    const json = [...this.loaded.imports.values()].find((m) => m.name === "std.json");
+    if (json === undefined) {
+      cx.error("E0201", "`deriving Json` needs the module `std.json`", at.span, "add `import std.json`");
+      return;
+    }
+    if (decl.kind === "enum" && decl.variants.length === 0) {
+      cx.error("E0602", `cannot derive \`Json\` for \`${decl.name}\`: it has no variants`, at.span);
+      return;
+    }
+    this.mod.imports.set(JSON_ALIAS, this.infos.get(json)!);
+    const impl = jsonImpl(decl.ast, at.span);
+    this.tr.impls.push(impl);
+    this.tr.derived.set(impl, { decl, fns: [] });
+  }
+
+  /** Every field of a type that derives `Json` must have a JSON form itself. */
+  private validateJson(): void {
+    const cx = this.cx;
+    for (const [impl, { decl, fns }] of this.tr.derived) {
+      const trait = this.mod.imports.get(JSON_ALIAS)!.traits.get("JsonType")!;
+      const fields = decl.kind === "struct" ? decl.fields : decl.variants.flatMap((v) => v.fields);
+      // a generic parameter counts as having a JSON form, as in the impl
+      const bounds = decl.generics.map((g) => g.traits);
+      for (const g of decl.generics) g.traits = [...(g.traits ?? []), trait];
+      const bad = fields.find((f) => !implementsTrait(f.type, trait));
+      decl.generics.forEach((g, i) => (g.traits = bounds[i]));
+      if (bad === undefined) continue;
+      for (const f of fns) this.skip.add(f);
+      cx.error(
+        "E0602",
+        `cannot derive \`Json\` for \`${decl.name}\`: field \`${bad.name}\` of type \`${typeStr(bad.type)}\` has no JSON form`,
+        impl.span,
+        this.jsonHint(bad.type, trait),
+      );
+    }
+  }
+
+  /** Why a type has no JSON form: looks for the innermost part that is to blame. */
+  private jsonHint(type: Type, trait: TraitInfo): string {
+    const t = prune(type);
+    if (t.k === "app" && t.name === "Map" && prune(t.args[0]!).k !== "str") return "the keys of the `Map` must be `str`";
+    const parts = t.k === "tuple" ? t.elems : t.k === "app" || t.k === "struct" || t.k === "enum" ? t.args : [];
+    const bad = parts.find((p) => !implementsTrait(p, trait));
+    if (bad !== undefined) return this.jsonHint(bad, trait);
+    if ((t.k === "struct" || t.k === "enum") && !t.decl.module.isPrelude) return `add \`deriving Json\` to \`${t.decl.name}\``;
+    return t.k === "tuple" && t.elems.length > 3 ? "only a tuple of two or three has one" : "";
+  }
+
   derives(): void {
     const cx = this.cx;
     cx.mod = this.mod;
+    this.validateJson();
     for (const decl of [...this.mod.structs, ...this.mod.enums] as NominalInfo[]) {
       for (const d of decl.ast.deriving) {
         const trait = d.name;

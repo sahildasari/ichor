@@ -1,0 +1,5 @@
+{"out":1,"value":2,"tag":"t","self_":[{"Some":{"value":7}},"None"]}
+Map2 { out: 1, value: 2, tag: t, self_: [Some(DecodeError { value: 7 }), None] }
+[{"name":"attic","warmth":"31.5 C"}]
+[Room { name: attic, warmth: Celsius { degrees: 31.5 } }]
+Err([0].warmth: expected a temperature)

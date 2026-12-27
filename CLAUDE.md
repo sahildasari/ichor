@@ -23,6 +23,7 @@ src/                 the compiler, TypeScript
   main.ts            CLI: run | build | check | test | emit-c
   lexer.ts parser.ts ast.ts            front end (whole grammar of SPEC.md)
   resolve.ts types.ts check*.ts        names, types, traits, effects, errors
+  derive_json.ts                       the impl that `deriving Json` stands for, written as Ichor source
   own.ts                               ownership / borrow checking, drop placement
   emit*.ts                             C code generation
   lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, hover, definition, completion
