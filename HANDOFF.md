@@ -23,15 +23,15 @@ node tests/run.mjs --tsan conc
 
 ## Branches
 
-Each branch contains the one above it. Merge them in this order.
+All of these are merged into `main` (2026-12-27).
 
 | Branch | Content | State |
 |---|---|---|
-| `main` | version 1.1.0, video linked in README and site | released state, not tagged |
+| `main` | version 1.1.0 and everything below | not tagged |
 | `feature/json` | `std/json.ic`: parse, encode, errors with line and column | complete, needs review |
 | `feature/lsp` | `ichor lsp` and a VS Code extension | complete, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | tested, needs a timing run |
-| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, new video script | complete, needs review |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, new video script | complete |
 
 Checked on 2026-12-26 on `feature/fast-lines`, which contains all of the above: `tsc` clean, 1637 tests
 passed and 0 failed, the same programs clean under AddressSanitizer and UndefinedBehaviorSanitizer,
@@ -70,8 +70,8 @@ that before adding language features.
    - fields cannot be moved out of an owned local one at a time; the struct has to be destructured;
    - no conversion from `u32` to `char`;
    - the generic matcher is 4 to 6.5 times slower than GNU grep; a lazily built automaton would help.
-5. **The new video.** The scenes for all 28 lines are built and wait for the owner's voice. They live in
-   `media/`, which is not in git; the owner has a copy. When the recordings are in `media/voice/`, run
+5. **The new video.** Rewritten for people who have never coded: 32 lines, all scenes built, waiting for the
+   owner's voice. They live in `media/`, which is not in git; the zip the owner has predates the rewrite. When the recordings are in `media/voice/`, run
    `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
