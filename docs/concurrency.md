@@ -261,7 +261,8 @@ so a handler does not need its own locking. See [capabilities.md](capabilities.m
 
 `ichor run FILE --record REC` keeps the order in which tasks used what they share, and `ichor replay FILE REC` repeats it. A
 failure that needs an unlucky moment then happens every time. See
-[programs with tasks](cli.md#programs-with-tasks).
+[programs with tasks](cli.md#programs-with-tasks). To see what each task was doing, add `--trace` or
+`--step`: [find out what a task was given](cli.md#find-out-what-a-task-was-given).
 
 ## Errors you will meet
 

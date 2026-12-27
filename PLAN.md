@@ -13,7 +13,7 @@ the test that proves it is finished.
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | **done 2026-12-27** | |
-| 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | `--trace` done, `--step` next | |
+| 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | **done 2026-12-27** | |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
 ## Decisions for the owner
@@ -149,11 +149,11 @@ therefore means running again from the start and stopping earlier.
 
 1. Done 2026-12-27: [the design](design/step-back.md): what counts as a step, how variables are shown, tests and when to stop.
    A probe suggests that running again is fast enough, without saved states.
-2. Done 2026-12-27 for programs without tasks: `ichor replay --trace` lists the functions entered and each answer from outside, up to
+2. Done 2026-12-27: `ichor replay --trace` lists the functions entered and each answer from outside, up to
    the crash.
-3. Done 2026-12-27 for programs without tasks: `ichor replay --step` goes back and forward from the end and shows the variables of every caller.
-4. Done 2026-12-27 for programs without tasks: `last x` in `--step` goes to the step that last changed `x`.
-5. Then programs with tasks. Saved states only if long recordings turn out to be too slow.
+3. Done 2026-12-27: `ichor replay --step` goes back and forward from the end and shows the variables of every caller.
+4. Done 2026-12-27: `last x` in `--step` goes to the step that last changed `x`.
+5. Done 2026-12-27: all of it for programs with tasks. Still open: three programs with planted mistakes by somebody who does not know the code, and saved states, only if long recordings turn out to be too slow.
 
 **Done when:** a crash caused by a value set much earlier can be traced to that line from the recording
 alone.

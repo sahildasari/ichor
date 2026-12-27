@@ -1,7 +1,6 @@
 # Design: stepping backward through a crash
 
-Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Stages 1 to 3 (`--trace`, `--step` and `last`) are built**, for programs without tasks.
-Tasks (section 7) are still a plan.
+Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **All four stages are built**: `--trace`, `--step`, `last`, and tasks.
 
 **Goal:** a crash caused by a value that was set much earlier can be traced to that line from the recording alone.
 
@@ -82,9 +81,10 @@ A step is the moment **before** one of these runs:
 - the last expression of a block, if it is the block's value, and the body of a `match` arm, a `catch` arm or a closure;
 - the condition of `if`, `while` and a guard, each time it is evaluated. What `if let`, `while let` and `match` look at counts as a condition;
 - each round of a `for`, and the check that ends it;
-- the expression of a `defer`, when it runs.
+- the expression of a `defer`, when it runs;
+- the closing brace of a `group`, where it waits for its tasks.
 
-An `if`, `match`, loop or block is no step of its own, since its parts are. `a else b` is a `match` to the compiler, so it counts like one.
+An `if`, `match`, loop, block or `group` is no step of its own, since its parts are. `a else b` is a `match` to the compiler, so it counts like one.
 
 Steps are counted from 1, from the start of the program. Code of the prelude and `std/` has no steps: a call into it is part of the
 step that made it. If it calls back a function of the program (`xs.map(x => ..)`), the steps of that function count.
@@ -107,6 +107,7 @@ Read from standard input. That is free, since the program's own input comes from
 | `last PLACE` | the last step before this one that changed the place: `x`, `p.name`, `xs[3]`, `m["key"]` |
 | `up`, `down` | the caller, or back: which function's variables are shown. The step stays the same |
 | `go N` | step N |
+| `task N` | another task ([section 7](#7-tasks)) |
 
 `show PLACE` prints a value in full, `where` lists the calls, `output` prints what the program had printed by then, `quit` ends. Short
 forms are the first letters (`b`, `n`, `bi`, `ni`, `l`). An empty line repeats the last command.
@@ -245,14 +246,26 @@ Consequences:
 The recording keeps the order of what tasks share, and nothing about what they do in between. So the steps of each task are the same in
 every replay, but there is no fixed order between a step of one task and a step of another.
 
-- The session starts in the task that ended the program. `task 3` changes to another one, at the step it had reached.
+- The session starts in the task that ended the program. `task 3` changes to another one, at the step last visited there, or first at its last one that is certain.
+  `task` lists them.
 - When a task stops at its step, the others run on until they wait for it or end. Only the variables of the stopped task are shown, because only they are
   known to stand still. What it borrowed from its parent is shown too: nobody can change that while the task runs.
 - What is inside a channel, a mutex or an atomic is not shown.
 - Another task's last steps after its last recorded event can differ between replays, since the program ended while it was running. The tool does not offer
   steps after that event, except for the task that ended the program.
 
-Tasks are the last stage. Until then `--step` and `--trace` refuse a program that starts tasks and say so.
+Decided while building it:
+
+- **What is certain.** A task publishes its step at each event, while it has the turn. At the end those numbers are the same in every replay. All steps of a
+  task are certain if it was joined before its parent's last event, and those of the task that ended the program. If a replay stops because no task can go on, all stand still, so all their steps count.
+- **Numbers.** Tasks are numbered when they are started, which is an event, so the numbers are the same in every replay.
+- **Handlers.** What a task borrowed stands still, with one exception: a handler, which its tasks can change through its methods. It shows `<in use>` while the task that installed it has tasks running.
+  Inside a method it is shown, since a call holds the handler's lock.
+- **Output.** `output` stops at the step and then waits for the task's next turn. By then everything that comes before it in the recorded order has been printed, and nothing after it.
+- **Trace.** Only the lines of the task that ended the program are printed. One list of all tasks in the order of their events was considered: it would need the lines of every task
+  until the end, and suggest an order between calls that is not known. Each other task gets one line.
+- **Ctrl-C** is answered by a task that is running, not by one that waits.
+- **Stack.** Each task gets the larger stack of section 8 too. It is only reserved, and used when needed.
 
 ## 8. What it will not do
 
@@ -268,6 +281,7 @@ Tasks are the last stage. Until then `--step` and `--trace` refuse a program tha
 2. **No bad reads.** The same programs under AddressSanitizer, with all variables of all frames printed at every step (for long programs, at the first and the last few thousand). This is the
    test for section 5. It needs cases for each rule: moved, moved in one branch, a block inside an expression, `defer`, early `return`, `sort_by`, `Map.update`, closures,
    `inout` through three calls.
+   With tasks both are done under ThreadSanitizer too (`--tsan`), and every trace, list of tasks and last step must be the same in a second replay.
 3. **Right values.** Put `dbg(x)` before a few statements of each program, record, and compare its text with what `--step` shows for `x` there. The
    two ways share no code. This found two mistakes: `dbg` and `panic` cut a text at a NUL character, and a `'` in a character was not escaped.
 4. **Right `last`.** Compare with the slow way: show the place at every step and find the last difference. About 5000 lookups in the programs of the
@@ -285,7 +299,7 @@ Stop conditions:
 1. Done 2026-12-27: counter, frames, `--trace`; test 1 (`node tests/step.mjs`).
 2. Done 2026-12-27: descriptions and `--step` with `back`, `next`, `up`, `down`, `go`, `show`, `where`, `output`; tests 2 and 3.
 3. Done 2026-12-27: `last`; test 4, and test 5 but for the programs by somebody else. **With this the goal is reached for programs without tasks.**
-4. Tasks.
+4. Done 2026-12-27: tasks; tests 1 to 4 also for each task of a program.
 
 `SPEC.md` §13, `docs/cli.md` and a recipe change with each stage. The generated code is in a file of its own (`src/emit_step.ts`), and so is the runtime part
 (`runtime/ic_step.c`), linked only into stepping builds.

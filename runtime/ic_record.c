@@ -351,6 +351,7 @@ struct ic_order_task {
   /* the task's events in the recording, if the source has changed: the hash of an output, 0 for the others */
   const uint32_t *plan;
   uint32_t plan_len, plan_at;
+  ic_track *track; /* its steps (ic_step.h) */
 };
 
 /* What a task does during a replay. All but the first need another task to go on. */
@@ -437,11 +438,14 @@ static _Noreturn void ic_ord_wait_for_exit(void) {
 }
 
 /* Only one task may report why the replay stops. */
-static void ic_ord_stop_once(void) {
+static void ic_ord_stop_with(uint32_t ender, bool all_wait) {
   static atomic_flag reported = ATOMIC_FLAG_INIT;
   if (atomic_flag_test_and_set(&reported)) ic_ord_wait_for_exit();
   fflush(stdout);
+  ic_step_over(ender, all_wait);
 }
+
+static void ic_ord_stop_once(void) { ic_ord_stop_with(ic_ord_me->number, false); }
 
 #ifdef IC_ORDER_TEST
 /* tests/replay.mjs: ICHOR_ORDER_PAUSES=N pauses at random around events, by the seed N;
@@ -509,6 +513,7 @@ void ic_order_note(char tag) {
 static void ic_rec_count(void) {
   ic_rec.events++;
   ic_ord_me->plan_at++;
+  ic_step_event();
 }
 
 static void ic_ord_wake_task(ic_order_task *t) {
@@ -647,14 +652,14 @@ static _Noreturn void ic_ord_say_all(void) {
 }
 
 static _Noreturn void ic_ord_ends_here(void) {
-  ic_ord_stop_once();
+  ic_ord_stop_with(ic_rec.task, true); /* whoever finds out first is here, so the last event says whose steps matter */
   fprintf(stderr, "replay: the recording ends here, after %llu events. What each task does next:", (unsigned long long)ic_rec.events);
   ic_ord_say_all();
 }
 
 /* The caller has the turn for the event `have`, cannot use it, and no other task can go on. */
 static _Noreturn void ic_ord_deadlock(uint8_t have) {
-  ic_ord_stop_once();
+  ic_ord_stop_with(ic_ord_me->number, true);
   fputs("replay: the program no longer does what was recorded, and no task can go on\n  in the recording: ", stderr);
   ic_ord_say_who(ic_ord_me);
   fprintf(stderr, " goes on with %s", ic_rec_name(have));
@@ -679,11 +684,13 @@ static bool ic_ord_wait_turn(uint8_t wants) {
       continue;
     }
     atomic_store(&t->wants, wants);
+    ic_step_waits(true);
     atomic_store(&t->state, IC_ORD_WAITS);
     if (turn != IC_ORD_END) ic_ord_sleep(&t->wakes, seen);
     else if (ic_ord_stuck(NULL, true)) ic_ord_ends_here();
     else ic_ord_doze(&t->wakes, seen, &ms);
     atomic_store(&t->state, IC_ORD_RUNS);
+    ic_step_waits(false);
   }
   ic_ord_held = 1;
   return true;
@@ -748,6 +755,7 @@ void ic_order_join(ic_order_task *t) {
   ic_order_task *me = ic_ord_me;
   long ms = 1;
   if (t == NULL || ic_rec_mode != IC_REC_REPLAY) return;
+  ic_step_waits(true);
   atomic_store(&me->joins, t);
   atomic_store(&me->state, IC_ORD_JOINS);
   for (;;) {
@@ -769,12 +777,14 @@ void ic_order_join(ic_order_task *t) {
     ic_ord_doze(&me->wakes, seen, &ms);
   }
   atomic_store(&me->state, IC_ORD_RUNS);
+  ic_step_waits(false);
 }
 
 /* Replay, with the turn: whoever holds the lock gives it back without an event of its own, or that would come first. */
 void ic_order_lock(pthread_mutex_t *mu, char tag) {
   long ms = 1;
   if (pthread_mutex_trylock(mu) == 0) return;
+  ic_step_waits(true);
   atomic_store(&ic_ord_me->state, IC_ORD_LOCKS);
 #ifdef __APPLE__
   while (pthread_mutex_trylock(mu) != 0) {
@@ -791,12 +801,16 @@ void ic_order_lock(pthread_mutex_t *mu, char tag) {
     if (ic_ord_stuck(mu, true)) ic_ord_deadlock((uint8_t)tag);
   }
   atomic_store(&ic_ord_me->state, IC_ORD_RUNS);
+  ic_step_waits(false);
 }
 
 /* The calling task has ended. Has it done everything that the recording has of it? */
 void ic_order_leave(void) {
   ic_order_task *t = ic_ord_me;
-  if (t == &ic_ord_main || ic_rec_mode != IC_REC_REPLAY) return;
+  if (t == &ic_ord_main || ic_rec_mode != IC_REC_REPLAY) {
+    ic_step_task_ends();
+    return;
+  }
   while (t->plan_at < t->plan_len) { /* only if the program has changed */
     ic_ord_wait_turn('x');
     if (ic_ord_next_is('o')) {
@@ -813,6 +827,7 @@ void ic_order_leave(void) {
     ic_order_pass();
     break;
   }
+  ic_step_task_ends();
   pthread_mutex_lock(&ic_ord_ends);
   atomic_store(&t->ended, true);
   pthread_mutex_unlock(&ic_ord_ends);
@@ -844,6 +859,7 @@ ic_order_task *ic_order_spawn(void) {
     }
     t->parent = ic_ord_me;
     ic_ord_plan_for(t);
+    t->track = ic_step_spawn(t->number);
     ic_ord_tasks[ic_ord_count++] = t;
     ic_order_pass();
   } else {
@@ -859,11 +875,13 @@ ic_order_task *ic_order_spawn(void) {
 
 void ic_order_enter(ic_order_task *t) {
   if (t != NULL) ic_ord_me = t;
+  ic_step_task_begins(t != NULL ? t->track : NULL);
 }
 
 void ic_order_joined(ic_order_task *t) {
   if (t == NULL) return;
   ic_ord_children--;
+  ic_step_joined(t->track);
   if (ic_rec_mode != IC_REC_REPLAY) free(t); /* a replay looks tasks up by number */
 }
 
@@ -1040,7 +1058,14 @@ void ic_order_last(char kind) {
     ic_rec_done();
   }
   ic_rec_over = true; /* and the lock, or the turn, is never given back */
+  if (ic_rec_mode == IC_REC_REPLAY) ic_step_over(ic_ord_me->number, false);
 }
+
+#ifdef IC_STEPPING
+void ic_order_await(void) {
+  if (ic_order_replaying()) ic_ord_wait_turn('x');
+}
+#endif
 
 /* ---- before a replay: finds the calls of `cancelled()` that answer true, and what each task will do */
 

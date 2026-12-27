@@ -44,7 +44,7 @@ tests/
   cli/packages.mjs   the cases for packages; their Git repositories are made on the spot by run.mjs
   net/server.mjs     the local HTTP(S) server for the `net: true` cases of tests/cli/cases.mjs
   replay.mjs         records and replays programs with tasks (design/replay-tasks.md); also --asan, --tsan, --measure
-  step.mjs           replays the test programs with `--trace`, reads their variables, and compares (design/step-back.md); also --asan, --measure
+  step.mjs           replays the test programs with `--trace`, reads their variables, and compares (design/step-back.md); also --asan, --tsan, --measure
   browser.mjs        the website's copy of the checker against the compiler's; run it after changing what frontend.ts imports
   run/<area>/        must compile and run; expected stdout in the sibling `NAME.out` file
   reject/<area>/     must fail to compile; first line `//! error: E0401` (optionally `E0401 @LINE`)

@@ -5,16 +5,22 @@
  * million of them; its text is made when it is printed. The report may be printed by a signal handler (stack
  * overflow, Ctrl-C), so it allocates nothing and does not use stdio.
  *
- * For `--step` src/step.ts runs the program once for each command. ICHOR_STEP says what for, as `KIND STOP FRAME`:
- *   end               run to the end, and say how many steps there were
- *   show N K          stop before step N and describe the variables of frame K (0 is the innermost, 1 its caller, ..),
+ * With tasks, each has its own steps, frames and lines (ic_track). The order of the events that the recording has is the
+ * same in every replay, but not what else the other tasks have done by then. So of a task that did not end the program
+ * only the steps up to its last event are certain: ic_offered.
+ *
+ * For `--step` src/step.ts runs the program once for each command. ICHOR_STEP says what for, as `KIND TASK STOP FRAME`; all but
+ * the first are about one task, and the others go on as they like:
+ *   end               run to the end, and say how many steps there were in each task
+ *   show T N K        stop before step N and describe the variables of frame K (0 is the innermost, 1 its caller, ..),
  *                     or the value of the place in ICHOR_PLACE
- *   next N K          the same at the next step after N in frame K of step N, or in its caller if it ends first
- *   where N 0         stop before step N and list the calls
- *   last N K DEPTH BORN FROM SLOT
+ *   next T N K        the same at the next step after N in frame K of step N, or in its caller if it ends first
+ *   where T N 0       stop before step N and list the calls
+ *   output T N 0      stop before step N, when all has been printed that comes before the next event of the task
+ *   last T N K DEPTH BORN FROM SLOT
  *                     run to step N and say in which step the place in ICHOR_PLACE last changed. Its variable is the one with that slot in
  *                     frame K, which was called after BORN steps and has DEPTH callers. Changes before step FROM are not seen.
- *   check, dump N, all N    only for tests/step.mjs: see ic_step_stop
+ *   check, dump T N, all T N    only for tests/step.mjs: see ic_step_stop
  * The answer goes to file descriptor 3.
  */
 #define _GNU_SOURCE
@@ -23,6 +29,7 @@
 #include "ic_rt.h"
 
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,24 +40,26 @@
 #define IC_STEP_INDENT 24     /* levels of calls that are indented */
 #define IC_STEP_STACK (56u << 20) /* with the 8 MB more for an answer at most 64, above which AddressSanitizer warns */
 
-typedef struct ic_step_line {
+struct ic_step_line {
   uint64_t step, depth;
   const char *name; /* of the function; NULL for an answer of the host */
   const ic_site *at; /* where it was called, or NULL */
   char *text;       /* the answer, made by malloc */
-} ic_step_line;
+};
 
-uint64_t ic_steps = 0;
-ic_frame *ic_top = NULL;
-uint64_t ic_stop = 0;
-ic_frame *ic_watch = NULL;
-const ic_busy *ic_busy_top = NULL;
+ic_track ic_main_track = {0};
+_Thread_local ic_track *ic_my_track = &ic_main_track;
+static ic_track *ic_newest = &ic_main_track; /* changed only by the task with the turn */
+static ic_track *_Atomic ic_ender = NULL;    /* the task that ended the program */
+static bool ic_all_wait = false;             /* and the others stood still */
 
-static ic_step_line *ic_lines = NULL;
-static uint64_t ic_lines_cap = 0, ic_lines_max = 0;
-static volatile uint64_t ic_lines_made = 0; /* of all lines so far; line k is at k % max */
+static uint64_t ic_lines_max = 0;
+static size_t ic_stack_size = 0; /* of main and of each task */
 static char ic_ending[512];
-static volatile sig_atomic_t ic_reported = 0;
+static atomic_flag ic_reported = ATOMIC_FLAG_INIT;
+
+/* Only one thread may say how the run ended. */
+static bool ic_step_claim(void) { return !atomic_flag_test_and_set(&ic_reported); }
 
 /* ------------------------------------------------------------------ texts */
 
@@ -139,7 +148,8 @@ typedef struct ic_show {
 
 static bool ic_is_busy(const void *at, size_t size) {
   uintptr_t p = (uintptr_t)at;
-  for (const ic_busy *b = ic_busy_top; b; b = b->outer) {
+  for (const ic_busy *b = ic_me->busy; b; b = b->outer) {
+    if (b->shared && ic_me->running == 0) continue;
     uintptr_t from = (uintptr_t)b->at;
     if (p >= from && p + size <= from + b->size) return true;
   }
@@ -516,9 +526,9 @@ static void ic_sum_value(ic_sum *s, const ic_type *t, const void *at, unsigned l
 
 /* ------------------------------------------------------------------ stopping at a step */
 
-typedef enum ic_run { IC_RUN_TRACE, IC_RUN_END, IC_RUN_SHOW, IC_RUN_NEXT, IC_RUN_WHERE, IC_RUN_LAST, IC_RUN_CHECK, IC_RUN_DUMP, IC_RUN_ALL } ic_run;
+typedef enum ic_run { IC_RUN_TRACE, IC_RUN_END, IC_RUN_SHOW, IC_RUN_NEXT, IC_RUN_WHERE, IC_RUN_OUTPUT, IC_RUN_LAST, IC_RUN_CHECK, IC_RUN_DUMP, IC_RUN_ALL } ic_run;
 static ic_run ic_kind_of_run = IC_RUN_TRACE;
-static uint64_t ic_run_frame = 0, ic_run_steps = 0;
+static uint64_t ic_run_task = 0, ic_run_frame = 0, ic_run_steps = 0;
 static const char *ic_place = NULL;
 
 static const char *ic_where(const ic_frame *f) { return f->at ? f->at->where : ""; }
@@ -549,9 +559,9 @@ static void ic_put_slots(ic_step_buf *b, const ic_frame *f) {
 }
 
 static void ic_put_calls(ic_step_buf *b) {
-  uint64_t count = ic_top->depth + 1;
+  uint64_t count = ic_me->top->depth + 1;
   uint64_t k = 0;
-  for (const ic_frame *f = ic_top; f; f = f->caller, k++) {
+  for (const ic_frame *f = ic_me->top; f; f = f->caller, k++) {
     if (count > 60 && k == 40) {
       ic_put(b, "  .. ");
       ic_put_num(b, count - 50, 0);
@@ -580,7 +590,7 @@ static struct {
 /* Has the place changed since the last look? Then the step that the top function is in did it: that is still the one
  * before when a step begins, and the last one when a function ends. */
 static void ic_look(void) {
-  ic_found x = ic_find_place(ic_watch, ic_place, ic_last.slot);
+  ic_found x = ic_find_place(ic_me->watch, ic_place, ic_last.slot);
   ic_sum sum = {1469598103934665603u, false, false};
   if (x.how == IC_FIND_VALUE) ic_sum_value(&sum, x.type, x.at, 0);
   if (x.how == IC_FIND_BUSY || sum.busy) return;
@@ -589,7 +599,7 @@ static void ic_look(void) {
   if (x.how != IC_FIND_VALUE) sum.hash = 0;
   if (ic_last.seen && x.how == ic_last.now && sum.hash == ic_last.hash) return;
   if (ic_last.seen) {
-    const ic_frame *f = ic_top;
+    const ic_frame *f = ic_me->top;
     while (f->step == 0 && f->caller) f = f->caller;
     ic_last.step = f->step;
     ic_last.was = ic_last.now;
@@ -600,19 +610,25 @@ static void ic_look(void) {
 }
 
 void ic_step_left(const ic_frame *f) {
+  ic_track *me = ic_me;
   if (ic_kind_of_run == IC_RUN_LAST) {
-    if (f == ic_watch) ic_watch = NULL, ic_stop = 0, ic_last.seen = false, ic_last.step = 0;
+    if (f == me->watch) me->watch = NULL, me->stop = 0, ic_last.seen = false, ic_last.step = 0;
     else if (ic_last.seen) ic_look();
-  } else if (f == ic_watch) ic_watch = f->caller;
+  } else if (f == me->watch) me->watch = f->caller;
 }
 
 static char ic_answer_space[1 << 16];
 
+/* The program may be ending in another task at this moment. */
+static void ic_step_take_over(void) {
+  while (!ic_step_claim()) pause();
+}
+
 /* At step N of `last`. */
 static _Noreturn void ic_say_last(void) {
-  ic_reported = 1;
+  ic_step_take_over();
   ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, 3, 0};
-  ic_found x = ic_find_place(ic_watch, ic_place, ic_last.slot);
+  ic_found x = ic_find_place(ic_me->watch, ic_place, ic_last.slot);
   ic_sum sum = {0, false, false};
   if (x.how == IC_FIND_VALUE) ic_sum_value(&sum, x.type, x.at, 0);
   ic_put(&b, "last ");
@@ -623,83 +639,91 @@ static _Noreturn void ic_say_last(void) {
   else if (x.how != IC_FIND_VALUE) ic_put(&b, " gone");
   else ic_put(&b, ic_last.was == IC_FIND_VALUE ? " changed" : " got");
   ic_put(&b, "\n");
-  if (x.how != IC_FIND_VALUE) ic_put_place(&(ic_show){&b, b.len, 1 << 20, 1 << 20, UINT32_MAX}, ic_watch, ic_place), ic_put(&b, "\n");
+  if (x.how != IC_FIND_VALUE) ic_put_place(&(ic_show){&b, b.len, 1 << 20, 1 << 20, UINT32_MAX}, ic_me->watch, ic_place), ic_put(&b, "\n");
   ic_flush(&b);
   _exit(0);
 }
 
+/* `check`: at many steps of every task all variables of the frames, only for the sanitizers to watch. */
+static void ic_check(ic_track *me) {
+  char space[1 << 14];
+  ic_step_buf b = {space, 0, sizeof space, 0, 0};
+  uint64_t k = 0;
+  for (const ic_frame *f = me->top; f; f = f->caller, k++) {
+    if (k >= 20 && f->depth >= 5) continue;
+    b.len = 0;
+    ic_put_vars((ic_show){&b, 0, 4000, 200, 200}, f);
+  }
+  me->stop = me->steps + 1 + me->steps / 2000;
+}
+
 void ic_step_stop(void) {
   static bool from_here = false;
-  if (ic_kind_of_run == IC_RUN_LAST) {
-    ic_look();
-    if (ic_steps == ic_run_steps) ic_say_last();
-    ic_stop = ic_steps + 1;
+  ic_track *me = ic_me;
+  if (ic_kind_of_run == IC_RUN_CHECK) {
+    ic_check(me);
     return;
   }
-  if (ic_kind_of_run >= IC_RUN_CHECK) {
-    /* check: at many steps all variables of the frames, only for the sanitizers to watch. dump: those of the
-     * innermost frame in full at each of the first steps. all: those of every frame, also the hidden ones, with their slots. */
-    bool dump = ic_kind_of_run != IC_RUN_CHECK;
-    ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, dump ? 3 : 0, 0};
-    if (dump) {
-      ic_put(&b, "step ");
-      ic_put_num(&b, ic_steps, 0);
-      ic_put(&b, " ");
-      ic_put(&b, ic_where(ic_top));
+  if (ic_kind_of_run == IC_RUN_LAST) {
+    ic_look();
+    if (me->steps == ic_run_steps) ic_say_last();
+    me->stop = me->steps + 1;
+    return;
+  }
+  if (ic_kind_of_run >= IC_RUN_DUMP) {
+    /* dump: the variables of the innermost frame in full at each of the first steps. all: those of every frame, also the
+     * hidden ones, with their slots. */
+    ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, 3, 0};
+    ic_put(&b, "step ");
+    ic_put_num(&b, me->steps, 0);
+    ic_put(&b, " ");
+    ic_put(&b, ic_where(me->top));
+    ic_put(&b, "\n");
+    const ic_show s = {&b, 0, 1 << 20, UINT64_MAX, UINT32_MAX};
+    if (ic_kind_of_run == IC_RUN_DUMP) ic_put_vars(s, me->top);
+    else for (const ic_frame *f = me->top; f; f = f->caller) {
+      const uint64_t of[] = {f->depth, f->born, f->step};
+      ic_put(&b, "frame");
+      for (size_t i = 0; i < 3; i++) ic_put(&b, " "), ic_put_num(&b, of[i], 0);
       ic_put(&b, "\n");
-      const ic_show s = {&b, 0, 1 << 20, UINT64_MAX, UINT32_MAX};
-      if (ic_kind_of_run == IC_RUN_DUMP) ic_put_vars(s, ic_top);
-      else for (const ic_frame *f = ic_top; f; f = f->caller) {
-        const uint64_t of[] = {f->depth, f->born, f->step};
-        ic_put(&b, "frame");
-        for (size_t i = 0; i < 3; i++) ic_put(&b, " "), ic_put_num(&b, of[i], 0);
-        ic_put(&b, "\n");
-        ic_put_slots(&b, f);
-        ic_put(&b, "\n");
-        ic_put_vars(s, f);
-      }
-      ic_flush(&b);
-      static size_t said = 0;
-      said += b.gone;
-      if (ic_steps < ic_run_steps && said < 1 << 24) ic_stop = ic_steps + 1;
-      return;
+      ic_put_slots(&b, f);
+      ic_put(&b, "\n");
+      ic_put_vars(s, f);
     }
-    uint64_t k = 0;
-    for (const ic_frame *f = ic_top; f; f = f->caller, k++) {
-      if (k >= 20 && f->depth >= 5) continue;
-      b.len = 0;
-      ic_put_vars((ic_show){&b, 0, 4000, 200, 200}, f);
-    }
-    ic_stop = ic_steps + 1 + ic_steps / 2000;
+    ic_flush(&b);
+    static size_t said = 0;
+    said += b.gone;
+    if (me->steps < ic_run_steps && said < 1 << 24) me->stop = me->steps + 1;
     return;
   }
   if (ic_kind_of_run == IC_RUN_NEXT) {
     if (!from_here) {
       from_here = true;
-      ic_watch = ic_top;
-      for (uint64_t k = 0; k < ic_run_frame && ic_watch->caller; k++) ic_watch = ic_watch->caller;
+      me->watch = me->top;
+      for (uint64_t k = 0; k < ic_run_frame && me->watch->caller; k++) me->watch = me->watch->caller;
       ic_run_frame = 0;
-      ic_stop = ic_steps + 1;
+      me->stop = me->steps + 1;
       return;
     }
-    if (ic_top != ic_watch) {
-      ic_stop = ic_steps + 1;
+    if (me->top != me->watch) {
+      me->stop = me->steps + 1;
       return;
     }
   }
-  ic_reported = 1;
+  if (ic_kind_of_run == IC_RUN_OUTPUT) ic_order_await();
+  ic_step_take_over();
   fflush(stdout);
-  const ic_frame *f = ic_top;
+  const ic_frame *f = me->top;
   for (uint64_t k = 0; k < ic_run_frame && f->caller; k++) f = f->caller;
   /* back: the step before this one in the frame that is shown, or the call that led to it */
   uint64_t back = f->step != 0 ? f->step : f->caller ? f->caller->step : 0;
   ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, 3, 0};
   ic_put(&b, "stop ");
-  ic_put_num(&b, ic_steps, 0);
+  ic_put_num(&b, me->steps, 0);
   ic_put(&b, " ");
   ic_put_num(&b, back, 0);
   ic_put(&b, " ");
-  ic_put_num(&b, ic_top->depth, 0);
+  ic_put_num(&b, me->top->depth, 0);
   ic_put(&b, " ");
   ic_put_num(&b, f->born, 0);
   ic_put(&b, "\n");
@@ -717,42 +741,145 @@ void ic_step_stop(void) {
   _exit(0);
 }
 
+/* ------------------------------------------------------------------ tasks */
+
+ic_track *ic_step_spawn(uint32_t number) {
+  ic_track *me = ic_me, *t = calloc(1, sizeof *t);
+  if (!t) ic_panic("out of memory", "runtime");
+  t->number = number;
+  t->parent = me;
+  if (me->top) t->by_name = me->top->name, t->by_at = me->top->at;
+  me->running++;
+  atomic_store(&ic_newest->next, t);
+  ic_newest = t;
+  return t;
+}
+
+/* The track says now what this run wants of its task. */
+static void ic_step_wants(ic_track *t) {
+  t->thread = pthread_self();
+  t->lines.max = ic_lines_max;
+  __atomic_store_n(&t->runs, 1, __ATOMIC_RELEASE);
+  if (ic_kind_of_run == IC_RUN_CHECK) t->stop = 1;
+  else if (t->number == ic_run_task && ic_kind_of_run >= IC_RUN_SHOW) t->stop = ic_kind_of_run >= IC_RUN_DUMP ? 1 : ic_kind_of_run == IC_RUN_LAST ? 0 : ic_run_steps;
+}
+
+void ic_step_task_begins(ic_track *t) {
+  static _Thread_local ic_track unknown; /* not replayed, so nobody asks for it */
+  ic_my_track = t ? t : &unknown;
+  if (t) ic_step_wants(t);
+}
+
+void ic_step_task_ends(void) {
+  ic_track *me = ic_me;
+  __atomic_store_n(&me->runs, 0, __ATOMIC_RELEASE);
+  me->ended = true;
+  ic_step_line *lines = me->lines.lines;
+  me->lines.made = 0;
+  me->lines.lines = NULL;
+  for (uint64_t i = 0; i < me->lines.cap; i++) free(lines[i].text);
+  me->lines.cap = 0;
+  free(lines);
+}
+
+void ic_step_joined(ic_track *t) {
+  ic_track *me = ic_me;
+  if (!t) return;
+  me->running--;
+  atomic_store(&t->join_no, ++me->joins);
+}
+
+static void ic_publish(ic_track *t) {
+  t->sure = t->steps;
+  t->sure_joins = t->joins;
+  t->at_name = t->top ? t->top->name : NULL;
+  t->at = t->top ? t->top->at : NULL;
+}
+
+void ic_step_event(void) { ic_publish(ic_me); }
+
+void ic_step_waits(bool yes) { __atomic_store_n(&ic_me->runs, !yes, __ATOMIC_RELAXED); }
+
+void ic_step_over(uint32_t ender, bool all_wait) {
+  ic_track *by = &ic_main_track;
+  if (ic_kind_of_run == IC_RUN_OUTPUT) { /* the task that was to stop has no event any more, or holds a lock that others need */
+    ic_step_take_over();
+    fflush(stdout);
+    _exit(0);
+  }
+  for (ic_track *t = &ic_main_track; t; t = atomic_load(&t->next)) {
+    if (t->number == ender) by = t;
+    if (all_wait) ic_publish(t);
+  }
+  while (by->ended) by = by->parent; /* only if all wait */
+  if (by == ic_me) ic_publish(by);
+  ic_all_wait = all_wait;
+  atomic_store(&ic_ender, by);
+}
+
+size_t ic_step_task_stack(void) { return ic_stack_size; }
+
+/* The steps of a task that happen in every replay. Call it for all tasks by number. */
+static uint64_t ic_offered(ic_track *t) {
+  uint64_t join = atomic_load(&t->join_no);
+  t->done = join != 0 && (t->parent->done || join <= t->parent->sure_joins);
+  return t->done || t == atomic_load(&ic_ender) ? t->steps : t->sure;
+}
+
+/* A line for each task: `NUMBER STEPS STATE`, then after tabs the function it is in, where, the one that started it,
+ * and where. STATE: `ended`, `ends` for the one that ends the program, or `runs`. */
+static void ic_put_tasks(ic_step_buf *b) {
+  for (ic_track *t = &ic_main_track; t; t = atomic_load(&t->next)) {
+    uint64_t steps = ic_offered(t);
+    ic_put_num(b, t->number, 0);
+    ic_put(b, " ");
+    ic_put_num(b, steps, 0);
+    ic_put(b, t->done ? " ended" : t == atomic_load(&ic_ender) ? " ends" : " runs");
+    const char *of[] = {t->at_name, t->at ? t->at->where : NULL, t->by_name, t->by_at ? t->by_at->where : NULL};
+    for (size_t i = 0; i < 4; i++) ic_put(b, "\t"), ic_put(b, of[i] ? of[i] : "");
+    ic_put(b, "\n");
+  }
+}
+
 /* The program ended, or was interrupted, before the step it was to stop at. */
 static void ic_step_say_end(const char *how) {
-  if (ic_reported) return;
-  ic_reported = 1;
-  char space[64];
+  if (!ic_step_claim()) return;
+  static char space[4096];
+  const ic_track *by = atomic_load(&ic_ender);
   ic_step_buf b = {space, 0, sizeof space, 3, 0};
   ic_put(&b, how);
   ic_put(&b, " ");
-  ic_put_num(&b, ic_steps, 0);
+  ic_put_num(&b, by->number, 0);
+  ic_put(&b, " ");
+  ic_put_num(&b, by->steps, 0);
   ic_put(&b, "\n");
+  if (ic_kind_of_run == IC_RUN_END) ic_put_tasks(&b);
   ic_flush(&b);
 }
 
 /* ------------------------------------------------------------------ keeping lines */
 
-static ic_step_line *ic_next_line(void) {
-  uint64_t k = ic_lines_made % ic_lines_max;
-  if (k == ic_lines_cap) {
-    uint64_t cap = ic_lines_cap ? ic_lines_cap * 2 : 256;
-    if (cap > ic_lines_max) cap = ic_lines_max;
+static ic_step_line *ic_next_line(ic_ring *r) {
+  uint64_t k = r->made % r->max;
+  if (k == r->cap) {
+    uint64_t cap = r->cap ? r->cap * 2 : 16;
+    if (cap > r->max) cap = r->max;
     ic_step_line *more = calloc(cap, sizeof *more);
     if (!more) {
       /* the program matters more than its trace: keep as many as there is room for. As many have been
        * made, so the next one takes the place of the first. */
-      if (ic_lines_cap == 0) return NULL;
-      ic_lines_max = ic_lines_cap;
+      if (r->cap == 0) return NULL;
+      r->max = r->cap;
       k = 0;
     } else {
-      if (ic_lines_cap) memcpy(more, ic_lines, ic_lines_cap * sizeof *more);
-      ic_step_line *old = ic_lines;
-      ic_lines = more;
-      ic_lines_cap = cap;
+      if (r->cap) memcpy(more, r->lines, r->cap * sizeof *more);
+      ic_step_line *old = r->lines;
+      r->lines = more;
+      r->cap = cap;
       free(old);
     }
   }
-  ic_step_line *l = &ic_lines[k];
+  ic_step_line *l = &r->lines[k];
   if (l->text) {
     char *old = l->text;
     l->text = NULL;
@@ -762,25 +889,27 @@ static ic_step_line *ic_next_line(void) {
 }
 
 void ic_step_enter(const ic_frame *f) {
+  ic_track *me = ic_me;
   if (ic_kind_of_run == IC_RUN_LAST) {
     /* (functions without a step, called before the one that is meant, can have the same numbers) */
-    if (f->depth == ic_last.depth && f->born == ic_last.born) {
-      ic_watch = ic_top;
-      ic_stop = ic_last.from > ic_steps ? ic_last.from : ic_steps + 1;
+    if (me->number == ic_run_task && f->depth == ic_last.depth && f->born == ic_last.born) {
+      me->watch = me->top;
+      me->stop = ic_last.from > me->steps ? ic_last.from : me->steps + 1;
     }
     return;
   }
-  if (ic_lines_max == 0) return;
-  ic_step_line *l = ic_next_line();
+  if (me->lines.max == 0) return;
+  ic_step_line *l = ic_next_line(&me->lines);
   if (!l) return;
   /* its first step has not begun */
-  *l = (ic_step_line){ic_steps + 1, f->depth, f->name, f->caller ? f->caller->at : NULL, NULL};
-  ic_lines_made = ic_lines_made + 1;
+  *l = (ic_step_line){me->steps + 1, f->depth, f->name, f->caller ? f->caller->at : NULL, NULL};
+  me->lines.made = me->lines.made + 1;
 }
 
 void ic_step_answer(const char *name, const uint8_t *key, uint64_t key_len, const char *word, const uint8_t *text,
                     uint64_t text_len) {
-  if (ic_lines_max == 0) return;
+  ic_track *me = ic_me;
+  if (me->lines.max == 0) return;
   char space[1200];
   ic_step_buf b = {space, 0, sizeof space, 0, 0};
   ic_put(&b, name);
@@ -798,15 +927,15 @@ void ic_step_answer(const char *name, const uint8_t *key, uint64_t key_len, cons
     ic_put(&b, "\"");
   }
   char *kept = malloc(b.len + 1);
-  ic_step_line *l = kept ? ic_next_line() : NULL;
+  ic_step_line *l = kept ? ic_next_line(&me->lines) : NULL;
   if (!l) {
     free(kept);
     return;
   }
   memcpy(kept, b.p, b.len);
   kept[b.len] = 0;
-  *l = (ic_step_line){ic_steps, ic_top ? ic_top->depth + 1 : 0, NULL, NULL, kept};
-  ic_lines_made = ic_lines_made + 1;
+  *l = (ic_step_line){me->steps, me->top ? me->top->depth + 1 : 0, NULL, NULL, kept};
+  me->lines.made = me->lines.made + 1;
 }
 
 /* ------------------------------------------------------------------ the end */
@@ -829,46 +958,90 @@ void ic_step_exits(int32_t code) {
   ic_step_ends(what, NULL, 0, NULL);
 }
 
+static void ic_put_task(ic_step_buf *b, uint32_t number) {
+  if (number == 0) ic_put(b, "main");
+  else ic_put(b, "task "), ic_put_num(b, number, 0);
+}
+
+static void ic_put_at(ic_step_buf *b, const ic_site *at) {
+  if (at) ic_put(b, " ("), ic_put(b, at->where), ic_put(b, ")");
+}
+
+/* The other tasks that had not ended, a line for each of the first 20. */
+static void ic_put_others(ic_step_buf *b) {
+  uint64_t count = 0;
+  for (ic_track *t = &ic_main_track; t; t = atomic_load(&t->next)) {
+    uint64_t steps = ic_offered(t);
+    if (t->done || t == atomic_load(&ic_ender)) continue;
+    if (count++ == 0) ic_put(b, ic_all_wait ? "other tasks:\n" : "other tasks, at their last recorded event:\n");
+    if (count > 20) continue;
+    ic_put(b, "  ");
+    ic_put_task(b, t->number);
+    ic_put(b, ": ");
+    if (steps == 0 && !t->at_name) {
+      ic_put(b, "no event since its start");
+      if (t->by_name) ic_put(b, " in "), ic_put(b, t->by_name);
+      ic_put_at(b, t->by_at);
+    } else {
+      ic_put(b, "step ");
+      ic_put_num(b, steps, 0);
+      ic_put(b, ", ");
+      ic_put(b, t->at_name ? t->at_name : "at its end");
+      ic_put_at(b, t->at);
+    }
+    ic_put(b, "\n");
+  }
+  if (count > 20) ic_put(b, "  and "), ic_put_num(b, count - 20, 0), ic_put(b, " more\n");
+}
+
+/* The calling thread ends the program, or all others wait. */
 void ic_step_report(void) {
+  ic_track *nobody = NULL;
+  atomic_compare_exchange_strong(&ic_ender, &nobody, ic_me);
   if (ic_kind_of_run != IC_RUN_TRACE) {
     ic_step_say_end("end");
     return;
   }
-  uint64_t made = ic_lines_made;
-  if (ic_reported || made == 0) return;
-  ic_reported = 1;
-  uint64_t first = made > ic_lines_max ? made - ic_lines_max : 0;
+  ic_track *by = atomic_load(&ic_ender);
+  const ic_ring *r = &by->lines;
+  uint64_t made = r->made;
+  if ((made == 0 && by->number == 0) || !ic_step_claim()) return;
+  uint64_t first = made > r->max ? made - r->max : 0;
   /* the outermost of the calls shown is not indented */
   uint64_t least = UINT64_MAX;
   for (uint64_t k = first; k < made; k++) {
-    const ic_step_line *l = &ic_lines[k % ic_lines_max];
+    const ic_step_line *l = &r->lines[k % r->max];
     if (l->depth < least) least = l->depth;
   }
   static char space[4096];
   ic_step_buf b = {space, 0, sizeof space, 2, 0};
-  ic_put(&b, "trace:\n");
+  ic_put_others(&b);
+  if (by->number == 0) ic_put(&b, "trace:\n");
+  else {
+    ic_put(&b, "trace of ");
+    ic_put_task(&b, by->number);
+    if (by->by_name) ic_put(&b, ", started in "), ic_put(&b, by->by_name);
+    ic_put_at(&b, by->by_at);
+    ic_put(&b, ":\n");
+  }
   if (first > 0) {
     ic_put(&b, "    .. ");
     ic_put_num(&b, first, 0);
     ic_put(&b, first == 1 ? " earlier line\n" : " earlier lines\n");
   }
   for (uint64_t k = first; k < made; k++) {
-    const ic_step_line *l = &ic_lines[k % ic_lines_max];
+    const ic_step_line *l = &r->lines[k % r->max];
     ic_put_num(&b, l->step, 6);
     ic_put(&b, "  ");
     uint64_t in = l->depth - least;
     for (uint64_t i = 0; i < (in < IC_STEP_INDENT ? in : IC_STEP_INDENT); i++) ic_put(&b, "  ");
     const char *what = l->name ? l->name : l->text ? l->text : "";
     ic_put(&b, what);
-    if (l->at) {
-      ic_put(&b, " (");
-      ic_put(&b, l->at->where);
-      ic_put(&b, ")");
-    }
+    ic_put_at(&b, l->at);
     ic_put(&b, "\n");
   }
   if (ic_ending[0]) {
-    ic_put_num(&b, ic_steps, 6);
+    ic_put_num(&b, by->steps, 6);
     ic_put(&b, "  ");
     ic_put(&b, ic_ending);
     ic_put(&b, "\n");
@@ -876,18 +1049,33 @@ void ic_step_report(void) {
   ic_flush(&b);
 }
 
+/* Whichever thread gets the signal, a task that runs should answer, and on its own thread: only there its lines and
+ * steps are not being changed. If all wait, the one that got it does. */
 static void ic_on_interrupt(int sig) {
+  static ic_track *_Atomic chosen = NULL;
+  ic_track *me = ic_me;
+  if (atomic_load(&ic_ender)) return; /* the program is ending */
+  if (atomic_exchange(&chosen, NULL) != me && !__atomic_load_n(&me->runs, __ATOMIC_ACQUIRE)) {
+    for (ic_track *t = &ic_main_track; t; t = atomic_load(&t->next)) {
+      if (!__atomic_load_n(&t->runs, __ATOMIC_ACQUIRE)) continue;
+      atomic_store(&chosen, t);
+      if (pthread_kill(t->thread, sig) == 0) return;
+      break;
+    }
+  }
+  ic_track *nobody = NULL;
+  if (!atomic_compare_exchange_strong(&ic_ender, &nobody, me)) return;
   if (ic_kind_of_run != IC_RUN_TRACE) {
     ic_step_say_end("interrupted");
     _exit(128 + sig);
   }
-  ic_step_ends("interrupted", NULL, 0, ic_top && ic_top->at ? ic_top->at->where : NULL);
+  ic_step_ends("interrupted", NULL, 0, me->top && me->top->at ? me->top->at->where : NULL);
   ic_step_report();
   signal(sig, SIG_DFL);
   raise(sig);
 }
 
-static void ic_step_stack(rlim_t want) {
+static void ic_raise_stack(rlim_t want) {
   struct rlimit stack;
   if (getrlimit(RLIMIT_STACK, &stack) == 0 && stack.rlim_cur != RLIM_INFINITY && stack.rlim_cur < want) {
     stack.rlim_cur = stack.rlim_max == RLIM_INFINITY || stack.rlim_max > want ? want : stack.rlim_max;
@@ -898,21 +1086,20 @@ static void ic_step_stack(rlim_t want) {
 void ic_step_init(void) {
   const char *step = getenv("ICHOR_STEP"), *lines = getenv("ICHOR_TRACE");
   if (step && *step) {
-    static const char *const kinds[] = {"", "end", "show", "next", "where", "last", "check", "dump", "all"};
+    static const char *const kinds[] = {"", "end", "show", "next", "where", "output", "last", "check", "dump", "all"};
     size_t n = strcspn(step, " ");
     for (int k = IC_RUN_END; k <= IC_RUN_ALL; k++) {
       if (strlen(kinds[k]) == n && memcmp(kinds[k], step, n) == 0) ic_kind_of_run = (ic_run)k;
     }
     char *rest = (char *)(uintptr_t)step + n;
-    uint64_t number = strtoull(rest, &rest, 10);
+    ic_run_task = strtoull(rest, &rest, 10);
+    ic_run_steps = strtoull(rest, &rest, 10);
     ic_run_frame = strtoull(rest, &rest, 10);
     ic_place = getenv("ICHOR_PLACE");
     ic_last.depth = strtoull(rest, &rest, 10);
     ic_last.born = strtoull(rest, &rest, 10);
     ic_last.from = strtoull(rest, &rest, 10);
     ic_last.slot = (int32_t)strtol(rest, &rest, 10);
-    ic_stop = ic_kind_of_run >= IC_RUN_CHECK ? 1 : ic_kind_of_run == IC_RUN_LAST ? 0 : number;
-    ic_run_steps = number;
   } else {
     ic_lines_max = lines ? strtoull(lines, NULL, 10) : 0;
     if (ic_lines_max == 0) return;
@@ -920,7 +1107,9 @@ void ic_step_init(void) {
   /* The recorded build may have used less stack for a call. (Where the limit cannot be raised for a
    * running program, a deep recursion ends earlier here than in the recording.) */
   bool stops = ic_kind_of_run != IC_RUN_TRACE && ic_kind_of_run != IC_RUN_END;
-  ic_step_stack(stops ? IC_STEP_STACK + (8 << 20) : IC_STEP_STACK); /* the last step before an overflow has to have room for the answer */
+  ic_stack_size = stops ? IC_STEP_STACK + (8 << 20) : IC_STEP_STACK; /* the last step before an overflow has to have room for the answer */
+  ic_raise_stack(ic_stack_size);
+  ic_step_wants(&ic_main_track);
   struct sigaction sa = {0};
   sa.sa_handler = ic_on_interrupt;
   sa.sa_flags = SA_ONSTACK;

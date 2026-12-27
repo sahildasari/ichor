@@ -49,6 +49,7 @@
 
 #include "ic_task.h"
 #include "ic_order.h"
+#include "ic_step.h"
 
 #include <errno.h>
 #include <stdatomic.h>
@@ -276,6 +277,7 @@ void ic_group_spawn(ic_group *g, ic_task_fn fn, void *arg) {
 #ifdef IC_TASK_STACK_SIZE
     pthread_attr_setstacksize(&attr, (size_t)(IC_TASK_STACK_SIZE));
 #endif
+    if (ic_step_task_stack() != 0) pthread_attr_setstacksize(&attr, ic_step_task_stack());
 
     /* The thread is created and linked under g->mu so that ic_group_cancel sees either the
      * flag we copied or the task in the list, and so that `t->thread` is published together

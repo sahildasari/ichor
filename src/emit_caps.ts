@@ -26,6 +26,7 @@ import { mangleNominal, identityOf, cStrZ } from "./emit_types.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import { emitExpr, emitInto, emitArgs, emitPlace, isUnitLike } from "./emit_expr.ts";
 import { resultCType, widen } from "./emit_errors.ts";
+import { markShared } from "./emit_step.ts";
 
 // ---------------------------------------------------------------- the evidence environment
 
@@ -305,6 +306,7 @@ function withInto(f: FnGen, e: Extract<TExpr, { kind: "With" }>, dest: string | 
       captured = f.fresh("env");
       f.line(`const ic_ev *const ${captured}[] = {${b.impl.uses.map((u) => evidence(f, u)).join(", ")}};`);
     }
+    markShared(f, b.handler.type, self);
     const ev = f.fresh("ev");
     let busy = "0";
     if (hasCallback(b.iface)) {

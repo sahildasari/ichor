@@ -18,7 +18,7 @@ import type { EScope } from "./emit_scope.ts";
 import { cStrZ, typeKey } from "./emit_types.ts";
 
 /** Expressions that are no step of their own, because their parts are. */
-const MADE_OF_STEPS = new Set<TExpr["kind"]>(["Block", "If", "IfLet", "Match", "Loop", "While", "WhileLet", "ForRange", "ForEach"]);
+const MADE_OF_STEPS = new Set<TExpr["kind"]>(["Block", "If", "IfLet", "Match", "Loop", "While", "WhileLet", "ForRange", "ForEach", "Group"]);
 
 /** Expressions that can contain steps and be part of a larger step. */
 const CAN_HOLD_STEPS = new Set<TExpr["kind"]>([...MADE_OF_STEPS, "Catch", "With"]);
@@ -52,6 +52,11 @@ export function enterFrame(f: FnGen, name: string): void {
   f.stepName = name;
   f.frame = { name, line: f.out.length, slots: 0, at: new Map(), live: new Map() };
   f.line("");
+}
+
+/** What the code of a closure or a task that is written in `f` is called, if it has steps. */
+export function enterInner(f: FnGen, kind: "closure" | "task", cf: FnGen): void {
+  if (f.stepName !== null) enterFrame(cf, `${kind} in ${f.stepName.replace(/^(closure|task) in /, "")}`);
 }
 
 /** When all of the C function is emitted. */
@@ -152,6 +157,11 @@ export function whileBusy(f: FnGen, args: TArg[], c: string[], callsBack: boolea
   if (!callsBack && args.every((a) => f.g.steps.isPlain(a.expr.type))) return call;
   const marks = args.flatMap((a, i) => (a.mode === "inout" ? [`IC_BUSY(${f.fresh("busy")}, ${c[i]!}, sizeof(${f.g.ctype(a.expr.type)}));`] : []));
   return `({ ${marks.join(" ")} ${call}; })`;
+}
+
+/** The handler at `at` can be changed by any task that is started while it handles; for the rest of this C block it is shown only when none runs. */
+export function markShared(f: FnGen, type: Type, at: string): void {
+  if (f.stepName !== null && f.g.concurrent) f.line(`IC_SHARED(${f.fresh("busy")}, ${at}, sizeof(${f.g.ctype(type)}));`);
 }
 
 // ---------------------------------------------------------------- constants

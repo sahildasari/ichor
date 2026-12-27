@@ -10,10 +10,12 @@
 #ifndef IC_STEP_H
 #define IC_STEP_H
 
+#include <pthread.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-/* ---- for generated code. The program has one thread: programs with tasks are refused. */
+/* ---- for generated code */
 
 /* How the values of a type lie in memory: enough to print one without running any code of the program. */
 typedef struct ic_type ic_type;
@@ -71,13 +73,60 @@ struct ic_frame {
   uint64_t born;            /* the steps that had begun when it was called */
 };
 
-/* How many steps have begun. */
-extern uint64_t ic_steps;
-extern ic_frame *ic_top;
-/* The step before which ic_step_stop is called; 0 for none. */
-extern uint64_t ic_stop;
-/* `next` waits for a step of this frame, and `last` looks at a variable of it. */
-extern ic_frame *ic_watch;
+/* A value that must not be read now, see IC_BUSY. */
+typedef struct ic_busy ic_busy;
+struct ic_busy {
+  const void *at;
+  size_t size;
+  const ic_busy *outer;
+  bool shared; /* only while this task has others running: they may change it at any moment */
+};
+
+typedef struct ic_step_line ic_step_line;
+/* The last lines of a trace; line k of all that were made is at k % max. */
+typedef struct ic_ring {
+  ic_step_line *lines;
+  uint64_t cap, max;
+  volatile uint64_t made;
+} ic_ring;
+
+/* What is known of one task. Its own thread changes it. Another thread reads only what it published at its last event (that
+ * thread has the turn then, see ic_order.h), or all of it once the task has ended or waits for good. */
+typedef struct ic_track ic_track;
+struct ic_track {
+  uint64_t steps;      /* how many have begun */
+  ic_frame *top;
+  uint64_t stop;       /* the step before which ic_step_stop is called; 0 for none */
+  ic_frame *watch;     /* `next` waits for a step of this frame, and `last` looks at a variable of it */
+  const ic_busy *busy;
+  uint32_t number;     /* 0 is main */
+  uint32_t running;    /* tasks that it started and has not joined */
+  uint64_t joins;      /* tasks that it has joined */
+  ic_ring lines;
+  /* only for Ctrl-C, whose handler may run on any thread: */
+  pthread_t thread;
+  int runs;            /* its thread runs, and does not wait for another task */
+  /* published at its last event: */
+  uint64_t sure, sure_joins; /* `steps` and `joins` by then */
+  const char *at_name; /* the function that it was in; NULL if its body had ended */
+  const ic_site *at;
+  /* set by the task that started it: */
+  ic_track *parent;
+  const char *by_name; /* the function, or NULL */
+  const ic_site *by_at;
+  _Atomic uint64_t join_no; /* the parent's `joins` with this one; 0 until then */
+  ic_track *_Atomic next;   /* by number */
+  bool ended;          /* its body has, and its lines are gone */
+  bool done;           /* for the report: it is certain that it had ended */
+};
+extern ic_track ic_main_track;
+extern _Thread_local ic_track *ic_my_track;
+/* The generated code of a program without tasks finds everything at a fixed address. */
+#ifdef IC_STEP_ALONE
+#define ic_me (&ic_main_track)
+#else
+#define ic_me ic_my_track
+#endif
 
 /* Before anything is replayed. The variables ICHOR_TRACE and ICHOR_STEP say what to do (ic_step.c). */
 void ic_step_init(void);
@@ -88,36 +137,31 @@ void ic_step_stop(void);
 void ic_step_left(const ic_frame *f);
 
 static inline void ic_step_leave(ic_frame *f) {
-  if (ic_watch) ic_step_left(f);
-  ic_top = f->caller;
+  if (ic_me->watch) ic_step_left(f);
+  ic_me->top = f->caller;
 }
 
 #define IC_FRAME(name, slots)                                                                                       \
   void *ic_v[slots];                                                                                                \
-  __attribute__((cleanup(ic_step_leave))) ic_frame ic_fr = {ic_top, name, NULL, ic_top ? ic_top->depth + 1 : 0,     \
-                                                            0, ic_v, ic_steps};                                             \
-  ic_top = &ic_fr;                                                                                                  \
+  __attribute__((cleanup(ic_step_leave))) ic_frame ic_fr = {                                                        \
+      ic_me->top, name, NULL, ic_me->top ? ic_me->top->depth + 1 : 0, 0, ic_v, ic_me->steps};                       \
+  ic_me->top = &ic_fr;                                                                                              \
   ic_step_enter(&ic_fr)
 #define IC_AT(site) ((void)(ic_fr.at = &(site)))
 #define IC_STEP(site)                                                                                               \
-  (IC_AT(site), ++ic_steps == ic_stop ? ic_step_stop() : (void)0, (void)(ic_fr.step = ic_steps))
+  (IC_AT(site), ++ic_me->steps == ic_me->stop ? ic_step_stop() : (void)0, (void)(ic_fr.step = ic_me->steps))
 /* First in each round of a loop. Ctrl-C can ask for the step at any moment, so the C compiler must not
  * move the counting out of a loop. */
-#define IC_ROUND() __asm__ volatile("" : "+m"(ic_steps), "+m"(ic_fr.at))
+#define IC_ROUND() __asm__ volatile("" : "+m"(ic_me->steps), "+m"(ic_fr.at))
 
 /* A value that the runtime or the standard library is changing while code of the program can run (the comparison of
- * `sort_by`, a hand-written `Hash`). It may be half done, so it is not shown. */
-typedef struct ic_busy ic_busy;
-struct ic_busy {
-  const void *at;
-  size_t size;
-  const ic_busy *outer;
-};
-extern const ic_busy *ic_busy_top;
-static inline void ic_busy_end(ic_busy *b) { ic_busy_top = b->outer; }
-#define IC_BUSY(var, place, size)                                                                                   \
-  __attribute__((cleanup(ic_busy_end))) ic_busy var = {place, size, ic_busy_top};                                   \
-  ic_busy_top = &var
+ * `sort_by`, a hand-written `Hash`). It may be half done, so it is not shown. IC_SHARED: a handler, which tasks can use. */
+static inline void ic_busy_end(ic_busy *b) { ic_me->busy = b->outer; }
+#define IC_BUSY_AS(var, place, size, shared)                                                                        \
+  __attribute__((cleanup(ic_busy_end))) ic_busy var = {place, size, ic_me->busy, shared};                           \
+  ic_me->busy = &var
+#define IC_BUSY(var, place, size) IC_BUSY_AS(var, place, size, false)
+#define IC_SHARED(var, place, size) IC_BUSY_AS(var, place, size, true)
 
 /* ---- for the runtime */
 
@@ -132,6 +176,22 @@ void ic_step_exits(int32_t code);
 /* Prints the trace, or says how far `--step` got, once. It happens by itself at `exit`; a signal handler that calls `_exit` calls it. */
 void ic_step_report(void);
 
+/* Tasks. ic_record.c calls these on the thread of the task that they are about, but for the first and the fourth, which the
+ * parent calls. In `ic_step_spawn` and `ic_step_event` it has the turn. */
+ic_track *ic_step_spawn(uint32_t number);
+void ic_step_task_begins(ic_track *t); /* NULL if nothing is replayed */
+void ic_step_task_ends(void);
+void ic_step_joined(ic_track *t);
+void ic_step_event(void);
+/* The calling task waits for something that another one has to do, or no longer does. */
+void ic_step_waits(bool yes);
+/* No task will perform an event any more: task `ender` ends the program or the replay. `all_wait`: every other one waits or has ended. */
+void ic_step_over(uint32_t ender, bool all_wait);
+/* For ic_task.c: how large the stack of a task should be, 0 for the usual size. */
+size_t ic_step_task_stack(void);
+/* In ic_record.c: waits until the next event is the calling task's. If it has none, the run ends in ic_step_over. */
+void ic_order_await(void);
+
 #else
 
 static inline void ic_step_answer(const char *name, const uint8_t *key, uint64_t key_len, const char *word,
@@ -143,6 +203,14 @@ static inline void ic_step_ends(const char *what, const uint8_t *text, uint64_t 
 }
 static inline void ic_step_exits(int32_t code) { (void)code; }
 static inline void ic_step_report(void) {}
+static inline ic_track *ic_step_spawn(uint32_t number) { return (void)number, (ic_track *)0; }
+static inline void ic_step_task_begins(ic_track *t) { (void)t; }
+static inline void ic_step_task_ends(void) {}
+static inline void ic_step_joined(ic_track *t) { (void)t; }
+static inline void ic_step_event(void) {}
+static inline void ic_step_waits(bool yes) { (void)yes; }
+static inline void ic_step_over(uint32_t ender, bool all_wait) { (void)ender, (void)all_wait; }
+static inline size_t ic_step_task_stack(void) { return 0; }
 
 #endif
 #endif /* IC_STEP_H */

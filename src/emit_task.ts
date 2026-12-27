@@ -16,9 +16,10 @@ import type { Type, Program } from "./types.ts";
 import { prune, UNIT } from "./types.ts";
 import type { CGen } from "./emit.ts";
 import { FnGen, localCName } from "./emit.ts";
-import { emitInto, isUnitLike } from "./emit_expr.ts";
+import { emitInto, stepInto, isUnitLike } from "./emit_expr.ts";
 import { enterScope, leaveScope } from "./emit_scope.ts";
 import { emitStmt } from "./emit_stmt.ts";
+import { enterInner, finishFrame, seeLocal, step, stepOf, stepOfStmt } from "./emit_step.ts";
 import { evidenceInScope, setEvidence } from "./emit_caps.ts";
 import { resultCType, emitFallibleBody, widen, dropError } from "./emit_errors.ts";
 
@@ -64,6 +65,8 @@ function taskEnv(f: FnGen, task: TTask, ret: Type, extra: string[]): { env: Env;
   cf.line(`${name} *ic_e = (${name} *)ic_envp;`);
   cf.line("(void)ic_e;");
   for (const c of task.captures) cf.captured.set(c.local, `ic_e->${slot(c.local)}`);
+  enterInner(f, "task", cf);
+  for (const c of task.captures) seeLocal(cf, c.local);
   evs.forEach(([iface], i) => setEvidence(cf, iface, `ic_e->ev${i}`));
   const inits = [...task.captures.map((c) => f.local(c.local)), ...evs.map(([, x]) => x)];
   return { env: { id, name, inits }, cf };
@@ -83,6 +86,7 @@ export function emitSpawn(f: FnGen, e: Extract<TExpr, { kind: "Spawn" }>): strin
   // the body has a function of its own, so that `return` in it still reaches the `ic_free`
   const body = `ic_tbody_${env.id}`;
   cf.emitBody(e.task.body.kind === "Block" ? e.task.body : discarded(e.task.body));
+  finishFrame(cf);
   define(f.g, `static void ${body}(void *ic_envp)`, cf);
   define(f.g, `static void ${code}(void *ic_envp)`, wrapper(f, `  ${body}(ic_envp);\n  ic_free(ic_envp);`));
   const p = f.fresh("env");
@@ -113,9 +117,14 @@ export function emitGroup(f: FnGen, e: Extract<TExpr, { kind: "Group" }>, dest: 
   scope.group = g;
   if (e.body.kind === "Block") {
     // the block's own statements belong to THIS scope: what they declare lives until the wait
-    for (const s of e.body.stmts) emitStmt(f, s);
-    if (e.body.tail !== null) emitInto(f, e.body.tail, dest);
-  } else emitInto(f, e.body, dest);
+    for (const s of e.body.stmts) {
+      stepOfStmt(f, s);
+      emitStmt(f, s);
+    }
+    if (e.body.tail !== null) stepInto(f, e.body.tail, dest);
+  } else stepInto(f, e.body, dest);
+  // the wait for the tasks is a step at the closing brace
+  step(f, { ...e.body.span, start: e.body.span.end - 1 });
   leaveScope(f, prune(e.type).k !== "never");
   f.close();
 }
@@ -135,15 +144,18 @@ function emitBranch(f: FnGen, task: TTask): Branch {
   const body = `ic_tbody_${env.id}`;
   const thunk = `ic_thunk_task_${env.id}`;
   let run: string;
+  if (cf.stepName !== null) stepOf(cf, task.body);
   if (fallible) {
     // the element is the call itself: `?` it inside the body function
     cf.errs = task.errors;
     const q: TExpr = { kind: "Question", operand: task.body, mode: "fallible", via: "raise", type: ok, span: task.span };
     emitFallibleBody(cf, q);
+    finishFrame(cf);
     define(g, `static ${slotType} ${body}(void *ic_envp)`, cf);
     run = `  *e->out = ${body}(ic_envp);\n  return e->out->tag != 0;`;
   } else {
     cf.emitBody(task.body);
+    finishFrame(cf);
     define(g, `static ${g.retType(ok)} ${body}(void *ic_envp)`, cf);
     run = isUnitLike(ok) ? `  ${body}(ic_envp);\n  return 0;` : `  *e->out = ${body}(ic_envp);\n  return 0;`;
   }

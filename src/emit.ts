@@ -316,7 +316,7 @@ export class CGen {
       '#include "ic_proptest.h"',
       '#include "ic_conc.h"',
       ...(opts.recordAs !== null ? ['#include "ic_record.h"'] : []),
-      ...(this.stepping ? ['#include "ic_step.h"'] : []),
+      ...(this.stepping ? [...(this.concurrent ? [] : ["#define IC_STEP_ALONE"]), '#include "ic_step.h"'] : []),
       "",
       "/* Valid Ichor that gcc -Wall questions: `x == x` (the NaN test) and a function that",
       "   always calls itself. These are properties of the source program, not of this file. */",

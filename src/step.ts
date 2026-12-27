@@ -26,19 +26,36 @@ const HELP = `  back, next          the step before or after in this function
   show PLACE          print a value in full: x, p.name, xs[3], m["key"]
   where               list the calls that led here
   output              print what the program had printed by now
+  task, task N        list the tasks, or go to one of them
   quit                end
-Short: b n bi ni u d g l s w o q. An empty line repeats the last command.
+Short: b n bi ni u d g l s w o t q. An empty line repeats the last command.
 `;
 
 /** `last` looks at so many steps first, then at so many. */
 const NEAR = [1000, 100_000, 10_000_000];
 
 const SHORT: Record<string, string> = {
-  b: "back", n: "next", bi: "back in", ni: "next in", u: "up", d: "down", g: "go", l: "last", s: "show", w: "where", o: "output", q: "quit", h: "help", "?": "help",
+  b: "back", n: "next", bi: "back in", ni: "next in", u: "up", d: "down", g: "go", l: "last", s: "show", w: "where", o: "output", t: "task", q: "quit", h: "help", "?": "help",
 };
+
+/** What the first run says of a task. */
+interface Task {
+  number: number;
+  /** so many steps of it happen in every replay */
+  steps: number;
+  /** ended: it had ended; ends: it ended the program; runs: neither, or nobody can tell */
+  state: "ended" | "ends" | "runs";
+  /** where it was at its last event */
+  name: string;
+  at: string;
+  /** the function that started it, and where */
+  by: string;
+  byAt: string;
+}
 
 /** Where the session is, as the program said when it stopped there. */
 interface Stop {
+  task: number;
   step: number;
   /** 0 is the function that the step is in, 1 its caller, .. */
   frame: number;
@@ -57,7 +74,7 @@ interface Stop {
   body: string;
 }
 
-type Answer = { kind: "stop"; stop: Stop } | { kind: "end" | "interrupted"; step: number } | { kind: "last"; step: number; what: string; why: string } | { kind: "none" };
+type Answer = { kind: "stop"; stop: Stop } | { kind: "end" | "interrupted"; task: number; step: number; tasks: Task[] } | { kind: "last"; step: number; what: string; why: string } | { kind: "none" };
 
 export function stepThrough(s: Session): number {
   const [exe, args] = s.command;
@@ -84,30 +101,43 @@ export function stepThrough(s: Session): number {
     else if (first.kind === "end") s.out("the program ended without a step\n");
     return first.status ?? 1;
   }
-  const last = first.step;
+  const tasks = first.tasks;
+  const many = tasks.length > 1;
+  const ender = first.task;
   let here: Stop;
+  /** where the session last was in each task */
+  const places = new Map<number, Stop>();
 
   const header = (p: Stop): string => {
     const line = /^(.*):(\d+)$/.exec(p.at);
     const text = line === null ? undefined : s.sources.get(line[1]!)?.split("\n")[Number(line[2]) - 1];
-    const called = p.caller === "" ? "" : `, called from ${p.caller} at ${p.calledAt}`;
-    return `step ${p.step}, ${p.name}${called}\n${text === undefined ? `  ${p.at}` : `${line![2]!.padStart(4)} | ${text.trimEnd()}`}\n`;
+    const { by, byAt } = tasks[p.task]!;
+    const called = p.caller !== "" ? `, called from ${p.caller} at ${p.calledAt}` : by !== "" ? `, started in ${by} at ${byAt}` : "";
+    return `${many ? `${taskName(p.task)}, ` : ""}step ${p.step}, ${p.name}${called}\n${text === undefined ? `  ${p.at}` : `${line![2]!.padStart(4)} | ${text.trimEnd()}`}\n`;
   };
 
   /** Goes where the answer says, or tells why not. */
   const move = (a: Answer): boolean => {
-    if (a.kind === "stop") {
+    if (a.kind === "stop" && a.stop.task !== ender && a.stop.step > tasks[a.stop.task]!.steps) s.out(noFurther(a.stop.task));
+    else if (a.kind === "stop") {
       here = a.stop;
+      places.set(here.task, here);
       s.out(header(here) + here.body);
       return true;
-    }
-    if (a.kind === "interrupted" && a.step > 0) return move(run(`show ${a.step} 0`));
-    if (a.kind === "end") s.out(`the program ends first, at step ${a.step}\n`);
+    } else if (a.kind === "interrupted" && a.step > 0 && (a.task === ender || a.step <= (tasks[a.task]?.steps ?? 0))) return move(run(`show ${a.task} ${a.step} 0`));
+    else if (a.kind === "interrupted") s.out("interrupted\n");
+    else if (a.kind === "end" && here !== undefined && here.task !== ender) s.out(noFurther(here.task));
+    else if (a.kind === "end") s.out(`the program ends first, at step ${a.step}\n`);
     else s.err("error: the program did not get to that step\n");
     return false;
   };
 
-  if (!move(run(`show ${last} 0`))) return 1;
+  const noFurther = (task: number): string => {
+    const t = tasks[task]!;
+    return t.state === "ended" ? `${taskName(task)} ends first, at step ${t.steps}\n` : `after step ${t.steps} the recording says nothing more of ${taskName(task)}\n`;
+  };
+
+  if (!move(run(`show ${ender} ${first.step} 0`))) return 1;
   let previous = "";
   for (;;) {
     s.out("> ");
@@ -121,33 +151,35 @@ export function stepThrough(s: Session): number {
     const [, word = "", rest = ""] = /^(\S*)\s*(.*)$/.exec(typed)!;
     const command = Object.hasOwn(SHORT, word) ? SHORT[word]! : word;
     here = here!;
-    const { step, frame } = here;
-    switch (rest === "" || command === "go" || command === "show" || command === "last" ? command : `${command} ${rest}`) {
+    const { task, step, frame } = here;
+    const last = tasks[task]!.steps;
+    const at = `${task} ${step}`;
+    switch (rest === "" || command === "go" || command === "show" || command === "last" || command === "task" ? command : `${command} ${rest}`) {
       case "":
         break;
       case "back":
       case "back in": {
         const to = command === "back" && rest === "" ? here.before : step - 1;
         if (to < 1) s.out("this is the first step\n");
-        else move(run(`show ${to} 0`));
+        else move(run(`show ${task} ${to} 0`));
         break;
       }
       case "next":
       case "next in":
-        if (step >= last) s.out("this is the last step\n");
-        else move(run(command === "next" && rest === "" ? `next ${step} ${frame}` : `show ${step + 1} 0`));
+        if (step >= last) s.out(task === ender ? "this is the last step\n" : noFurther(task));
+        else move(run(command === "next" && rest === "" ? `next ${at} ${frame}` : `show ${task} ${step + 1} 0`));
         break;
       case "up":
         if (frame >= here.depth) s.out(`${here.name} has no caller\n`);
-        else move(run(`show ${step} ${frame + 1}`));
+        else move(run(`show ${at} ${frame + 1}`));
         break;
       case "down":
         if (frame === 0) s.out(`${here.name} is the function that this step is in\n`);
-        else move(run(`show ${step} ${frame - 1}`));
+        else move(run(`show ${at} ${frame - 1}`));
         break;
       case "go":
-        if (!/^\d{1,15}$/.test(rest) || Number(rest) < 1 || Number(rest) > last) s.out(`\`go\` needs a step from 1 to ${last}\n`);
-        else move(run(`show ${Number(rest)} 0`));
+        if (!/^\d{1,15}$/.test(rest) || Number(rest) < 1 || Number(rest) > last) s.out(`\`go\` needs a step from 1 to ${last}${many ? ` in ${taskName(task)}` : ""}\n`);
+        else move(run(`show ${task} ${Number(rest)} 0`));
         break;
       case "show": {
         if (rest === "") {
@@ -159,7 +191,7 @@ export function stepThrough(s: Session): number {
           s.out("`show` needs a variable, or a part of one: x, p.name, xs[3], m[\"key\"]\n");
           break;
         }
-        const a = run(`show ${step} ${frame}`, { place });
+        const a = run(`show ${at} ${frame}`, { place });
         s.out(a.kind === "stop" ? a.stop.body : "interrupted\n");
         break;
       }
@@ -176,7 +208,7 @@ export function stepThrough(s: Session): number {
           break;
         }
         // comparing at every step can take much longer than running, so first only the steps just before this one
-        const look = (from: number): Answer => run(`last ${step} ${frame} ${here.depth - frame} ${here.born} ${from} ${slot}`, { place });
+        const look = (from: number): Answer => run(`last ${at} ${frame} ${here.depth - frame} ${here.born} ${from} ${slot}`, { place });
         let a: Answer = { kind: "last", step: 0, what: "", why: "" };
         const started = performance.now();
         let said = false;
@@ -192,11 +224,11 @@ export function stepThrough(s: Session): number {
         else if (a.what === "busy") s.out(`\`${rest}\` is in use here; go to a step before or after this call\n`);
         else if (a.what === "deep") s.out(`\`${rest}\` is nested too deeply to compare\n`);
         else if (a.step === 0 && a.what === "gone") s.out(a.why);
-        else if (a.step === 0) s.out(`\`${rest}\` has not changed since ${here.name} was called${here.caller === "" ? "" : `, by ${here.caller} at ${here.calledAt}`}\n`);
+        else if (a.step === 0) s.out(`\`${rest}\` has not changed since ${task !== 0 && here.caller === "" ? `the task was started in ${tasks[task]!.by} at ${tasks[task]!.byAt}` : `${here.name} was called${here.caller === "" ? "" : `, by ${here.caller} at ${here.calledAt}`}`}\n`);
         else {
           const of = here.name;
           const did = { got: "got its value", changed: "changed", moved: "was moved", gone: "went away" }[a.what];
-          const to = run(`show ${a.step} 0`);
+          const to = run(`show ${task} ${a.step} 0`);
           const same = to.kind === "stop" && to.stop.depth === here.depth - frame && to.stop.born === here.born;
           s.out(`\`${rest}\`${same ? "" : ` of ${of}`} ${did} in this step:\n`);
           move(to);
@@ -204,13 +236,26 @@ export function stepThrough(s: Session): number {
         break;
       }
       case "where": {
-        const a = run(`where ${step} 0`);
+        const a = run(`where ${at} 0`);
         s.out(a.kind === "stop" ? a.stop.body : "interrupted\n");
         break;
       }
       case "output":
-        run(`show ${step} 0`, { output: true });
+        run(`output ${at} 0`, { output: true });
         break;
+      case "task": {
+        const wanted = rest === "main" ? 0 : /^\d{1,9}$/.test(rest) ? Number(rest) : -1;
+        const t = tasks[wanted];
+        if (!many) s.out("the program has no tasks\n");
+        else if (rest === "") s.out(listTasks(tasks, task));
+        else if (t === undefined) s.out(`\`task\` needs a number from 0 to ${tasks.length - 1}; \`task\` alone lists them\n`);
+        else if (t.steps === 0) s.out(`the recording says nothing of the steps of ${taskName(wanted)}\n`);
+        else {
+          const was = places.get(wanted);
+          move(run(was === undefined ? `show ${wanted} ${t.steps} 0` : `show ${wanted} ${was.step} ${was.frame}`));
+        }
+        break;
+      }
       case "help":
         s.out(HELP);
         break;
@@ -222,21 +267,47 @@ export function stepThrough(s: Session): number {
   }
 }
 
+function taskName(number: number): string {
+  return number === 0 ? "main" : `task ${number}`;
+}
+
+/** Of many tasks those that had ended are left out, and there is an end to the others too. */
+function listTasks(tasks: Task[], here: number): string {
+  const shown = tasks.length <= 20 ? tasks : tasks.filter((t) => t.state !== "ended" || t.number === here).slice(0, 40);
+  const lines = shown.map((t) => {
+    const steps = `${t.steps} step${t.steps === 1 ? "" : "s"}`;
+    const where = t.state === "ended" ? "ended" : `${t.name === "" ? "at its end" : `in ${t.name} at ${t.at}`}${t.state === "ends" ? ", where the run ends" : ""}`;
+    const what = t.steps === 0 && t.state === "runs" ? "the recording says nothing of its steps" : `${steps}, ${where}`;
+    return `${t.number === here ? "*" : " "} ${taskName(t.number)}: ${what}${t.by === "" ? "" : `; started in ${t.by} at ${t.byAt}`}\n`;
+  });
+  const ended = tasks.length <= 20 ? 0 : tasks.filter((t) => t.state === "ended" && t.number !== here).length;
+  const more = tasks.length - shown.length - ended;
+  return lines.join("") + (more > 0 ? `  and ${more} more\n` : "") + (ended > 0 ? `  and ${ended} that had ended\n` : "");
+}
+
 /** From `x:0 y:2`. */
 function slotsIn(text: string): Map<string, number> {
   return new Map(text.split(" ").filter((s) => s !== "").map((s) => [s.slice(0, s.lastIndexOf(":")), Number(s.slice(s.lastIndexOf(":") + 1))]));
 }
 
 function parseAnswer(text: string, what: string): Answer {
-  const end = /^(end|interrupted) (\d+)\n$/.exec(text);
+  const end = /^(end|interrupted) (\d+) (\d+)\n([^]*)$/.exec(text);
   const last = /^last (\d+) (\w+)\n([^]*)$/.exec(text);
   if (last !== null) return { kind: "last", step: Number(last[1]), what: last[2]!, why: last[3]! };
-  if (end !== null) return { kind: end[1] as "end" | "interrupted", step: Number(end[2]) };
+  if (end !== null) {
+    const tasks = end[4]!.split("\n").slice(0, -1).map((line): Task => {
+      const [head = "", name = "", at = "", by = "", byAt = ""] = line.split("\t");
+      const [number, steps, state] = head.split(" ");
+      return { number: Number(number), steps: Number(steps), state: state as Task["state"], name, at, by, byAt };
+    });
+    return { kind: end[1] as "end" | "interrupted", task: Number(end[2]), step: Number(end[3]), tasks };
+  }
   const stop = /^stop (\d+) (\d+) (\d+) (\d+)\n(.*)\n(.*)\n(.*)\n(.*)\n(.*)\n([^]*)$/.exec(text);
   if (stop === null) return { kind: "none" };
   const [, step, before, depth, born, slots, name, at, caller, calledAt, body] = stop;
-  const frame = what.startsWith("show ") ? Number(what.split(" ")[2]) : 0;
-  return { kind: "stop", stop: { step: Number(step), frame, before: Number(before), depth: Number(depth), born: Number(born), slots: slotsIn(slots!), name: name!, at: at!, caller: caller!, calledAt: calledAt!, body: body! } };
+  const [run, task, , wanted] = what.split(" ");
+  const frame = run === "show" ? Number(wanted) : 0;
+  return { kind: "stop", stop: { task: Number(task), step: Number(step), frame, before: Number(before), depth: Number(depth), born: Number(born), slots: slotsIn(slots!), name: name!, at: at!, caller: caller!, calledAt: calledAt!, body: body! } };
 }
 
 /**

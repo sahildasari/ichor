@@ -1148,13 +1148,14 @@ too, so encode the parts, not the whole address.
   last 200, or `N` with `--trace=N`. Each line starts with a step number, for a call that of the first step in it. A step is a statement, the last
   expression of a block, the body of a `match` or `catch` arm or of a closure, the condition of `if` or `while` (what `if let`, `while let`
   and `match` look at counts as one) and of a guard, each round of a `for` and the one that ends it, and a `defer` when it runs. An `if`,
-  `match`, loop or block is no step of its own, its parts are, and `a else b` counts like a `match`. Steps count from 1. The prelude and `std` have none, and their functions are not in the
+  `match`, loop, block or `group` is no step of its own, its parts are, and `a else b` counts like a `match`. The closing brace of a `group` is a step, which waits for its tasks. Steps count from 1. The prelude and `std` have none, and their functions are not in the
   trace. The last line says how the program ended. Output, messages and exit status stay as without `--trace`, but
-  a stack overflow can come at another depth. A program that starts tasks is refused with exit status 1.
+  a stack overflow can come at another depth. Each task counts its own steps. If the program started tasks, the trace is that of the task that
+  ended it, and before it there is a line for each other task that had not ended (at most 20): its step at its last recorded operation, the function and the line.
   `ichor replay FILE REC --step` runs the program the same way, then shows its last step and reads commands from standard input, until `quit`
   or the end of the input. The exit status is then 0. The commands are `back`, `next` (the step before or after in this function), `back in`, `next in`
   (in any function), `up`, `down` (to the caller, and to the function it called), `go N`, `last PLACE`, `show PLACE`, `where` (the calls), `output` (what the program had
-  printed by then), `help` and `quit`, also by their first letters. An empty line repeats the last one. For a step it shows the function, the line and the variables
+  printed by then), `task` (a list of the tasks), `task N`, `help` and `quit`, also by their first letters. An empty line repeats the last one. For a step it shows the function, the line and the variables
   in scope, as they are before the step. `PLACE` is a variable, or a field, element or map value in it: `p.xs[3]`, `m["key"]`. The fields of an enum are those of
   the variant it has, and unnamed ones are `0`, `1`, as in a tuple: `shape.0`. `last PLACE` goes to the latest step before this one that changed the value of the place, in
   whatever function. It looks as far back as the call of the function that is shown, and says so if nothing changed since. A place that
@@ -1162,7 +1163,10 @@ too, so encode the parts, not the whole address.
   running, and what is stored after the call returned belongs to the step that made the call. No code of the
   program is called to print a value, so an `impl Show` has no effect. A variable that was moved from shows `<moved>`, and one that a function
   of the prelude or `std` is changing while it calls the program (as `sort_by` and `Map.update` do) shows `<in use>`. `--step` cannot be
-  combined with `--trace` or `--release`, and a program that starts tasks is refused with exit status 1.
+  combined with `--trace` or `--release`. In a program with tasks the session starts in the task that ended it, and the commands are about the steps of one task.
+  `task N` changes to another, at the step last visited there, or first at its last step that is offered. Tasks are numbered from 1 in the order they were
+  started, and `main` is 0. The steps offered are all that happen in every replay: every step of the task that ended the program and of a task known to have ended, and of any other
+  those up to its last recorded operation. While a task has tasks of its own running, a handler that it installed with `with` shows `<in use>`.
   `ichor build FILE --recordable` — an executable that records to `$ICHOR_RECORD` if that is set.
   `ichor explain CODE` — print what an error code means, with an example and the usual fix; exit
   status 1 if there is no such code.

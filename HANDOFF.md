@@ -77,8 +77,8 @@ that before adding language features.
    `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
-6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 7 are done, item 2 in
-   part (the page checks programs, it does not run them). Of item 8 (`design/step-back.md`) `ichor replay --trace` and `--step` with `last` are built for programs without tasks, tasks are next; item 9 needs a design first.
+6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 8 are done, item 2 in
+   part (the page checks programs, it does not run them). Item 9 needs a design and a decision of the owner first.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed

@@ -164,7 +164,7 @@ replay. The program is in [Recipes](recipes.md#see-what-led-to-a-crash).
 - Calls of the standard library are not listed. A function that it calls back is, below the function that called the library.
 - If the recorded program hung, press Ctrl-C during the replay. The trace then ends where it was.
 - The trace can show input, paths, variables of the environment and answers from the network. Look at it before you post it somewhere.
-- Programs with tasks are refused for now. `ichor replay` without `--trace` works for them.
+- If the program starts tasks, the calls are those of the task that ended it. Each of the others gets one line above ([an example](#find-out-what-a-task-was-given)).
 - `--trace` compiles the program in its own way, so it does not go with `--release`. A stack overflow can come at another depth
   than in the recorded run.
 
@@ -196,6 +196,7 @@ A step shows the values from before its line ran. The numbers are those of `--tr
 | `show PLACE` | `s PLACE` | print a value in full: `x`, `p.name`, `xs[3]`, `m["key"]`, and `shape.0` for the first value in an enum's variant |
 | `where` | `w` | list the calls that led here |
 | `output` | `o` | print what the program had printed by now |
+| `task`, `task N` | `t`, `t N` | list the tasks of the program, or [go to one of them](#find-out-what-a-task-was-given) |
 | `quit` | `q` | end, with status 0 |
 
 An empty line repeats the last command, and `help` lists them all.
@@ -212,7 +213,7 @@ An empty line repeats the last command, and `help` lists them all.
 - Variables are cut after 60 characters. `show` prints up to 1 MB.
 - Ctrl-C stops a command that takes too long. If the recorded program hung, press it during the first run: the session starts where it was.
 - The session can show input, paths, variables of the environment and answers from the network. Look at it before you post it somewhere.
-- Programs with tasks are refused for now, and `--step` does not go with `--trace` or `--release`.
+- `--step` does not go with `--trace` or `--release`.
 
 ### Programs with tasks
 
@@ -258,6 +259,101 @@ ichor replay bank.ic bad.rec
   loop writes about 14 MB per second. A replay takes longer than the run, 6 to 12 times in those programs, because tasks wait for each other.
 - Recording changes the timing, so a failure can become rarer or more frequent. The program above failed in 759 of 1000 runs, and in 115 of 1000
   while it was recorded. Every replay of a failed run fails.
+
+### Find out what a task was given
+
+In this program one task divides what another one read:
+
+```ichor
+struct Order { item: str, boxes: i64, people: i64 } deriving Show
+
+fn share(orders: Channel<Order>, shares: Channel<i64>) {
+    for order in orders {
+        let each = order.boxes / order.people
+        shares.send(each) else {}
+    }
+}
+
+fn read(line: str) -> Order {
+    let parts = line.split(" ")
+    let boxes = i64.parse(parts[1]) catch { _ => 0 }
+    let people = i64.parse(parts[2]) catch { _ => 0 }
+    Order { item: parts[0].clone(), boxes: boxes, people: people }
+}
+
+fn main() {
+    let orders: Channel<Order> = Channel.new(1)
+    let shares: Channel<i64> = Channel.new(1)
+    group {
+        spawn share(orders, shares)
+        for line in ["tea 12 4", "rice 9 3", "salt 5 O"] {
+            orders.send(read(line)) else {}
+            println("{line}: {shares.recv() else 0} each")
+        }
+        orders.close()
+    }
+}
+```
+
+```
+$ ichor run share.ic --record share.rec
+tea 12 4: 3 each
+rice 9 3: 3 each
+panic: division by zero
+  at share.ic:5
+```
+
+`--trace` lists the calls of the task that ended the program, and where the others were:
+
+```
+$ ichor replay share.ic share.rec --trace
+tea 12 4: 3 each
+rice 9 3: 3 each
+panic: division by zero
+  at share.ic:5
+other tasks, at their last recorded event:
+  main: step 24, main (share.ic:23)
+trace of task 1, started in main (share.ic:21):
+     1  task in main
+     2    share (share.ic:21)
+    10  panic: division by zero, at share.ic:5
+```
+
+`--step` starts in that task. The order came through a channel, so `task main` goes to the task that sent it:
+
+```
+$ ichor replay share.ic share.rec --step
+tea 12 4: 3 each
+rice 9 3: 3 each
+panic: division by zero
+  at share.ic:5
+task 1, step 10, share, called from task in main at share.ic:21
+   5 |         let each = order.boxes / order.people
+  order = Order { item: "salt", boxes: 5, people: 0 }
+  shares = <channel>
+  orders = <channel>
+> task
+  main: 24 steps, in main at share.ic:23
+* task 1: 10 steps, in share at share.ic:5, where the run ends; started in main at share.ic:21
+> task main
+main, step 24, read, called from main at share.ic:23
+  14 |     Order { item: parts[0].clone(), boxes: boxes, people: people }
+  people = 0
+  boxes = 5
+  parts = ["salt", "5", "O"]
+  line = "salt 5 O"
+> quit
+```
+
+`people` is 0 because the line ends in the letter `O`.
+
+- Tasks are numbered in the order they were started, and `main` is task 0. The numbers are the same in every replay.
+- Each task counts its own steps. No order is known between a step of one task and a step of another, except through what they share.
+- `task N` goes to the step where you last were in that task. The first time, that is its last step that is certain.
+- The recording says nothing about what a task did after it last used something shared. So its later steps are not offered, unless it had ended or it ended the program.
+- The step at the closing `}` of a `group` waits for the tasks.
+- While tasks run, a handler that they can use shows `<in use>` in the function that installed it. What is in a channel, a `Mutex` or an `Atomic` is never shown.
+- `output` prints what is certain to come before the next thing that the task shares.
 
 ## The language server
 

@@ -136,6 +136,8 @@ there is no field \`x\`
 there is no command \`foo\`; \`help\` lists them
 > back out
 there is no command \`back out\`; \`help\` lists them
+> task
+the program has no tasks
 > help
   back, next          the step before or after in this function
   back in, next in    the step before or after in any function
@@ -145,8 +147,9 @@ there is no command \`back out\`; \`help\` lists them
   show PLACE          print a value in full: x, p.name, xs[3], m["key"]
   where               list the calls that led here
   output              print what the program had printed by now
+  task, task N        list the tasks, or go to one of them
   quit                end
-Short: b n bi ni u d g l s w o q. An empty line repeats the last command.
+Short: b n bi ni u d g l s w o t q. An empty line repeats the last command.
 > 
   back, next          the step before or after in this function
   back in, next in    the step before or after in any function
@@ -156,8 +159,9 @@ Short: b n bi ni u d g l s w o q. An empty line repeats the last command.
   show PLACE          print a value in full: x, p.name, xs[3], m["key"]
   where               list the calls that led here
   output              print what the program had printed by now
+  task, task N        list the tasks, or go to one of them
   quit                end
-Short: b n bi ni u d g l s w o q. An empty line repeats the last command.
+Short: b n bi ni u d g l s w o t q. An empty line repeats the last command.
 > quit
 `;
 
@@ -432,3 +436,99 @@ export const LAST_CASES = ["last", "bank", "grid", "game"].map((name) => {
     then: [{ args: ["replay", `${name}.ic`, "r.rec", "--step"], status: 0, ...session(read(`sessions/${name}.txt`)), stderr }],
   };
 });
+
+/** In docs/cli.md the program and the start of its session; here every command that has to do with tasks. */
+export const SHARE_COMMANDS = `task 1, step 10, share, called from task in main at share.ic:21
+   5 |         let each = order.boxes / order.people
+  order = Order { item: "salt", boxes: 5, people: 0 }
+  shares = <channel>
+  orders = <channel>
+> t
+  main: 24 steps, in main at share.ic:23
+* task 1: 10 steps, in share at share.ic:5, where the run ends; started in main at share.ic:21
+> n
+this is the last step
+> go 11
+\`go\` needs a step from 1 to 10 in task 1
+> t 2
+\`task\` needs a number from 0 to 1; \`task\` alone lists them
+> t x
+\`task\` needs a number from 0 to 1; \`task\` alone lists them
+> go 1
+task 1, step 1, task in main, started in main at share.ic:21
+  21 |         spawn share(orders, shares)
+  shares = <channel>
+  orders = <channel>
+> back
+this is the first step
+> last orders
+\`orders\` has not changed since the task was started in main at share.ic:21
+> task main
+main, step 24, read, called from main at share.ic:23
+  14 |     Order { item: parts[0].clone(), boxes: boxes, people: people }
+  people = 0
+  boxes = 5
+  parts = ["salt", "5", "O"]
+  line = "salt 5 O"
+> ni
+after step 24 the recording says nothing more of main
+> go 25
+\`go\` needs a step from 1 to 24 in main
+> up
+main, step 24, main
+  23 |             orders.send(read(line)) else {}
+  line = "salt 5 O"
+  shares = <channel>
+  orders = <channel>
+> n
+after step 24 the recording says nothing more of main
+> go 10
+main, step 10, main
+  24 |             println("{line}: {shares.recv() else 0} each")
+  line = "tea 12 4"
+  shares = <channel>
+  orders = <channel>
+> output
+> next
+main, step 11, main
+  22 |         for line in ["tea 12 4", "rice 9 3", "salt 5 O"] {
+  shares = <channel>
+  orders = <channel>
+> output
+tea 12 4: 3 each
+> task 1
+task 1, step 1, task in main, started in main at share.ic:21
+  21 |         spawn share(orders, shares)
+  shares = <channel>
+  orders = <channel>
+> task 0
+main, step 11, main
+  22 |         for line in ["tea 12 4", "rice 9 3", "salt 5 O"] {
+  shares = <channel>
+  orders = <channel>
+> t
+* main: 24 steps, in main at share.ic:23
+  task 1: 10 steps, in share at share.ic:5, where the run ends; started in main at share.ic:21
+> q
+`;
+
+/** Tasks in tasks, more of them than are listed, and one that failed. */
+export const HALVES = `struct Odd { n: i64 } deriving Show
+
+fn half(n: i64) -> i64 ! Odd {
+    if n % 2 == 1 { raise Odd { n: n } }
+    n / 2
+}
+
+fn both(n: i64) -> i64 ! Odd {
+    let (a, b) = gather { half(n), half(n * 2) }?
+    a + b
+}
+
+fn main() ! Odd {
+    var total = 0
+    for i in 0..9 { total += both(i * 2)? }
+    let (c, d) = gather { both(4), both(7) }?
+    println(total + c + d)
+}
+`;

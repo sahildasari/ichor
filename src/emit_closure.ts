@@ -22,7 +22,7 @@ import { prune, makeSubst, substType } from "./types.ts";
 import type { CGen } from "./emit.ts";
 import { FnGen, localCName, passedByValue } from "./emit.ts";
 import { emitExpr, emitArgs, isUnitLike } from "./emit_expr.ts";
-import { enterFrame, finishFrame, seeLocal, stepOf } from "./emit_step.ts";
+import { enterInner, finishFrame, seeLocal, stepOf } from "./emit_step.ts";
 import { ownLocal } from "./emit_own.ts";
 import { errsOfFn, resultCType, widen } from "./emit_errors.ts";
 import { typeKey } from "./emit_types.ts";
@@ -184,7 +184,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   cf.line(`${env} *ic_e = (${env} *)ic_env;`);
   cf.line("(void)ic_e;");
   for (const c of caps) cf.captured.set(c.local, byPtr(c) ? `(*ic_e->${slot(c.local)})` : `ic_e->${slot(c.local)}`);
-  if (f.stepName !== null) enterFrame(cf, f.stepName.startsWith("closure in ") ? f.stepName : `closure in ${f.stepName}`);
+  enterInner(f, "closure", cf);
   for (const c of caps) seeLocal(cf, c.local);
   for (const p of e.params) {
     cf.scope.locals.push(p);

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fix } from "./fix.mjs";
 import { packages } from "./packages.mjs";
-import { LAST_CASES, PLACES, PLACES_SESSION, RULES, RULES_OUT, RULES_SESSION, session, SHOP_COMMANDS } from "./step.mjs";
+import { HALVES, LAST_CASES, PLACES, PLACES_SESSION, RULES, RULES_OUT, RULES_SESSION, session, SHARE_COMMANDS, SHOP_COMMANDS } from "./step.mjs";
 
 const HELLO = 'fn main() { println("hi") }\n';
 const USAGE = /\nusage:\n {2}ichor run FILE/;
@@ -115,12 +115,22 @@ if (!PERMISSIONS.includes("Net.send") || !PERMISSIONS.includes("Fs.is_dir")) thr
 const LINKS = "d: true false\nd/: true false\nd/f.txt: false false\nto_dir: true true\nto_file: false true\nnowhere: false true\nitself: false true\nnone: false false\n: false false\ntrue\n";
 
 /** From a section of docs/recipes.md: its program, or what the command starting with `command` prints. */
-const recipe = (heading, command = null) => {
-  const section = readFileSync(fileURLToPath(new URL("../../docs/recipes.md", import.meta.url)), "utf8").split(`\n## ${heading}\n`)[1].split("\n## ")[0];
+const recipe = (heading, command = null, file = "recipes.md") => {
+  const section = readFileSync(fileURLToPath(new URL(`../../docs/${file}`, import.meta.url)), "utf8").split(`# ${heading}\n`)[1].split("\n## ")[0];
   const blocks = [...section.matchAll(/^```\w*\n([^]*?)^```$/gm)].map((m) => m[1]);
   return command === null ? blocks[0] : blocks.find((b) => b.startsWith(command)).replace(/^.*\n/, "");
 };
 
+/** The program in docs/cli.md whose tasks take turns, so that every run is the same. */
+const SHARE_CRASH = "panic: division by zero\n  at share.ic:5\n";
+const SHARE_OUT = "tea 12 4: 3 each\nrice 9 3: 3 each\n";
+const parts = (text) => ({ stdout: SHARE_OUT, stderr: text.replace(SHARE_OUT, "") });
+const sharing = (text) => {
+  const s = session(text);
+  return { stdin: s.stdin, stdout: SHARE_OUT + s.stdout };
+};
+const LINES_200 = Array.from({ length: 200 }, (_, i) => `line ${i}\n`).join("");
+const tasksDoc = (command = null) => recipe("Find out what a task was given", command, "cli.md");
 const CRASH = "panic: division by zero\n  at shop.ic:13\n";
 
 /** Prints what `Net` gives for the paths named as arguments, at the server in the variable AT. */
@@ -451,7 +461,6 @@ fn main() {
       "other.ic": 'fn main() { println(Env.get("A") else "-"); println(Env.get("C") else "-") }\n',
       "deep.ic": 'fn down(n: u64) -> u64 { if n == 0 { 0 } else { down(n + 1) + 1 } }\nfn main() { println("{down(1)}") }\n',
       "error.ic": 'struct Bad { why: str } deriving Show\nfn main() ! Bad { raise Bad { why: "so" } }\n',
-      "tasks.ic": "fn main() { group { spawn println(1) } }\n",
       "exit.ic": "fn main() {\n    stop()\n}\nfn stop() uses Env { exit(3) }\n",
     },
     then: [
@@ -459,7 +468,6 @@ fn main() {
       { args: ["replay", "deep.ic", "r.rec", "--trace=2"], status: 70, stdout: "", stderr: /\npanic: stack overflow\n {2}at runtime\ntrace:\n {4}\.\. \d{5,} earlier lines\n *\d+ {2}down \(deep\.ic:1\)\n *\d+ {4}down \(deep\.ic:1\)\n *\d+ {2}panic: stack overflow\n$/ },
       { args: ["replay", "error.ic", "r.rec", "--trace"], status: 1, stdout: "", stderr: /\nerror: Bad \{ why: so \}\n[^]*\ntrace:\n {5}1 {2}main\n {5}1 {2}error: Bad \{ why: so \}\n$/ },
       { args: ["replay", "exit.ic", "r.rec", "--trace"], status: 3, stdout: "", stderr: /\ntrace:\n {5}1 {2}main\n {5}2 {4}stop \(exit\.ic:2\)\n {5}2 {2}exit\(3\)\n$/ },
-      { args: ["replay", "tasks.ic", "r.rec", "--trace"], status: 1, stdout: "", stderr: "error: `--trace` does not work yet for a program that starts tasks; `ichor replay` without it does\n" },
       { args: ["replay", "a.ic", "r.rec", "--trace=0"], status: 2, stdout: "", stderr: /`--trace` needs an integer from 1/ },
       { args: ["replay", "a.ic", "r.rec", "--trace", "--release"], status: 2, stdout: "", stderr: /leave out `--release`/ },
     ],
@@ -472,6 +480,38 @@ fn main() {
       { args: ["replay", "shop.ic", "r.rec", "--step"], status: 0, ...session(recipe("See what led to a crash", "$ ichor replay shop.ic shop.rec --step").replace(CRASH, "")), stderr: CRASH },
       { args: ["replay", "shop.ic", "r.rec", "--step"], status: 0, ...session(SHOP_COMMANDS), stderr: CRASH },
     ],
+  },
+  {
+    name: "step_tasks", args: ["run", "share.ic", "--record", "r.rec"], status: 70, stdout: SHARE_OUT, stderr: SHARE_CRASH,
+    files: { "share.ic": tasksDoc() },
+    then: [
+      { args: ["replay", "share.ic", "r.rec", "--trace"], status: 70, ...parts(tasksDoc("$ ichor replay share.ic share.rec --trace")) },
+      { args: ["replay", "share.ic", "r.rec", "--step"], status: 0, ...sharing(tasksDoc("$ ichor replay share.ic share.rec --step").replace(SHARE_CRASH, "").replace(SHARE_OUT, "")), stderr: SHARE_CRASH },
+      { args: ["replay", "share.ic", "r.rec", "--step"], status: 0, ...sharing(SHARE_COMMANDS), stderr: SHARE_CRASH },
+    ],
+  },
+  {
+    // more tasks than `task` lists, tasks of tasks, a task that failed, and one stack for each that is large enough for this build
+    name: "step_many_tasks", args: ["run", "halves.ic", "--record", "r.rec"], status: 1, stderr: /^error: Odd \{ n: 7 \}/,
+    files: {
+      "halves.ic": HALVES,
+      "deep.ic": "fn down(n: u64) -> u64 { if n == 0 { 0 } else { down(n + 1) + 1 } }\nfn main() {\n    group { spawn println(down(1)) }\n}\n",
+    },
+    then: [
+      { args: ["replay", "halves.ic", "r.rec", "--trace"], status: 1, stdout: "", stderr: /\ntrace:\n {5}1 {2}main\n(.*both \(halves\.ic:15\)\n){9} *\d+ {2}error: Odd \{ n: 7 \}\n$/ },
+      { args: ["replay", "halves.ic", "r.rec", "--step"], stdin: "task\nt 1\nb\n", status: 0,
+        stdout: /\n> \* main: 39 steps, at its end, where the run ends\n {2}and \d\d that had ended\n> task 1, step 3, half, called from task in both at halves\.ic:9\n {3}5 \| {5}n \/ 2\n {2}n = 0\n> task 1, step 2, half, / },
+      { args: ["run", "deep.ic", "--record", "r.rec"], status: 70, stdout: "", stderr: /stack overflow/ },
+      { args: ["replay", "deep.ic", "r.rec", "--trace=1"], status: 70, stdout: "", stderr: /^panic: stack overflow\n {2}at runtime\nother tasks, at their last recorded event:\n {2}main: step 1, main \(deep\.ic:3\)\ntrace of task 1, started in main \(deep\.ic:3\):\n {4}\.\. \d{5,} earlier lines\n *\d+ {2}down \(deep\.ic:1\)\n *\d+ {2}panic: stack overflow\n$/ },
+      { args: ["replay", "deep.ic", "r.rec", "--step"], stdin: "b\ntask 0\n", status: 0, stdout: /^task 1, step \d{5,}, down, [^]*\n> task 1, step \d{5,}, down, [^]*\n> main, step 1, main\n/, stderr: /stack overflow/ },
+    ],
+  },
+  {
+    // `output` waits for what other tasks print before the next event of this one, and has nothing that comes after it
+    name: "step_output_of_tasks", args: ["run", "a.ic", "--record", "r.rec"], status: 0, stdout: `${LINES_200}got 7\n`,
+    files: { "a.ic": 'fn talk(done: Channel<i64>) uses Console {\n    for i in 0..200 { println("line {i}") }\n    done.send(7) else {}\n}\n\nfn main() {\n    let done: Channel<i64> = Channel.new(1)\n    group {\n        spawn talk(done)\n        println("got {done.recv() else 0}")\n    }\n}\n' },
+    then: [{ args: ["replay", "a.ic", "r.rec", "--step"], stdin: "b\no\n", status: 0, stderr: "",
+      stdout: `${LINES_200}got 7\nmain, step 4, main\n  11 |     }\n  done = <channel>\n> main, step 3, main\n  10 |         println("got {done.recv() else 0}")\n  done = <channel>\n> ${LINES_200}> \n` }],
   },
   // what must not be read wrongly (design/step-back.md, section 5); tests/step.mjs reads all of it, with AddressSanitizer
   {
@@ -496,7 +536,6 @@ fn main() {
       "other.ic": 'fn main() { println(Env.get("A") else "-"); println(Env.get("C") else "-") }\n',
       "deep.ic": 'fn down(n: u64) -> u64 { if n == 0 { 0 } else { down(n + 1) + 1 } }\nfn main() { println("{down(1)}") }\n',
       "error.ic": 'struct Bad { why: str } deriving Show\nfn main() ! Bad {\n    let x = 1\n    raise Bad { why: "so" }\n}\n',
-      "tasks.ic": "fn main() { group { spawn println(1) } }\n",
       "none.ic": "fn main() {}\n",
       "chain.ic": "enum Chain { End, Link(i64, Box<Chain>) }\nfn main() {\n    var c = End\n    var n = 0\n    while n < 20000 {\n        c = Link(n, Box.new(c))\n        n += 1\n    }\n    println(n)\n}\n",
     },
@@ -506,7 +545,6 @@ fn main() {
       { args: ["replay", "error.ic", "r.rec", "--step"], stdin: "", status: 0, stdout: 'step 2, main\n   4 |     raise Bad { why: "so" }\n  x = 1\n> \n', stderr: /error: Bad \{ why: so \}\n/ },
       { args: ["replay", "chain.ic", "r.rec", "--step"], stdin: "last c\nlast n\n", status: 0, stdout: /> `c` is nested too deeply to compare\n> `n` changed in this step:\nstep 60002, / },
       { args: ["replay", "none.ic", "r.rec", "--step"], stdin: "q\n", status: 0, stdout: "the program ended without a step\n" },
-      { args: ["replay", "tasks.ic", "r.rec", "--step"], status: 1, stdout: "", stderr: "error: `--step` does not work yet for a program that starts tasks; `ichor replay` without it does\n" },
       { args: ["replay", "a.ic", "r.rec", "--step", "--trace"], status: 2, stdout: "", stderr: /either `--trace` or `--step`/ },
       { args: ["replay", "a.ic", "r.rec", "--step", "--release"], status: 2, stdout: "", stderr: /leave out `--release`/ },
       { args: ["replay", "a.ic", "r.rec", "--step"], stdin: "output\n", status: 0, stdout: /^1\n2\nstep \d+, main\n[^]*\n> 1\n> \n$/, stderr: "" },

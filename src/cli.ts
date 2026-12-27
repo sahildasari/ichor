@@ -29,7 +29,6 @@ import { astToJson } from "./ast.ts";
 import { AddError, add } from "./add.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, hostMethods, parseFile, version } from "./driver.ts";
-import { usesTasks } from "./emit_task.ts";
 import { codeOf, explain } from "./explain.ts";
 import { fixAll, renderChanges } from "./fix.ts";
 import { runLsp } from "./lsp.ts";
@@ -243,17 +242,13 @@ function execute(exe: string, args: string[], env: Record<string, string> = {}):
   return r.status ?? 1;
 }
 
-function compile(path: string, mode: "run" | "test", release: boolean, recordable = false, trace: "--trace" | "--step" | null = null, sources?: Map<string, string>): string | null {
+function compile(path: string, mode: "run" | "test", release: boolean, recordable = false, trace = false, sources?: Map<string, string>): string | null {
   const fe = checkFile(path, mode);
   report(fe.diags);
   if (fe.diags.hasErrors() || fe.program === null) return null;
-  if (trace !== null && usesTasks(fe.program)) {
-    err(`error: \`${trace}\` does not work yet for a program that starts tasks; \`ichor replay\` without it does\n`);
-    return null;
-  }
   for (const m of fe.program.modules) sources?.set(m.file.path, m.file.text);
-  const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable, trace !== null);
-  return buildExecutable(c, { release, recordable, trace: trace !== null });
+  const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable, trace);
+  return buildExecutable(c, { release, recordable, trace });
 }
 
 function collectTestFiles(path: string, out: string[]): void {
@@ -388,7 +383,7 @@ function main(argv: string[]): number {
       }
       if (a.rest.length > 0) throw new UsageError("`ichor replay` takes no arguments for the program: they are in the recording");
       if (a.trace !== null && a.step) throw new UsageError("use either `--trace` or `--step`");
-      const special = a.trace !== null ? "--trace" : a.step ? "--step" : null;
+      const special = a.trace !== null || a.step;
       if (special !== null && a.release) throw new UsageError(`\`${special}\` has a build of its own; leave out \`--release\``);
       const sources = new Map<string, string>();
       const exe = compile(file, "run", a.release, true, special, sources);
