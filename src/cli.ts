@@ -26,7 +26,7 @@ import type { Diagnostics } from "./diag.ts";
 import { astToJson } from "./ast.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { usesTasks } from "./emit_task.ts";
-import { BuildError, SetupError, buildExecutable, checkFile, generateC, parseFile, version } from "./driver.ts";
+import { BuildError, SetupError, buildExecutable, checkFile, generateC, hostMethods, parseFile, version } from "./driver.ts";
 import { codeOf, explain } from "./explain.ts";
 import { runLsp } from "./lsp.ts";
 
@@ -131,22 +131,16 @@ function parseArgs(argv: string[]): Args {
 /** The value of `--allow`: `Console,Fs.read`; an empty list allows nothing. */
 function allowList(text: string): string[] {
   const names = text.split(",").map((n) => n.trim()).filter((n) => n !== "");
+  const known = hostMethods();
   for (const n of names) {
     const [iface, method, more] = n.split(".");
-    const methods = HOST_METHODS[iface!];
+    const methods = known.get(iface!);
     if (!methods || more !== undefined || (method !== undefined && !methods.includes(method))) {
-      throw new UsageError(`\`--allow\` does not know \`${n}\`; use ${Object.keys(HOST_METHODS).join(", ")} or a method such as \`Fs.read\``);
+      throw new UsageError(`\`--allow\` does not know \`${n}\`; use ${[...known.keys()].join(", ")} or a method such as \`Fs.read\``);
     }
   }
   return names;
 }
-const HOST_METHODS: Record<string, string[]> = {
-  Clock: ["now_ms", "sleep"],
-  Console: ["print", "println", "eprintln", "read_line"],
-  Env: ["args", "get", "exit"],
-  Fs: ["read", "write", "append", "exists", "remove", "list"],
-  Random: ["next_u64"],
-};
 
 function cmdAudit(a: Args): number {
   const fe = checkFile(oneFile(a, "audit"), "run");

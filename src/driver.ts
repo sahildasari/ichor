@@ -13,6 +13,7 @@ import { checkFile as check } from "./frontend.ts";
 import type { Frontend, Mode } from "./frontend.ts";
 import { parseSource } from "./parser.ts";
 import { emitProgram } from "./emit.ts";
+import { HOST_INTERFACES } from "./check_caps.ts";
 import type { Program } from "./types.ts";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -65,6 +66,17 @@ export function parseFile(path: string): Frontend {
 /** `checkFile` of frontend.ts with the standard library of this installation. */
 export function checkFile(path: string, mode: Mode, sources?: ReadonlyMap<string, string>): Frontend {
   return check(path, mode, STD_DIR, sources);
+}
+
+/** Every permission there is: the host interfaces and their methods, as std/prelude.ic declares them. */
+export function hostMethods(): Map<string, string[]> {
+  const found = new Map<string, string[]>();
+  for (const item of parseFile(join(STD_DIR, "prelude.ic")).ast?.items ?? []) {
+    if (item.kind !== "Interface" || !(HOST_INTERFACES as readonly string[]).includes(item.name.name)) continue;
+    found.set(item.name.name, item.methods.map((m) => m.name.name));
+  }
+  found.get("Env")?.push("exit"); // a function, not a method, but reached and reported like one
+  return new Map([...found].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 export function generateC(program: Program, mode: "program" | "test", recordable = false): string {

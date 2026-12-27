@@ -103,6 +103,12 @@ const exercises = readdirSync(EXERCISES).filter((f) => f.endsWith(".ic")).flatMa
   ];
 });
 
+/** `Fs.read` and so on, read from the declarations in std/prelude.ic. */
+const PRELUDE = readFileSync(fileURLToPath(new URL("../../std/prelude.ic", import.meta.url)), "utf8");
+const PERMISSIONS = [...PRELUDE.matchAll(/^pub interface (\w+) \{\n([\s\S]*?)^\}/gm)]
+  .flatMap(([, name, body]) => [...body.matchAll(/^    fn (\w+)/gm)].map((m) => `${name}.${m[1]}`));
+if (!PERMISSIONS.includes("Net.send") || !PERMISSIONS.includes("Fs.is_dir")) throw new Error("std/prelude.ic is not read as it should be");
+
 const LINKS = "d: true false\nd/: true false\nd/f.txt: false false\nto_dir: true true\nto_file: false true\nnowhere: false true\nitself: false true\nnone: false false\n: false false\ntrue\n";
 
 /** Prints what `Net` gives for the paths named as arguments, at the server in the variable AT. */
@@ -352,6 +358,12 @@ Not used: Console, Net
     files: { "a.ic": 'fn main() ! IoError {\n    Fs.write("x", "y")?\n    println(Fs.read("x")?)\n}\n' },
     stderr: 'Fs\n  write "x"  a.ic:2  main\nerror: the program can reach 1 thing that `--allow` does not cover\n',
   },
+  {
+    // every interface and method there is can be named
+    name: "audit_allow_names", files: { "a.ic": HELLO }, status: 0, stdout: "", stderr: "",
+    args: ["audit", "a.ic", "--allow", ["Net,Clock,Console,Env,Fs,Random", ...PERMISSIONS].join(",")],
+  },
+  { name: "audit_allow_net", args: ["audit", join(EXAMPLES, "newest.ic"), "--allow", "Console,Env.args,Clock,Net.send"], status: 0, stdout: "", stderr: "" },
   { name: "audit_unknown_name", args: ["audit", "a.ic", "--allow", "Fs.open"], files: { "a.ic": HELLO }, status: 2, stderr: /does not know `Fs\.open`/ },
   { name: "check_ok", files: { "a.ic": HELLO }, args: ["check", "a.ic"], status: 0, stdout: "", stderr: "" },
   { name: "check_error", files: { "a.ic": "fn main() { x }\n" }, args: ["check", "a.ic"], status: 1, stderr: /^error\[E0201\].*\n {1,}--> a\.ic:1:13\n/ },
