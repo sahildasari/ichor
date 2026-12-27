@@ -1,7 +1,7 @@
 # Design: recording and replaying programs with tasks
 
-Written 2026-12-27 for item 7 of [`PLAN.md`](../PLAN.md). **`ichor` does not do this yet.** A prototype for
-everything that tasks can share passed its tests ([sections 9 to 12](#9-the-prototype-result)). Today `--record`, `--recordable` and `replay` refuse a program that starts tasks (`SPEC.md` §13).
+Written 2026-12-27 for item 7 of [`PLAN.md`](../PLAN.md), and built the same day: `ichor` records and replays programs with
+tasks (`SPEC.md` §13). Sections 1 to 8 are the design as it was written, sections 9 to 13 say what came out and what differed.
 
 **Goal:** a program that fails now and then because of timing fails identically on every replay of one
 recording: same standard output, same standard error, same exit status.
@@ -383,3 +383,52 @@ A task that spins on `Atomic.load` writes an event each time, as section 7 says:
 
 **Next, before `ichor` can stop refusing such programs:** a new magic number, output that may change when the source did, and a
 replay that stops instead of waiting forever when no task can go on (all in sections 2 and 5). Then `SPEC.md` §13 and the docs.
+
+## 13. In `ichor`: result
+
+Added 2026-12-27: `ichor run --record`, `build --recordable` and `replay` take programs with tasks. The file starts with `ICHREC2`;
+an `ICHREC1` file can still be replayed.
+
+**Changed source.** An output event now has a hash of its text (`dbg`: without the place, which moves when a line is added). Before
+the replay starts, it reads what each task will do. An output call looks for its text among the outputs that the recording has before the
+task's next other event. If it is there, it waits for its turn, and what lies before it is skipped. If not, it is printed at once.
+
+**Nobody can move.** The task that has the turn and cannot use it (it waits for a lock or for a task to end) checks from time to
+time whether every other task is blocked. So does everybody once the recording has ended. If so, the replay stops with 71 and lists
+what each task waits for. In a changed program it first lets through an output that is in the way, or a panic or `exit` that the
+recording does not have.
+
+**Correct in everything tried, in all three builds**, after the mistake below was corrected:
+
+| test | normal build | `--asan` | `--tsan` |
+|---|---|---|---|
+| messages, races of `first`, host calls | 20000 replays each, all the same | 1000 each | 400 each |
+| random programs, 3 replays each, without and with pauses | 200 and 200, all the same | 40 and 40 | 20 and 20 |
+| random programs that print more, or less, than the recorded ones, 6 replays each | 100, all as expected | 20 | 10 |
+| 11 kinds of change to a source, 12 replays each | all as expected | the same | the same |
+| 3 programs that hung and were killed, 12 replays each | each stops with 71 | the same | the same |
+| recordings cut at every byte | 1044 cuts, each stops with 71 | 932 | |
+
+**One mistake was found only by the long run.** 1 of 1000 replays of the races of `first` stopped with 71 and claimed that the next
+event belonged to a task that had ended. The task that passes the turn on checks for that after passing it. By then the other one
+can have used its turn and ended. Now the check also asks whether the turn is still with that task. The tests with pauses now pause at
+that place too: without the correction they fail there within seconds.
+
+**What differed from the design**
+
+- If one task ended the recorded program, a changed one may also print what other tasks were about to print at that moment. The replay
+  cannot tell that from new output. The design did not see this; the random programs showed it.
+- The recording does not store whether it was a `--release` build. The header has no room for it, and it matters only for a stack
+  overflow. `docs/cli.md` says to replay with the same build.
+- A fix for a timing bug usually adds or removes an operation, and then the replay stops there. A recording shows such a bug; it
+  rarely shows that the bug is gone.
+- The first check for "nobody can move" could look at a lock just before it was given back, and then let an output through too early. One of 7 random
+  programs under `--tsan` showed it. Now the check also asks whether the caller itself can go on.
+
+**Cost.** Same programs and machine as before. `parallel_wc` is at the limit of section 8, the rest is under it:
+
+| | recorded | replayed |
+|---|---|---|
+| `parallel_wc` | 1.4 to 1.5 times | 12 times |
+| pipeline, 3 million messages | 2.6 times | 9 times |
+| `Mutex.lock`, handler calls, `Atomic.add` | 1.4, 1.4 and 1.8 times | 7, 6 and 9 times |

@@ -129,10 +129,53 @@ shows both calls. [Recipes](recipes.md#reproduce-a-crash) has the whole example.
   executable at all.
 - A recording contains the text of every file and variable the program read, the address of every
   request and the whole response. That can include passwords and tokens. Look at what it is before you give it to someone. It is created readable by its owner only.
-- Programs that start tasks cannot be recorded yet, because their result can also depend on how
-  the threads interleave. `--record` refuses them.
 - Recording a program that does little but read costs time: 5 million lines of input took 0.31 s
   instead of 0.17 s on the machine described in [performance](performance.md).
+
+### Programs with tasks
+
+The result of a program with tasks can also depend on which task is faster. The recording keeps the
+order in which they used what they share: channels, `Mutex`, `Atomic`, handlers, output and so on. On replay each task waits for
+its turn in that order. So a failure that needs an unlucky moment fails the same way in every replay.
+
+This program is wrong. Both tasks may read the balance before either of them writes it:
+
+```ichor
+fn withdraw(balance: Atomic, amount: i64) uses Console {
+    let before = balance.load()
+    println("found {before}")
+    balance.store(before - amount)
+}
+
+fn main() {
+    let balance = Atomic.new(100)
+    group {
+        spawn withdraw(balance, 30)
+        spawn withdraw(balance, 50)
+    }
+    assert(balance.load() == 20)
+}
+```
+
+Record until a run fails, then replay that one as often as you like:
+
+```sh
+while ichor run bank.ic --record bad.rec; do :; done
+ichor replay bank.ic bad.rec
+```
+
+- After a change to the source, only output may differ. A line you added is printed as soon as its task gets there, so between lines of other
+  tasks it can appear in a different place each time. If one task ended the recorded run, you may also see lines that other tasks were
+  about to print.
+- Any other difference stops the replay with status 71. That includes one operation on a channel, a mutex or an atomic more or less, so a fix
+  for a timing bug usually cannot be checked against the recording.
+- If the recorded program hung and you stopped it, the replay stops at the same point and lists what each task was waiting for.
+- If the failure is a stack overflow, replay with `--release` exactly if you recorded with it. The two builds use different amounts of stack.
+- Recording takes time for each operation on something shared. Programs that do real work in between hardly notice. In one that does
+  little else, such an operation took up to 2.6 times as long, and about 30 times if the tasks share nothing with each other. A task that asks an `Atomic` in a
+  loop writes about 14 MB per second. A replay takes longer than the run, 6 to 12 times in those programs, because tasks wait for each other.
+- Recording changes the timing, so a failure can become rarer or more frequent. The program above failed in 759 of 1000 runs, and in 115 of 1000
+  while it was recorded. Every replay of a failed run fails.
 
 ## The language server
 

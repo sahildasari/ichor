@@ -12,7 +12,7 @@ the test that proves it is finished.
 | 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
-| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | prototype works for everything tasks share; not in `ichor` yet | |
+| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | **done 2026-12-27** | |
 | 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | large | written design |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
@@ -120,7 +120,7 @@ fixes in the editor. `tests/cli/fix.mjs` has each kind before and after, with a 
 
 **Goal:** a bug that depends on timing happens again every time you replay it.
 
-**Today:** `--record`, `replay` and `--recordable` reject programs that start tasks.
+**Before:** `--record`, `replay` and `--recordable` rejected programs that start tasks.
 
 **Idea to test:** tasks share data only through channels, `Mutex`, `Atomic` and handlers. Recording the
 order of those operations, and enforcing it on replay, should be enough. This is not proven.
@@ -129,14 +129,14 @@ order of those operations, and enforcing it on replay, should be enough. This is
    for exactness, the tests and when to stop.
 2. Done 2026-12-27: a prototype for channels, `node tests/replay.mjs`. Every replay was exact; `parallel_wc` takes
    1.3 to 1.4 times as long while recorded, tasks that share nothing about 30 times
-   ([result](design/replay-tasks.md#9-the-prototype-result)). `ichor` still refuses such programs.
+   ([result](design/replay-tasks.md#9-the-prototype-result)).
 3. Continue only if the result is exact. A replay that is usually right is worse than none.
 4. One kind at a time. Done 2026-12-27: `first`, `gather` and `cancelled()`, also exact
    ([result](design/replay-tasks.md#10-first-gather-and-cancelled-result)); then host calls and `Random`, also exact
    ([result](design/replay-tasks.md#11-host-calls-and-random-result)); then `Mutex`,
    handlers and `Atomic`, also exact ([result](design/replay-tasks.md#12-mutex-handlers-and-atomic-result)).
-5. Next, so that `ichor` can record such programs: a new magic number for the file, output that may change when the source
-   did, a replay that stops instead of waiting forever; then `SPEC.md` §13 and the docs.
+5. Done 2026-12-27: `ichor` records and replays such programs. The file has a new magic number, output may change when the source
+   did, and a replay stops instead of waiting forever ([result](design/replay-tasks.md#13-in-ichor-result)).
 
 **Done when:** a program that fails now and then fails identically on 1000 replays of one recording.
 

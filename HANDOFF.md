@@ -34,9 +34,9 @@ lists it. The rest of the table was merged into `main` on 2026-12-27. A further 
 | `feature/json` | `std/json.ic`: parse, encode, errors with line and column | merged |
 | `feature/lsp` | `ichor lsp` and a VS Code extension | merged, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | merged, needs a timing run |
-| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`: merged. Not merged: `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, the replay prototype | in progress |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`: merged. Not merged: `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks | in progress |
 
-Checked on 2026-12-27 on `lsp-1clsbo`, with the prototype complete: `tsc` clean, 1838 tests passed and 0 failed, 155 documentation
+Checked on 2026-12-27 on `lsp-1clsbo`, with replay for tasks in `ichor`: `tsc` clean, 1840 tests passed and 0 failed, 156 documentation
 samples passed, the concurrency tests clean under AddressSanitizer, the concurrency tests clean under
 ThreadSanitizer, `node tests/replay.mjs` exact in all three builds.
 
@@ -75,9 +75,8 @@ that before adding language features.
    `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
-6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 6 are done;
-   item 7 has a design and a prototype that works for everything tasks share (`design/replay-tasks.md`, sections 9 to 12). `ichor`
-   still refuses such programs; the end of section 12 lists what is left.
+6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 7 are done, item 2 in
+   part (the page checks programs, it does not run them). Items 8 and 9 need a written design first.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed
@@ -115,8 +114,8 @@ work on programs where Ichor already wins.
 ## Known limits
 
 No generic traits, supertraits or generic type aliases. Interfaces cannot be implemented for generic
-or built-in types. No C library calls. Packages come from Git addresses only: no registry, version ranges or local paths. `Net` makes HTTP requests with text bodies only. Programs with tasks cannot be
-recorded. A channel that contains itself is never freed, and some task programs can deadlock.
+or built-in types. No C library calls. Packages come from Git addresses only: no registry, version ranges or local paths. `Net` makes HTTP requests with text bodies only. A replay after
+a change to the source accepts different output and nothing else. A channel that contains itself is never freed, and some task programs can deadlock.
 
 ## Before going public
 

@@ -1135,13 +1135,16 @@ too, so encode the parts, not the whole address.
   This is the only command of the compiler that goes online.
   `ichor run FILE --record REC` — run, and write every answer the host gives (`Console.read_line`,
   `Env`, `Fs`, `Net`, `Clock.now_ms`, the seed of `Random`, the key of `Hasher`) to `REC`. Of a request it keeps
-  the method and the address, of a response everything.
+  the method and the address, of a response everything. Once a task (§11) has started, it also keeps the order in which tasks
+  use what they share: `spawn`, channels, `Mutex`, `Atomic`, handlers, `Random`, output, cancellation, and how the program ended.
   `ichor replay FILE REC` — run with those answers instead of the host: nothing outside the program
   is read or changed except standard output and standard error, and `Clock.sleep` returns at once.
+  Tasks take turns in the recorded order, so standard output, standard error and exit status are those of the recorded run.
   The source may differ from the recorded one; if the program makes a different host call than the
-  recording has next, or one more than it has, the replay stops with exit status 71.
+  recording has next, or one more than it has, the replay stops with exit status 71. In a program with tasks the same holds
+  for each of the operations above except output. Output that the recording does not have is printed at once, and output that
+  the program no longer has is skipped. If no task can go on, the replay stops with exit status 71 as well.
   `ichor build FILE --recordable` — an executable that records to `$ICHOR_RECORD` if that is set.
-  Programs that start tasks (§11) are rejected by all three.
   `ichor explain CODE` — print what an error code means, with an example and the usual fix; exit
   status 1 if there is no such code.
   `ichor fix FILE [--write]`: show the changes to `FILE` that its errors suggest, and with `--write` make them:

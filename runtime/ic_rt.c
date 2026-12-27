@@ -1044,7 +1044,7 @@ void ic_print(ic_str s) {
     ic_capture(s, false);
     return;
   }
-  ic_order_begin('o');
+  ic_order_output(s.ptr, s.len, NULL, 0);
   ic_in_output++;
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
   ic_in_output--;
@@ -1056,7 +1056,7 @@ void ic_println(ic_str s) {
     ic_capture(s, true);
     return;
   }
-  ic_order_begin('o');
+  ic_order_output(s.ptr, s.len, NULL, 0);
   ic_in_output++;
   flockfile(stdout); /* the line and its end in one step: other tasks print too */
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
@@ -1071,7 +1071,7 @@ void ic_eprintln(ic_str s) {
     ic_capture(s, true);
     return;
   }
-  ic_order_begin('o');
+  ic_order_output(s.ptr, s.len, NULL, 0);
   fflush(stdout);
   flockfile(stderr);
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stderr);
@@ -1081,7 +1081,7 @@ void ic_eprintln(ic_str s) {
 }
 
 void ic_dbg(const char *loc, const char *text, ic_str shown) {
-  ic_order_begin('o');
+  ic_order_output(text, strlen(text), shown.ptr, shown.len);
   fflush(stdout);
   fprintf(stderr, "[%s] %s = %.*s\n", loc, text, (int)shown.len, (const char *)shown.ptr);
   ic_order_end();

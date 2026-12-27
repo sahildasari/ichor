@@ -278,9 +278,41 @@ fn main() { group { spawn say("aaaa"); spawn say("bbbb"); spawn say("cccc") } }
       { args: ["replay", "a.ic", "none"], status: 1, stderr: "error: cannot replay `none`: No such file or directory\n" },
     ],
   },
+  // tests/replay.mjs has the thorough ones for programs with tasks
+  (() => {
+    let recorded = "";
+    const keep = { test: (s) => ((recorded = s), s.split("\n").length === 401) }, same = { test: (s) => s === recorded };
+    for (const m of [keep, same]) Object.setPrototypeOf(m, RegExp.prototype);
+    const replay = { args: ["replay", "a.ic", "r.rec"], status: 70, stdout: same, stderr: "panic: enough\n  at a.ic:2\n" };
+    return {
+      name: "replay_tasks", args: ["run", "a.ic", "--record", "r.rec"], status: 70, stdout: keep, stderr: "panic: enough\n  at a.ic:2\n",
+      files: { "a.ic": `fn count(id: u64, a: Atomic) uses Console {
+    for i in 0..400 { if a.add(1) > 400 { panic("enough") } else { println("{id} {i}"); if a.load() < 0 { println("never") } } }
+}
+fn main() { let a = Atomic.new(0); group { spawn count(1, a); spawn count(2, a) } }
+` },
+      then: [replay, replay, replay],
+    };
+  })(),
   {
-    name: "record_refuses_tasks", args: ["run", "a.ic", "--record", "r.rec"], status: 1, stdout: "", absent: "r.rec",
-    files: { "a.ic": "fn main() { let (a, b) = gather { 1, 2 }; println(a + b) }\n" }, stderr: /starts tasks.*cannot be recorded/,
+    name: "replay_tasks_changed", args: ["run", "a.ic", "--record", "r.rec"], status: 0, stdout: "2\n",
+    files: {
+      "a.ic": 'fn main() {\n    let c: Channel<u64> = Channel.new(1)\n    group {\n        spawn send(c)\n        println(c.recv() else 0)\n    }\n}\nfn send(c: Channel<u64>) { c.send(2) else {} }\n',
+      "dbg.ic": 'fn main() {\n    let c: Channel<u64> = Channel.new(1)\n    group {\n        spawn send(c)\n        println(c.recv() else 0)\n    }\n}\nfn send(c: Channel<u64>) { dbg(1); c.send(2) else {} }\n',
+      "close.ic": 'fn main() {\n    let c: Channel<u64> = Channel.new(1)\n    group {\n        spawn send(c)\n        println(c.recv() else 0)\n    }\n}\nfn send(c: Channel<u64>) { c.close() }\n',
+    },
+    then: [
+      { args: ["replay", "dbg.ic", "r.rec"], status: 0, stdout: "2\n", stderr: "replay: the program has changed since this recording was made\n[dbg.ic:8] 1 = 1\n" },
+      { args: ["replay", "close.ic", "r.rec"], status: 71, stdout: "", stderr: /\n {2}event 2 now: +Channel\.close in task 1\n {2}in the recording: Channel\.send\n$/ },
+    ],
+  },
+  {
+    name: "replay_tasks_built", args: ["build", "a.ic", "-o", "a", "--recordable", "--release"], status: 0,
+    files: { "a.ic": 'fn main() { let (a, b) = gather { Env.get("A") else "-", Env.get("B") else "-" }; println("{a} {b}") }\n' },
+    then: [
+      { exec: "a", env: { A: "1", B: "2", ICHOR_RECORD: "r.rec" }, status: 0, stdout: "1 2\n" },
+      { args: ["replay", "a.ic", "r.rec"], status: 0, stdout: "1 2\n", stderr: "" },
+    ],
   },
   { name: "replay_needs_a_recording", args: ["replay", "a.ic"], files: { "a.ic": HELLO }, status: 2, stderr: /takes a program and a recording/ },
   { name: "run", files: { "a.ic": HELLO }, args: ["run", "a.ic"], status: 0, stdout: "hi\n", stderr: "" },

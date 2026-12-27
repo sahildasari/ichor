@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 // Records and replays programs with tasks:
-//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--only order|locks|net|programs|cuts|left-out]
+//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--only order|locks|net|programs|changed|cuts|left-out]
 //                         [--measure | --measure-replay [--which NAME,NAME]]
 //
-// PROTOTYPE (design/replay-tasks.md, section 8). `ichor` still refuses to record such programs; this
-// script builds them itself, with a recorder that can also pause at random around events and leave out
-// one kind of event on purpose. A replay is right when standard output, standard error and the exit status
-// are the same bytes as in the recorded run.
+// The tests that design/replay-tasks.md asks for. This script builds the programs itself, with a recorder that can
+// also pause at random around events and leave out one kind of event on purpose. A replay is right when standard
+// output, standard error and the exit status are the same bytes as in the recorded run.
 
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -328,6 +327,7 @@ function events(file) {
     seen[tag] = (seen[tag] ?? 0) + 1;
     if ("@qT".includes(c)) num();
     else if (c === "S") i += 32;
+    else if (c === "o") i += 4;
     else if (c === "A") strs();
     else if (c === "I") b[i++] && str();
     else if ("GEFKRWPDLN".includes(c)) {
@@ -663,6 +663,140 @@ async function rareFailure(replays) {
   console.log(`a failure in some orders: ${bad} of ${runs} runs; ${replays} replays, ${wrong[0]} different; ${replays} with pauses, ${wrong[1]} different`);
 }
 
+const CHANGED = "replay: the program has changed since this recording was made\n";
+
+/** Is each line of `some` in `all`, in this order? What `print` wrote ("4.") may stand before another line. */
+function within(some, all) {
+  const [a, b] = [some, all].map((text) => text.replace(/\d+\./g, "").split("\n"));
+  let at = 0;
+  return a.every((line) => {
+    while (at < b.length && b[at] !== line) at++;
+    return at++ < b.length;
+  });
+}
+
+/** Random programs, replayed after their output was changed: with more of it, and with less. Everything else stays.
+ *  If one task ended the recorded program, a replay may also print what others were about to print then: to the
+ *  replay that is no different from new output. */
+async function changedPrograms(count, firstSeed) {
+  let wrong = 0, added = 0, removed = 0;
+  await each(count, async (i) => {
+    const seed = firstSeed + i, name = `changed${seed}`;
+    const { exe: _, rec, first, dir } = await record(name, (d) => randomProgram(seed, d), pauses(i % 2 === 1, seed));
+    const source = randomProgram(seed, dir);
+    let n = 0;
+    // on the same line, so that a panic is still reported at the same place
+    const more = source.replace(/^( *)(?=println\()/gm, (space) => `${space}${n++ % 2 === 0 ? 'println("<+>")' : 'dbg("<+>")'}; `);
+    const less = source.replace(/^( *)println\(.*\)$/gm, (line, space) => (!/Random|Clock|Fs|try_recv|lock/.test(line) && n++ % 3 === 0 ? `${space}()` : line));
+    if (more === source || less === source) return fail(`${name}: nothing to change`);
+    const without = (text) => text.replace(/\[[^\]\n]*\] "<\+>" = [^\n]*<\+>[^\n]*\n/g, "").replaceAll("<+>\n", "").replace(CHANGED, "");
+    const exeMore = build(name, more);
+    const exeLess = build(name, less);
+    for (let r = 0; r < 3; r++) {
+      const env = { ...pauses(r === 2, seed + r), ICHOR_REPLAY: rec };
+      const a = await run(exeMore, env, 20_000);
+      added += a.out.split("<+>").length - 1;
+      const kept = { status: a.status, out: without(a.out), err: without(a.err) };
+      const whole = first.status === 0;
+      if (!a.err.startsWith(CHANGED) || !(whole ? same(first, kept) : first.status === kept.status && within(first.out, kept.out) && within(first.err, kept.err))) {
+        if (wrong++ < 3) fail(`${name} with more output:\n recorded ${brief(first)}\n replayed ${brief(a)}`);
+      }
+      const b = await run(exeLess, env, 20_000);
+      removed += first.out.split("\n").length - b.out.split("\n").length;
+      if (b.status !== first.status || (whole && !within(b.out, first.out))) {
+        if (wrong++ < 3) fail(`${name} with less output:\n recorded ${brief(first)}\n replayed ${brief(b)}`);
+      }
+    }
+    rmSync(rec, { force: true });
+  });
+  if (added === 0 || removed === 0) fail("changed programs: the output did not change");
+  console.log(`changed output: ${count} random programs, 6 replays each, ${wrong} wrong; ${added} lines more, ${removed} lines less`);
+}
+
+/** What a replay does with a program that differs in more than its output: [recorded, changed, status, output, message]. */
+const two = (a, b, rest = "") => `fn main() {
+    let c: Channel<u64> = Channel.new(4)
+    let m: Mutex<u64> = Mutex.new(1)
+    let n: Mutex<u64> = Mutex.new(1)
+    group {
+        spawn a(c, m, n)
+        spawn b(c, m, n)
+    }
+    println("end")
+}
+fn a(c: Channel<u64>, m: Mutex<u64>, n: Mutex<u64>) uses Clock, Console { ${a} }
+fn b(c: Channel<u64>, m: Mutex<u64>, n: Mutex<u64>) uses Clock, Console { ${b} }
+${rest}`;
+const SEND = "c.send(1) else {}", RECV = `println("{c.recv() else 0}")`;
+const DIFFERENT = {
+  "a different operation": [two(SEND, RECV), two("c.close()", RECV), 71, "", /no longer does what was recorded\n {2}event \d+ now: +Channel\.close in task 1\n {2}in the recording: Channel\.send\n$/],
+  "one operation less": [two(`${SEND}; ${SEND}`, RECV), two(SEND, RECV), 71, null, /now: +the end of the task in task 1\n {2}in the recording: Channel\.send\n$/],
+  "one operation more": [two(SEND, RECV), two(`${SEND}; ${SEND}`, RECV), 71, null, /no task can go on\n {2}in the recording: main goes on with .*\n {2}now:\n {2}main: waits for task 1 to end\n {2}task 1: Channel\.send\n$/],
+  "a task that is not started": [two(SEND, RECV), "fn main() { println(\"end\") }\n", 0, "end\n", /the program ended before the recording did/],
+  "one task more": [two(SEND, RECV), two(SEND, RECV).replace("spawn b", "spawn a(c, m, n)\n        spawn b"), 71, null, /no longer does what was recorded/],
+  "no tasks were recorded": [`fn main() { println("end") }\n`, two(SEND, RECV), 71, "", /the recording ends here/],
+  "a new panic": [two(SEND, RECV), two(`${SEND}; panic("new")`, RECV), 70, "1\n", /\npanic: new\n {2}at .*\nreplay: the program ended before the recording did/],
+  "no panic any more": [two(SEND, `${RECV}; panic("old")`), two(SEND, RECV), 0, "1\nend\n", /^replay: the program has changed[^\n]*\n$/],
+  "no panic any more, and more to do": [two(SEND, `${RECV}; panic("old")`), two(SEND, `${RECV}; c.close()`), 71, "1\n", /the recording ends here, after \d+ events; the program goes on with Channel\.close in task 2\n$/],
+  "another host call": [two("dbg(Clock.now_ms() > 0)", RECV.replace("recv", "try_recv")), two("dbg(Console.read_line().is_some())", RECV.replace("recv", "try_recv")), 71, null, /now: +Console\.read_line\(\) in task 1\n {2}in the recording: Clock\.now_ms\(\)/],
+  "output while others wait for the lock": [
+    two(`m.lock(v => { v += 1 }); ${SEND}; println("x")`, `${RECV}; m.lock(v => { v += 1 })`),
+    two(`m.lock(v => { v += 1; println("x"); println("new") }); ${SEND}`, `${RECV}; m.lock(v => { v += 1 })`), 0, null, /^replay: the program has changed[^\n]*\n$/],
+};
+
+async function different(replays) {
+  let runs = 0;
+  for (const [name, [before, after, status, out, message]] of Object.entries(DIFFERENT)) {
+    const id = `different${Object.keys(DIFFERENT).indexOf(name)}`, rec = join(tmp, `${id}.rec`);
+    const first = await run(build(id, before), { ICHOR_RECORD: rec });
+    if (![0, 70].includes(first.status)) fail(`${name}: ${brief(first)}`);
+    const exe = build(id, after);
+    await each(replays, async (i) => {
+      const r = await run(exe, { ...pauses(i % 2 === 1, i), ICHOR_REPLAY: rec }, 10_000);
+      runs++;
+      if (r.status !== status || (out !== null && r.out !== out) || !message.test(r.err)) fail(`${name}: ${brief(r)}`);
+    });
+  }
+  console.log(`changed programs: ${Object.keys(DIFFERENT).length} kinds of change, ${runs} replays`);
+}
+
+/** Recordings from before tasks could be recorded: they can be replayed, and overwritten. */
+async function oldRecordings() {
+  const exe = build("old", 'fn main() { println(Env.get("OLD") else "-") }\n');
+  const rec = join(tmp, "old.rec");
+  await run(exe, { OLD: "yes", ICHOR_RECORD: rec });
+  const b = readFileSync(rec);
+  if (b.toString("latin1", 0, 8) !== "ICHREC2\n") fail("the magic number is not ICHREC2");
+  b.write("ICHREC1\n", "latin1");
+  writeFileSync(rec, b);
+  const old = await run(exe, { ICHOR_REPLAY: rec });
+  if (old.status !== 0 || old.out !== "yes\n" || old.err !== "") fail(`an old recording: ${brief(old)}`);
+  const over = await run(exe, { OLD: "new", ICHOR_RECORD: rec });
+  const again = await run(exe, { ICHOR_REPLAY: rec });
+  if (over.status !== 0 || again.out !== "new\n") fail(`over an old recording: ${brief(over)} ${brief(again)}`);
+}
+
+/** Programs that hung until they were killed: a replay stops, and says what each task waits for. */
+const HANGS = {
+  "two locks in two orders": [two("m.lock(v => { c.send(1) else {}; Clock.sleep(200); n.lock(w => { w += 1 }) })", "n.lock(v => { c.send(1) else {}; Clock.sleep(200); m.lock(w => { w += 1 }) })"), /What each task does next:\n {2}main: waits for task 1 to end\n {2}task 1: Mutex\.lock\n {2}task 2: Mutex\.lock\n$/],
+  "nobody sends": [two(RECV, RECV), /\n {2}main: waits for task 1 to end\n {2}task 1: Channel\.recv\n {2}task 2: Channel\.recv\n$/],
+  "asks forever": [two("while !cancelled() { Clock.sleep(1) }", SEND), /\n {2}main: waits for task 1 to end\n {2}task 1: cancelled\(\)\n$/],
+};
+
+async function hangs(replays) {
+  for (const [name, [source, message]] of Object.entries(HANGS)) {
+    const id = `hang${Object.keys(HANGS).indexOf(name)}`, rec = join(tmp, `${id}.rec`);
+    const exe = build(id, source);
+    const first = await run(exe, { ICHOR_RECORD: rec }, tsan ? 3000 : 1000);
+    if (first.status !== "hung") fail(`${name}: ${brief(first)}`);
+    await each(replays, async (i) => {
+      const r = await run(exe, { ...pauses(i % 2 === 1, i), ICHOR_REPLAY: rec }, 10_000);
+      if (r.status !== 71 || r.out !== first.out || !message.test(r.err)) fail(`${name}: ${brief(r)}`);
+    });
+  }
+  console.log(`programs that hung: ${Object.keys(HANGS).length}, ${replays} replays of each`);
+}
+
 async function cutRecordings(programs, firstSeed) {
   let cuts = 0;
   for (let k = 0, seed = firstSeed; k < programs; seed++) {
@@ -889,6 +1023,12 @@ if (argv.some((a) => a.startsWith("--measure"))) {
   if (part("programs")) for (const paused of [false, true]) {
     const { total, endings, wrong } = await randomPrograms(programs, seed, { paused });
     console.log(`random programs${paused ? " with pauses" : ""}: ${programs}, not replayed exactly: ${wrong}; events ${JSON.stringify(total)}; exit statuses ${JSON.stringify(endings)}`);
+  }
+  if (part("changed")) {
+    await changedPrograms(Math.ceil(programs / 2), seed);
+    await different(12);
+    await hangs(12);
+    await oldRecordings();
   }
   if (part("cuts")) await cutRecordings(3, seed);
   // `t` is not left out, nor `z`, which stands in for `s` or `r`: without it a replay does not know its tasks

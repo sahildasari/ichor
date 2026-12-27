@@ -75,7 +75,7 @@ bin/ichor run examples/hello.ic
 | `ichor build FILE [-o OUT] [--release]` | build an executable |
 | `ichor check FILE` | type and ownership checks |
 | `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` blocks |
-| `ichor run FILE --record REC` | run and record everything the program is given: input, files, time, random seed |
+| `ichor run FILE --record REC` | run and record everything the program is given: input, files, time, random seed, and the order in which its tasks ran |
 | `ichor replay FILE REC` | repeat that run exactly, crash included, without touching any file |
 | `ichor audit FILE [--allow LIST]` | list the files, network addresses, clock, environment and randomness a program can reach |
 | `ichor add ADDRESS` | use a package from a Git repository, after showing what it can reach |

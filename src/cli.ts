@@ -28,7 +28,6 @@ import type { Diagnostics } from "./diag.ts";
 import { astToJson } from "./ast.ts";
 import { AddError, add } from "./add.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
-import { usesTasks } from "./emit_task.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, hostMethods, parseFile, version } from "./driver.ts";
 import { codeOf, explain } from "./explain.ts";
 import { fixAll, renderChanges } from "./fix.ts";
@@ -238,10 +237,6 @@ function compile(path: string, mode: "run" | "test", release: boolean, recordabl
   const fe = checkFile(path, mode);
   report(fe.diags);
   if (fe.diags.hasErrors() || fe.program === null) return null;
-  if (recordable && usesTasks(fe.program)) {
-    err(`error: \`${path}\` starts tasks; a run that depends on how threads interleave cannot be recorded yet\n`);
-    return null;
-  }
   const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable);
   return buildExecutable(c, { release, recordable });
 }

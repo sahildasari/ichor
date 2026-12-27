@@ -217,6 +217,7 @@ static void *ic__task_main(void *p) {
     ic_order_enter(t->order);
     IC_THREAD_ENTER();
     t->fn(t->arg);
+    ic_order_leave();
     IC_THREAD_LEAVE();
     return NULL;
 }
@@ -318,6 +319,7 @@ void ic_group_wait(ic_group *g) {
         if (!t) break;
         /* `t` stays in the list while we join it, so a cancel can still reach it, and any
          * task it spawns into this group is appended behind it. */
+        ic_order_join(t->order);
         pthread_join(t->thread, NULL);
         atomic_fetch_sub(&ic__live_count, 1);
         ic_order_joined(t->order);
@@ -753,8 +755,12 @@ void *ic_mutex_lock(ic_mutex *m) {
      * false positives whatever other threads are doing. */
     if (atomic_load(&m->owner) == self) ic__panic("Mutex is already locked by this task");
     /* Replay: whoever still holds it gives it back without another event, or that would come first. */
-    if (replay) ic_order_take("m");
-    pthread_mutex_lock(&m->mu);
+    if (replay) {
+        ic_order_take("m");
+        ic_order_lock(&m->mu, 'm');
+    } else {
+        pthread_mutex_lock(&m->mu);
+    }
     atomic_store(&m->owner, self);
     if (replay) ic_order_pass();
     else ic_order_note('m'); /* while it is held: the next owner's event comes later */

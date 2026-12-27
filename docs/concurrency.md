@@ -257,6 +257,12 @@ Task bodies may use capabilities, because `group`, `gather` and `first` are scop
 handler cannot escape through them. Calls into one handler from several tasks are serialised,
 so a handler does not need its own locking. See [capabilities.md](capabilities.md).
 
+## Bugs that depend on timing
+
+`ichor run FILE --record REC` keeps the order in which tasks used what they share, and `ichor replay FILE REC` repeats it. A
+failure that needs an unlucky moment then happens every time. See
+[programs with tasks](cli.md#programs-with-tasks).
+
 ## Errors you will meet
 
 | Code | Meaning |
