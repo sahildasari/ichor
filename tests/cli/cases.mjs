@@ -228,6 +228,15 @@ Not used: Console, Fs, Clock, Env, Random
     args: ["run", join(EXAMPLES, "hunt/main.ic"), "--", "fish", "d", "l"], status: 0, stderr: "",
     stdout: "d/a.txt:1:fish\nd/e/b.txt:1:fish\nl/a.txt:1:fish\nl/e/b.txt:1:fish\n",
   },
+{
+    name: "println_from_tasks_keeps_lines_whole", args: ["run", "a.ic"], status: 0,
+    files: {
+      "a.ic": `fn say(word: str) uses Console { for _ in 0..20000 { println(word); eprintln(word) } }
+fn main() { group { spawn say("aaaa"); spawn say("bbbb"); spawn say("cccc") } }
+`,
+    },
+    stdout: /^(?![^]*([a-c]{5}|\n\n))[^]{300000}$/, stderr: /^(?![^]*([a-c]{5}|\n\n))[^]{300000}$/,
+  },
   replays("panic", 70, /^panic: boom\n {2}at a\.ic:\d+\n$/),
   replays("deep", 70, "panic: stack overflow\n  at runtime\n"),
   replays("exit", 9, ""),

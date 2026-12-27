@@ -652,6 +652,7 @@ test "bump counts up" {
   Handler calls from several tasks are serialised per handler.
   (So a callback given to a handler method must not wait for a task that calls the same handler:
   the two wait for each other forever.)
+  The real `Console` writes the text of one call, line end included, without another task's output in between.
 - Interfaces may not be generic in v1.
 
 ### Host capabilities

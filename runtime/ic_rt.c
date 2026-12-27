@@ -1047,8 +1047,10 @@ void ic_println(ic_str s) {
     return;
   }
   ic_in_output++;
+  flockfile(stdout); /* the line and its end in one step: other tasks print too */
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
-  fputc('\n', stdout);
+  putc_unlocked('\n', stdout);
+  funlockfile(stdout);
   ic_in_output--;
 }
 
@@ -1058,8 +1060,10 @@ void ic_eprintln(ic_str s) {
     return;
   }
   fflush(stdout);
+  flockfile(stderr);
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stderr);
-  fputc('\n', stderr);
+  putc_unlocked('\n', stderr);
+  funlockfile(stderr);
 }
 
 void ic_dbg(const char *loc, const char *text, ic_str shown) {
