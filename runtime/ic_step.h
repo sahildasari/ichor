@@ -68,6 +68,7 @@ struct ic_frame {
   uint64_t depth;           /* 0 for main */
   uint64_t step;            /* the number of that step */
   void *const *slots;       /* the addresses of its variables and their flags, set where each is declared */
+  uint64_t born;            /* the steps that had begun when it was called */
 };
 
 /* How many steps have begun. */
@@ -75,7 +76,7 @@ extern uint64_t ic_steps;
 extern ic_frame *ic_top;
 /* The step before which ic_step_stop is called; 0 for none. */
 extern uint64_t ic_stop;
-/* `next` waits for a step of this frame. When the frame ends, for one of its caller. */
+/* `next` waits for a step of this frame, and `last` looks at a variable of it. */
 extern ic_frame *ic_watch;
 
 /* Before anything is replayed. The variables ICHOR_TRACE and ICHOR_STEP say what to do (ic_step.c). */
@@ -83,16 +84,18 @@ void ic_step_init(void);
 /* A function has been called: its frame is complete, and it is the top one. */
 void ic_step_enter(const ic_frame *f);
 void ic_step_stop(void);
+/* While there is an `ic_watch`: the top frame `f` ends. */
+void ic_step_left(const ic_frame *f);
 
 static inline void ic_step_leave(ic_frame *f) {
+  if (ic_watch) ic_step_left(f);
   ic_top = f->caller;
-  if (ic_watch == f) ic_watch = f->caller;
 }
 
 #define IC_FRAME(name, slots)                                                                                       \
   void *ic_v[slots];                                                                                                \
   __attribute__((cleanup(ic_step_leave))) ic_frame ic_fr = {ic_top, name, NULL, ic_top ? ic_top->depth + 1 : 0,     \
-                                                            0, ic_v};                                               \
+                                                            0, ic_v, ic_steps};                                             \
   ic_top = &ic_fr;                                                                                                  \
   ic_step_enter(&ic_fr)
 #define IC_AT(site) ((void)(ic_fr.at = &(site)))

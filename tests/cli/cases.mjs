@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fix } from "./fix.mjs";
 import { packages } from "./packages.mjs";
-import { PLACES, PLACES_SESSION, RULES, RULES_OUT, RULES_SESSION, session, SHOP_COMMANDS } from "./step.mjs";
+import { LAST_CASES, PLACES, PLACES_SESSION, RULES, RULES_OUT, RULES_SESSION, session, SHOP_COMMANDS } from "./step.mjs";
 
 const HELLO = 'fn main() { println("hi") }\n';
 const USAGE = /\nusage:\n {2}ichor run FILE/;
@@ -479,10 +479,15 @@ fn main() {
     files: { "rules.ic": RULES },
     then: [{ args: ["replay", "rules.ic", "r.rec", "--step"], status: 0, stdin: RULES_SESSION.stdin, stdout: RULES_OUT + RULES_SESSION.stdout, stderr: "" }],
   },
+  ...LAST_CASES,
   {
     name: "step_places", args: ["run", "places.ic", "--record", "r.rec"], status: 0, stdout: "done\n",
     files: { "places.ic": PLACES },
-    then: [{ args: ["replay", "places.ic", "r.rec", "--step"], status: 0, stdin: PLACES_SESSION.stdin, stdout: `done\n${PLACES_SESSION.stdout}`, stderr: "" }],
+    then: [
+      { args: ["replay", "places.ic", "r.rec", "--step"], status: 0, stdin: PLACES_SESSION.stdin, stdout: `done\n${PLACES_SESSION.stdout}`, stderr: "" },
+      { args: ["replay", "places.ic", "r.rec", "--step"], stdin: 'last tree.left.1\ngo 22\nlast by_text["\\u{e4}"]\ngo 22\nlast by_char[\'a\']\n', status: 0,
+        stdout: /> `tree\.left\.1` got its value in this step:\nstep 3, [^]*> `by_text\["\\u\{e4\}"\]` got its value in this step:\nstep 15, [^]*> `by_char\['a'\]` got its value in this step:\nstep 11, /, stderr: "" },
+    ],
   },
   {
     name: "step_other_ends", args: ["run", "a.ic", "--record", "r.rec"], env: { A: "1", B: "2" }, status: 0, stdout: "1\n2\n",
@@ -493,11 +498,13 @@ fn main() {
       "error.ic": 'struct Bad { why: str } deriving Show\nfn main() ! Bad {\n    let x = 1\n    raise Bad { why: "so" }\n}\n',
       "tasks.ic": "fn main() { group { spawn println(1) } }\n",
       "none.ic": "fn main() {}\n",
+      "chain.ic": "enum Chain { End, Link(i64, Box<Chain>) }\nfn main() {\n    var c = End\n    var n = 0\n    while n < 20000 {\n        c = Link(n, Box.new(c))\n        n += 1\n    }\n    println(n)\n}\n",
     },
     then: [
       { args: ["replay", "other.ic", "r.rec", "--step"], stdin: "q\n", status: 0, stdout: /^1\nstep \d+, main\n {3}1 \| fn main/, stderr: /\n {2}in the recording: Env\.get\("B"\)\n$/ },
-      { args: ["replay", "deep.ic", "r.rec", "--step"], stdin: "where\nq\n", status: 0, stdout: /^step \d{5,}, down, called from down at deep\.ic:1\n[^]*\n {2}n = \d{5,}\n> [^]* {2}main at deep\.ic:2\n> $/, stderr: /panic: stack overflow\n {2}at runtime\n$/ },
+      { args: ["replay", "deep.ic", "r.rec", "--step"], stdin: "where\nlast n\nq\n", status: 0, stdout: /^step \d{5,}, down, called from down at deep\.ic:1\n[^]*\n {2}n = \d{5,}\n> [^]* {2}main at deep\.ic:2\n> `n` has not changed since down was called, by down at deep\.ic:1\n> $/, stderr: /panic: stack overflow\n {2}at runtime\n$/ },
       { args: ["replay", "error.ic", "r.rec", "--step"], stdin: "", status: 0, stdout: 'step 2, main\n   4 |     raise Bad { why: "so" }\n  x = 1\n> \n', stderr: /error: Bad \{ why: so \}\n/ },
+      { args: ["replay", "chain.ic", "r.rec", "--step"], stdin: "last c\nlast n\n", status: 0, stdout: /> `c` is nested too deeply to compare\n> `n` changed in this step:\nstep 60002, / },
       { args: ["replay", "none.ic", "r.rec", "--step"], stdin: "q\n", status: 0, stdout: "the program ended without a step\n" },
       { args: ["replay", "tasks.ic", "r.rec", "--step"], status: 1, stdout: "", stderr: "error: `--step` does not work yet for a program that starts tasks; `ichor replay` without it does\n" },
       { args: ["replay", "a.ic", "r.rec", "--step", "--trace"], status: 2, stdout: "", stderr: /either `--trace` or `--step`/ },

@@ -11,7 +11,10 @@
  *                     or the value of the place in ICHOR_PLACE
  *   next N K          the same at the next step after N in frame K of step N, or in its caller if it ends first
  *   where N 0         stop before step N and list the calls
- *   check, dump N     only for tests/step.mjs: see ic_step_stop
+ *   last N K DEPTH BORN FROM SLOT
+ *                     run to step N and say in which step the place in ICHOR_PLACE last changed. Its variable is the one with that slot in
+ *                     frame K, which was called after BORN steps and has DEPTH callers. Changes before step FROM are not seen.
+ *   check, dump N, all N    only for tests/step.mjs: see ic_step_stop
  * The answer goes to file descriptor 3.
  */
 #define _GNU_SOURCE
@@ -331,39 +334,44 @@ static bool ic_is_key(const ic_type *t, const void *at, const char *want) {
   }
 }
 
-/* The value of a place in frame `f`, or an explanation why there is none. The place has one part per line:
- * the variable, then `.field` or `[key`, with the key as in ic_is_key. */
-static void ic_put_place(const ic_show *s, const ic_frame *f, const char *place) {
-  ic_step_buf *b = s->b;
-  char part[1024];
+typedef enum ic_find {
+  IC_FIND_VALUE, IC_FIND_MOVED, IC_FIND_BUSY,
+  IC_FIND_NO_VARIABLE, IC_FIND_NO_FIELD, IC_FIND_NO_ELEMENT, IC_FIND_NO_KEY, IC_FIND_NO_LIST, IC_FIND_TOO_LONG
+} ic_find;
+typedef struct ic_found {
+  ic_find how;
+  const ic_type *type; /* of the value, or of what has no such part */
+  const uint8_t *at;
+  const char *part;    /* the last part that was looked at */
+} ic_found;
+
+/* The value of a place in frame `f`. The place has one part per line: the variable, then `.field` or `[key`, with the key as in
+ * ic_is_key. The variable is the one with this slot, or the innermost of the name if `slot` is -1. */
+static ic_found ic_find_place(const ic_frame *f, const char *place, int32_t slot) {
+  static char part[1024];
   const ic_type *t = NULL;
   const uint8_t *at = NULL;
+#define IC_FOUND(how) ((ic_found){how, t, at, part})
   for (const char *p = place; *p;) {
     size_t n = strcspn(p, "\n");
-    if (n >= sizeof part) {
-      ic_put(b, "the key is too long");
-      return;
-    }
+    if (n >= sizeof part) return IC_FOUND(IC_FIND_TOO_LONG);
     memcpy(part, p, n);
     part[n] = 0;
     p += n + (p[n] != 0);
     if (!t) {
       const ic_var *v = NULL;
       for (uint32_t i = 0; f->at && i < f->at->count && !v; i++) {
-        if (strcmp(f->at->vars[i].name, part) == 0) v = &f->at->vars[i];
+        const ic_var *w = &f->at->vars[i];
+        if (slot >= 0 ? w->at == slot : strcmp(w->name, part) == 0) v = w;
       }
-      if (!v || ic_is_moved(f, v)) {
-        ic_put(b, v ? "`" : "there is no variable `");
-        ic_put(b, part);
-        ic_put(b, v ? "` was moved" : "` here");
-        return;
-      }
+      if (!v) return IC_FOUND(IC_FIND_NO_VARIABLE);
+      if (ic_is_moved(f, v)) return IC_FOUND(IC_FIND_MOVED);
       t = v->type;
       at = f->slots[v->at];
       continue;
     }
     while (t->kind == IC_KIND_BOX && !ic_is_busy(at, t->size)) at = *(ic_box const *)at, t = t->a;
-    if (ic_is_busy(at, t->size)) break; /* said below */
+    if (ic_is_busy(at, t->size)) return IC_FOUND(IC_FIND_BUSY);
     if (part[0] == '.') {
       const ic_member *all = NULL, *m = NULL;
       uint32_t count = 0;
@@ -375,22 +383,13 @@ static void ic_put_place(const ic_show *s, const ic_frame *f, const char *place)
       for (uint32_t i = 0; i < count && !m; i++) {
         if (strcmp(all[i].name, part + 1) == 0) m = &all[i];
       }
-      if (!m) {
-        ic_put(b, "there is no field `");
-        ic_put(b, part + 1);
-        ic_put(b, "`");
-        return;
-      }
+      if (!m) return IC_FOUND(IC_FIND_NO_FIELD);
       at += m->at;
       t = m->type;
     } else if (t->kind == IC_KIND_LIST) {
       const ic_list *v = (const ic_list *)(const void *)at;
       uint64_t i = strtoull(part + 2, NULL, 10);
-      if (part[1] != 'i' || part[2] == '-' || i >= v->len) {
-        ic_put(b, "there is no such element: the length is ");
-        ic_put_num(b, v->len, 0);
-        return;
-      }
+      if (part[1] != 'i' || part[2] == '-' || i >= v->len) return IC_FOUND(IC_FIND_NO_ELEMENT);
       t = t->a;
       at = (const uint8_t *)v->ptr + i * t->size;
     } else if (t->kind == IC_KIND_MAP) {
@@ -401,23 +400,123 @@ static void ic_put_place(const ic_show *s, const ic_frame *f, const char *place)
       while (!found && ic_map_next(m, &cursor, &k, &v)) {
         if (!ic_is_busy(k, t->a->size) && ic_is_key(t->a, k, part + 1)) found = v;
       }
-      if (!found) {
-        ic_put(b, "there is no such key");
-        return;
-      }
+      if (!found) return IC_FOUND(IC_FIND_NO_KEY);
       t = t->b;
       at = found;
-    } else {
-      ic_put(b, "only a list or a map has elements");
+    } else return IC_FOUND(IC_FIND_NO_LIST);
+  }
+  return IC_FOUND(t ? ic_is_busy(at, t->size) ? IC_FIND_BUSY : IC_FIND_VALUE : IC_FIND_NO_VARIABLE);
+#undef IC_FOUND
+}
+
+/* The value of a place, or an explanation why there is none. */
+static void ic_put_place(const ic_show *s, const ic_frame *f, const char *place) {
+  ic_step_buf *b = s->b;
+  const ic_found x = ic_find_place(f, place, -1);
+  const char *before = "", *name = "", *after = "";
+  switch (x.how) {
+    case IC_FIND_VALUE: ic_put_value(s, x.type, x.at, 0); return;
+    case IC_FIND_NO_ELEMENT:
+      ic_put(b, "there is no such element: the length is ");
+      ic_put_num(b, ((const ic_list *)(const void *)x.at)->len, 0);
+      return;
+    case IC_FIND_BUSY: before = "<in use>"; break;
+    case IC_FIND_MOVED: before = "`", name = x.part, after = "` was moved"; break;
+    case IC_FIND_NO_VARIABLE: before = "there is no variable `", name = x.part, after = "` here"; break;
+    case IC_FIND_NO_FIELD: before = "there is no field `", name = x.part + 1, after = "`"; break;
+    case IC_FIND_NO_KEY: before = "there is no such key"; break;
+    case IC_FIND_NO_LIST: before = "only a list or a map has elements"; break;
+    case IC_FIND_TOO_LONG: before = "the key is too long"; break;
+  }
+  ic_put(b, before);
+  ic_put(b, name);
+  ic_put(b, after);
+}
+
+/* A number for a value, to see whether it changes. */
+typedef struct ic_sum {
+  uint64_t hash;
+  bool busy; /* a part of it is being changed, so the number means nothing */
+  bool deep; /* parts were left out */
+} ic_sum;
+#define IC_SUM_DEEP 10000 /* levels; each needs some stack */
+
+static void ic_sum_add(ic_sum *s, uint64_t v) {
+  s->hash = (s->hash ^ v) * 0x9e3779b97f4a7c15u;
+  s->hash ^= s->hash >> 32;
+}
+
+static void ic_sum_bytes(ic_sum *s, const uint8_t *p, uint64_t n) {
+  ic_sum_add(s, n);
+  for (; n >= 8; p += 8, n -= 8) {
+    uint64_t v;
+    memcpy(&v, p, 8);
+    ic_sum_add(s, v);
+  }
+  uint64_t v = 0;
+  for (; n > 0; n--) v = v << 8 | p[n - 1];
+  ic_sum_add(s, v);
+}
+
+static void ic_sum_value(ic_sum *s, const ic_type *t, const void *at, unsigned level);
+
+static void ic_sum_members(ic_sum *s, const ic_member *m, uint32_t count, const uint8_t *at, unsigned level) {
+  for (uint32_t i = 0; i < count; i++) ic_sum_value(s, m[i].type, at + m[i].at, level);
+}
+
+static void ic_sum_value(ic_sum *s, const ic_type *t, const void *at, unsigned level) {
+  if (s->busy) return;
+  if (ic_is_busy(at, t->size)) {
+    s->busy = true;
+    return;
+  }
+  if (level > IC_SUM_DEEP) {
+    s->deep = true;
+    return;
+  }
+  level++;
+  switch (t->kind) {
+    case IC_KIND_UNIT: return;
+    case IC_KIND_BOOL: ic_sum_add(s, *(const bool *)at); return;
+    case IC_KIND_INT:
+    case IC_KIND_UINT:
+    case IC_KIND_CHAR: ic_sum_add(s, ic_uint_at(at, t->size)); return;
+    case IC_KIND_FLOAT:
+    case IC_KIND_OPAQUE: ic_sum_bytes(s, at, t->size); return; /* which function or channel, not what is in it */
+    case IC_KIND_STR: ic_sum_bytes(s, ((const ic_str *)at)->ptr, ((const ic_str *)at)->len); return;
+    case IC_KIND_BOX: ic_sum_value(s, t->a, *(ic_box const *)at, level); return;
+    case IC_KIND_LIST: {
+      const ic_list *v = at;
+      ic_sum_add(s, v->len);
+      for (uint64_t i = 0; i < v->len && !s->busy; i++) ic_sum_value(s, t->a, (const uint8_t *)v->ptr + i * t->a->size, level);
+      return;
+    }
+    case IC_KIND_MAP:
+    case IC_KIND_SET: {
+      const ic_map *m = *(ic_map *const *)at;
+      size_t cursor = 0;
+      void *k, *v;
+      ic_sum_add(s, ic_map_len(m));
+      while (!s->busy && ic_map_next(m, &cursor, &k, &v)) {
+        ic_sum_value(s, t->a, k, level);
+        if (t->kind == IC_KIND_MAP) ic_sum_value(s, t->b, v, level);
+      }
+      return;
+    }
+    case IC_KIND_TUPLE:
+    case IC_KIND_STRUCT: ic_sum_members(s, t->members, t->count, at, level); return;
+    case IC_KIND_ENUM: {
+      uint32_t tag = *(const uint32_t *)at;
+      ic_sum_add(s, tag);
+      if (tag < t->count) ic_sum_members(s, t->variants[tag].members, t->variants[tag].count, at, level);
       return;
     }
   }
-  if (t) ic_put_value(s, t, at, 0);
 }
 
 /* ------------------------------------------------------------------ stopping at a step */
 
-typedef enum ic_run { IC_RUN_TRACE, IC_RUN_END, IC_RUN_SHOW, IC_RUN_NEXT, IC_RUN_WHERE, IC_RUN_CHECK, IC_RUN_DUMP } ic_run;
+typedef enum ic_run { IC_RUN_TRACE, IC_RUN_END, IC_RUN_SHOW, IC_RUN_NEXT, IC_RUN_WHERE, IC_RUN_LAST, IC_RUN_CHECK, IC_RUN_DUMP, IC_RUN_ALL } ic_run;
 static ic_run ic_kind_of_run = IC_RUN_TRACE;
 static uint64_t ic_run_frame = 0, ic_run_steps = 0;
 static const char *ic_place = NULL;
@@ -428,6 +527,7 @@ static const char *ic_where(const ic_frame *f) { return f->at ? f->at->where : "
 static void ic_put_vars(ic_show s, const ic_frame *f) {
   for (uint32_t i = 0; f->at && i < f->at->count; i++) {
     const ic_var *v = &f->at->vars[i];
+    if (v->name[0] == 0 && ic_kind_of_run != IC_RUN_ALL) continue;
     ic_put(s.b, "  ");
     ic_put(s.b, v->name);
     ic_put(s.b, " = ");
@@ -435,6 +535,16 @@ static void ic_put_vars(ic_show s, const ic_frame *f) {
     if (ic_is_moved(f, v)) ic_put(s.b, "<moved>");
     else ic_put_value(&s, v->type, f->slots[v->at], 0);
     ic_put(s.b, "\n");
+  }
+}
+
+/* `name:slot` of each variable, on one line, also of those that are hidden. */
+static void ic_put_slots(ic_step_buf *b, const ic_frame *f) {
+  for (uint32_t i = 0; f->at && i < f->at->count; i++) {
+    if (i > 0) ic_put(b, " ");
+    ic_put(b, f->at->vars[i].name);
+    ic_put(b, ":");
+    ic_put_num(b, (uint64_t)f->at->vars[i].at, 0);
   }
 }
 
@@ -456,14 +566,80 @@ static void ic_put_calls(ic_step_buf *b) {
   }
 }
 
+/* What `last` looks for, and what it knows. */
+static struct {
+  uint64_t depth, born, from;
+  int32_t slot;
+  bool seen;        /* is there an earlier look to compare with? */
+  bool deep;        /* a value was nested too deeply to look at all of it */
+  ic_find was, now; /* before the last change, and since */
+  uint64_t hash;
+  uint64_t step;    /* the last change was in this step */
+} ic_last;
+
+/* Has the place changed since the last look? Then the step that the top function is in did it: that is still the one
+ * before when a step begins, and the last one when a function ends. */
+static void ic_look(void) {
+  ic_found x = ic_find_place(ic_watch, ic_place, ic_last.slot);
+  ic_sum sum = {1469598103934665603u, false, false};
+  if (x.how == IC_FIND_VALUE) ic_sum_value(&sum, x.type, x.at, 0);
+  if (x.how == IC_FIND_BUSY || sum.busy) return;
+  if (sum.deep) ic_last.deep = true;
+  if (x.how > IC_FIND_BUSY) x.how = IC_FIND_NO_VARIABLE; /* why it is not there does not matter */
+  if (x.how != IC_FIND_VALUE) sum.hash = 0;
+  if (ic_last.seen && x.how == ic_last.now && sum.hash == ic_last.hash) return;
+  if (ic_last.seen) {
+    const ic_frame *f = ic_top;
+    while (f->step == 0 && f->caller) f = f->caller;
+    ic_last.step = f->step;
+    ic_last.was = ic_last.now;
+  }
+  ic_last.seen = true;
+  ic_last.now = x.how;
+  ic_last.hash = sum.hash;
+}
+
+void ic_step_left(const ic_frame *f) {
+  if (ic_kind_of_run == IC_RUN_LAST) {
+    if (f == ic_watch) ic_watch = NULL, ic_stop = 0, ic_last.seen = false, ic_last.step = 0;
+    else if (ic_last.seen) ic_look();
+  } else if (f == ic_watch) ic_watch = f->caller;
+}
+
 static char ic_answer_space[1 << 16];
+
+/* At step N of `last`. */
+static _Noreturn void ic_say_last(void) {
+  ic_reported = 1;
+  ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, 3, 0};
+  ic_found x = ic_find_place(ic_watch, ic_place, ic_last.slot);
+  ic_sum sum = {0, false, false};
+  if (x.how == IC_FIND_VALUE) ic_sum_value(&sum, x.type, x.at, 0);
+  ic_put(&b, "last ");
+  ic_put_num(&b, ic_last.step, 0);
+  if (x.how == IC_FIND_BUSY || sum.busy) ic_put(&b, " busy");
+  else if (ic_last.deep) ic_put(&b, " deep");
+  else if (x.how == IC_FIND_MOVED) ic_put(&b, " moved");
+  else if (x.how != IC_FIND_VALUE) ic_put(&b, " gone");
+  else ic_put(&b, ic_last.was == IC_FIND_VALUE ? " changed" : " got");
+  ic_put(&b, "\n");
+  if (x.how != IC_FIND_VALUE) ic_put_place(&(ic_show){&b, b.len, 1 << 20, 1 << 20, UINT32_MAX}, ic_watch, ic_place), ic_put(&b, "\n");
+  ic_flush(&b);
+  _exit(0);
+}
 
 void ic_step_stop(void) {
   static bool from_here = false;
+  if (ic_kind_of_run == IC_RUN_LAST) {
+    ic_look();
+    if (ic_steps == ic_run_steps) ic_say_last();
+    ic_stop = ic_steps + 1;
+    return;
+  }
   if (ic_kind_of_run >= IC_RUN_CHECK) {
     /* check: at many steps all variables of the frames, only for the sanitizers to watch. dump: those of the
-     * innermost frame in full at each of the first steps. */
-    bool dump = ic_kind_of_run == IC_RUN_DUMP;
+     * innermost frame in full at each of the first steps. all: those of every frame, also the hidden ones, with their slots. */
+    bool dump = ic_kind_of_run != IC_RUN_CHECK;
     ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, dump ? 3 : 0, 0};
     if (dump) {
       ic_put(&b, "step ");
@@ -471,7 +647,17 @@ void ic_step_stop(void) {
       ic_put(&b, " ");
       ic_put(&b, ic_where(ic_top));
       ic_put(&b, "\n");
-      ic_put_vars((ic_show){&b, 0, 1 << 20, UINT64_MAX, UINT32_MAX}, ic_top);
+      const ic_show s = {&b, 0, 1 << 20, UINT64_MAX, UINT32_MAX};
+      if (ic_kind_of_run == IC_RUN_DUMP) ic_put_vars(s, ic_top);
+      else for (const ic_frame *f = ic_top; f; f = f->caller) {
+        const uint64_t of[] = {f->depth, f->born, f->step};
+        ic_put(&b, "frame");
+        for (size_t i = 0; i < 3; i++) ic_put(&b, " "), ic_put_num(&b, of[i], 0);
+        ic_put(&b, "\n");
+        ic_put_slots(&b, f);
+        ic_put(&b, "\n");
+        ic_put_vars(s, f);
+      }
       ic_flush(&b);
       static size_t said = 0;
       said += b.gone;
@@ -514,6 +700,10 @@ void ic_step_stop(void) {
   ic_put_num(&b, back, 0);
   ic_put(&b, " ");
   ic_put_num(&b, ic_top->depth, 0);
+  ic_put(&b, " ");
+  ic_put_num(&b, f->born, 0);
+  ic_put(&b, "\n");
+  ic_put_slots(&b, f);
   const char *head[] = {f->name, ic_where(f), f->caller ? f->caller->name : "", f->caller ? ic_where(f->caller) : ""};
   for (size_t i = 0; i < 4; i++) ic_put(&b, "\n"), ic_put(&b, head[i]);
   ic_put(&b, "\n");
@@ -572,6 +762,14 @@ static ic_step_line *ic_next_line(void) {
 }
 
 void ic_step_enter(const ic_frame *f) {
+  if (ic_kind_of_run == IC_RUN_LAST) {
+    /* (functions without a step, called before the one that is meant, can have the same numbers) */
+    if (f->depth == ic_last.depth && f->born == ic_last.born) {
+      ic_watch = ic_top;
+      ic_stop = ic_last.from > ic_steps ? ic_last.from : ic_steps + 1;
+    }
+    return;
+  }
   if (ic_lines_max == 0) return;
   ic_step_line *l = ic_next_line();
   if (!l) return;
@@ -700,16 +898,20 @@ static void ic_step_stack(rlim_t want) {
 void ic_step_init(void) {
   const char *step = getenv("ICHOR_STEP"), *lines = getenv("ICHOR_TRACE");
   if (step && *step) {
-    static const char *const kinds[] = {"", "end", "show", "next", "where", "check", "dump"};
+    static const char *const kinds[] = {"", "end", "show", "next", "where", "last", "check", "dump", "all"};
     size_t n = strcspn(step, " ");
-    for (int k = IC_RUN_END; k <= IC_RUN_DUMP; k++) {
+    for (int k = IC_RUN_END; k <= IC_RUN_ALL; k++) {
       if (strlen(kinds[k]) == n && memcmp(kinds[k], step, n) == 0) ic_kind_of_run = (ic_run)k;
     }
     char *rest = (char *)(uintptr_t)step + n;
     uint64_t number = strtoull(rest, &rest, 10);
     ic_run_frame = strtoull(rest, &rest, 10);
     ic_place = getenv("ICHOR_PLACE");
-    ic_stop = ic_kind_of_run >= IC_RUN_CHECK ? 1 : number;
+    ic_last.depth = strtoull(rest, &rest, 10);
+    ic_last.born = strtoull(rest, &rest, 10);
+    ic_last.from = strtoull(rest, &rest, 10);
+    ic_last.slot = (int32_t)strtol(rest, &rest, 10);
+    ic_stop = ic_kind_of_run >= IC_RUN_CHECK ? 1 : ic_kind_of_run == IC_RUN_LAST ? 0 : number;
     ic_run_steps = number;
   } else {
     ic_lines_max = lines ? strtoull(lines, NULL, 10) : 0;

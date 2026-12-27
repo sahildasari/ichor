@@ -1,0 +1,26 @@
+//! panic: the index is 4 but the length is 4
+fn neighbours(width: u64, at: u64) -> List<u64> {
+    var out: List<u64> = List.new()
+    if at % width > 0 { out.push(at - 1) }
+    if at % width < width { out.push(at + 1) }
+    out
+}
+
+fn spread(width: u64, start: u64) -> List<u64> {
+    var seen = [start]
+    var next: u64 = 0
+    while next < 5 {
+        let here = seen[next]
+        for n in neighbours(width, here) {
+            if !seen.contains(n) { seen.push(n) }
+        }
+        next += 1
+    }
+    seen
+}
+
+fn main() {
+    let names = ["a", "b", "c", "d"]
+    let order = spread(4, 1)
+    for i in order { println(names[i]) }
+}

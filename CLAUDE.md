@@ -40,6 +40,7 @@ std/                 standard library written in Ichor (std/*.ic), prelude in st
 tests/
   run.mjs            test driver:  node tests/run.mjs [path-substring-filter]
   cli/fix.mjs        the cases for `ichor fix`: each kind of change, before and after
+  cli/sessions/      sessions of `ichor replay --step`, as they look in a terminal
   cli/packages.mjs   the cases for packages; their Git repositories are made on the spot by run.mjs
   net/server.mjs     the local HTTP(S) server for the `net: true` cases of tests/cli/cases.mjs
   replay.mjs         records and replays programs with tasks (design/replay-tasks.md); also --asan, --tsan, --measure

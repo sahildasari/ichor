@@ -1,0 +1,159 @@
+[1, 2, 3] {a: 23} 1
+step 42, main
+  42 |     println("{xs} {m} {p.x}")
+  m = {"a": 23}
+  s = <moved>
+  xs = [1, 2, 3]
+  p = P { x: 1, y: "set" }
+> last m["b"]
+`m["b"]` went away in this step:
+step 40, main
+  40 |     m.remove("b")
+  m = {"a": 23, "b": 2}
+  s = <moved>
+  xs = [1, 2, 3]
+  p = P { x: 1, y: "set" }
+> l
+`last` needs a variable, or a part of one: x, p.name, xs[3], m["key"]
+> last m
+`m` changed in this step:
+step 39, main
+  39 |     m["b"] = 2
+  m = {"a": 23}
+  s = <moved>
+  xs = [1, 2, 3]
+  p = P { x: 1, y: "set" }
+> l m
+`m` changed in this step:
+step 21, main
+  38 |     m["a"] = same(again(1))
+  m = {}
+  s = <moved>
+  xs = [1, 2, 3]
+  p = P { x: 1, y: "set" }
+> last m
+`m` got its value in this step:
+step 20, main
+  37 |     var m: Map<str, i64> = Map.new()
+  s = <moved>
+  xs = [1, 2, 3]
+  p = P { x: 1, y: "set" }
+> last xs
+`xs` changed in this step:
+step 6, main
+  31 |     xs.sort_by((a, b) => {
+  xs = [3, 1, 2]
+  p = P { x: 1, y: "set" }
+> last s
+there is no variable `s` here
+> last p.x
+`p.x` of main changed in this step:
+step 3, set, called from main at last.ic:29
+   5 |     p.x += 1
+  p = P { x: 0, y: "" }
+> last p.x
+`p.x` has not changed since set was called, by main at last.ic:29
+> up
+step 3, main
+  29 |     set(&p)
+  p = P { x: 0, y: "" }
+> last p.x
+`p.x` got its value in this step:
+step 1, main
+  28 |     var p = P { x: 0, y: "" }
+> last p
+there is no variable `p` here
+> go 13
+step 13, closure in main, called from main at last.ic:31
+  32 |         let o = a.cmp(b)
+  b = 3
+  a = 2
+> last o
+there is no variable `o` here
+> last b
+`b` has not changed since closure in main was called, by main at last.ic:31
+> u
+step 13, main
+  31 |     xs.sort_by((a, b) => {
+  xs = <in use>
+  p = P { x: 1, y: "set" }
+> last xs
+`xs` is in use here; go to a step before or after this call
+> go 19
+step 19, eat, called from main at last.ic:36
+   9 | fn eat(own s: str) -> u64 { s.len() }
+  s = "abcabc"
+> last s
+`s` has not changed since eat was called, by main at last.ic:36
+> n
+step 20, main
+  37 |     var m: Map<str, i64> = Map.new()
+  s = <moved>
+  xs = [1, 2, 3]
+  p = P { x: 1, y: "set" }
+> last xs
+`xs` changed in this step:
+step 6, main
+  31 |     xs.sort_by((a, b) => {
+  xs = [3, 1, 2]
+  p = P { x: 1, y: "set" }
+> last s
+there is no variable `s` here
+> go 35
+step 35, again, called from main at last.ic:38
+  20 |         eat("{n}")
+  n = 5
+  x = 2
+> last n
+`n` got its value in this step:
+step 34, again, called from main at last.ic:38
+  19 |         let n = 5
+  n = 21
+  x = 2
+> last x
+`x` got its value in this step:
+step 22, again, called from main at last.ic:38
+  12 |     let x = x + 1
+  x = 1
+> last x
+`x` has not changed since again was called, by main at last.ic:38
+> go 34
+step 34, again, called from main at last.ic:38
+  19 |         let n = 5
+  n = 21
+  x = 2
+> last n
+`n` changed in this step:
+step 32, again, called from main at last.ic:38
+  16 |         n += y
+  y = 7
+  i = 2
+  n = 14
+  x = 2
+> last n
+`n` changed in this step:
+step 29, again, called from main at last.ic:38
+  16 |         n += y
+  y = 7
+  i = 1
+  n = 7
+  x = 2
+> go 38
+step 38, same, called from main at last.ic:38
+  25 | fn same(n: i64) -> i64 { n }
+  n = 23
+> last n
+`n` has not changed since same was called, by main at last.ic:38
+> go 42
+step 42, main
+  42 |     println("{xs} {m} {p.x}")
+  m = {"a": 23}
+  s = <moved>
+  xs = [1, 2, 3]
+  p = P { x: 1, y: "set" }
+> last p.y
+`p.y` of main changed in this step:
+step 4, set, called from main at last.ic:29
+   6 |     p.y = "set"
+  p = P { x: 1, y: "" }
+> q

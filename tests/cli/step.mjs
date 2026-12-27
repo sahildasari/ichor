@@ -9,7 +9,8 @@ export const session = (text) => ({
   stdout: text.replace(/^> .*\n/gm, "> "),
 });
 
-const file = (name) => readFileSync(fileURLToPath(new URL(`../run/stepping/${name}`, import.meta.url)), "utf8");
+const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+const file = (name) => read(`../run/stepping/${name}`);
 
 /** Every command, on the program in docs/recipes.md. */
 export const SHOP_COMMANDS = `step 29, cheapest, called from main at shop.ic:24
@@ -123,6 +124,14 @@ step 29, cheapest, called from main at shop.ic:24
 there is no variable \`parts\` here
 > show )
 \`show\` needs a variable, or a part of one: x, p.name, xs[3], m["key"]
+> last
+\`last\` needs a variable, or a part of one: x, p.name, xs[3], m["key"]
+> last parts
+there is no variable \`parts\` here
+> last items[7]
+there is no such element: the length is 3
+> last items.x
+there is no field \`x\`
 > foo
 there is no command \`foo\`; \`help\` lists them
 > back out
@@ -132,21 +141,23 @@ there is no command \`back out\`; \`help\` lists them
   back in, next in    the step before or after in any function
   up, down            show the variables of the caller, or of the function it called
   go N                go to step N
+  last PLACE          go back to the step that last changed a value
   show PLACE          print a value in full: x, p.name, xs[3], m["key"]
   where               list the calls that led here
   output              print what the program had printed by now
   quit                end
-Short: b n bi ni u d g s w o q. An empty line repeats the last command.
+Short: b n bi ni u d g l s w o q. An empty line repeats the last command.
 > 
   back, next          the step before or after in this function
   back in, next in    the step before or after in any function
   up, down            show the variables of the caller, or of the function it called
   go N                go to step N
+  last PLACE          go back to the step that last changed a value
   show PLACE          print a value in full: x, p.name, xs[3], m["key"]
   where               list the calls that led here
   output              print what the program had printed by now
   quit                end
-Short: b n bi ni u d g s w o q. An empty line repeats the last command.
+Short: b n bi ni u d g l s w o q. An empty line repeats the last command.
 > quit
 `;
 
@@ -408,3 +419,16 @@ there is no variable \`nope\` here
 \`show\` needs a variable, or a part of one: x, p.name, xs[3], m["key"]
 > quit
 `);
+
+/** Sessions that use `last`: one program for what it has to tell apart, and three with a mistake far from where they stop. */
+export const LAST_CASES = ["last", "bank", "grid", "game"].map((name) => {
+  const source = read(name === "last" ? "../run/stepping/last.ic" : `../panic/stepping/${name}.ic`);
+  const message = /^\/\/! panic: (.*)/.exec(source)?.[1];
+  const status = message === undefined ? 0 : 70;
+  const stderr = message === undefined ? "" : new RegExp(`^panic: .*${message}\\n {2}at ${name}\\.ic:\\d+\\n$`);
+  return {
+    name: `step_last_${name}`, args: ["run", `${name}.ic`, "--record", "r.rec"], status, stderr,
+    files: { [`${name}.ic`]: source },
+    then: [{ args: ["replay", `${name}.ic`, "r.rec", "--step"], status: 0, ...session(read(`sessions/${name}.txt`)), stderr }],
+  };
+});

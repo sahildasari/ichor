@@ -1,0 +1,43 @@
+step 42, main
+  30 |         if a.cents < 0 { panic("{name} owes money") }
+  a = Account { owner: "bob", cents: -4150 }
+  name = "bob"
+  all = {"ann": Account { owner: "ann", cents: 49070 }, "bob": Account { owner: "bob", .. }, ..} (3)
+> last all["bob"].cents
+`all["bob"].cents` of main changed in this step:
+step 33, month_end, called from main at bank.ic:28
+  16 |         if all[name].cents < 100000 { all[name].cents -= 50 }
+  name = "bob"
+  all = {"ann": Account { owner: "ann", cents: 49070 }, "bob": Account { owner: "bob", .. }, ..} (3)
+> last all["bob"].cents
+`all["bob"].cents` has not changed since month_end was called, by main at bank.ic:28
+> up
+step 33, main
+  28 |     month_end(&all)
+  all = {"ann": Account { owner: "ann", cents: 49070 }, "bob": Account { owner: "bob", .. }, ..} (3)
+> last all["bob"].cents
+`all["bob"].cents` of main changed in this step:
+step 19, move_money, called from main at bank.ic:26
+  10 |     all[from].cents -= cents + cost
+  cost = 5000
+  cents = 50000
+  to = "eve"
+  from = "bob"
+  all = {"ann": Account { owner: "ann", cents: 49100 }, "bob": Account { owner: "bob", .. }, ..} (3)
+> last cost
+`cost` got its value in this step:
+step 16, move_money, called from main at bank.ic:26
+   9 |     let cost = fee(cents)
+  cents = 50000
+  to = "eve"
+  from = "bob"
+  all = {"ann": Account { owner: "ann", cents: 49100 }, "bob": Account { owner: "bob", .. }, ..} (3)
+> ni
+step 17, fee, called from move_money at bank.ic:9
+   5 |     if cents < 1000 { 0 } else { cents / 10 }
+  cents = 50000
+> ni
+step 18, fee, called from move_money at bank.ic:9
+   5 |     if cents < 1000 { 0 } else { cents / 10 }
+  cents = 50000
+> q

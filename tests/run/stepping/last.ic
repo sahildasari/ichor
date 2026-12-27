@@ -1,0 +1,43 @@
+// What `last` has to tell apart: changes through `inout`, by a move, by the library, and variables with one name.
+struct P { x: i64, y: str }
+
+fn set(inout p: P) {
+    p.x += 1
+    p.y = "set"
+}
+
+fn eat(own s: str) -> u64 { s.len() }
+
+fn again(x: i64) -> i64 {
+    let x = x + 1
+    var n = 0
+    for i in 0..3 {
+        let y = 7
+        n += y
+    }
+    {
+        let n = 5
+        eat("{n}")
+    }
+    n + x
+}
+
+fn same(n: i64) -> i64 { n }
+
+fn main() {
+    var p = P { x: 0, y: "" }
+    set(&p)
+    var xs = [3, 1, 2]
+    xs.sort_by((a, b) => {
+        let o = a.cmp(b)
+        o
+    })
+    let s = "abc".repeat(2)
+    eat(s)
+    var m: Map<str, i64> = Map.new()
+    m["a"] = same(again(1))
+    m["b"] = 2
+    m.remove("b")
+    p.x = p.x
+    println("{xs} {m} {p.x}")
+}

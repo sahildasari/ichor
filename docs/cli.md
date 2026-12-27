@@ -192,6 +192,7 @@ A step shows the values from before its line ran. The numbers are those of `--tr
 | `back in`, `next in` | `bi`, `ni` | the step before or after in any function |
 | `up`, `down` | `u`, `d` | the variables of the caller, or of the function it called |
 | `go N` | `g N` | go to step `N` |
+| `last PLACE` | `l PLACE` | go back to the step that last changed a value, whichever function did it |
 | `show PLACE` | `s PLACE` | print a value in full: `x`, `p.name`, `xs[3]`, `m["key"]`, and `shape.0` for the first value in an enum's variant |
 | `where` | `w` | list the calls that led here |
 | `output` | `o` | print what the program had printed by now |
@@ -204,6 +205,10 @@ An empty line repeats the last command, and `help` lists them all.
 - No command can change a variable or call a function. Printing a value does not call its `Show` either, also not one that you wrote: you see the fields as they are.
 - `<moved>` is a variable whose value was given away. `<in use>` is one that the library is working on at that moment: a list while its
   `sort_by` calls your closure, a map in `update`. `<function>` and `<channel>` have nothing to show.
+- `last` takes the same places as `show`. It finds changes through `inout` too. A place that did not exist, or whose value was moved away, counts as different, so
+  `last xs[3]` also finds the step that added the element. If a parameter has not changed since the call, `last` says who called: go on there with `up`.
+- `last` compares the value at every step of the function, first at the 1000 steps before this one, then further back. For a long
+  list that changed long ago this is slow. An element of it, `last xs[3]`, is fast. A value nested more than 10000 levels deep, like a long linked list, is not compared.
 - Variables are cut after 60 characters. `show` prints up to 1 MB.
 - Ctrl-C stops a command that takes too long. If the recorded program hung, press it during the first run: the session starts where it was.
 - The session can show input, paths, variables of the environment and answers from the network. Look at it before you post it somewhere.

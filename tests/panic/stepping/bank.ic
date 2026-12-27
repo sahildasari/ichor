@@ -1,0 +1,33 @@
+//! panic: bob owes money
+struct Account { owner: str, cents: i64 } deriving Show
+
+fn fee(cents: i64) -> i64 {
+    if cents < 1000 { 0 } else { cents / 10 }
+}
+
+fn move_money(inout all: Map<str, Account>, from: str, to: str, cents: i64) {
+    let cost = fee(cents)
+    all[from].cents -= cents + cost
+    all[to].cents += cents
+}
+
+fn month_end(inout all: Map<str, Account>) {
+    for name in all.keys() {
+        if all[name].cents < 100000 { all[name].cents -= 50 }
+    }
+}
+
+fn main() {
+    var all: Map<str, Account> = Map.new()
+    for name in ["ann", "bob", "eve"] {
+        all[name.clone()] = Account { owner: name.clone(), cents: 50000 }
+    }
+    move_money(&all, "ann", "bob", 900)
+    move_money(&all, "bob", "eve", 50000)
+    move_money(&all, "eve", "ann", 20)
+    month_end(&all)
+    for (name, a) in all {
+        if a.cents < 0 { panic("{name} owes money") }
+    }
+    println("ok")
+}

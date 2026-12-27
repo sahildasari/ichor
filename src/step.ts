@@ -22,15 +22,19 @@ const HELP = `  back, next          the step before or after in this function
   back in, next in    the step before or after in any function
   up, down            show the variables of the caller, or of the function it called
   go N                go to step N
+  last PLACE          go back to the step that last changed a value
   show PLACE          print a value in full: x, p.name, xs[3], m["key"]
   where               list the calls that led here
   output              print what the program had printed by now
   quit                end
-Short: b n bi ni u d g s w o q. An empty line repeats the last command.
+Short: b n bi ni u d g l s w o q. An empty line repeats the last command.
 `;
 
+/** `last` looks at so many steps first, then at so many. */
+const NEAR = [1000, 100_000, 10_000_000];
+
 const SHORT: Record<string, string> = {
-  b: "back", n: "next", bi: "back in", ni: "next in", u: "up", d: "down", g: "go", s: "show", w: "where", o: "output", q: "quit", h: "help", "?": "help",
+  b: "back", n: "next", bi: "back in", ni: "next in", u: "up", d: "down", g: "go", l: "last", s: "show", w: "where", o: "output", q: "quit", h: "help", "?": "help",
 };
 
 /** Where the session is, as the program said when it stopped there. */
@@ -42,6 +46,10 @@ interface Stop {
   before: number;
   /** callers of the innermost function */
   depth: number;
+  /** the steps that had begun when this function was called */
+  born: number;
+  /** where the variables here are, by name */
+  slots: Map<string, number>;
   name: string;
   at: string;
   caller: string;
@@ -49,7 +57,7 @@ interface Stop {
   body: string;
 }
 
-type Answer = { kind: "stop"; stop: Stop } | { kind: "end" | "interrupted"; step: number } | { kind: "none" };
+type Answer = { kind: "stop"; stop: Stop } | { kind: "end" | "interrupted"; step: number } | { kind: "last"; step: number; what: string; why: string } | { kind: "none" };
 
 export function stepThrough(s: Session): number {
   const [exe, args] = s.command;
@@ -114,7 +122,7 @@ export function stepThrough(s: Session): number {
     const command = Object.hasOwn(SHORT, word) ? SHORT[word]! : word;
     here = here!;
     const { step, frame } = here;
-    switch (rest === "" || command === "go" || command === "show" ? command : `${command} ${rest}`) {
+    switch (rest === "" || command === "go" || command === "show" || command === "last" ? command : `${command} ${rest}`) {
       case "":
         break;
       case "back":
@@ -155,6 +163,46 @@ export function stepThrough(s: Session): number {
         s.out(a.kind === "stop" ? a.stop.body : "interrupted\n");
         break;
       }
+      case "last": {
+        const place = parsePlace(rest);
+        if (place === null) {
+          s.out("`last` needs a variable, or a part of one: x, p.name, xs[3], m[\"key\"]\n");
+          break;
+        }
+        const variable = place.split("\n")[0]!;
+        const slot = here.slots.get(variable);
+        if (slot === undefined) {
+          s.out(`there is no variable \`${variable}\` here\n`);
+          break;
+        }
+        // comparing at every step can take much longer than running, so first only the steps just before this one
+        const look = (from: number): Answer => run(`last ${step} ${frame} ${here.depth - frame} ${here.born} ${from} ${slot}`, { place });
+        let a: Answer = { kind: "last", step: 0, what: "", why: "" };
+        const started = performance.now();
+        let said = false;
+        for (const near of [...NEAR.filter((n) => step - n > here.born), step]) {
+          if (!said && performance.now() - started > 2000) {
+            said = true;
+            s.out("not in the steps just before this one; looking further back, Ctrl-C stops that\n");
+          }
+          a = look(step - near);
+          if (a.kind !== "last" || a.step !== 0 || a.what === "busy" || a.what === "deep") break;
+        }
+        if (a.kind !== "last") s.out(a.kind === "interrupted" ? "interrupted\n" : "error: the program did not get to that step\n");
+        else if (a.what === "busy") s.out(`\`${rest}\` is in use here; go to a step before or after this call\n`);
+        else if (a.what === "deep") s.out(`\`${rest}\` is nested too deeply to compare\n`);
+        else if (a.step === 0 && a.what === "gone") s.out(a.why);
+        else if (a.step === 0) s.out(`\`${rest}\` has not changed since ${here.name} was called${here.caller === "" ? "" : `, by ${here.caller} at ${here.calledAt}`}\n`);
+        else {
+          const of = here.name;
+          const did = { got: "got its value", changed: "changed", moved: "was moved", gone: "went away" }[a.what];
+          const to = run(`show ${a.step} 0`);
+          const same = to.kind === "stop" && to.stop.depth === here.depth - frame && to.stop.born === here.born;
+          s.out(`\`${rest}\`${same ? "" : ` of ${of}`} ${did} in this step:\n`);
+          move(to);
+        }
+        break;
+      }
       case "where": {
         const a = run(`where ${step} 0`);
         s.out(a.kind === "stop" ? a.stop.body : "interrupted\n");
@@ -174,14 +222,21 @@ export function stepThrough(s: Session): number {
   }
 }
 
+/** From `x:0 y:2`. */
+function slotsIn(text: string): Map<string, number> {
+  return new Map(text.split(" ").filter((s) => s !== "").map((s) => [s.slice(0, s.lastIndexOf(":")), Number(s.slice(s.lastIndexOf(":") + 1))]));
+}
+
 function parseAnswer(text: string, what: string): Answer {
   const end = /^(end|interrupted) (\d+)\n$/.exec(text);
+  const last = /^last (\d+) (\w+)\n([^]*)$/.exec(text);
+  if (last !== null) return { kind: "last", step: Number(last[1]), what: last[2]!, why: last[3]! };
   if (end !== null) return { kind: end[1] as "end" | "interrupted", step: Number(end[2]) };
-  const stop = /^stop (\d+) (\d+) (\d+)\n(.*)\n(.*)\n(.*)\n(.*)\n([^]*)$/.exec(text);
+  const stop = /^stop (\d+) (\d+) (\d+) (\d+)\n(.*)\n(.*)\n(.*)\n(.*)\n(.*)\n([^]*)$/.exec(text);
   if (stop === null) return { kind: "none" };
-  const [, step, before, depth, name, at, caller, calledAt, body] = stop;
+  const [, step, before, depth, born, slots, name, at, caller, calledAt, body] = stop;
   const frame = what.startsWith("show ") ? Number(what.split(" ")[2]) : 0;
-  return { kind: "stop", stop: { step: Number(step), frame, before: Number(before), depth: Number(depth), name: name!, at: at!, caller: caller!, calledAt: calledAt!, body: body! } };
+  return { kind: "stop", stop: { step: Number(step), frame, before: Number(before), depth: Number(depth), born: Number(born), slots: slotsIn(slots!), name: name!, at: at!, caller: caller!, calledAt: calledAt!, body: body! } };
 }
 
 /**

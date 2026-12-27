@@ -1153,10 +1153,13 @@ too, so encode the parts, not the whole address.
   a stack overflow can come at another depth. A program that starts tasks is refused with exit status 1.
   `ichor replay FILE REC --step` runs the program the same way, then shows its last step and reads commands from standard input, until `quit`
   or the end of the input. The exit status is then 0. The commands are `back`, `next` (the step before or after in this function), `back in`, `next in`
-  (in any function), `up`, `down` (to the caller, and to the function it called), `go N`, `show PLACE`, `where` (the calls), `output` (what the program had
+  (in any function), `up`, `down` (to the caller, and to the function it called), `go N`, `last PLACE`, `show PLACE`, `where` (the calls), `output` (what the program had
   printed by then), `help` and `quit`, also by their first letters. An empty line repeats the last one. For a step it shows the function, the line and the variables
   in scope, as they are before the step. `PLACE` is a variable, or a field, element or map value in it: `p.xs[3]`, `m["key"]`. The fields of an enum are those of
-  the variant it has, and unnamed ones are `0`, `1`, as in a tuple: `shape.0`. No code of the
+  the variant it has, and unnamed ones are `0`, `1`, as in a tuple: `shape.0`. `last PLACE` goes to the latest step before this one that changed the value of the place, in
+  whatever function. It looks as far back as the call of the function that is shown, and says so if nothing changed since. A place that
+  does not exist and a value that was moved away differ from every value. If the change was made while a call was being evaluated, the step is that of the function that was
+  running, and what is stored after the call returned belongs to the step that made the call. No code of the
   program is called to print a value, so an `impl Show` has no effect. A variable that was moved from shows `<moved>`, and one that a function
   of the prelude or `std` is changing while it calls the program (as `sort_by` and `Map.update` do) shows `<in use>`. `--step` cannot be
   combined with `--trace` or `--release`, and a program that starts tasks is refused with exit status 1.

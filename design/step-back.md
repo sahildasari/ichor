@@ -1,7 +1,7 @@
 # Design: stepping backward through a crash
 
-Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Stages 1 and 2 (`--trace` and `--step`) are built**, for programs without tasks.
-The command `last` and tasks (section 7) are still a plan.
+Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Stages 1 to 3 (`--trace`, `--step` and `last`) are built**, for programs without tasks.
+Tasks (section 7) are still a plan.
 
 **Goal:** a crash caused by a value that was set much earlier can be traced to that line from the recording alone.
 
@@ -42,7 +42,7 @@ fn main() {
 }
 ```
 
-The panic names line 13. The mistake is on line 6. The session that should lead there (all but `last` works):
+The panic names line 13. The mistake is on line 6. The session that leads there:
 
 ```text
 $ printf 'tea 300 20\nrice 450 1O\nsalt 90 3\n' | ichor run shop.ic --record shop.rec
@@ -61,9 +61,11 @@ step 29, main
   24 |     println("cheapest: {cheapest(items)}")
   items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
 > last items[1]
-step 9, main: here items[1] got its value
+`items[1]` got its value in this step:
+step 9, main
   22 |         items.push(parse(line))
   line = "rice 450 1O"
+  items = [Item { name: "tea", price: 300, pack: 20 }]
 > next in
 step 10, parse, called from main at shop.ic:22
    4 |     let parts = line.split(" ")
@@ -112,6 +114,10 @@ forms are the first letters (`b`, `n`, `bi`, `ni`, `l`). An empty line repeats t
 `last` in detail: the place is looked up again after every step while its function runs, a place that does not exist yet counts as a value of its
 own, and the last step after which it differs is the answer. This finds changes made through `inout` parameters without knowing about them. If a
 parameter has had its value since the function was entered, `last` says so and names the call, and the user goes on with `up`.
+
+The place is also looked up when a function ends. Without that, `items.push(parse(line))` would look like a change made by the last step of `parse`.
+While the library works on the value (`<in use>`), nothing is compared, so `sort_by` is one change, made by the step that called it.
+A variable that another one of the same name hides stays in the tables of the sites without its name, or it would seem to go away and come back.
 
 Two decisions:
 
@@ -219,7 +225,11 @@ that costs time. One build serves `--trace` and `--step`, measured on the same d
 | `sorting` | 0.29 | 0.27 |
 | `binary_trees` | 0.33 | 0.33 |
 
-`nbody` is close to the limit of twice the time (section 9), so `last` has to be measured before it is built in full.
+`nbody` is close to the limit of twice the time (section 9).
+
+`last` in the real build, comparing at every step of the function that ends the program (2026-12-27, once each, seconds): 1.1 to 1.6 for the numbers in `word_count`,
+`int_map` and `sorting`, 6.9 for one in `fannkuch` (549 million steps in one function), and over 30 for the maps and lists of up to a million elements in
+`word_count`, `int_map` and `sorting`. So `last` first compares only the 1000 steps before the current one, then 100,000, then 10 million, then all. Each try runs the program again.
 
 A first version with a `volatile` counter took 1.65 s for `nbody`; now each round of a loop has a barrier instead, which keeps the counter
 right for Ctrl-C.
@@ -228,7 +238,7 @@ Consequences:
 
 - **No saved states.** For a run of a second or two, every command answers in about that time. `fork` could keep copies of the process at some
   steps, but not with threads. Only if real recordings prove too slow.
-- `last` on a big list is slow, because it hashes the list at every step. `last xs[3]` is fast. The message while waiting says so.
+- `last` on a big list is slow, because it hashes the list at every step. `last xs[3]` is fast. After two seconds a message says that it looks further back and that Ctrl-C stops it.
 
 ## 7. Tasks
 
@@ -260,8 +270,10 @@ Tasks are the last stage. Until then `--step` and `--trace` refuse a program tha
    `inout` through three calls.
 3. **Right values.** Put `dbg(x)` before a few statements of each program, record, and compare its text with what `--step` shows for `x` there. The
    two ways share no code. This found two mistakes: `dbg` and `panic` cut a text at a NUL character, and a `'` in a character was not escaped.
-4. **Right `last`.** Compare with the slow way: show the place at every step and find the last difference.
+4. **Right `last`.** Compare with the slow way: show the place at every step and find the last difference. About 5000 lookups in the programs of the
+   test suite. This found one mistake, with a variable declared again under the same name.
 5. **The goal.** The session of section 1 as a test, and three programs with planted mistakes, written by somebody who does not know the tool's code.
+   The three programs exist (`tests/panic/stepping/`), but the author of the tool wrote them, so this part is still open.
 
 Stop conditions:
 
@@ -272,7 +284,7 @@ Stop conditions:
 
 1. Done 2026-12-27: counter, frames, `--trace`; test 1 (`node tests/step.mjs`).
 2. Done 2026-12-27: descriptions and `--step` with `back`, `next`, `up`, `down`, `go`, `show`, `where`, `output`; tests 2 and 3.
-3. Next: `last`; tests 4 and 5. **With this the goal is reached for programs without tasks.**
+3. Done 2026-12-27: `last`; test 4, and test 5 but for the programs by somebody else. **With this the goal is reached for programs without tasks.**
 4. Tasks.
 
 `SPEC.md` §13, `docs/cli.md` and a recipe change with each stage. The generated code is in a file of its own (`src/emit_step.ts`), and so is the runtime part

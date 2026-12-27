@@ -1,0 +1,33 @@
+step 53, best, called from main at game.ic:30
+  22 |     var top = g.scores[0]
+  g = Game { state: Over("done"), scores: [], turn: 1 }
+> last g.scores
+`g.scores` has not changed since best was called, by main at game.ic:30
+> up
+step 53, main
+  30 |     println("best: {best(g)}")
+  g = Game { state: Over("done"), scores: [], turn: 1 }
+> last g.scores
+`g.scores` of main changed in this step:
+step 45, play, called from main at game.ic:29
+  13 |             g.scores.clear()
+  points = 4
+  g = Game { state: Over("done"), scores: [7, 7], turn: 0 }
+> back
+step 44, play, called from main at game.ic:29
+   6 |     let left = match g.state {
+  points = 4
+  g = Game { state: Over("done"), scores: [7, 7], turn: 0 }
+> up
+step 44, main
+  29 |     for points in [0, 5, 7, 2, 4] { play(&g, points) }
+  points = 4
+  g = Game { state: Over("done"), scores: [7, 7], turn: 0 }
+> last g.state
+`g.state` of main changed in this step:
+step 39, play, called from main at game.ic:29
+  17 |     g.state = if left == 0 { Over("done") } else { Playing { left } }
+  left = 0
+  points = 2
+  g = Game { state: Playing { left: 1 }, scores: [7, 7], turn: 1 }
+> q

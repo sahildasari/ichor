@@ -265,7 +265,7 @@ trace:
 The second line of input ends in the letter `O`, not in a zero. `parse` also took one step more for it than for the other two (10 to 14, not 4 to 7):
 the `_ => 0` on line 6, which turned the mistake into a 0.
 
-To see the values, replay with `--step` and go to one of these steps:
+To see the values, replay with `--step`. `last` goes back to the step that last changed a value, here the item with the size 0:
 
 ```
 $ ichor replay shop.ic shop.rec --step
@@ -276,7 +276,17 @@ step 29, cheapest, called from main at shop.ic:24
   item = Item { name: "rice", price: 450, pack: 0 }
   best = 15
   items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
-> go 10
+> up
+step 29, main
+  24 |     println("cheapest: {cheapest(items)}")
+  items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
+> last items[1]
+`items[1]` got its value in this step:
+step 9, main
+  22 |         items.push(parse(line))
+  line = "rice 450 1O"
+  items = [Item { name: "tea", price: 300, pack: 20 }]
+> next in
 step 10, parse, called from main at shop.ic:22
    4 |     let parts = line.split(" ")
   line = "rice 450 1O"
@@ -296,7 +306,8 @@ step 12, parse, called from main at shop.ic:22
 > quit
 ```
 
-The session starts at the crash, and `rice` has the pack size 0 there. At step 10 `parse` reads its line, and two statements later the text to convert is `1O`.
+The session starts at the crash, and `rice` has the pack size 0 there. `items` is a parameter, so its value comes from the caller: `up`.
+There `items[1]` got its value when line 22 called `parse`. `next in` goes into that call, and two statements later the text to convert is `1O`.
 
 See [what happened before the end](cli.md#what-happened-before-the-end) for how to read the list, and
 [go back from the end](cli.md#go-back-from-the-end) for all commands.

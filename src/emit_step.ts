@@ -75,15 +75,16 @@ export function seeFlag(f: FnGen, l: LocalVar, flag: string): void {
   f.line(`ic_v[${slot}] = &${flag};`);
 }
 
-/** The site of a step at `span`: its line, and the variables in scope here, innermost first. */
+/** The site of a step at `span`: its line, and the variables in scope here, innermost first. One that is hidden by another of its name has none. */
 function siteAt(f: FnGen, span: Span): string {
   const vars: string[] = [];
   const names = new Set<string>();
   const add = (l: LocalVar): void => {
     const at = f.frame!.at.get(l);
-    if (at === undefined || names.has(l.name)) return;
+    if (at === undefined) return;
+    const name = names.has(l.name) ? "" : l.name;
     names.add(l.name);
-    vars.push(`{${cStrZ(l.name)}, &${f.g.steps.typeOf(l.type)}, ${at}, ${f.frame!.live.get(l) ?? -1}}`);
+    vars.push(`{${cStrZ(name)}, &${f.g.steps.typeOf(l.type)}, ${at}, ${f.frame!.live.get(l) ?? -1}}`);
   };
   for (let s: EScope | null = f.scope; s !== null; s = s.parent) s.locals.toReversed().forEach(add);
   [...f.captured.keys()].reverse().forEach(add);

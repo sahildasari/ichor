@@ -152,7 +152,8 @@ therefore means running again from the start and stopping earlier.
 2. Done 2026-12-27 for programs without tasks: `ichor replay --trace` lists the functions entered and each answer from outside, up to
    the crash.
 3. Done 2026-12-27 for programs without tasks: `ichor replay --step` goes back and forward from the end and shows the variables of every caller.
-4. Then `last x`, which goes to the step that last changed `x`. Tasks last. Saved states only if long recordings turn out to be too slow.
+4. Done 2026-12-27 for programs without tasks: `last x` in `--step` goes to the step that last changed `x`.
+5. Then programs with tasks. Saved states only if long recordings turn out to be too slow.
 
 **Done when:** a crash caused by a value set much earlier can be traced to that line from the recording
 alone.

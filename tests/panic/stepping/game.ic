@@ -1,0 +1,31 @@
+//! panic: the index is 0 but the length is 0
+enum State { Waiting, Playing { left: i64 }, Over(str) }
+struct Game { state: State, scores: List<i64>, turn: u64 }
+
+fn play(inout g: Game, points: i64) {
+    let left = match g.state {
+        Waiting => 3
+        Playing { left } => {
+            g.scores[g.turn] += points
+            left - 1
+        }
+        Over(_) => {
+            g.scores.clear()
+            0
+        }
+    }
+    g.state = if left == 0 { Over("done") } else { Playing { left } }
+    g.turn = (g.turn + 1) % 2
+}
+
+fn best(g: Game) -> i64 {
+    var top = g.scores[0]
+    for s in g.scores { if s > top { top = s } }
+    top
+}
+
+fn main() {
+    var g = Game { state: Waiting, scores: [0, 0], turn: 0 }
+    for points in [0, 5, 7, 2, 4] { play(&g, points) }
+    println("best: {best(g)}")
+}

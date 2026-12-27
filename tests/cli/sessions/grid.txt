@@ -1,0 +1,61 @@
+b
+a
+c
+d
+step 85, main
+  25 |     for i in order { println(names[i]) }
+  i = 4
+  order = [1, 0, 2, 3, 4, 5]
+  names = ["a", "b", "c", "d"]
+> last order[4]
+`order[4]` got its value in this step:
+step 2, main
+  24 |     let order = spread(4, 1)
+  names = ["a", "b", "c", "d"]
+> n
+step 76, main
+  25 |     for i in order { println(names[i]) }
+  order = [1, 0, 2, 3, 4, 5]
+  names = ["a", "b", "c", "d"]
+> bi
+step 75, spread, called from main at grid.ic:24
+  19 |     seen
+  next = 5
+  seen = [1, 0, 2, 3, 4, 5]
+  start = 1
+  width = 4
+> last seen[4]
+`seen[4]` got its value in this step:
+step 59, spread, called from main at grid.ic:24
+  15 |             if !seen.contains(n) { seen.push(n) }
+  n = 4
+  here = 3
+  next = 3
+  seen = [1, 0, 2, 3]
+  start = 1
+  width = 4
+> last n
+`n` got its value in this step:
+step 57, spread, called from main at grid.ic:24
+  14 |         for n in neighbours(width, here) {
+  here = 3
+  next = 3
+  seen = [1, 0, 2, 3]
+  start = 1
+  width = 4
+> bi
+step 56, spread, called from main at grid.ic:24
+  15 |             if !seen.contains(n) { seen.push(n) }
+  n = 2
+  here = 3
+  next = 3
+  seen = [1, 0, 2, 3]
+  start = 1
+  width = 4
+> bi
+step 55, neighbours, called from spread at grid.ic:14
+   6 |     out
+  out = [2, 4]
+  at = 3
+  width = 4
+> q
