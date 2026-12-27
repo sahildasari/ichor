@@ -16,6 +16,7 @@ npx tsc --noEmit
 node tests/run.mjs              # add -j N, or part of a path to filter
 node tests/docs.mjs             # compiles and runs the samples in README and docs
 node site/build.mjs             # builds the website and checks its links
+node tests/browser.mjs          # the website's checker against the compiler, 15 s
 node tests/run.mjs --asan       # after touching runtime/ or src/emit*: skips tests/cli
 ICHOR_SANITIZE=1 node tests/run.mjs cli/
 node tests/run.mjs --tsan conc

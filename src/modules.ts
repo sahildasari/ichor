@@ -6,10 +6,9 @@
 // The result is the list of parsed modules plus, for each `import` item, the module it names;
 // name resolution itself happens in check_decl.ts.
 
-import { existsSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Diagnostics } from "./diag.ts";
-import { SourceFile, fileProblem, readSourceText } from "./diag.ts";
+import { SourceFile, fileProblem } from "./diag.ts";
+import { absolute, dirname, exists, isFile, join, readSourceText, realPath, shownPath } from "./files.ts";
 import type * as A from "./ast.ts";
 import { parseSource } from "./parser.ts";
 
@@ -36,24 +35,10 @@ type ImportItem = Extract<A.Item, { kind: "Import" }>;
 
 /** The directory holding `ichor.toml` at or above the entry file, else the entry file's directory. */
 export function projectRoot(entryPath: string): string {
-  const start = dirname(resolve(entryPath));
+  const start = dirname(absolute(entryPath));
   for (let dir = start; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, "ichor.toml"))) return dir;
+    if (exists(join(dir, "ichor.toml"))) return dir;
     if (dirname(dir) === dir) return start;
-  }
-}
-
-/** How a module's file is named in diagnostics: relative to the working directory when it is below it. */
-function displayPath(path: string): string {
-  const rel = relative(process.cwd(), path);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel) ? rel : path;
-}
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
   }
 }
 
@@ -71,10 +56,10 @@ export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostic
   const preludePath = join(stdDir, "prelude.ic");
 
   const load = (displayPath: string, name: string, isPrelude: boolean): LoadedModule | null => {
-    const resolved = resolve(displayPath);
+    const resolved = absolute(displayPath);
     let real: string;
     try {
-      real = realpathSync(displayPath);
+      real = realPath(displayPath);
     } catch {
       real = resolved;
     }
@@ -118,13 +103,13 @@ export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostic
       );
       return;
     }
-    const target = load(displayPath(path), dotted, realSame(path, preludePath));
+    const target = load(shownPath(path), dotted, realSame(path, preludePath));
     if (target !== null) from.imports.set(item, target);
   };
 
   const realSame = (a: string, b: string): boolean => {
     try {
-      return realpathSync(a) === realpathSync(b);
+      return realPath(a) === realPath(b);
     } catch {
       return false;
     }

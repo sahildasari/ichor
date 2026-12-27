@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { esc, highlight } from './lib/ichor.mjs'
 import { landing } from './lib/landing.mjs'
 import { render } from './lib/markdown.mjs'
+import { mistakes, playPage, writeChecker } from './lib/play.mjs'
 import { markSvg, shell } from './lib/shell.mjs'
 
 const SITE = dirname(fileURLToPath(import.meta.url))
@@ -157,6 +158,23 @@ EXAMPLES.forEach((e, i) => {
 docPage({ out: 'examples/index.html', name: 'index', title: 'Examples', page: 'examples', list: exList, next: exList[0], description: 'Example programs in Ichor, with their output.',
   html: `<p>Longer programs, each with the output it prints.</p><div class="table"><table><thead><tr><th>Program</th><th>Subject</th></tr></thead><tbody>${EXAMPLES.map(e =>
     `<tr><td><a href="${e.name}.html"><code>${e.label}</code></a></td><td>${esc(e.subject)}</td></tr>`).join('')}</tbody></table></div>` })
+
+// --- the checker in the browser ---------------------------------------------------------------------
+
+const diagnostics = render(read('docs/diagnostics.md'), { link: h => /^(https?:|#)/.test(h) ? h.replace(/^#/, '../docs/diagnostics.html#') : '../docs/' + docLink(h) }).html
+const reasons = Object.fromEntries(diagnostics.split(/(?=<h[23] )/).flatMap(part => {
+  const h = part.match(/^<h3 [^>]*>(?:<[^>]+>)*([EW]\d{4})[\s\S]*?<\/h3>/)
+  return h ? [[h[1], part.slice(h[0].length).replace(/ tabindex="0"/g, '')]] : []
+}))
+if (Object.keys(reasons).length !== read('docs/diagnostics.md').match(/^### [EW]\d{4}/gm).length) throw new Error('the page of diagnostics has headings that site/build.mjs does not recognise')
+const programs = [
+  ...EXAMPLES.filter(e => e.label.endsWith('.ic')).map(e => ({ id: e.name, label: e.label, text: read('examples', e.label), output: read('examples/expected', e.name + '.out') })),
+  ...mistakes(read('docs/diagnostics.md')),
+]
+put('play/index.html', shell({
+  title: 'Try Ichor', page: 'play', root: '../', site, script: ['play.js'], body: playPage({ programs, reasons, modules: writeChecker(join(DIST, 'play')) }),
+  description: 'Edit an Ichor program in the browser and see what the compiler says about it.',
+}))
 
 // --- assets ----------------------------------------------------------------------------------------
 

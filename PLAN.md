@@ -7,7 +7,7 @@ the test that proves it is finished.
 | # | Item | Size | Needs first |
 |---|---|---|---|
 | 1 | [Small gaps](#1-small-gaps) | done | |
-| 2 | [Try it in the browser](#2-try-it-in-the-browser) | medium, large to run programs | nothing |
+| 2 | [Try it in the browser](#2-try-it-in-the-browser) | checking done, running programs large | people using the page |
 | 3 | [Networking as a permission](#3-networking-as-a-permission) | large | owner's decision A |
 | 4 | [Packages with permissions](#4-packages-with-permissions) | large | decision A, better after 3 |
 | 5 | [Automatic JSON](#5-automatic-json) | medium | decision B |
@@ -46,25 +46,21 @@ directory is there.
 
 **Goal:** someone edits Ichor on the website and sees its errors without installing anything.
 
-**Today:** the checker is TypeScript. Outside the command line and the language server, only
-`src/diag.ts`, `src/modules.ts` and `src/explain.ts` import Node modules, all for files and paths.
+**Done 2026-12-27, steps 1 to 3.** `site/dist/play/` checks programs as they are typed, with the
+compiler's own front end in a worker. File access is in `src/files.ts`, which the site replaces with
+files in memory. `node tests/browser.mjs` lets both check every program under `tests/`, `examples/` and
+`exercises/` and compares the whole text of the messages. Tried in Chromium only, not in Firefox or
+Safari. A browser's small stack cannot check a sum of 3000 terms; the page says so.
 
-1. Move file access in `diag.ts` and `modules.ts` behind a small "read this file" function, so the
-   standard library and the user's text can come from memory.
-2. Bundle the checker for the browser and run it in a worker, so a slow check never freezes the page.
-   The compiler gets a large stack on Node; test how deeply nested code behaves without one.
-3. Build the page: editor, live errors, the `ichor explain` text beside each error, and a menu of
-   examples. For unchanged examples show output saved when the site was built, labelled as such.
-4. Running edited programs is a separate step, since it needs gcc. Options:
-   - a server that compiles and runs strangers' code: quickest, but costs money and must be isolated;
-   - a C compiler inside the browser: no server, but a large download;
-   - an interpreter for the checked program: small and safe, but a second implementation to keep
-     identical to the first.
+**Left: running programs.** The page shows recorded output for unchanged examples and runs nothing.
 
-   Ship steps 1 to 3 first and choose once people use the page.
+Running edited programs needs gcc. Options:
+- a server that compiles and runs strangers' code: quickest, but costs money and must be isolated;
+- a C compiler inside the browser: no server, but a large download;
+- an interpreter for the checked program: small and safe, but a second implementation to keep
+  identical to the first.
 
-**Done when:** a test runs the browser bundle over every `reject` test and gets the same error codes as
-`ichor check`.
+Choose once people use the page.
 
 ## 3. Networking as a permission
 

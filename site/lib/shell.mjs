@@ -18,6 +18,7 @@ export function shell({ title, description, root, page, site, body, script }) {
     ['start', 'Get started', root + 'docs/getting-started.html'],
     ['examples', 'Examples', root + 'examples/'],
     ['docs', 'Docs', root + 'docs/'],
+    ['play', 'Try it', root + 'play/'],
     ...(site.repo ? [['source', 'Source', site.repo]] : []),
   ]
   const home = root || './'
@@ -48,7 +49,7 @@ ${body}
 <p>Inspired by <a href="${site.blood}">Blood</a>.</p>
 <p>Set in Inter and JetBrains Mono, under the <a href="${root}assets/OFL.txt">SIL Open Font License</a>.</p>
 </footer>
-${(script === true ? ['site.js'] : script || []).map(f => `<script src="${root}assets/${f}" defer></script>\n`).join('')}</body>
+${(script === true ? ['site.js'] : script || []).map(f => f.endsWith('play.js') ? `<script src="${f}" type="module"></script>\n` : `<script src="${root}assets/${f}" defer></script>\n`).join('')}</body>
 </html>
 `
 }

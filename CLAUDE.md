@@ -24,12 +24,14 @@ src/                 the compiler, TypeScript
   own.ts                               ownership / borrow checking, drop placement
   emit*.ts                             C code generation
   lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, hover, definition, completion
+  frontend.ts files.ts                 load + parse + check as one call; the only file access it has (the website replaces it)
   diag.ts                              diagnostics (codes from SPEC.md §13)
   explain.ts                           `ichor explain`: prints the entry in docs/diagnostics.md
 runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic
 tests/
   run.mjs            test driver:  node tests/run.mjs [path-substring-filter]
+  browser.mjs        the website's copy of the checker against the compiler's; run it after changing what frontend.ts imports
   run/<area>/        must compile and run; expected stdout in the sibling `NAME.out` file
   reject/<area>/     must fail to compile; first line `//! error: E0401` (optionally `E0401 @LINE`)
   panic/<area>/      must compile, then panic: first line `//! panic: <substring of stderr>`; exit status 70

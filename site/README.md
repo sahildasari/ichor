@@ -1,6 +1,6 @@
 # The Ichor website
 
-A static site: plain HTML, CSS and one script, no framework, no request to another host. The
+A static site: plain HTML, CSS and a few scripts, no framework, no request to another host. The
 build needs Node only.
 
 ```sh
@@ -18,6 +18,7 @@ node site/serve.mjs --base /ichor/     # the same below a path, as GitHub Pages 
 | benchmark numbers, the shrinking steps | `site/src/data.json` |
 | status, and the notes under the benchmarks | the marked blocks in `README.md` |
 | video | `video` in `config.json`: an `https:` address, a file of this repository, or empty for no trailer |
+| the page that checks programs | the front end in `src/`, `std/`, `site/src/play/`, put together by `site/lib/play.mjs` |
 | search | built from the documentation, `site/src/docs.js` |
 | programs on the landing page | `site/src/samples.mjs` |
 | their output | `site/src/captured.json`, recorded from `bin/ichor` |

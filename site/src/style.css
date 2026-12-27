@@ -302,6 +302,39 @@ article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edg
 
 /* --- narrower --- */
 
+/* --- the editor --- */
+
+.tryit { display: grid; grid-template: auto 1fr / minmax(0, 7fr) minmax(0, 5fr); height: calc(100vh - 64px); min-height: 560px }
+.intro { grid-column: 1 / -1; padding: 20px var(--edge) 16px; border-bottom: var(--rule) solid var(--ink) }
+.intro h1 { font-size: clamp(32px, 4vw, 56px); letter-spacing: -.03em; margin-bottom: 10px }
+.intro p { max-width: 52em }
+.intro .menu { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; max-width: none }
+.menu label { font-weight: 700 }
+.menu select { font: 500 17px/1.2 Text, sans-serif; color: var(--ink); background: var(--cream); border: var(--rule) solid var(--ink); border-radius: 0; padding: 8px 10px; max-width: 100% }
+.menu button:disabled { opacity: .4; pointer-events: none }
+.edit { position: relative; background: var(--cream); min-height: 0 }
+.edit pre, .edit textarea { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: 18px var(--edge); font: 400 15px/24px Code, "JetBrains Mono", ui-monospace, monospace; font-variant-ligatures: none; letter-spacing: 0; tab-size: 4; white-space: pre; overflow: auto }
+.edit pre { overflow: hidden; --str: var(--oxide); --com: #6b5200 }
+.edit pre .l { min-height: 24px }
+.edit .k { font-weight: 700 }
+.edit .s { color: var(--str) }
+.edit .c { color: var(--com) }
+.edit mark { color: inherit; background: none; text-decoration: underline wavy var(--oxide) 2px; text-underline-offset: 4px; text-decoration-skip-ink: none }
+.edit mark.bad { background: rgb(122 34 0 / .16) }
+.edit textarea { background: none; color: transparent; caret-color: var(--ink); resize: none }
+.edit textarea::selection { background: rgb(196 139 0 / .45) }
+.edit textarea:focus-visible { outline-offset: -3px }
+.found { background: var(--ink); color: var(--yellow); --fg: var(--yellow); --ground: var(--ink); padding: 18px 24px 32px; overflow-y: auto; min-height: 0 }
+.found h2 { font-size: 26px; letter-spacing: -.02em; line-height: 1.2; text-transform: none; padding: 0; margin-bottom: 14px }
+.found section { background: none; color: inherit; padding: 14px 0 18px; border-top: 1px solid var(--ochre) }
+.found .code { font-weight: 700 }
+.found .code button { background: none; color: inherit; border: 0; padding: 4px 2px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .18em; cursor: pointer }
+.found .code button:hover, .found a:hover { background: var(--yellow); color: var(--ink) }
+.found .message { color: var(--cream); font-size: 19px; line-height: 1.35 }
+.found summary { cursor: pointer; font-weight: 700; padding: 10px 0 4px }
+.found details p, .found details ul { margin-top: .8em }
+.found pre { white-space: pre; overflow-x: auto; margin-top: .8em; padding: 12px 14px; border: 1px solid var(--ochre); --str: var(--cream); --com: var(--mustard) }
+
 @media (max-width: 1080px) {
   .demo.side, .half, .pair, .split { grid-template-columns: minmax(0, 1fr) }
   .half > pre { margin-bottom: 28px }
@@ -315,6 +348,8 @@ article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edg
   nav.side ul { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 0 18px }
   nav.side ol { display: none }
   nav.side .group { flex-basis: 100% }
+  .tryit { grid-template: auto 60vh auto / minmax(0, 1fr); height: auto }
+  .edit pre, .edit textarea { font-size: 16px }
 }
 @media (max-width: 640px) {
   .bar nav { font-size: 15px; gap: 0 12px }
