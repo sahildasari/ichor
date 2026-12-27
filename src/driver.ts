@@ -26,7 +26,7 @@ const RUNTIME_DIR = join(ROOT, "runtime");
  */
 const RUNTIME_UNITS = ["ic_rt", "ic_mem", "ic_map", "ic_tape", "ic_proptest", "ic_task", "ic_conc", "ic_record", "ic_net"];
 const RUNTIME_HEADERS = [
-  "ic_rt.h", "ic_sort.h", "ic_pow10.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h", "ic_record.h",
+  "ic_rt.h", "ic_sort.h", "ic_pow10.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h", "ic_record.h", "ic_order.h",
 ];
 /** Large frames touch every page they skip, so that a stack overflow always hits the guard page (ic_rt.c). */
 const STACK_FLAGS = ["-fstack-clash-protection"];
@@ -37,6 +37,8 @@ const UNIT_FLAGS: Record<string, string[]> = {
   ic_map: ['-DIC_MAP_CONFIG_H="ic_rt.h"'],
   ic_task: ['-DIC_TASK_CONFIG="ic_task_config.h"'],
 };
+/** The units that behave differently in a program built for recording. */
+const RECORDING_UNITS = ["ic_rt", "ic_mem", "ic_task", "ic_conc", "ic_record"];
 /** The standard library: `std/prelude.ic` (part of every program) and the `std.*` modules. */
 const STD_DIR = join(ROOT, "std");
 
@@ -164,14 +166,14 @@ function optFlags(release: boolean): string[] {
   return release ? ["-O3", "-flto=auto", ...STACK_FLAGS] : ["-O0", ...STACK_FLAGS];
 }
 
-function runtimeObjects(release: boolean, recordable: boolean): { objects: string[]; key: string } {
+function runtimeObjects({ release, recordable, orderTest }: BuildOptions): { objects: string[]; key: string } {
   const dir = cacheDir();
   const headers = RUNTIME_HEADERS.map((h) => readFileSync(join(RUNTIME_DIR, h), "utf8"));
   const objects: string[] = [];
   const keys: string[] = [];
   for (const unit of RUNTIME_UNITS) {
     const src = join(RUNTIME_DIR, `${unit}.c`);
-    const flags = ["-std=c11", ...(release ? optFlags(true) : ["-O2", ...STACK_FLAGS]), ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? []), ...(recordable && unit === "ic_record" ? ["-DIC_RECORDABLE"] : [])];
+    const flags = ["-std=c11", ...(release ? optFlags(true) : ["-O2", ...STACK_FLAGS]), ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? []), ...(recordable && RECORDING_UNITS.includes(unit) ? ["-DIC_RECORDABLE", ...(orderTest === true ? ["-DIC_ORDER_TEST"] : [])] : [])];
     const key = hash(readFileSync(src, "utf8"), ...headers, flags.join(" "), cc());
     const obj = join(dir, `${unit}-${key}.o`);
     if (!existsSync(obj)) {
@@ -189,12 +191,14 @@ export interface BuildOptions {
   release: boolean;
   /** link the recorder (ic_record.h); the program was generated with `recordAs` */
   recordable: boolean;
+  /** only tests/replay.mjs: the recorder can also pause at random and leave out a kind of event */
+  orderTest?: boolean;
 }
 
 /** Compiles generated C to an executable in the cache and returns its path. */
 export function buildExecutable(c: string, opts: BuildOptions): string {
   const dir = cacheDir();
-  const rt = runtimeObjects(opts.release, opts.recordable);
+  const rt = runtimeObjects(opts);
   const flags = ["-std=c11", ...optFlags(opts.release), ...warnFlags(), ...sanitizeFlags()];
   const key = hash(c, flags.join(" "), rt.key, cc());
   const exe = join(dir, `prog-${key}`);

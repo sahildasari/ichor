@@ -3,6 +3,7 @@
 #include "ic_rt.h"
 #include "ic_pow10.h"
 #include "ic_record.h"
+#include "ic_order.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -73,6 +74,7 @@ static void ic_report_failure(const char *name) {
 
 void *ic_keep_alloc(size_t size) {
   if (size > SIZE_MAX - IC_KEEP_HEADER) {
+    ic_order_last('M');
     fputs("panic: out of memory\n", stderr);
     exit(70);
   }
@@ -157,6 +159,13 @@ static bool ic_near_stack_pointer(uintptr_t addr, void *context) {
   return addr + 65536 >= sp && addr <= sp + 65536;
 }
 
+_Noreturn void ic_stack_overflow_exit(void) {
+  if (!ic_in_output) fflush(stdout);
+  ic_write_err("panic: stack overflow\n  at runtime\n");
+  ic_record_finish();
+  _exit(70);
+}
+
 static void ic_on_segv(int sig, siginfo_t *info, void *context) {
   if (!ic_near_stack_pointer((uintptr_t)info->si_addr, context)) {
     /* not ours: the previous handler (a sanitizer's, or the default) sees the fault again */
@@ -173,10 +182,8 @@ static void ic_on_segv(int sig, siginfo_t *info, void *context) {
     fflush(stdout);
     _exit(1);
   }
-  if (!ic_in_output) fflush(stdout);
-  ic_write_err("panic: stack overflow\n  at runtime\n");
-  ic_record_finish();
-  _exit(70);
+  ic_order_last('S');
+  ic_stack_overflow_exit();
 }
 
 void ic_stack_guard_enter(ic_stack_guard *g, void *memory, size_t size) {
@@ -202,6 +209,7 @@ void ic_stack_guard_leave(const ic_stack_guard *g) {
 static void ic_str_reserve(ic_str *s, uint64_t extra) {
   uint64_t need = s->len + extra;
   if (need < s->len) {
+    ic_order_last('P');
     fputs("panic: string too large\n", stderr);
     exit(70);
   }
@@ -1036,9 +1044,11 @@ void ic_print(ic_str s) {
     ic_capture(s, false);
     return;
   }
+  ic_order_begin('o');
   ic_in_output++;
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
   ic_in_output--;
+  ic_order_end();
 }
 
 void ic_println(ic_str s) {
@@ -1046,12 +1056,14 @@ void ic_println(ic_str s) {
     ic_capture(s, true);
     return;
   }
+  ic_order_begin('o');
   ic_in_output++;
   flockfile(stdout); /* the line and its end in one step: other tasks print too */
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
   fputc('\n', stdout);
   funlockfile(stdout);
   ic_in_output--;
+  ic_order_end();
 }
 
 void ic_eprintln(ic_str s) {
@@ -1059,16 +1071,20 @@ void ic_eprintln(ic_str s) {
     ic_capture(s, true);
     return;
   }
+  ic_order_begin('o');
   fflush(stdout);
   flockfile(stderr);
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stderr);
   fputc('\n', stderr);
   funlockfile(stderr);
+  ic_order_end();
 }
 
 void ic_dbg(const char *loc, const char *text, ic_str shown) {
+  ic_order_begin('o');
   fflush(stdout);
   fprintf(stderr, "[%s] %s = %.*s\n", loc, text, (int)shown.len, (const char *)shown.ptr);
+  ic_order_end();
 }
 
 void ic_swap(void *a, void *b, size_t size) {
@@ -1107,6 +1123,7 @@ static uint64_t ic_rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); 
 static pthread_mutex_t ic_rand_mu = PTHREAD_MUTEX_INITIALIZER;
 
 uint64_t ic_random_u64(void) {
+  ic_order_uncovered("Random");
   pthread_mutex_lock(&ic_rand_mu);
   if (!ic_rand_seeded) {
     FILE *f = fopen("/dev/urandom", "rb");
@@ -1304,6 +1321,7 @@ bool ic_host_fs_is_link(ic_str path) {
 }
 
 _Noreturn void ic_exit(int32_t code) {
+  ic_order_last('E');
   fflush(stdout);
   fflush(stderr);
   exit((int)code);
@@ -1333,6 +1351,7 @@ static _Noreturn void ic_fail(ic_str msg, const char *loc, bool is_panic) {
     }
     longjmp(*ic_fail_jmp, 1);
   }
+  ic_order_last('P');
   pthread_mutex_lock(&fail_mu);
   fflush(stdout);
   fprintf(stderr, "panic: %.*s\n  at %s\n", (int)msg.len, (const char *)msg.ptr, loc);

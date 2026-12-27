@@ -20,6 +20,7 @@ node tests/browser.mjs          # the website's checker against the compiler, 15
 node tests/run.mjs --asan       # after touching runtime/ or src/emit*: skips tests/cli
 ICHOR_SANITIZE=1 node tests/run.mjs cli/
 node tests/run.mjs --tsan conc
+node tests/replay.mjs           # after touching tasks or the recorder; also with --asan and --tsan
 ```
 
 ## Branches
@@ -72,7 +73,8 @@ that before adding language features.
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
 6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 6 are done;
-   item 7 has a design (`design/replay-tasks.md`), and its prototype is next.
+   item 7 has a design and a working prototype for channels (`design/replay-tasks.md`, section 9); `first`, `gather` and
+   `cancelled()` are next.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed

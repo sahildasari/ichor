@@ -15,6 +15,7 @@
  */
 #define _GNU_SOURCE
 #include "ic_rt.h"
+#include "ic_order.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -23,6 +24,7 @@
 #include <sys/mman.h>
 
 static _Noreturn void ic_out_of_memory(void) {
+  ic_order_last('M');
   fputs("panic: out of memory\n", stderr);
   exit(70);
 }

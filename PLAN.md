@@ -12,7 +12,7 @@ the test that proves it is finished.
 | 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
-| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | design done, prototype next; large, uncertain | |
+| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | prototype for channels works; large | |
 | 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | large | written design |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
@@ -127,8 +127,11 @@ order of those operations, and enforcing it on replay, should be enough. This is
 
 1. Done 2026-12-27: [the design](design/replay-tasks.md), with every operation whose order matters, the argument
    for exactness, the tests and when to stop.
-2. Build a prototype for channels only. Measure how much recording slows programs down.
+2. Done 2026-12-27: a prototype for channels, `node tests/replay.mjs`. Every replay was exact; `parallel_wc` takes
+   1.3 to 1.4 times as long while recorded, tasks that share nothing about 30 times
+   ([result](design/replay-tasks.md#9-the-prototype-result)). `ichor` still refuses such programs.
 3. Continue only if the result is exact. A replay that is usually right is worse than none.
+4. Next: `first`, `gather` and `cancelled()`; then host calls and `Random`; `Mutex` and handlers; `Atomic`.
 
 **Done when:** a program that fails now and then fails identically on 1000 replays of one recording.
 

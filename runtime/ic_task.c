@@ -48,6 +48,7 @@
 #endif
 
 #include "ic_task.h"
+#include "ic_order.h"
 
 #include <errno.h>
 #include <stdatomic.h>
@@ -161,6 +162,7 @@ typedef struct ic_task {
     ic_group *children;      /* groups this task initialised and has not waited yet */
     struct ic_task *next;    /* next task in the owning group's list (guarded by group.mu) */
     pthread_t thread;
+    ic_order_task *order;    /* NULL unless the run is recorded or replayed */
     ic_task_fn fn;
     void *arg;
 } ic_task;
@@ -197,15 +199,21 @@ bool ic_task_is_task(void) { return ic__cur_task != NULL; }
 static atomic_size_t ic__live_count;
 size_t ic_task_live(void) { return atomic_load(&ic__live_count); }
 
-bool ic_task_cancelled(void) {
+static bool ic__cancelled(void) {
     ic_task *t = ic__cur_task;
     return t != NULL && atomic_load(&t->cancelled);
+}
+
+bool ic_task_cancelled(void) {
+    ic_order_uncovered("cancelled()");
+    return ic__cancelled();
 }
 
 static void *ic__task_main(void *p) {
     ic_task *t = (ic_task *)p;
     ic__cur_task = t;
     ic__cur_parker = &t->park;
+    ic_order_enter(t->order);
     IC_THREAD_ENTER();
     t->fn(t->arg);
     IC_THREAD_LEAVE();
@@ -260,6 +268,7 @@ void ic_group_spawn(ic_group *g, ic_task_fn fn, void *arg) {
     t->next = NULL;
     t->fn = fn;
     t->arg = arg;
+    t->order = ic_order_spawn();
 
     if (pthread_attr_init(&attr) != 0) ic__panic("cannot start a task");
 #ifdef IC_TASK_STACK_SIZE
@@ -285,6 +294,7 @@ void ic_group_spawn(ic_group *g, ic_task_fn fn, void *arg) {
 
 void ic_group_cancel(ic_group *g) {
     if (!g->live) return; /* already waited: nothing left to cancel */
+    if (ic_order_replaying()) return; /* what the tasks noticed of it is in the recording */
     pthread_mutex_lock(&g->mu);
     if (!g->cancelled) {
         g->cancelled = 1;
@@ -309,6 +319,7 @@ void ic_group_wait(ic_group *g) {
          * task it spawns into this group is appended behind it. */
         pthread_join(t->thread, NULL);
         atomic_fetch_sub(&ic__live_count, 1);
+        ic_order_joined(t->order);
         pthread_mutex_lock(&g->mu);
         g->head = t->next;
         if (!g->head) g->tail = NULL;
@@ -365,6 +376,7 @@ static ptrdiff_t ic__run_all(const ic_thunk *thunks, size_t n, ic_task_fn body) 
     ic__multi m;
     ic__slot *slots;
     ptrdiff_t decided;
+    ic_order_uncovered(NULL);
     if (n > (size_t)PTRDIFF_MAX / sizeof *slots) ic__panic("too many tasks");
     slots = (ic__slot *)ic__alloc(n * sizeof *slots);
     atomic_init(&m.decided, -1);
@@ -410,7 +422,7 @@ bool ic_sleep_ms(uint64_t ms) {
     else deadline = now + (int64_t)ms * 1000000;
 
     for (;;) {
-        if (ic_task_cancelled()) return true;
+        if (ic__cancelled()) return true;
         if (ic__now_ns() >= deadline) return false;
         ic__park_until(p, deadline);
     }
@@ -576,8 +588,44 @@ void ic_chan_release(ic_chan *c) {
     IC_FREE(c);
 }
 
+/* Replay (ic_order.h). Whether an operation can go on is decided by its turn, so nothing blocks:
+ * at its turn a `recv` finds its element, because the `send` came earlier. `z` is an operation that
+ * cancellation ended. */
+static int ic__chan_replay_send(ic_chan *c, const void *elem) {
+    int rc = IC_CHAN_CLOSED;
+    if (ic_order_take("sz") == 's') {
+        pthread_mutex_lock(&c->mu);
+        if (!c->closed) {
+            if (!ic__chan_has_room(c)) ic_order_impossible("Channel.send, and the channel is full");
+            ic__chan_push(c, elem);
+            rc = IC_CHAN_OK;
+        }
+        pthread_mutex_unlock(&c->mu);
+    }
+    ic_order_pass();
+    return rc;
+}
+
+static int ic__chan_replay_recv(ic_chan *c, void *out) {
+    int rc = IC_CHAN_CLOSED;
+    if (ic_order_take("rz") == 'r') {
+        pthread_mutex_lock(&c->mu);
+        if (c->count > 0) {
+            ic__chan_pop(c, out);
+            rc = IC_CHAN_OK;
+        } else if (!c->closed) {
+            ic_order_impossible("Channel.recv, and the channel is empty");
+        }
+        pthread_mutex_unlock(&c->mu);
+    }
+    ic_order_pass();
+    return rc;
+}
+
 int ic_chan_send(ic_chan *c, const void *elem) {
     int rc;
+    char tag = 's';
+    if (ic_order_replaying()) return ic__chan_replay_send(c, elem);
     pthread_mutex_lock(&c->mu);
     for (;;) {
         if (c->closed) {
@@ -589,18 +637,22 @@ int ic_chan_send(ic_chan *c, const void *elem) {
             rc = IC_CHAN_OK;
             break;
         }
-        if (ic_task_cancelled()) {
+        if (ic__cancelled()) {
             rc = IC_CHAN_CLOSED;
+            tag = 'z';
             break;
         }
         ic__chan_block(c, &c->sendq);
     }
+    ic_order_note(tag);
     pthread_mutex_unlock(&c->mu);
     return rc;
 }
 
 int ic_chan_recv(ic_chan *c, void *out) {
     int rc;
+    char tag = 'r';
+    if (ic_order_replaying()) return ic__chan_replay_recv(c, out);
     pthread_mutex_lock(&c->mu);
     for (;;) {
         if (c->count > 0) {
@@ -608,18 +660,26 @@ int ic_chan_recv(ic_chan *c, void *out) {
             rc = IC_CHAN_OK;
             break;
         }
-        if (c->closed || ic_task_cancelled()) {
+        if (c->closed) {
             rc = IC_CHAN_CLOSED;
+            break;
+        }
+        if (ic__cancelled()) {
+            rc = IC_CHAN_CLOSED;
+            tag = 'z';
             break;
         }
         ic__chan_block(c, &c->recvq);
     }
+    ic_order_note(tag); /* while c->mu is held: the recording has the order of this channel */
     pthread_mutex_unlock(&c->mu);
     return rc;
 }
 
 int ic_chan_try_recv(ic_chan *c, void *out) {
     int rc;
+    bool replay = ic_order_replaying();
+    if (replay) ic_order_take("y");
     pthread_mutex_lock(&c->mu);
     if (c->count > 0) {
         ic__chan_pop(c, out);
@@ -627,16 +687,22 @@ int ic_chan_try_recv(ic_chan *c, void *out) {
     } else {
         rc = c->closed ? IC_CHAN_CLOSED : IC_CHAN_EMPTY;
     }
+    if (!replay) ic_order_note('y');
     pthread_mutex_unlock(&c->mu);
+    if (replay) ic_order_pass();
     return rc;
 }
 
 void ic_chan_close(ic_chan *c) {
+    bool replay = ic_order_replaying();
+    if (replay) ic_order_take("c");
     pthread_mutex_lock(&c->mu);
     c->closed = 1;
     while (c->recvq.head) ic__waitq_wake_one(&c->recvq);
     while (c->sendq.head) ic__waitq_wake_one(&c->sendq);
+    if (!replay) ic_order_note('c');
     pthread_mutex_unlock(&c->mu);
+    if (replay) ic_order_pass();
 }
 
 /* ============================================================================================
@@ -673,6 +739,7 @@ void *ic_mutex_value(ic_mutex *m) { return (unsigned char *)m + sizeof(ic__mutex
 
 void *ic_mutex_lock(ic_mutex *m) {
     uintptr_t self = ic__self_id();
+    ic_order_uncovered("Mutex");
     /* `owner` can only equal our id if we stored it ourselves, so this test has no
      * false positives whatever other threads are doing. */
     if (atomic_load(&m->owner) == self) ic__panic("Mutex is already locked by this task");
@@ -700,12 +767,19 @@ void ic_mutex_free(ic_mutex *m) {
 
 void ic_atomic_init(ic_atomic *a, int64_t v) { atomic_init(&a->v, v); }
 
-int64_t ic_atomic_load(ic_atomic *a) { return atomic_load(&a->v); }
+int64_t ic_atomic_load(ic_atomic *a) {
+    ic_order_uncovered("Atomic");
+    return atomic_load(&a->v);
+}
 
-void ic_atomic_store(ic_atomic *a, int64_t v) { atomic_store(&a->v, v); }
+void ic_atomic_store(ic_atomic *a, int64_t v) {
+    ic_order_uncovered("Atomic");
+    atomic_store(&a->v, v);
+}
 
 int64_t ic_atomic_add(ic_atomic *a, int64_t delta) {
     int64_t old = atomic_load(&a->v);
+    ic_order_uncovered("Atomic");
     int64_t sum;
     do {
         if ((delta > 0 && old > INT64_MAX - delta) || (delta < 0 && old < INT64_MIN - delta))

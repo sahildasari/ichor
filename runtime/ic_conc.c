@@ -3,6 +3,7 @@
 #include "ic_rt.h"
 #include "ic_conc.h"
 #include "ic_record.h"
+#include "ic_order.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,5 +54,8 @@ static ic_hlock *ic_hlock_of(const void *handler) {
   return l;
 }
 
-void ic_handler_lock(const void *handler) { pthread_mutex_lock(&ic_hlock_of(handler)->mu); }
+void ic_handler_lock(const void *handler) {
+  ic_order_uncovered("handlers of their own");
+  pthread_mutex_lock(&ic_hlock_of(handler)->mu);
+}
 void ic_handler_unlock(const void *handler) { pthread_mutex_unlock(&ic_hlock_of(handler)->mu); }

@@ -1,7 +1,7 @@
 # Design: recording and replaying programs with tasks
 
-Written 2026-12-27 for item 7 of [`PLAN.md`](../PLAN.md). **Nothing described here is built.** Today
-`--record`, `--recordable` and `replay` refuse a program that starts tasks (`SPEC.md` §13).
+Written 2026-12-27 for item 7 of [`PLAN.md`](../PLAN.md). **`ichor` does not do this yet.** A prototype for
+channels passed its tests ([section 9](#9-the-prototype-result)). Today `--record`, `--recordable` and `replay` refuse a program that starts tasks (`SPEC.md` §13).
 
 **Goal:** a program that fails now and then because of timing fails identically on every replay of one
 recording: same standard output, same standard error, same exit status.
@@ -200,7 +200,7 @@ For comparison, without recording, with two tasks in a `--release` build: one `A
 
 ## 8. Prototype and when to stop
 
-**First, a fix that is needed anyway.** `println` writes the text and the newline in two steps, and another task can get in
+**First, a fix that is needed anyway (done).** `println` writes the text and the newline in two steps, and another task can get in
 between. Three tasks printing 200,000 lines each left 6,392 of 600,000 lines glued together or empty. One output
 call has to be one step.
 
@@ -234,3 +234,50 @@ and four tasks that use four separate channels.
 **After that,** one kind at a time, each with tests 1 to 6: `first`, `gather` and `cancelled()`; host calls and `Random`;
 `Mutex` and handlers; `Atomic`. The refusal in `ichor` goes away only when all are done, together with `SPEC.md` §13 and
 the docs.
+
+## 9. The prototype: result
+
+Built 2026-12-27: `runtime/ic_order.h`, "the order of tasks" in `runtime/ic_record.c`, and hooks in the runtime that
+are empty in an ordinary build. Only `node tests/replay.mjs` can build a program with it.
+
+**Exact: yes, in everything tried.**
+
+| test | normal build | `--asan` | `--tsan` |
+|---|---|---|---|
+| 1. a program that failed in 83 of 200 runs: replays of one failure, half of them with pauses | 2000, all the same | 120, all the same | 120, all the same |
+| 2. random programs, 3 replays each | 400, all the same | 60, all the same | 60, all the same |
+| 3. the same with random pauses | 400, all the same | 60, all the same | 60, all the same |
+| 4. one kind of event left out (`s r y c o`) | each noticed | each noticed | each noticed |
+| 5. recordings cut at every byte | 477 cuts, each stops with 71 | 612 | 516 |
+
+The random programs end normally, by panic, `exit`, stack overflow or an error that cancels the group. With `--tsan`
+none overflows its stack: that can happen inside the sanitizer, which then waits for its own lock forever, also without
+recording. `spawn` and `z` were not left out on their own.
+
+**Cost.** `--release`, middle of 7 runs (replay: one run), 4 core cloud machine:
+
+| | not recorded | recorded | replayed |
+|---|---|---|---|
+| `parallel_wc`, 400,000 lines | 0.20 s | 0.28 s, 1.3 to 1.4 times | 2.2 s |
+| pipeline, 6 million channel operations | 0.43 s | 0.96 s, 2.0 to 2.4 times | 4.1 s |
+| four tasks, each with a channel of its own, 16 million operations | 0.06 s | 1.7 to 1.9 s, about 30 times | 18 s |
+
+- The first two are under the limits of 1.5 and 4. `parallel_wc` is close: without the 0.035 s in which one task
+  builds the input it is about 1.5 times.
+- The third has no limit in section 8, but it is the known weakness of one list for everything: tasks that never meet now
+  wait for one lock. Only an order per object would fix it.
+- Not recording costs nothing measurable.
+
+**What differed from the design**
+
+- The order lock must not spin. With a short spin the lock changed hands at nearly every event, and the third program took
+  200 times as long.
+- What every event writes needs a cache line of its own, apart from the mode that every task reads. That alone took
+  `parallel_wc` from about 1.5 to 1.3 times.
+- An output call first touches 16 KB of stack, so that a stack overflow happens before the call and not in the middle of it.
+
+**Still open:** the recording has the same magic number as before, which must change when this ships. A replay
+of a changed program can wait forever if the task whose turn it is never comes. Nothing says which tasks wait for what when the program
+itself hangs.
+
+**Verdict:** neither reason to stop applies. Go on with the next kind: `first`, `gather` and `cancelled()`.
