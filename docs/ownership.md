@@ -298,8 +298,10 @@ When the scrutinee is not a place (a call result, a literal), the bindings own t
 
 A closure literal passed directly to a non-escaping parameter borrows what it uses. A closure
 that is stored, returned, or passed to an `own` parameter takes its captures by move (by copy
-for `Copy` types) and holds no borrows. So an escaping closure is an ordinary owned value,
-and the rule "no stored references" has no exception for closures. Details are in
+for `Copy` types) and holds no borrows. So an escaping closure is an ordinary owned value.
+
+A closure bound with `let` that is only called, or passed to a parameter that cannot keep it, never
+leaves its block. It may read parameters and loop variables, which it could not take. Details are in
 [tour.md](tour.md#closures).
 
 ### 7. `defer`

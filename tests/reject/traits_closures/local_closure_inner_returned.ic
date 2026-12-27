@@ -1,0 +1,7 @@
+//! error: E0403 @4
+// The inner closure leaves the outer one.
+fn go(s: str) -> u64 {
+    let f = () => { () => s.len() }
+    f()()
+}
+fn main() {}

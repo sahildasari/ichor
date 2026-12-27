@@ -26,7 +26,7 @@ import { exprHandlers as basicHandlers } from "./check_expr.ts";
 import { exprHandlers as callHandlers } from "./check_call.ts";
 import { exprHandlers as controlHandlers } from "./check_control.ts";
 import { exprHandlers as taskHandlers, checkTasks } from "./check_task.ts";
-import { exprHandlers as closureHandlers } from "./check_closure.ts";
+import { exprHandlers as closureHandlers, markLocalClosures } from "./check_closure.ts";
 import { exprHandlers as iterHandlers } from "./check_iter.ts";
 import { implementsTrait } from "./traits.ts";
 import { exprHandlers as errorHandlers } from "./check_errors.ts";
@@ -590,6 +590,7 @@ export class Checker {
         : this.body?.test?.prop && this.body.inProp
           ? this.body.test.prop.params.map((p) => p.local)
           : [];
+      markLocalClosures(te);
       checkOwnership(this.diags, te, params);
     }
     return te;

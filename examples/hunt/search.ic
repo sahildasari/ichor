@@ -3,29 +3,29 @@
 import options.{Options, Style, Lines, Parts, Counts, Names}
 import pattern.{Pattern, Span}
 
-// Symbolic links can make a directory contain itself.
-const MAX_DEPTH: u64 = 64
-
 pub struct Totals { files: u64, lines: u64, errors: u64 } deriving Eq, Show, Copy
 
 pub fn new_totals() -> Totals { Totals { files: 0, lines: 0, errors: 0 } }
 
 // Searches `path`: every file below it if it is a directory. `named` is true for a path from the
-// command line, which is searched whatever it is called.
-pub fn walk(inout p: Pattern, o: Options, path: str, named: bool, depth: u64, inout totals: Totals) uses Fs, Console {
-    let names = Fs.list(path) else {
+// command line, which is searched whatever it is called. Links found on the way are skipped: they
+// can make a directory contain itself.
+pub fn walk(inout p: Pattern, o: Options, path: str, named: bool, inout totals: Totals) uses Fs, Console {
+    if !named && Fs.is_link(path) { return }
+    if !Fs.is_dir(path) {
         if named || wanted(o, path) { search_file(&p, o, path, named, &totals) }
         return
     }
-    if depth == MAX_DEPTH {
-        eprintln("hunt: {path}: too many levels of directories")
-        totals.errors += 1
-        return
+    let names = Fs.list(path) catch {
+        e => {
+            eprintln("hunt: {path}: {e.reason}")
+            totals.errors += 1
+            return
+        },
     }
+    let join = (name: str) => if path == "." { name.clone() } else if path.ends_with("/") { path + name } else { "{path}/{name}" }
     for name in names {
-        if name.starts_with(".") && !o.hidden { continue }
-        let inner = if path == "." { name.clone() } else if path.ends_with("/") { path + name } else { "{path}/{name}" }
-        walk(&p, o, inner, false, depth + 1, &totals)
+        if o.hidden || !name.starts_with(".") { walk(&p, o, join(name), false, &totals) }
     }
 }
 

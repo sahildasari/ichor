@@ -1,12 +1,12 @@
 # Plan: what to build next
 
 Nine additions in order of importance, written 2026-12-27 against version 1.1.0. Nothing here
-exists yet unless it says "today". Each item gives the goal, where the code stands, the steps, and
+exists yet unless it says "done" or "today". Each item gives the goal, where the code stands, the steps, and
 the test that proves it is finished.
 
 | # | Item | Size | Needs first |
 |---|---|---|---|
-| 1 | [Small gaps](#1-small-gaps) | small | nothing |
+| 1 | [Small gaps](#1-small-gaps) | done | |
 | 2 | [Try it in the browser](#2-try-it-in-the-browser) | medium, large to run programs | nothing |
 | 3 | [Networking as a permission](#3-networking-as-a-permission) | large | owner's decision A |
 | 4 | [Packages with permissions](#4-packages-with-permissions) | large | decision A, better after 3 |
@@ -31,39 +31,16 @@ Items 5 and 6 depend on nothing above them, so either can fill a gap between lar
 
 ## 1. Small gaps
 
-**Goal:** remove what got in the way while writing `examples/hunt`.
+**Done 2026-12-27.** `examples/hunt` uses all three.
 
-**1a. `u32` to `char`.** Today `char(n)` is `E0310` for a `u32`, since not every number is a character.
-- Add `char.try(n) -> char?`, matching the existing `T.try(x)`. `None` for surrogates and for
-  anything above U+10FFFF.
-- Make the `E0310` message suggest it.
-- Files: `src/check_conv.ts`, the conversion code in `src/emit*.ts`, `SPEC.md` §2.
+- `char.try(n) -> char?` for any integer; the `E0310` message suggests it (`SPEC.md` §2).
+- `Fs.is_dir(path)`, which follows symbolic links, and `Fs.is_link(path)`, which does not. Both are
+  recorded and replayed. Every `impl Fs` written before this needs the two methods (`E0601` until then).
+- A closure bound with `let` that is only called or lent borrows what it could not move (`SPEC.md` §10).
 
-**1b. Is this path a directory?** Today the only sign is `Fs.list` failing.
-- Add `Fs.is_dir(path) -> bool` to the host, `MemFs`, `ichor audit` and the recorder. The recording
-  needs a new event, so check what an older `ichor replay` does with it.
-- A new interface method breaks every `impl Fs` that people wrote themselves (`E0601`). That is cheap
-  now and expensive after launch, so do it early and add any other missing `Fs` method at the same time.
-- Decide how symbolic links count. A directory walk that follows them can loop forever.
-- Files: `std/prelude.ic`, `src/builtins.ts`, `runtime/ic_rt.c`, `runtime/ic_record.c`, `SPEC.md` §9.
-
-**1c. Closures that read borrowed parameters.** Today this is `E0403`:
-
-```ichor
-fn shout(name: str) -> u64 {
-    let size = (n: u64) => n + name.len()
-    size(1)
-}
-```
-
-- Allow a closure bound with `let` to borrow what it captures if it is only called, or passed to a
-  parameter that cannot keep it. If it is returned, stored or moved, today's rule stays.
-- While such a closure is alive, what it borrows cannot be moved or changed.
-- This changes the ownership rules, so it is the riskiest part of item 1. Write the rule in `SPEC.md`
-  §6 and §10 first, and more `reject` tests than `run` tests.
-- Files: `src/check_closure.ts`, `src/own.ts`, `src/emit_closure.ts`.
-
-**Done when:** `examples/hunt` uses all three and is shorter for it, and the suite passes with `--asan`.
+**Left over:** `Fs` cannot create a directory or rename a file. Adding either breaks every `impl Fs`
+again, so do it before launch or not at all. `MemFs` has only files, so decide first what an empty
+directory is there.
 
 ## 2. Try it in the browser
 

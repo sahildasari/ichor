@@ -535,6 +535,8 @@ pub interface Fs {
     fn write(path: str, data: str) ! IoError
     fn append(path: str, data: str) ! IoError
     fn exists(path: str) -> bool
+    fn is_dir(path: str) -> bool
+    fn is_link(path: str) -> bool
     fn remove(path: str) ! IoError
     fn list(path: str) -> List<str> ! IoError
 }
@@ -586,6 +588,8 @@ impl Fs for HostFs {
     }
 
     fn exists(self, path: str) -> bool { __fs_exists(path) }
+    fn is_dir(self, path: str) -> bool { __fs_is_dir(path) }
+    fn is_link(self, path: str) -> bool { __fs_is_link(path) }
 
     fn remove(self, path: str) ! IoError {
         var reason = ""
@@ -689,6 +693,16 @@ impl Fs for MemFs {
 
     fn exists(self, path: str) -> bool { self.files.has(path) }
 
+    // A directory is there when a file is below it, so there are no empty ones, but for the
+    // root `""`. Nothing is a link.
+    fn is_dir(self, path: str) -> bool {
+        if path.is_empty() { return true }
+        for (name, _) in self.files { if __below(name, path) { return true } }
+        false
+    }
+
+    fn is_link(self, path: str) -> bool { false }
+
     fn remove(inout self, path: str) ! IoError {
         if !self.files.has(path) { raise IoError { path: path.clone(), reason: "no such file" } }
         self.files.remove(path)
@@ -702,12 +716,17 @@ impl Fs for MemFs {
         for (name, _) in self.files {
             if path.is_empty() {
                 out.push(name.clone())
-            } else if name.starts_with(path) && name.len() > path.len() && name.byte(path.len()) == 47 {
+            } else if __below(name, path) {
                 out.push(name.slice(path.len() + 1, name.len()))
             }
         }
         out
     }
+}
+
+// Is `name` the path of something inside the directory `dir`?
+fn __below(name: str, dir: str) -> bool {
+    name.starts_with(dir) && name.len() > dir.len() && name.byte(dir.len()) == 47
 }
 
 // A clock with virtual time: `sleep` advances it at once.

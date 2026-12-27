@@ -92,6 +92,7 @@ Conversions:
 | `T.wrap(x)` | integer to integer, two's-complement truncation |
 | `T.sat(x)` | integer or float to integer, clamped to `T`'s range; NaN gives 0 |
 | `T.try(x)` | integer or float to `T?`; `None` if `x` is not exactly representable |
+| `char.try(x)` | integer to `char?`; `None` if no character has that number |
 | `f32.from(x)`, `f64.from(x)` | the nearest float for any numeric value |
 
 Arithmetic: `+ - *` and unary `-` on integers panic on overflow; `+% -% *%` wrap; `/` and `%`
@@ -361,12 +362,13 @@ Capabilities provided by the runtime; see [capabilities.md](capabilities.md).
 | Interface | Methods | Test double |
 |---|---|---|
 | `Console` | `print(s: str)`, `println(s: str)`, `eprintln(s: str)`, `read_line() -> str?` | `BufferConsole` |
-| `Fs` | `read(path: str) -> str ! IoError`, `write(path: str, data: str) ! IoError`, `append(path, data) ! IoError`, `exists(path) -> bool`, `remove(path) ! IoError`, `list(path) -> List<str> ! IoError` | `MemFs` |
+| `Fs` | `read(path: str) -> str ! IoError`, `write(path: str, data: str) ! IoError`, `append(path, data) ! IoError`, `exists(path) -> bool`, `is_dir(path) -> bool`, `is_link(path) -> bool`, `remove(path) ! IoError`, `list(path) -> List<str> ! IoError` | `MemFs` |
 | `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` | `FakeClock` (sleep advances virtual time at once) |
 | `Env` | `args() -> List<str>`, `get(name: str) -> str?` | `FakeEnv` |
 | `Random` | `next_u64() -> u64` | `SeededRandom` |
 
-`read_line` returns a line without its line end, and `None` at the end of the input. Reading a file
+`is_dir` follows symbolic links and `is_link` does not, so a walk through directories that skips links
+cannot run in circles. `read_line` returns a line without its line end, and `None` at the end of the input. Reading a file
 that is not valid UTF-8 is an `IoError`; in lines, arguments, environment variables and file names,
 bytes that are not valid UTF-8 are replaced by U+FFFD.
 

@@ -23,6 +23,8 @@ fn main() ! IoError {
     Fs.write("/nonexistent-dir-ichor/x", "data") else println("cannot write there")
     let names = Fs.list("/nonexistent-dir-ichor") else ["none"]
     println(names)
+    println("{Fs.is_dir("/tmp")} {Fs.is_dir("/nonexistent-dir-ichor")} {Fs.is_dir("/etc/passwd")}")
+    println("{Fs.is_link("/proc/self/exe")} {Fs.is_link("/etc/passwd")} {Fs.is_link("/nonexistent")}")
     // an empty file and a file with multi-byte text
     Fs.write(path, "")?
     println(Fs.read(path)?.len())

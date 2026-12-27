@@ -1,0 +1,8 @@
+//! error: E0403 @5
+// An `own` parameter may keep the closure.
+fn take(own f: fn() -> u64) -> fn() -> u64 { f }
+fn go(s: str) -> u64 {
+    let f = () => s.len()
+    take(f)()
+}
+fn main() {}

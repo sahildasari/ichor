@@ -1,0 +1,7 @@
+//! error: E0421 @5
+// Tasks cannot share function values, local or not.
+fn go(s: str) uses Console {
+    let f = () => s.len()
+    group { spawn { println(f()) } }
+}
+fn main() {}

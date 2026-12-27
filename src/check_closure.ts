@@ -342,19 +342,45 @@ function isBorrowedFn(l: LocalVar): boolean {
  * (binding, storing, returning, capturing in an escaping closure) is E0420.
  */
 export function checkEscapes(cx: Checker, body: TExpr): void {
-  const report = (l: LocalVar, span: Span, how: string): void => {
+  visitFnUses(body, (l, span, how) => {
+    if (!isBorrowedFn(l)) return;
     cx.error(
       "E0420",
       `non-escaping closure escapes: the parameter \`${l.name}\` ${how}`,
       span,
       `it can only be called or passed on; declare it \`own ${l.name}: fn(..)\` to keep it`,
     );
+  });
+}
+
+/**
+ * Finds the closures bound by `let f = (..) => ..` where `f` is only called, or passed to a
+ * parameter that cannot keep it. Such a closure is destroyed at the end of the block it is
+ * written in, before any variable it uses, so it may borrow what it cannot move (own.ts).
+ */
+export function markLocalClosures(body: TExpr): void {
+  const found = new Map<LocalVar, Extract<TExpr, { kind: "Closure" }>>();
+  const collect = (e: TExpr): void => {
+    if (e.kind === "Block") {
+      for (const s of e.stmts) {
+        if (s.kind === "Let" && s.pat.kind === "Bind" && s.init.kind === "Closure" && s.init.escaping) found.set(s.pat.local, s.init);
+      }
+    }
+    for (const c of childExprs(e)) collect(c);
   };
+  collect(body);
+  if (found.size === 0) return;
+  visitFnUses(body, (l) => void found.delete(l));
+  for (const c of found.values()) c.stays = true;
+}
+
+/** Calls `escapes` for every use of a variable that is not a call of it or a loan to a call. */
+function visitFnUses(body: TExpr, escapes: (l: LocalVar, span: Span, how: string) => void): void {
   const passable = (mode: A.ParamMode, type: Type | undefined): boolean => mode === "read" && type !== undefined && prune(type).k === "fn";
   const visit = (e: TExpr, ok: boolean): void => {
     switch (e.kind) {
       case "Local":
-        if (!ok && isBorrowedFn(e.local)) report(e.local, e.span, "is used as a value here");
+        if (!ok) escapes(e.local, e.span, "is used as a value here");
         return;
       case "CallValue": {
         visit(e.callee, true);
@@ -368,8 +394,8 @@ export function checkEscapes(cx: Checker, body: TExpr): void {
         return;
       }
       case "Closure":
-        if (e.escaping) {
-          for (const c of e.captures) if (isBorrowedFn(c.local)) report(c.local, e.span, "is captured by a closure that escapes");
+        if (e.escaping && !e.stays) {
+          for (const c of e.captures) escapes(c.local, e.span, "is captured by a closure that escapes");
         }
         visit(e.body, false);
         return;

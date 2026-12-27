@@ -113,6 +113,11 @@ export type TExpr =
        * then means the environment's slot, not the outer variable.
        */
       escaping: boolean;
+      /**
+       * An escaping closure bound by a `let` that is only ever called or lent to a call, so it
+       * cannot outlive the variables in scope there (`markLocalClosures` in check_closure.ts).
+       */
+      stays?: boolean;
     })
   | (Node & { kind: "NeverTo"; inner: TExpr }) // a diverging expression used where `type` is expected
   // ---- errors (SPEC.md §8). A *fallible operand* is a `Call` of a function with an error set
@@ -156,6 +161,8 @@ export interface Capture {
   local: LocalVar;
   /** the closure body assigns to it, passes it with `&`, or calls an `inout self` method on it */
   mutated: boolean;
+  /** an escaping closure that `stays` points at this variable, which it could not move (own.ts) */
+  borrowed?: boolean;
 }
 
 export interface TArm {

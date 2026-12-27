@@ -1,0 +1,7 @@
+//! error: E0403 @4
+// The closure that captures `f` leaves the function.
+fn go(s: str) -> fn() -> u64 {
+    let f = () => s.len()
+    () => f()
+}
+fn main() {}

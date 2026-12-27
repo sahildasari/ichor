@@ -1,0 +1,9 @@
+//! error: E0403 @6
+// So could a binding of a mutable match.
+fn main() {
+    var o: str? = Some("abc")
+    match &o {
+        Some(t) => { let f = () => t.len(); t.push("x"); println(f()) },
+        None => {},
+    }
+}

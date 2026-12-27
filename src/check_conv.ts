@@ -60,7 +60,7 @@ export function conversion(cx: Checker, tr: PrimRef, args: A.Expr[], span: Span)
     else if (target.k === "int" && src.k === "float") hint = `use \`${tr.name}.sat(x)\` or \`${tr.name}.try(x)\``;
     else if (target.k === "float" && (src.k === "int" || src.k === "float")) hint = `use \`${tr.name}.from(x)\``;
     else if (target.k === "int" && src.k === "char") hint = `go through \`u32\`: \`${tr.name}.try(u32(c))\``;
-    else if (target.k === "char") hint = "only a `u8` is always a character; for text use `str.from_utf8` or `str.from_chars`";
+    else if (target.k === "char") hint = src.k === "int" ? "use `char.try(x)`: not every number is a character" : "for text use `str.from_utf8` or `str.from_chars`";
     else if (target.k === "str") hint = "use `x.show()` or string interpolation";
     cx.error(
       "E0310",
@@ -121,7 +121,7 @@ export function primStatic(cx: Checker, tr: PrimRef, name: A.Ident, args: A.Expr
   const valid =
     (target.k === "int" && (method === "wrap" || method === "sat")) ||
     (target.k === "float" && method === "from") ||
-    (numericTarget && method === "try");
+    ((numericTarget || target.k === "char") && method === "try");
   if (!valid) {
     for (const a of args) cx.checkExpr(a, null);
     cx.error("E0201", `type \`${tr.name}\` has no function \`${method}\``, name.span);
@@ -137,13 +137,13 @@ export function primStatic(cx: Checker, tr: PrimRef, name: A.Ident, args: A.Expr
   const result = method === "try" ? optionOf(cx.lang, target) : target;
   if (src.k === "error") return { kind: "Error", type: result, span };
   if (src.k === "never") return operand;
-  const ok = method === "wrap" ? src.k === "int" : src.k === "int" || src.k === "float";
+  const ok = method === "wrap" || target.k === "char" ? src.k === "int" : src.k === "int" || src.k === "float";
   if (!ok) {
     cx.error(
       "E0301",
       `\`${tr.name}.${method}\` cannot convert from \`${typeStr(src)}\``,
       args[0]!.span,
-      method === "wrap" ? "expected an integer" : "expected a number",
+      method === "wrap" || target.k === "char" ? "expected an integer" : "expected a number",
     );
     return { kind: "Error", type: result, span };
   }

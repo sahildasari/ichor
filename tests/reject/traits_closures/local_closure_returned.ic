@@ -1,0 +1,7 @@
+//! error: E0403 @4
+// A closure that leaves the function cannot borrow its parameter.
+fn keep(s: str) -> fn() -> u64 {
+    let f = () => s.len()
+    f
+}
+fn main() { println(keep("abc")()) }

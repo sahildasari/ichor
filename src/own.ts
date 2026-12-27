@@ -135,6 +135,8 @@ export class Own {
   private deferInner: Set<LocalVar> | null = null;
   /** inside a closure body: the variables it captures (they belong to the environment or to the enclosing function) */
   private capturedVars = new Set<LocalVar>();
+  /** trial run of match arms: bindings of a scrutinee that cannot be moved, so they can only borrow */
+  private lent = new Set<LocalVar>();
   /**
    * `let` variables bound directly to a named function (or to another such variable): the
    * value has no environment, so using it as a value copies it (SPEC.md §6, §10).
@@ -668,15 +670,27 @@ export class Own {
   }
 
   /**
+   * May a closure that does not outlive `l` point at it? Only if nothing can change or move `l`
+   * meanwhile, which needs no further check: a read parameter, a loop variable or a pattern
+   * binding whose source is frozen, or one of these seen from inside another closure.
+   */
+  private borrows(l: LocalVar): boolean {
+    if (l.mutable || l.mode === "inout") return false;
+    return this.capturedVars.has(l) || this.lent.has(l) || this.kindOf(l) === "borrowed";
+  }
+
+  /**
    * A closure literal. Escaping: every captured variable of a move type is moved into the
    * environment here (the emitter clears its drop flag in emitClosure). Non-escaping: the
    * captures are borrowed (written, if the body modifies them). Either way the body may not
-   * move a captured variable out: the closure can run more than once.
+   * move a captured variable out: the closure can run more than once. An escaping closure
+   * that `stays` where it is written borrows the variables it cannot move (`borrows`).
    */
   private closure(e: Extract<TExpr, { kind: "Closure" }>): void {
     for (const c of e.captures) {
       const le: Extract<TExpr, { kind: "Local" }> = { kind: "Local", local: c.local, type: c.local.type, span: e.span };
-      if (e.escaping && !copies(c.local.type)) this.moveLocal(le, "capture (move)");
+      c.borrowed = e.stays === true && !c.mutated && !copies(c.local.type) && this.borrows(c.local);
+      if (e.escaping && !c.borrowed && !copies(c.local.type)) this.moveLocal(le, "capture (move)");
       else this.use(le, c.mutated && !e.escaping ? "write" : "read");
     }
     const inner = new Own(this.diags);
@@ -840,13 +854,16 @@ export class Own {
       if (binds.size > 0 && !copies(scrut.type)) {
         const savedWatch = this.watch;
         const savedHit = this.watchHit;
+        const savedLent = this.lent;
         this.watch = binds;
         this.watchHit = false;
+        if (scrut.kind !== "Local" || this.unmovable(scrut.local) !== null) this.lent = new Set([...savedLent, ...binds]);
         this.trial(() => {
           this.loops.push({ breaks: [], continues: [] });
           for (const a of arms) this.arm(scrut, "consume", a.pat, a.guard, a.body, ctx);
           this.loops.pop();
         });
+        this.lent = savedLent;
         if (this.watchHit) mode = "consume";
         this.watch = savedWatch;
         this.watchHit = savedHit;

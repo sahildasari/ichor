@@ -1,0 +1,16 @@
+// `char.try` accepts exactly the Unicode scalar values.
+fn main() {
+    println(char.try(65))
+    println("{char.try(0xd7ff).is_some()} {char.try(0xd800)} {char.try(0xdfff)} {char.try(0xe000).is_some()}")
+    println("{char.try(0x10ffff).is_some()} {char.try(0x110000)} {char.try(-1)}")
+    let n: u32 = 9731
+    println(char.try(n) else '?')
+    let small: i8 = -128
+    let byte: u8 = 0xe9
+    println("{char.try(small)} {char.try(byte)} {char.try(u64.MAX)}")
+    // there and back, for every character of the first planes
+    var wrong = 0
+    let from: u32 = 0
+    for i in from..=0x2ffff { if let Some(c) = char.try(i) { if u32(c) != i { wrong += 1 } } }
+    println(wrong)
+}

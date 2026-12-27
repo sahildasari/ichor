@@ -33,14 +33,14 @@ fn hunt() -> i32 uses Console, Fs, Env {
         },
     }
     var totals = search.new_totals()
-    if o.paths.is_empty() { search.walk(&p, o, ".", true, 0, &totals) }
+    if o.paths.is_empty() { search.walk(&p, o, ".", true, &totals) }
     for path in o.paths {
         if path == "-" {
             var text = ""
             while let Some(line) = Console.read_line() { text.push(line + "\n") }
             totals.lines += search.search_text(&p, o, "(input)", text)
         } else {
-            search.walk(&p, o, path, true, 0, &totals)
+            search.walk(&p, o, path, true, &totals)
         }
     }
     if totals.errors > 0 { 2 } else if totals.lines > 0 { 0 } else { 1 }
@@ -95,5 +95,5 @@ test "parts, inverted and coloured" {
 test "mistakes give status 2" {
     assert run(["(", "src"], []) == (2, "hunt: missing `)` at character 2\n")
     assert run([], []) == (2, "hunt: no pattern given; try --help\n")
-    assert run(["x", "nowhere"], []).0 == 1        // MemFs has no directories, so nothing is missing
+    assert run(["x", "nowhere"], []) == (2, "hunt: nowhere: no such file\n")
 }

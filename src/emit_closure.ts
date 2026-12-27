@@ -5,7 +5,8 @@
 //   - a closure literal becomes a C function `ic_cl_<n>` and an environment struct `ic_env_<n>`
 //     with one slot per captured variable. Non-escaping: the struct lives on the stack of the
 //     enclosing function and its slots point at the variables. Escaping: the struct is a heap
-//     block whose slots hold the captured values (copied, or moved for move types).
+//     block whose slots hold the captured values (copied, or moved for move types; a
+//     `borrowed` capture is a pointer to the variable, which outlives the closure).
 //     Inside `ic_cl_<n>` a captured variable is the slot (`FnGen.captured`).
 //   - a named function used as a value gets a thunk `ic_thunk_<name>` that drops the environment.
 // A closure inside a generic function is generated once per instance of that function.
@@ -15,7 +16,7 @@
 // the closure itself): its environment has a `busy` flag, and a second entry panics.
 
 import { ice } from "./diag.ts";
-import type { TExpr, LocalVar } from "./tast.ts";
+import type { TExpr, LocalVar, Capture } from "./tast.ts";
 import type { Type, FnType } from "./types.ts";
 import { prune, makeSubst, substType } from "./types.ts";
 import type { CGen } from "./emit.ts";
@@ -161,9 +162,11 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   const code = `ic_cl_${id}`;
   const slot = (l: LocalVar): string => `c_${localCName(l)}`;
   const caps = e.captures;
+  const byPtr = (c: Capture): boolean => !e.escaping || c.borrowed === true;
+  const kept = caps.filter((c) => !byPtr(c));
 
   // the environment
-  const fields = caps.map((c) => `  ${g.ctype(c.local.type)} ${e.escaping ? "" : "*"}${slot(c.local)};`);
+  const fields = caps.map((c) => `  ${g.ctype(c.local.type)} ${byPtr(c) ? "*" : ""}${slot(c.local)};`);
   // A non-escaping closure uses the handlers in scope where it is written (SPEC.md §10): its
   // environment carries their evidence. An escaping one uses none (E0512).
   const evs = e.escaping ? [] : evidenceInScope(f);
@@ -182,7 +185,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   cf.line("(void)ic_e;");
   // an `own` parameter belongs to the closure's code, as in emitFn
   for (const p of e.params) if (p.mode === "own") ownLocal(cf, p);
-  for (const c of caps) cf.captured.set(c.local, e.escaping ? `ic_e->${slot(c.local)}` : `(*ic_e->${slot(c.local)})`);
+  for (const c of caps) cf.captured.set(c.local, byPtr(c) ? `(*ic_e->${slot(c.local)})` : `ic_e->${slot(c.local)}`);
   cf.knownDepth = f.knownDepth;
   for (const [l, known] of f.knownCode) cf.knownCode.set(l, known);
   evs.forEach(([iface], i) => setEvidence(cf, iface, `ic_e->ev${i}`));
@@ -232,7 +235,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
       `  ${env} *d = (${env} *)ic_alloc(sizeof(${env}));`,
       "  d->hdr = s->hdr;",
       ...(guarded ? ["  d->busy = false;"] : []),
-      ...caps.map((c) => `  d->${slot(c.local)} = ${g.derive.cloneExpr(c.local.type, `s->${slot(c.local)}`)};`),
+      ...caps.map((c) => `  d->${slot(c.local)} = ${byPtr(c) ? `s->${slot(c.local)}` : g.derive.cloneExpr(c.local.type, `s->${slot(c.local)}`)};`),
       "  return d;",
       "}",
     ].join("\n"),
@@ -250,7 +253,7 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
       `${dropSig} {`,
       `  ${env} *e = (${env} *)p;`,
       "  (void)e;",
-      ...caps.map((c) => g.derive.dropStmt(c.local.type, `e->${slot(c.local)}`)).filter((l) => l !== "").map((l) => "  " + l),
+      ...kept.map((c) => g.derive.dropStmt(c.local.type, `e->${slot(c.local)}`)).filter((l) => l !== "").map((l) => "  " + l),
       "  ic_free(e);",
       "}",
     ].join("\n"),
@@ -259,8 +262,8 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   // each capture is copied (Copy types) or moved (the variable is dead afterwards: the
   // ownership pass, own.ts `Closure`, marks it moved) into its slot
   for (const c of caps) {
-    f.line(`${ev}->${slot(c.local)} = ${f.local(c.local)};`);
-    if (g.derive.needsDrop(c.local.type)) {
+    f.line(`${ev}->${slot(c.local)} = ${byPtr(c) ? "&" : ""}${f.local(c.local)};`);
+    if (!byPtr(c) && g.derive.needsDrop(c.local.type)) {
       const flag = f.flags.get(c.local);
       if (flag === undefined) ice(`\`${c.local.name}\` is moved into a closure but does not own its value`, e.span);
       f.line(`${flag} = false;`);

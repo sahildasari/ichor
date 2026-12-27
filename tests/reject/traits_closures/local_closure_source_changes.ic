@@ -1,0 +1,7 @@
+//! error: E0411 @5
+// What a pattern binding borrows from stays frozen.
+struct S { o: str? }
+fn go(inout s: S) -> u64 {
+    match s.o { Some(t) => { let f = () => t.len(); s.o = None; f() }, None => 0 }
+}
+fn main() {}

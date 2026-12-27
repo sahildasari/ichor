@@ -46,6 +46,7 @@ fn main() ! IoError {
     println(h.finish())
     while let Some(l) = Console.read_line() { println("[{l}]") }
     println("{Fs.exists("in.txt")} {Fs.exists("none.txt")} {Fs.read("in.txt")?} {Fs.list(".")?}")
+    println("{Fs.is_dir(".")} {Fs.is_dir("in.txt")} {Fs.is_link("in.txt")}")
     match try Fs.read("none.txt") { Ok(_) => println("?"), Err(e) => println(e.reason) }
     Fs.write("out.txt", "written")?
     Fs.append("out.txt", "more")?
@@ -100,9 +101,23 @@ const exercises = readdirSync(EXERCISES).filter((f) => f.endsWith(".ic")).flatMa
   ];
 });
 
+const LINKS = "d: true false\nd/: true false\nd/f.txt: false false\nto_dir: true true\nto_file: false true\nnowhere: false true\nitself: false true\nnone: false false\n: false false\ntrue\n";
+
 export default [
   ...examples,
   ...exercises,
+  {
+    name: "fs_is_dir_and_is_link", links: { "to_dir": "d", "to_file": "d/f.txt", "nowhere": "gone", "itself": "itself" }, args: ["run", "a.ic", "--record", "r.rec"], status: 0,
+    files: { "d/f.txt": "x", "a.ic": 'fn main() ! IoError {\n    for p in ["d", "d/", "d/f.txt", "to_dir", "to_file", "nowhere", "itself", "none", ""] { println("{p}: {Fs.is_dir(p)} {Fs.is_link(p)}") }\n    if Fs.is_link("to_file") { Fs.remove("to_file")? }\n    println(Fs.exists("d/f.txt"))\n}\n' },
+    stdout: LINKS,
+    then: [{ args: ["replay", "a.ic", "r.rec"], removes: ["d/f.txt", "to_dir"], status: 0, stdout: LINKS }],
+  },
+  {
+    // a directory that contains itself through a link: links on the way are skipped, a named one is not
+    name: "hunt_skips_links", files: { "d/a.txt": "fish\n", "d/e/b.txt": "fish\n" }, links: { "d/e/up": "..", "d/again.txt": "a.txt", "l": "d" },
+    args: ["run", join(EXAMPLES, "hunt/main.ic"), "--", "fish", "d", "l"], status: 0, stderr: "",
+    stdout: "d/a.txt:1:fish\nd/e/b.txt:1:fish\nl/a.txt:1:fish\nl/e/b.txt:1:fish\n",
+  },
   replays("panic", 70, /^panic: boom\n {2}at a\.ic:\d+\n$/),
   replays("deep", 70, "panic: stack overflow\n  at runtime\n"),
   replays("exit", 9, ""),
@@ -186,6 +201,8 @@ impl Fs for Logged {
     fn write(self, path: str, data: str) ! IoError {}
     fn append(self, path: str, data: str) ! IoError {}
     fn exists(self, path: str) -> bool { false }
+    fn is_dir(self, path: str) -> bool { false }
+    fn is_link(self, path: str) -> bool { false }
     fn remove(self, path: str) ! IoError {}
     fn list(self, path: str) -> List<str> ! IoError { [] }
 }
@@ -211,19 +228,19 @@ fn main() ! IoError {
 }
 ` },
     stdout: `Clock
-  now_ms  a.ic:17  main > now
-  now_ms  a.ic:25  main
+  now_ms  a.ic:19  main > now
+  now_ms  a.ic:27  main
 
 Env
-  exit  a.ic:20  main > stop
+  exit  a.ic:22  main > stop
 
 Fs
-  exists "task.txt"  a.ic:27  main
+  exists "task.txt"  a.ic:29  main
   read (computed)    a.ic:3   main > deep > deep > Logged.read
-  read "deep.txt"    a.ic:15  main > deep
+  read "deep.txt"    a.ic:17  main > deep
 
 Random
-  next_u64  a.ic:12  main > draw > Dice.load
+  next_u64  a.ic:14  main > draw > Dice.load
 
 Not used: Console
 `,

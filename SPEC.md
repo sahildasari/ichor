@@ -108,6 +108,7 @@ Function signatures (parameter and return types) are always written out.
 - `T.wrap(x)` — int → int, two's-complement truncation.
 - `T.sat(x)` — int or float → int, clamps to `T`'s range (NaN → 0).
 - `T.try(x)` — int or float → `T?`; `None` if `x` is not exactly representable.
+  `char.try(x)` — int → `char?`; `None` if `x` is not a Unicode scalar value (a surrogate, or above U+10FFFF).
 - `f32.from(x)`/`f64.from(x)` — nearest float for any numeric.
 - `str` ↔ numbers: `x.show()`, `i64.parse(s) -> i64 ! ParseError`, likewise for all numeric types.
 - Each integer type has `T.MIN`, `T.MAX`.
@@ -370,7 +371,9 @@ Rules:
    copies them and leaves the place usable.
 6. **Closures** (§10): a closure passed directly to a non-escaping parameter borrows what it
    uses. A closure that is stored, returned, or passed to an `own` parameter takes its
-   captures by move (by copy for `Copy` types) and holds no borrows.
+   captures by move (by copy for `Copy` types) and holds no borrows. The exception is a
+   *local closure*, bound by `let` and only ever called or lent to a call: it cannot outlive
+   the variables around it, so it borrows those that could not be moved (§10).
 7. **`defer expr`** runs `expr` when the enclosing block exits by any path (fallthrough,
    `return`, `break`, `continue`, `?`, `raise`), in reverse order of registration, before
    the block's own values are destroyed. Panics abort the process and do not run defers.
@@ -623,7 +626,7 @@ failing tests). Everything else must be installed with `with`.
 | Interface | Methods | Test doubles in `std` |
 |---|---|---|
 | `Console` | `print(s: str)`, `println(s: str)`, `eprintln(s: str)`, `read_line() -> str?` | `BufferConsole` |
-| `Fs` | `read(path: str) -> str ! IoError`, `write(path: str, data: str) ! IoError`, `append(path, data) ! IoError`, `exists(path) -> bool`, `remove(path) ! IoError`, `list(path) -> List<str> ! IoError` | `MemFs` |
+| `Fs` | `read(path: str) -> str ! IoError`, `write(path: str, data: str) ! IoError`, `append(path, data) ! IoError`, `exists(path) -> bool`, `is_dir(path) -> bool`, `is_link(path) -> bool`, `remove(path) ! IoError`, `list(path) -> List<str> ! IoError` | `MemFs` |
 | `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` | `FakeClock` (sleep advances virtual time at once) |
 | `Env` | `args() -> List<str>`, `get(name: str) -> str?` | `FakeEnv` |
 | `Random` | `next_u64() -> u64` | `SeededRandom` |
@@ -639,13 +642,14 @@ The test doubles are in the prelude:
 | Double | Made with | Extras |
 |---|---|---|
 | `BufferConsole` | `BufferConsole.new()`, `BufferConsole.with_input(lines: List<str>)` | `push_input(line)`, `output() -> str` (what `print`/`println` wrote), `errors() -> str` (what `eprintln` wrote); `read_line` yields the input lines in order, then `None` |
-| `MemFs` | `MemFs.new()` | a flat map from path to contents; a missing file is an `IoError` with reason `no such file`; `list(dir)` yields the names under `dir/` (every path for `""`), in the order they were first written, and fails with `not a directory` if `dir` is a file |
+| `MemFs` | `MemFs.new()` | a flat map from path to contents; a missing file is an `IoError` with reason `no such file`; `list(dir)` yields the names under `dir/` (every path for `""`), in the order they were first written, and fails with `not a directory` if `dir` is a file; `is_dir(dir)` is true for `""` and when a file is below `dir/`; `is_link` is always false |
 | `FakeClock` | `FakeClock.new()` (time 0), `FakeClock.at(ms)` | `advance(ms)` |
 | `FakeEnv` | `FakeEnv.new()` (no arguments, no variables) | `set(name, value)`, `set_args(args: List<str>)` |
 | `SeededRandom` | `SeededRandom.new(seed: u64)` | the same seed gives the same sequence |
 
 The real `Fs` reads and writes UTF-8 text files; `IoError.reason` is the operating system's
-message. `Fs.list` yields the names in a directory, sorted. Reading a file that is not valid UTF-8 is
+message. `Fs.list` yields the names in a directory, sorted. `is_dir` follows symbolic links,
+`is_link` looks at the path itself; both are false if there is nothing at the path or it cannot be examined. Reading a file that is not valid UTF-8 is
 an `IoError`. In lines from `read_line`, program arguments, environment variables and names from
 `Fs.list`, each byte that is not part of valid UTF-8 is replaced by U+FFFD.
 
@@ -674,11 +678,20 @@ fn make_adder(n: i64) -> fn(i64) -> i64 { x => x + n }
 - **Ownership of captures (§6):** an escaping closure moves each captured variable of a move
   type into itself where the literal is written: the variable is dead afterwards (`E0401`),
   and a variable that is only borrowed (a read or `inout` parameter, a loop variable) cannot
-  be captured this way (`E0403`; capture a `.clone()`). The closure owns those values and
+  be captured this way (`E0403`; capture a `.clone()`), unless the closure is local. The closure owns those values and
   destroys them when it is destroyed. A closure can be called more than once, so its body
   may read and (escaping, or mutably borrowing) modify a captured variable but never move it
   out (`E0403`). A function value with captures is a move type like any other: `let g = f`
   moves `f`.
+- **Local closures:** in `let f = (..) => ..`, if every use of `f` is a call of it or passes it
+  to a non-escaping parameter, `f` cannot leave the block it is written in. It then borrows each
+  captured read parameter, loop variable and borrowed pattern binding instead of moving it, a
+  non-escaping `fn` parameter included. Nothing can modify or move these while they are in
+  scope, so no further rule is needed. Everything else is as for any escaping closure: `Copy`
+  values are copied, owned variables are moved in, an `inout` parameter or a binding of
+  `match &place` is `E0403`, and capabilities are `E0512`. A use of `f` that could keep it (returning,
+  storing or rebinding it, an `own` or generic parameter, capture by an escaping closure) makes
+  it an ordinary escaping closure.
 - **Borrowed for the call:** a call of a function value borrows the value until it returns,
   so no argument may move, replace or modify it (`E0410`). What a non-escaping closure
   borrows may not be moved by a later argument of the same call (`E0401`).

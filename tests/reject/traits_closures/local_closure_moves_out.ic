@@ -1,0 +1,7 @@
+//! error: E0403 @4
+// It borrows, so its body cannot give the value away.
+fn go(s: str) -> str {
+    let f = () => s
+    f()
+}
+fn main() {}

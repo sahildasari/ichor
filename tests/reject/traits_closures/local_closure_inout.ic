@@ -1,0 +1,8 @@
+//! error: E0403 @4
+// An `inout` parameter could change under the closure.
+fn go(inout s: str) -> u64 {
+    let f = () => s.len()
+    s = "x"
+    f()
+}
+fn main() {}

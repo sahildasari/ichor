@@ -1,0 +1,8 @@
+//! error: E0403 @5
+// Pushed into a list that outlives the loop variable.
+fn go(xs: List<str>) -> List<fn() -> u64> {
+    var fs: List<fn() -> u64> = []
+    for x in xs { let f = () => x.len(); fs.push(f) }
+    fs
+}
+fn main() {}

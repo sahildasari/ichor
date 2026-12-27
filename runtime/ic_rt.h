@@ -409,6 +409,10 @@ IC_FITS_INT(u16, uint16_t, 0, UINT16_MAX)
 IC_FITS_INT(u32, uint32_t, 0, UINT32_MAX)
 IC_FITS_INT(u64, uint64_t, 0, UINT64_MAX)
 
+/* a Unicode scalar value: no surrogates (there is no conversion from a float) */
+static inline bool ic_fits_char_u(uint64_t v) { return v < 0xD800 || (v >= 0xE000 && v <= 0x10FFFF); }
+static inline bool ic_fits_char_i(int64_t v) { return v >= 0 && ic_fits_char_u((uint64_t)v); }
+
 static inline bool ic_fits_f64_i(int64_t v) {
   double d = (double)v;
   return d >= -9223372036854775808.0 && d < 9223372036854775808.0 && (int64_t)d == v;
@@ -665,6 +669,8 @@ bool ic_read_line(ic_str *out);
 ic_list ic_env_args(void);
 bool ic_env_get(ic_str name, ic_str *out);
 bool ic_fs_exists(ic_str path);
+bool ic_fs_is_dir(ic_str path);
+bool ic_fs_is_link(ic_str path);
 uint64_t ic_clock_now_ms(void);
 void ic_clock_sleep(uint64_t ms);
 uint64_t ic_random_u64(void);

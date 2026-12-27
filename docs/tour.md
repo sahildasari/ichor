@@ -117,6 +117,7 @@ fn main() {
 | `T.wrap(x)` | integer to integer, truncating |
 | `T.sat(x)` | integer or float to integer, clamping (NaN becomes 0) |
 | `T.try(x)` | integer or float to `T?`; `None` if not exactly representable |
+| `char.try(x)` | integer to `char?`; `None` if no character has that number |
 | `f32.from(x)`, `f64.from(x)` | the nearest float for any number |
 | `T.parse(s)` | text to number; fails with `ParseError` |
 | `x.show()` | number to text |
@@ -575,6 +576,22 @@ There are two kinds, and the difference matters for ownership:
 - **Escaping.** A closure bound with `let`, stored in a field, returned, or passed to an
   `own f: fn(..)` parameter takes its captures by move (by copy for `Copy` types) and holds
   no borrows. It works on its own copies. It may not use capabilities (`E0512`).
+
+A small helper is the exception. If a closure bound with `let` is only called, or passed to a function
+that cannot keep it, it may read the parameters of the function around it:
+
+```ichor
+fn count_longer(words: List<str>, least: str) -> u64 {
+    let longer = (word: str) => word.len() > least.len()
+    words.count(longer)
+}
+
+fn main() {
+    println(count_longer(["fig", "plum", "cherry"], "kiwi"))    // 1
+}
+```
+
+Returning or storing `longer` would let it outlive `least`, and is `E0403`.
 
 A `fn` type can declare errors, `fn(str) -> i64 ! ParseError`, and a generic error parameter
 lets a caller's failures pass through a higher-order function. The type of a parameter without

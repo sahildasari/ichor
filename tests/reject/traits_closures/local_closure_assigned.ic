@@ -1,0 +1,8 @@
+//! error: E0403 @5
+// A closure assigned to a variable of an outer block outlives the loop variable.
+fn go(xs: List<str>) -> u64 {
+    var last = () => { let n: u64 = 0; n }
+    for x in xs { last = () => x.len() }
+    last()
+}
+fn main() {}

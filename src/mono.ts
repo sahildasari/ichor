@@ -141,7 +141,7 @@ class Mono {
           params: e.params.map((l) => this.local(l)),
           body: this.expr(e.body),
           ret: this.type(e.ret),
-          captures: e.captures.map((c) => ({ local: this.local(c.local), mutated: c.mutated })),
+          captures: e.captures.map((c) => ({ ...c, local: this.local(c.local) })),
         };
       case "Raise":
         return { ...e, type, value: this.expr(e.value) };

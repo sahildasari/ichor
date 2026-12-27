@@ -63,12 +63,8 @@ that before adding language features.
    copy into one pass was tried and was slower.
 4. **Real programs in Ichor.** The first is `examples/hunt`, a search tool. Fixed because of it: literal
    types across branches, an unused variable in the generated C, `MemFs.list` on a file, unclear
-   messages for braces in strings. Still awkward, in the order it hurt:
-   - no way to ask whether a path is a directory, or to notice a symbolic link (`Fs.list` failing is
-     the only sign);
-   - a closure bound with `let` cannot read a borrowed parameter, so small helpers become functions;
+   messages for braces in strings, and the three gaps of `PLAN.md` item 1. Still awkward, in the order it hurt:
    - fields cannot be moved out of an owned local one at a time; the struct has to be destructured;
-   - no conversion from `u32` to `char`;
    - the generic matcher is 4 to 6.5 times slower than GNU grep; a lazily built automaton would help.
 5. **The new video.** Rewritten for people who have never coded: 32 lines, all scenes built, waiting for the
    owner's voice. They live in `media/`, which is not in git; the zip the owner has predates the rewrite. When the recordings are in `media/voice/`, run

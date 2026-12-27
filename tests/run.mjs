@@ -39,7 +39,7 @@
 // Exit status 1 if F > 0.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, symlinkSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -310,7 +310,7 @@ async function runTest(t) {
 }
 
 /**
- * One case of tests/cli/cases.mjs. `then`: more commands in the same directory, each checked
+ * One case of tests/cli/cases.mjs. `links`: symbolic links to make, name to target. `then`: more commands in the same directory, each checked
  * like the first; `exec` runs a program the case has built instead of `ichor`.
  */
 async function runCli(c) {
@@ -320,6 +320,7 @@ async function runCli(c) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
       writeFileSync(join(dir, name), text);
     }
+    for (const [name, target] of Object.entries(c.links ?? {})) symlinkSync(target, join(dir, name));
     for (const [i, step] of [c, ...(c.then ?? [])].entries()) {
       const problem = await runCliStep(dir, step);
       if (problem) return i === 0 ? problem : `step ${i + 1}: ${problem}`;

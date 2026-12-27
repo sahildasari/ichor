@@ -17,7 +17,7 @@
  *   G name yes [value]        Env.get
  *   T ms                      Clock.now_ms
  *   S 32 bytes                the seed, at the first use of Random
- *   E path yes                Fs.exists
+ *   E|F|K path yes            Fs.exists, Fs.is_dir, Fs.is_link
  *   R path yes text           Fs.read     (text: the contents, or the reason of the failure)
  *   W P D path yes [reason]   Fs.write, Fs.append, Fs.remove
  *   L path yes count names..  Fs.list     (or the reason)
@@ -213,6 +213,8 @@ static const char *ic_rec_name(uint8_t tag) {
     case 'T': return "Clock.now_ms";
     case 'S': return "Random.next_u64";
     case 'E': return "Fs.exists";
+    case 'F': return "Fs.is_dir";
+    case 'K': return "Fs.is_link";
     case 'R': return "Fs.read";
     case 'W': return "Fs.write";
     case 'P': return "Fs.append";
@@ -222,7 +224,7 @@ static const char *ic_rec_name(uint8_t tag) {
   }
 }
 
-static bool ic_rec_keyed(uint8_t tag) { return strchr("GERWPDL", tag) != NULL; }
+static bool ic_rec_keyed(uint8_t tag) { return strchr("GEFKRWPDL", tag) != NULL; }
 
 static void ic_rec_say_call(uint8_t tag, const ic_str *key) {
   if (key == NULL) fprintf(stderr, "%s()", ic_rec_name(tag));
@@ -401,20 +403,25 @@ uint64_t ic_clock_now_ms(void) {
   return ms;
 }
 
-bool ic_fs_exists(ic_str path) {
+/* A yes/no question about a path. */
+static bool ic_rec_ask(uint8_t tag, ic_str path, bool (*host)(ic_str)) {
   if (ic_rec_mode == IC_REC_REPLAY) {
-    ic_rec_expect('E', &path);
+    ic_rec_expect(tag, &path);
     return ic_rec_take_bool();
   }
-  bool ok = ic_host_fs_exists(path);
+  bool ok = host(path);
   if (ic_rec_mode == IC_REC_ON) {
-    ic_rec_byte('E');
+    ic_rec_byte(tag);
     ic_rec_str(path);
     ic_rec_byte(ok);
     ic_rec_done();
   }
   return ok;
 }
+
+bool ic_fs_exists(ic_str path) { return ic_rec_ask('E', path, ic_host_fs_exists); }
+bool ic_fs_is_dir(ic_str path) { return ic_rec_ask('F', path, ic_host_fs_is_dir); }
+bool ic_fs_is_link(ic_str path) { return ic_rec_ask('K', path, ic_host_fs_is_link); }
 
 bool ic_fs_read(ic_str path, ic_str *out, ic_str *reason) {
   if (ic_rec_mode == IC_REC_REPLAY) {

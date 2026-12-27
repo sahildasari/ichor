@@ -261,7 +261,7 @@ fn main() {
 
 `T(x)` is only for conversions that cannot lose anything. **Fix:** say which lossy
 conversion you mean: `u8.wrap(big)` truncates, `u8.sat(big)` clamps, and `u8.try(big)` gives
-a `u8?` that is `None` when the value does not fit.
+a `u8?` that is `None` when the value does not fit. From a number to a character it is `char.try(n)`.
 
 ### E0311 — literal out of range for its type
 

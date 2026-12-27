@@ -1,0 +1,3 @@
+//! error: E0301 @3
+// Only integers number characters.
+fn main() { println(char.try(65.0)) }

@@ -1,4 +1,4 @@
-//! tests: 7 passed, 1 failed
+//! tests: 8 passed, 1 failed
 // The test doubles of std: BufferConsole, MemFs, FakeClock, FakeEnv, SeededRandom.
 fn greet() uses Console {
     print("name? ")
@@ -107,5 +107,19 @@ test "an escaping IoError fails the test" {
         println("about to read")
         let text = Fs.read("ghost.txt")?
         assert text == ""
+    }
+}
+
+test "MemFs has the directories its files are in" {
+    var fs = MemFs.new()
+    with Fs = &fs {
+        assert Fs.is_dir("") && !Fs.is_dir("a")
+        Fs.write("a/b/c.txt", "")?
+        Fs.write("ab.txt", "")?
+        assert Fs.is_dir("a") && Fs.is_dir("a/b")
+        assert !Fs.is_dir("a/b/c.txt") && !Fs.is_dir("ab") && !Fs.is_dir("b")
+        assert !Fs.is_link("a") && !Fs.is_link("ab.txt")
+        Fs.remove("a/b/c.txt")?
+        assert !Fs.is_dir("a")
     }
 }

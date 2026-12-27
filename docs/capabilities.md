@@ -180,7 +180,7 @@ The runtime provides five interfaces. They are in the prelude.
 | Interface | Methods |
 |---|---|
 | `Console` | `print(s: str)`, `println(s: str)`, `eprintln(s: str)`, `read_line() -> str?` |
-| `Fs` | `read(path: str) -> str ! IoError`, `write(path: str, data: str) ! IoError`, `append(path, data) ! IoError`, `exists(path) -> bool`, `remove(path) ! IoError`, `list(path) -> List<str> ! IoError` |
+| `Fs` | `read(path: str) -> str ! IoError`, `write(path: str, data: str) ! IoError`, `append(path, data) ! IoError`, `exists(path) -> bool`, `is_dir(path) -> bool`, `is_link(path) -> bool`, `remove(path) ! IoError`, `list(path) -> List<str> ! IoError` |
 | `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` |
 | `Env` | `args() -> List<str>`, `get(name: str) -> str?` |
 | `Random` | `next_u64() -> u64` |
@@ -220,7 +220,7 @@ import:
 | Interface | Made with | Behaviour and extra methods |
 |---|---|---|
 | `Console` | `BufferConsole.new()`, `BufferConsole.with_input(lines)` | `output()` is what `print` and `println` wrote, `errors()` what `eprintln` wrote; `push_input(line)` queues a line for `read_line`, which gives `None` when none are left |
-| `Fs` | `MemFs.new()` | files in memory; reading a missing file is an `IoError` with the reason `no such file` |
+| `Fs` | `MemFs.new()` | files in memory; reading a missing file is an `IoError` with the reason `no such file`; a directory exists when a file is below it |
 | `Clock` | `FakeClock.new()`, `FakeClock.at(ms)` | starts at 0 or at `ms`; `sleep` advances virtual time at once, and so does `advance(ms)` |
 | `Env` | `FakeEnv.new()` | no arguments and no variables until `set_args(args)` and `set(name, value)` |
 | `Random` | `SeededRandom.new(seed)` | the same seed gives the same sequence |

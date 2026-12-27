@@ -33,6 +33,8 @@ bool ic_host_read_line(ic_str *out);
 ic_list ic_host_env_args(void);
 bool ic_host_env_get(ic_str name, ic_str *out);
 bool ic_host_fs_exists(ic_str path);
+bool ic_host_fs_is_dir(ic_str path);
+bool ic_host_fs_is_link(ic_str path);
 uint64_t ic_host_clock_now_ms(void);
 bool ic_host_fs_read(ic_str path, ic_str *out, ic_str *reason);
 bool ic_host_fs_write(ic_str path, ic_str data, bool append, ic_str *reason);

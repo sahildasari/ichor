@@ -1,0 +1,54 @@
+// A closure that is only called or lent borrows what it cannot move (SPEC.md §10).
+struct User { name: str, tags: List<str> }
+impl User {
+    fn has(self, extra: str) -> u64 {
+        let size = (n: u64) => n + self.name.len() + extra.len()
+        size(1) + size(2)
+    }
+}
+fn shout(name: str) -> u64 {
+    let size = (n: u64) => n + name.len()
+    size(1)
+}
+fn longest(xs: List<str>, least: str) -> u64 {
+    let ok = (s: str) => s.len() > least.len()
+    xs.count(ok) + xs.filter(ok).len()
+}
+fn both<T: Show>(a: T, k: u64) -> str {
+    let f = (n: u64) => "{a}{n + k}"
+    f(1) + f(2)
+}
+fn twice(f: fn(i64) -> i64) -> i64 {
+    let g = (x: i64) => f(f(x))
+    g(1)
+}
+fn opt(o: str?) -> u64 {
+    match o {
+        Some(s) => { let f = () => s.len(); f() + f() },
+        None => 0,
+    }
+}
+fn nested(name: str, xs: List<str>) -> List<u64> {
+    let out = xs.map(x => {
+        let g = (n: u64) => name.len() + x.len() + n
+        g(1)
+    })
+    let h = (n: u64) => { let i = () => name.len() * n; i() + 1 }
+    [h(2), out[0]]
+}
+fn main() {
+    let u = User { name: "ana", tags: ["x"] }
+    println(u.has("zz"))
+    println(shout("abc"))
+    println(longest(["a", "bcd", "ef"], "z"))
+    println(both("s", 3) + both(7, 3) + both([1, 2], 3))
+    println(twice(x => x * 3))
+    println(opt(Some("four")))
+    println(nested("ab", ["c"]))
+    for t in u.tags {
+        let f = () => t + "!"
+        println(f() + f())
+    }
+    let o: str? = Some("own")
+    match o { Some(s) => { let f = () => s.len(); println(f()) }, None => {} }
+}

@@ -1,0 +1,8 @@
+//! error: E0403 @4
+// Rebinding is a use as a value.
+fn go(s: str) -> u64 {
+    let f = () => s.len()
+    let g = f
+    g()
+}
+fn main() {}

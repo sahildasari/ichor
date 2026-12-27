@@ -183,7 +183,7 @@ export const FUTURE_METHODS: Record<string, string> = {
 
 /** Runtime function suffix of a numeric type: `i64`, `u8`, `f32`. */
 function sfx(t: Type): string {
-  return (t as IntType | FloatType).name;
+  return t.k === "char" ? "char" : (t as IntType | FloatType).name;
 }
 
 // ---------------------------------------------------------------- prelude functions
@@ -282,6 +282,8 @@ host("Env", "get", [STR], optStr, (a, cx) => {
   return `(ic_env_get(${a[0]}, &${v}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
 });
 host("Fs", "exists", [STR], BOOL, (a) => `ic_fs_exists(${a[0]})`);
+host("Fs", "is_dir", [STR], BOOL, (a) => `ic_fs_is_dir(${a[0]})`);
+host("Fs", "is_link", [STR], BOOL, (a) => `ic_fs_is_link(${a[0]})`);
 // the fallible ones report failure through their result and put the reason in the last argument
 host("Fs", "read", [STR, { inout: STR }], optStr, (a, cx) => {
   const v = cx.scratch(STR);

@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <pthread.h>
 #include <errno.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -1275,6 +1276,25 @@ bool ic_host_fs_exists(ic_str path) {
   char *c = ic_cstring(path);
   if (!c) return false;
   bool ok = access(c, F_OK) == 0;
+  ic_free(c);
+  return ok;
+}
+
+/* Follows symbolic links, as reading the directory would. */
+bool ic_host_fs_is_dir(ic_str path) {
+  char *c = ic_cstring(path);
+  if (!c) return false;
+  struct stat st;
+  bool ok = stat(c, &st) == 0 && S_ISDIR(st.st_mode);
+  ic_free(c);
+  return ok;
+}
+
+bool ic_host_fs_is_link(ic_str path) {
+  char *c = ic_cstring(path);
+  if (!c) return false;
+  struct stat st;
+  bool ok = lstat(c, &st) == 0 && S_ISLNK(st.st_mode);
   ic_free(c);
   return ok;
 }

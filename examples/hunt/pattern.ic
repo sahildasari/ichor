@@ -363,15 +363,7 @@ fn required_text(node: Node) -> str {
 }
 
 fn letter_text(c: u32) -> str {
-    str.from_utf8(encode(c)) else ""
-}
-
-fn encode(c: u32) -> List<u8> {
-    let low = (shift: u32) => u8.wrap(0x80 | ((c >> shift) & 0x3f))
-    if c < 0x80 { return [u8.wrap(c)] }
-    if c < 0x800 { return [u8.wrap(0xc0 | (c >> 6)), low(0)] }
-    if c < 0x10000 { return [u8.wrap(0xe0 | (c >> 12)), low(6), low(0)] }
-    [u8.wrap(0xf0 | (c >> 18)), low(12), low(6), low(0)]
+    if let Some(letter) = char.try(c) { letter.show() } else { "" }
 }
 
 // ---------------------------------------------------------------- the matcher
