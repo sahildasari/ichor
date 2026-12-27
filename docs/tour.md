@@ -744,6 +744,8 @@ fn main() {
 - `std.*` modules ship with the compiler (`import std.math` gives `math.PI`). The prelude —
   `Option`, `List`, `println` and the rest listed in [stdlib.md](stdlib.md#prelude) — is
   always in scope.
+- `ichor add https://..` brings in a package from a Git repository, and `import textkit` then loads it.
+  A package can only reach what you allowed. See [packages](packages.md).
 
 ## The command line
 

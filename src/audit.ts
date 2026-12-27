@@ -11,6 +11,7 @@
 // that install it, so the sets are finite, and what is reported may be more than what happens,
 // never less: a branch that is never taken counts.
 
+import { HOST_INTERFACES } from "./check_caps.ts";
 import type { Span } from "./diag.ts";
 import type { FnInfo, IfaceImpl, InterfaceInfo, Program } from "./types.ts";
 import { typeStr } from "./types.ts";
@@ -26,7 +27,7 @@ export interface Access {
   /** the first argument if it is a literal (for `Net` also with parts filled in, shown as `{..}`);
    *  null if it is computed; undefined if there is none */
   subject: string | null | undefined;
-  /** the functions on the way from `main`, `main` included */
+  /** the functions on the way there, from `main` or from a function of the library */
   path: string[];
   span: Span;
 }
@@ -43,10 +44,27 @@ interface Visit {
   path: string[];
 }
 
+/** What the program can reach from `main`. Without a `main`: what the functions of the entry module can. */
 export function auditProgram(program: Program): Audit {
-  const main = program.main;
-  if (main === null || main.body === null) return { accesses: [], unused: [] };
-  const hosts = main.uses.filter((i) => i.module.isPrelude);
+  return audit(program, program.main !== null ? [program.main] : entrances(program.entry.fns));
+}
+
+/**
+ * What the code of a package can reach, also through functions of other packages: a package gets no
+ * further by asking another one. All of its loaded modules count, whether or not the program calls them.
+ */
+export function auditPackage(program: Program, name: string): Audit {
+  return audit(program, entrances(program.modules.filter((m) => m.pkg === name).flatMap((m) => m.fns)));
+}
+
+/** All of a library's functions but a private `main`, which nobody can call; public ones first, so that paths start there. */
+function entrances(fns: FnInfo[]): FnInfo[] {
+  const callable = fns.filter((f) => f.pub || f.name !== "main" || f.ownerName !== null);
+  return [...callable.filter((f) => f.pub), ...callable.filter((f) => !f.pub)];
+}
+
+function audit(program: Program, roots: FnInfo[]): Audit {
+  const hosts = HOST_INTERFACES.map((n) => program.prelude?.items.get(n)).filter((i) => i !== undefined && i.kind === "interface");
   const ids = new Map<object, number>();
   const idOf = (x: object): number => ids.get(x) ?? (ids.set(x, ids.size), ids.size - 1);
   const keyOf = (fn: FnInfo, handlers: Handlers): string =>
@@ -129,11 +147,15 @@ export function auditProgram(program: Program): Audit {
       }
       for (const c of childExprs(e)) walk(c, handlers, path);
     };
-    enter(main, new Map(main.uses.map((i) => [i, new Set<Handler>(["host"])])), []);
-    // breadth first: the first path to an access is a shortest one
-    for (let at = 0; at < queue.length; at++) {
-      const v = queue[at]!;
-      if (v.fn.body !== null) walk(v.fn.body, v.handlers, v.path);
+    const host: Handlers = new Map(hosts.map((i) => [i, new Set<Handler>(["host"])]));
+    // breadth first: the first path to an access is a shortest one from the first root that gets there
+    let at = 0;
+    for (const root of roots) {
+      enter(root, host, []);
+      for (; at < queue.length; at++) {
+        const v = queue[at]!;
+        if (v.fn.body !== null) walk(v.fn.body, v.handlers, v.path);
+      }
     }
   }
   const list = [...accesses.values()];
@@ -152,7 +174,7 @@ function nameOf(fn: FnInfo): string {
 }
 
 /** The report: one block per interface, one line per place in the source (per method for `Console`). */
-export function renderAudit(audit: Audit): string {
+export function renderAudit(audit: Audit, what = "This program"): string {
   const lines: string[] = [];
   const byIface = new Map<string, Access[]>();
   for (const a of audit.accesses) byIface.set(a.iface, [...(byIface.get(a.iface) ?? []), a]);
@@ -175,7 +197,7 @@ export function renderAudit(audit: Audit): string {
     for (const r of rows) lines.push(`  ${r[0]!.padEnd(width[0]!)}  ${r[1]!.padEnd(width[1]!)}  ${r[2]}`);
     lines.push("");
   }
-  if (audit.accesses.length === 0) lines.push("This program reaches nothing outside itself.");
+  if (audit.accesses.length === 0) lines.push(`${what} reaches nothing outside itself.`);
   else if (audit.unused.length > 0) lines.push(`Not used: ${audit.unused.join(", ")}`);
   else lines.pop();
   return lines.join("\n") + "\n";
@@ -190,7 +212,8 @@ function subjectOf(a: Access): string {
   if (a.iface !== "Fs" && a.iface !== "Net" && !(a.iface === "Env" && a.method === "get")) return "";
   if (a.subject === undefined) return "";
   if (a.subject === null) return " (computed)";
-  const s = JSON.stringify(a.subject);
+  // a package's text must not be able to hide a part of the report: controls and direction marks are shown as codes
+  const s = JSON.stringify(a.subject).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
   return ` ${s.length > 60 ? s.slice(0, 57) + '..."' : s}`;
 }
 

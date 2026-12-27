@@ -39,7 +39,7 @@
 // Summary line:  suite: P passed, F failed, K known-failing, U unexpectedly-passing
 // Exit status 1 if F > 0.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, symlinkSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -314,7 +314,7 @@ async function runTest(t) {
 /**
  * One case of tests/cli/cases.mjs. `links`: symbolic links to make, name to target. `net`: start
  * tests/net/server.mjs and put its addresses into the environment. `then`: more commands in the same directory, each checked
- * like the first; `exec` runs a program the case has built instead of `ichor`.
+ * like the first (its `files` are written before it runs, its `repos` made); `exec` runs a program the case has built instead of `ichor`.
  */
 let server = null;
 
@@ -323,11 +323,10 @@ async function runCli(c) {
   const env = c.net ? await server : {};
   const dir = mkdtempSync(join(tmpdir(), "ichor-cli-"));
   try {
-    for (const [name, text] of Object.entries(c.files ?? {})) {
+    for (const [name, target] of Object.entries(c.links ?? {})) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
-      writeFileSync(join(dir, name), text);
+      symlinkSync(target, join(dir, name));
     }
-    for (const [name, target] of Object.entries(c.links ?? {})) symlinkSync(target, join(dir, name));
     for (const [i, step] of [c, ...(c.then ?? [])].entries()) {
       const problem = await runCliStep(dir, { ...step, env: { ...env, ...c.env, ...step.env } });
       if (problem) return i === 0 ? problem : `step ${i + 1}: ${problem}`;
@@ -338,10 +337,39 @@ async function runCli(c) {
   }
 }
 
+/** Adds commits to the Git repository `dir/repos/name`: each `{ tag, files, links }` replaces all its files. */
+function commitTo(dir, name, versions) {
+  const at = join(dir, "repos", name);
+  const git = (...args) => {
+    const r = spawnSync("git", ["-C", at, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  };
+  mkdirSync(at, { recursive: true });
+  if (!existsSync(join(at, ".git"))) git("init", "-q");
+  for (const v of versions) {
+    for (const f of readdirSync(at)) if (f !== ".git") rmSync(join(at, f), { recursive: true });
+    writeFiles(at, v.files, dir);
+    for (const [path, target] of Object.entries(v.links ?? {})) symlinkSync(target, join(at, path));
+    git("add", "-A");
+    git("commit", "-q", "--allow-empty", "-m", "x");
+    if (v.tag) git("tag", "-f", v.tag);
+  }
+}
+
+/** `{DIR}` in a text stands for the directory of the case. */
+function writeFiles(at, files, dir) {
+  for (const [name, text] of Object.entries(files ?? {})) {
+    mkdirSync(dirname(join(at, name)), { recursive: true });
+    writeFileSync(join(at, name), typeof text === "string" ? text.replaceAll("{DIR}", dir) : text);
+  }
+}
+
 async function runCliStep(dir, c) {
-  for (const f of c.removes ?? []) rmSync(join(dir, f));
+  for (const [name, versions] of Object.entries(c.repos ?? {})) commitTo(dir, name, versions);
+  writeFiles(dir, c.files, dir);
+  for (const f of c.removes ?? []) rmSync(join(dir, f), { recursive: true });
   const r = await new Promise((done) => {
-    const [cmd, args] = c.exec ? [join(dir, c.exec), c.args ?? []] : [process.execPath, [MAIN, ...c.args]];
+    const [cmd, args] = c.exec ? [join(dir, c.exec), c.args ?? []] : [process.execPath, [MAIN, ...c.args.map((a) => a.replaceAll("{DIR}", dir))]];
     const child = spawn(cmd, args, { cwd: dir, env: { ...process.env, ICHOR_STRICT_C: "1", ...c.env } });
     let stdout = "";
     let stderr = "";
@@ -355,6 +383,8 @@ async function runCliStep(dir, c) {
       done({ status, signal, stdout, stderr });
     });
   });
+  // a commit is a different one on every run
+  for (const s of ["stdout", "stderr"]) r[s] = r[s].replaceAll(dir, "{DIR}").replace(/\b[0-9a-f]{12}([0-9a-f]{28})?\b/g, "{COMMIT}");
   const output = indent(clip(r.stdout + r.stderr));
   if (r.status !== c.status) return `exit status ${r.status ?? r.signal}, expected ${c.status}\n${output}`;
   for (const s of ["stdout", "stderr"]) {
@@ -362,6 +392,10 @@ async function runCliStep(dir, c) {
     if (want !== undefined && !(want instanceof RegExp ? want.test(r[s]) : r[s] === want)) return `unexpected ${s}\n${output}`;
   }
   if (c.creates && !(statSync(join(dir, c.creates), { throwIfNoEntry: false })?.mode & 0o100)) return `no executable \`${c.creates}\``;
+  for (const [name, want] of Object.entries(c.leaves ?? {})) {
+    const text = existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").replaceAll(dir, "{DIR}").replace(/\b[0-9a-f]{40}\b/g, "{COMMIT}").replace(/sha256:[0-9a-f]{64}/g, "{HASH}") : "";
+    if (text !== want) return `\`${name}\` is not as expected:\n${indent(text)}`;
+  }
   if (c.absent && existsSync(join(dir, c.absent))) return `\`${c.absent}\` exists`;
   return null;
 }

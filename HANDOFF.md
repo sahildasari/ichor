@@ -75,7 +75,7 @@ that before adding language features.
 6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions.
    Not in it: generic traits, macOS.
 
-Not now: a central package registry (there are no packages), a self-hosted compiler, or more speed
+Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed
 work on programs where Ichor already wins.
 
 ## Decisions the owner has made
@@ -110,7 +110,7 @@ work on programs where Ichor already wins.
 ## Known limits
 
 No generic traits, supertraits or generic type aliases. Interfaces cannot be implemented for generic
-or built-in types. No package manager or C library calls. `Net` makes HTTP requests with text bodies only. Programs with tasks cannot be
+or built-in types. No C library calls. Packages come from Git addresses only: no registry, version ranges or local paths. `Net` makes HTTP requests with text bodies only. Programs with tasks cannot be
 recorded. A channel that contains itself is never freed, and some task programs can deadlock.
 
 ## Before going public

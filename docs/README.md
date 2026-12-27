@@ -19,6 +19,7 @@
 | [Capabilities](capabilities.md) | `interface`, `uses`, `with`, host services and test doubles |
 | [Testing](testing.md) | `test` and `prop` blocks, shrinking, seeds |
 | [Concurrency](concurrency.md) | `group`, `gather`, `first`, channels, mutexes, atomics |
+| [Packages](packages.md) | using and writing packages, and what each one may reach |
 | [Performance](performance.md) | what the compiler optimises, habits that help, how to measure |
 | [Standard library](stdlib.md) | reference tables for the prelude and built-in types |
 | [Command line](cli.md) | commands, options, exit status, environment variables |

@@ -9,6 +9,8 @@
 | `ichor check FILE` | check types, ownership and errors without building |
 | `ichor test [FILE\|DIR] [-k TEXT]` | run the `test` and `prop` blocks of a file, or of every `.ic` file below a directory |
 | `ichor audit FILE [--allow LIST]` | list what the program can reach outside itself: files, the network, the clock, the environment, randomness, the console ([more](#auditing-a-program)) |
+| `ichor add ADDRESS [--rev TAG] [--allow LIST]` | use a package from a Git repository. Shows what it can reach and asks ([packages](packages.md)). The only command that goes online |
+| `ichor add [NAME]` | update a package to its newest version, or download the ones in `ichor.lock` |
 | `ichor explain CODE` | what an error such as `E0401` means, with an example and the usual fix |
 | `ichor emit-c FILE [--test]` | print the generated C |
 | `ichor parse FILE` | print the syntax tree as JSON |
@@ -21,6 +23,8 @@
 |---|---|---|
 | `--release` | `build`, `run`, `test` | optimise: `gcc -O3` with link-time optimisation. Slower to build. Checks stay on |
 | `--recordable` | `build` | an executable that records when `ICHOR_RECORD=REC` is set |
+| `--rev TAG` | `add` | this tag or full commit instead of the newest version |
+| `--allow LIST` | `audit`, `add` | what may be reached, such as `Console,Fs.read` |
 | `-o OUT` | `build` | where to put the executable |
 | `-k TEXT` | `test` | only the tests whose name contains `TEXT` |
 | `--cases N` | `test` | how many inputs each `prop` tries |
@@ -61,6 +65,8 @@ program can reach anything that is not on the list:
 ```sh
 ichor audit main.ic --allow Console,Fs.read
 ```
+
+For a file without a `main` the report covers what any of its functions can reach.
 
 ## Recording and replaying a run
 

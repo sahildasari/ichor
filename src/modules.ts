@@ -6,7 +6,7 @@
 // The result is the list of parsed modules plus, for each `import` item, the module it names;
 // name resolution itself happens in check_decl.ts.
 
-import type { Diagnostics } from "./diag.ts";
+import type { Diagnostics, Span } from "./diag.ts";
 import { SourceFile, fileProblem } from "./diag.ts";
 import { absolute, dirname, exists, isFile, join, readSourceText, realPath, shownPath } from "./files.ts";
 import type * as A from "./ast.ts";
@@ -20,6 +20,8 @@ export interface LoadedModule {
   file: SourceFile;
   ast: A.Module;
   isPrelude: boolean;
+  /** the package it belongs to; null for the program's own modules and the standard library */
+  pkg: string | null;
   /** the module each `import` item of this file refers to (absent when it was not found) */
   imports: Map<A.Item, LoadedModule>;
 }
@@ -29,6 +31,21 @@ export interface LoadResult {
   modules: LoadedModule[];
   entry: LoadedModule;
   prelude: LoadedModule | null;
+}
+
+/** `none`: nothing of that name is depended on. `broken`: it is, but cannot be used, which has been reported. */
+export type FoundPackage = "none" | "broken" | { dir: string };
+
+/** The packages a program may import from (packages.ts; the website has none). */
+export interface PackageSet {
+  /** the package the entry file itself belongs to */
+  entryPackage: string | null;
+  /** the entry file imports packages only (the one `ichor add` makes up) */
+  onlyPackages: boolean;
+  /** what `name` means at the start of an import in the package `from` (null: the program itself) */
+  find(from: string | null, name: string, span: Span): FoundPackage;
+  /** the permissions `ichor.toml` grants to a package */
+  allowed(name: string): string[];
 }
 
 type ImportItem = Extract<A.Item, { kind: "Import" }>;
@@ -49,13 +66,13 @@ export function projectRoot(entryPath: string): string {
  * `sources` (used by the language server) maps an absolute or resolved path to the text the
  * file should have instead of what is on disk; a path that only exists there still loads.
  */
-export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostics, sources?: ReadonlyMap<string, string>): LoadResult | null {
+export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostics, sources?: ReadonlyMap<string, string>, packages: PackageSet | null = null): LoadResult | null {
   const byPath = new Map<string, LoadedModule>();
   const order: LoadedModule[] = [];
   const root = projectRoot(entryPath);
   const preludePath = join(stdDir, "prelude.ic");
 
-  const load = (displayPath: string, name: string, isPrelude: boolean): LoadedModule | null => {
+  const load = (displayPath: string, name: string, isPrelude: boolean, pkg: string | null, pkgRoot: string): LoadedModule | null => {
     const resolved = absolute(displayPath);
     let real: string;
     try {
@@ -79,31 +96,52 @@ export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostic
     const known = byPath.get(real);
     if (known) return known;
     const file = new SourceFile(displayPath, text);
-    const mod: LoadedModule = { name, realPath: real, file, ast: parseSource(file, diags), isPrelude, imports: new Map() };
+    const mod: LoadedModule = { name, realPath: real, file, ast: parseSource(file, diags), isPrelude, pkg, imports: new Map() };
     byPath.set(real, mod);
     order.push(mod);
     for (const item of mod.ast.items) {
-      if (item.kind === "Import") follow(mod, item);
+      if (item.kind === "Import") follow(mod, item, pkgRoot);
     }
     return mod;
   };
 
-  const follow = (from: LoadedModule, item: ImportItem): void => {
+  /** `here`: where the modules of the importing package are */
+  const follow = (from: LoadedModule, item: ImportItem, here: string): void => {
     const segs = item.path.map((p) => p.name);
     const dotted = segs.join(".");
     const isStd = segs[0] === "std" && segs.length > 1;
     const rel = (isStd ? segs.slice(1) : segs).join("/") + ".ic";
-    const path = join(isStd ? stdDir : root, rel);
+    const found = isStd || packages === null ? "none" : packages.find(from.pkg, segs[0]!, item.span);
+    if (found === "broken") return;
+    if (found !== "none") {
+      // `import textkit` is its `lib.ic`, `import textkit.words` its `words.ic`
+      const inside = (segs.length === 1 ? "lib" : segs.slice(1).join("/")) + ".ic";
+      if (!(packages!.onlyPackages && from.pkg === null) && isFile(join(here, rel))) {
+        diags.error("E0204", `\`${dotted}\` is both a file of this project and part of the package \`${segs[0]}\``, item.span, `rename \`${rel}\``);
+        return;
+      }
+      const file = join(found.dir, inside);
+      if (!isFile(file)) {
+        diags.error("E0203", `import not found: the package \`${segs[0]}\` has no \`${inside}\``, item.span, `looked in \`${shownPath(found.dir)}\``);
+        return;
+      }
+      const target = load(shownPath(file), dotted, false, segs[0]!, found.dir);
+      if (target !== null) from.imports.set(item, target);
+      return;
+    }
+    const path = join(isStd ? stdDir : here, rel);
     if (!isFile(path)) {
       diags.error(
         "E0203",
         `import not found: there is no module \`${dotted}\``,
         item.span,
-        isStd ? `the standard library has no \`${rel}\`` : `looked for \`${rel}\` in \`${root}\``,
+        isStd ? `the standard library has no \`${rel}\`` : `looked for \`${rel}\` in \`${here}\``,
       );
       return;
     }
-    const target = load(shownPath(path), dotted, realSame(path, preludePath));
+    const target = isStd
+      ? load(shownPath(path), dotted, realSame(path, preludePath), null, stdDir)
+      : load(shownPath(path), from.pkg === null ? dotted : `${from.pkg}.${dotted}`, realSame(path, preludePath), from.pkg, here);
     if (target !== null) from.imports.set(item, target);
   };
 
@@ -116,8 +154,8 @@ export function loadProgram(entryPath: string, stdDir: string, diags: Diagnostic
   };
 
   let prelude: LoadedModule | null = null;
-  if (isFile(preludePath)) prelude = load(preludePath, "std.prelude", true);
-  const entry = load(entryPath, "main", false);
+  if (isFile(preludePath)) prelude = load(preludePath, "std.prelude", true, null, stdDir);
+  const entry = load(entryPath, "main", false, packages?.entryPackage ?? null, root);
   if (entry === null) return null;
   if (prelude !== null && entry === prelude) entry.name = "std.prelude";
   return { modules: order, entry, prelude };

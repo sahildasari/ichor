@@ -2,6 +2,8 @@
 // directory with `files` written to it, already past `initialize`/`initialized`. `run`
 // throws on the first failed expectation. Every case ends with shutdown + exit (status 0).
 
+import { hashFiles } from "../../src/packages.ts";
+
 const GOOD = `struct Point { x: i64, y: i64 }
 
 fn dist(a: Point, b: Point) -> i64 {
@@ -212,6 +214,26 @@ export default [
         position: s.posOf(dirty, '"no"'),
       });
       assert(h !== null, "hover saw stale disk text");
+    },
+  },
+  {
+    name: "packages",
+    files: (() => {
+      const pack = { "ichor.toml": 'name = "p"\n', "lib.ic": 'pub fn f() uses Fs { Fs.remove("x") else () }\n' };
+      const hash = hashFiles(new Map(Object.entries(pack).map(([n, text]) => [n, Buffer.from(text)])));
+      const from = 'git = "https://a.invalid/p"';
+      return {
+        "main.ic": "import p\nfn main() { p.f() }\n",
+        "ichor.toml": `[dependencies]\np = { ${from}, rev = "v1.0.0" }\n`,
+        "ichor.lock": `[p]\n${from}\nrev = "v1.0.0"\ncommit = "${"0".repeat(40)}"\nhash = "${hash}"\n`,
+        ...Object.fromEntries(Object.entries(pack).map(([n, text]) => [`.ichor/packages/p/${n}`, text])),
+      };
+    })(),
+    run: async (s) => {
+      s.didOpen("main.ic", "import p\nfn main() { p.f() }\n");
+      const note = await s.waitFor((n) => n.method === "textDocument/publishDiagnostics" && n.params.diagnostics.length > 0);
+      const d = note.params.diagnostics[0];
+      assert(d.code === "E0513" && d.message.includes("Fs.remove"), JSON.stringify(note.params));
     },
   },
 ];

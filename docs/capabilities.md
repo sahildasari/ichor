@@ -313,6 +313,8 @@ Because every access is declared, the compiler can list them all: `ichor audit m
 file, network, clock, environment and randomness access that `main` can get to, and `--allow` turns that
 into a check. See [auditing a program](cli.md#auditing-a-program).
 
+The same goes for each [package](packages.md) you use: it has its own list of what it may reach.
+
 ## Errors you will meet
 
 | Code | Meaning |

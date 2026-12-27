@@ -809,6 +809,8 @@ export interface ModuleInfo {
   ast: A.Module;
   /** std/prelude.ic: its public items are in scope everywhere */
   isPrelude: boolean;
+  /** the package it comes from; null for the program's own modules and the standard library */
+  pkg: string | null;
   /** the items this module declares: types, functions, constants, aliases */
   items: Map<string, ItemInfo>;
   /** every name usable bare here: own items, then `import m.{..}` names, then the prelude */

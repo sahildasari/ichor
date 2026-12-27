@@ -16,6 +16,8 @@ import { Diagnostics, InternalError } from "./diag.ts";
 import type { Diagnostic, Span, SourceFile } from "./diag.ts";
 import { ROOT, version } from "./driver.ts";
 import { loadProgram } from "./modules.ts";
+import { openPackages } from "./packages.ts";
+import { checkPermissions } from "./permissions.ts";
 import { checkProgram } from "./check_decl.ts";
 import type { Program } from "./types.ts";
 import { hoverAt, definitionAt, completionAt, moduleOf } from "./lsp_features.ts";
@@ -103,7 +105,8 @@ function checkRoot(root: string): void {
   const files = new Set<string>();
   let program: Program | null = null;
   try {
-    const loaded = loadProgram(root, STD_DIR, diags, overlays);
+    const packages = openPackages(root, diags);
+    const loaded = loadProgram(root, STD_DIR, diags, overlays, packages);
     if (loaded !== null) {
       for (const m of loaded.modules) {
         files.add(resolve(m.realPath));
@@ -111,6 +114,7 @@ function checkRoot(root: string): void {
       }
       // syntax errors stop here, exactly like `ichor check`
       if (!diags.hasErrors()) program = checkProgram(loaded, diags, { tests: true });
+      if (program !== null && packages !== null && !diags.hasErrors()) checkPermissions(program, packages, diags);
     }
   } catch (e) {
     // the checker is recursive; a pathological file can still overflow it. Report it as a

@@ -12,6 +12,7 @@ unimplementable, fix `SPEC.md` in the same change and say so in your report.
 - `npx tsc --noEmit` type-checks (TypeScript is a dev dependency; the compiler has **zero
   runtime dependencies**).
 - The tests of `Net` need the `openssl` command and the library `libcurl.so.4` (no headers).
+- `ichor add` and its tests (`tests/cli/packages.mjs`) need the `git` command.
 - gcc 13 (C11, pthreads). No clang, Rust, Go, LLVM. Do not install system packages.
 
 ## Layout
@@ -26,12 +27,16 @@ src/                 the compiler, TypeScript
   emit*.ts                             C code generation
   lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, hover, definition, completion
   frontend.ts files.ts                 load + parse + check as one call; the only file access it has (the website replaces it)
+  toml.ts manifest.ts                  ichor.toml and ichor.lock
+  packages.ts permissions.ts           installed packages: hashes, and what each may reach (SPEC.md §4)
+  add.ts git.ts                        `ichor add`: the only code of the compiler that goes online
   diag.ts                              diagnostics (codes from SPEC.md §13)
   explain.ts                           `ichor explain`: prints the entry in docs/diagnostics.md
 runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic
 tests/
   run.mjs            test driver:  node tests/run.mjs [path-substring-filter]
+  cli/packages.mjs   the cases for packages; their Git repositories are made on the spot by run.mjs
   net/server.mjs     the local HTTP(S) server for the `net: true` cases of tests/cli/cases.mjs
   browser.mjs        the website's copy of the checker against the compiler's; run it after changing what frontend.ts imports
   run/<area>/        must compile and run; expected stdout in the sibling `NAME.out` file
@@ -76,6 +81,7 @@ docs/                user documentation
    Blood; write our own. The README states this lineage truthfully.
 7. Generated C and build artifacts go in a temp/cache directory (`.ichor-cache/` or the OS temp
    dir), never next to sources. No telemetry. A program goes online only through `Net` (SPEC.md §9);
-   `build`, `run`'s compile step, `check`, `test` and every other command never do. Tests talk to
+   the compiler only for `ichor add`, which the owner allowed on 2026-12-27. `build`, `run`'s compile
+   step, `check`, `test` and every other command never do. Tests talk to
    `tests/net/server.mjs` on this machine at most.
 8. Keep compiler errors in the `error[E....]` format of SPEC.md §13 — tests match on the code.

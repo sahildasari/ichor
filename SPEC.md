@@ -228,6 +228,43 @@ One file is one module. `import a.b` loads `a/b.ic` relative to the project root
 holding `ichor.toml`, else the directory of the entry file). After `import a.b`, refer to
 items as `b.item`. `import a.b as c` renames; `import a.b.{X, f}` brings names in bare.
 `std.*` modules ship with the compiler. The prelude is always in scope (§12).
+
+### Packages
+
+A *package* is a directory of modules with an `ichor.toml` that has a `name`. A project lists the packages
+it uses in its own `ichor.toml`, a subset of TOML (strings, lists of strings, inline tables, comments):
+
+```toml
+name = "app"                  # required for a package, optional for a program
+version = "1.0.0"             # optional
+
+[dependencies]
+textkit = { git = "https://git.example.com/ana/textkit", rev = "v1.2.0" }
+
+[permissions]
+textkit = ["Fs.read", "Clock"]
+```
+
+- `rev` is a tag or a full commit. Branches are not possible, because they move. Any other setting or
+  section is `E0205`.
+- `import textkit` loads the package's `lib.ic`, `import textkit.words` its `words.ic`. A name that is
+  both a file of the project and a module of a package is `E0204`. Inside a package, imports are relative to
+  the package, or name a package in its own `[dependencies]`. It cannot import modules of the project.
+- A program contains one package of each name. Two addresses for one name are an error of `ichor add`, and so are
+  two `rev`s, unless the project itself lists the package: then its choice counts for all.
+- **Permissions.** For each package in a program, take every function in its loaded modules (a private `main`
+  excepted, which nobody can import) and everything these can call, in any package. If that reaches a method of a host capability (§9) that
+  `[permissions]` does not grant to this package, by `"Fs.read"` or `"Fs"`, the program is rejected
+  with `E0513`. The error names the package, the method and the functions on the way. It does not matter
+  whether the program calls the function. A package that is not listed may reach nothing. Only the `[permissions]` of
+  the project count, not those of its packages. A permission says which method, not which file or address.
+  A closure that the project passes in counts as the project's code.
+- `ichor add` (§13) installs packages in `.ichor/packages/NAME/` and writes `ichor.lock`, which has for each
+  package the address, the `rev`, the commit, and a SHA-256 hash over the names and contents of its files.
+  No other command goes online for a package. Every compilation compares the installed files with the hash. A package that is
+  missing, was changed, or is not the one in `ichor.toml` is `E0205`.
+- Of a repository only `ichor.toml`, licence files and the `.ic` files that an `import` can name are installed;
+  `tests/` and `examples/` at its top are not, nor are symbolic links.
 Import cycles are allowed between modules for types and functions.
 
 ---
@@ -1038,7 +1075,15 @@ too, so encode the parts, not the whole address.
   `ichor audit FILE [--allow LIST]` — list every host capability (§9) that can be reached from
   `main`, with the place and the functions on the way; the list may contain accesses that never
   happen, but misses none. With `--allow Console,Fs.read` it prints nothing and succeeds if the
-  program can reach nothing else, and otherwise lists the rest and exits with 1.
+  program can reach nothing else, and otherwise lists the rest and exits with 1. For a file without a `main`
+  it lists what any function of the file can reach.
+  `ichor add ADDRESS [--rev TAG] [--allow LIST]` — use a package (§4) from the Git repository at `ADDRESS`
+  (`https://`, `ssh://` or `file://`, without a password in it), at its highest version tag `v1.2.3` or `1.2.3`, else its
+  current commit. `ichor add NAME [--rev TAG]` moves a package to its newest version or to `TAG`.
+  `ichor add` alone downloads what `ichor.toml` and `ichor.lock` name. It checks the packages, runs none of their code,
+  and lists what they reach beyond their permissions. It grants that in `ichor.toml` after a `y` or `yes`
+  on standard input, or if `--allow` covers it, without a question. Otherwise it changes nothing and exits with 1.
+  This is the only command of the compiler that goes online.
   `ichor run FILE --record REC` — run, and write every answer the host gives (`Console.read_line`,
   `Env`, `Fs`, `Net`, `Clock.now_ms`, the seed of `Random`, the key of `Hasher`) to `REC`. Of a request it keeps
   the method and the address, of a response everything.
@@ -1084,6 +1129,7 @@ error[E0401]: use of moved value `name`
 | `E0202` | duplicate definition |
 | `E0203` | import not found / import of private item; a source file that cannot be read or is not UTF-8 |
 | `E0204` | ambiguous name |
+| `E0205` | a package is not installed, was changed, or does not match `ichor.lock`; a mistake in `ichor.toml` or `ichor.lock` |
 | `E0301` | type mismatch |
 | `E0302` | assignment to an immutable binding or through a read borrow |
 | `E0303` | wrong number of arguments or generic arguments |
@@ -1113,6 +1159,7 @@ error[E0401]: use of moved value `name`
 | `E0510` | capability used without `uses` or an enclosing `with` |
 | `E0511` | `with` handler does not implement the interface |
 | `E0512` | escaping closure uses a capability |
+| `E0513` | a package reaches a capability that it has no permission for |
 | `E0520` | `spawn` outside a `group` |
 | `E0601` | impl is missing methods or has mismatched signatures |
 | `E0602` | trait bound not satisfied / no impl for this type |

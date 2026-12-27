@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packages } from "./packages.mjs";
 
 const HELLO = 'fn main() { println("hi") }\n';
 const USAGE = /\nusage:\n {2}ichor run FILE/;
@@ -212,6 +213,7 @@ Not used: Console, Fs, Clock, Env, Random
   },
   ...examples,
   ...exercises,
+  ...packages,
   {
     name: "fs_is_dir_and_is_link", links: { "to_dir": "d", "to_file": "d/f.txt", "nowhere": "gone", "itself": "itself" }, args: ["run", "a.ic", "--record", "r.rec"], status: 0,
     files: { "d/f.txt": "x", "a.ic": 'fn main() ! IoError {\n    for p in ["d", "d/", "d/f.txt", "to_dir", "to_file", "nowhere", "itself", "none", ""] { println("{p}: {Fs.is_dir(p)} {Fs.is_link(p)}") }\n    if Fs.is_link("to_file") { Fs.remove("to_file")? }\n    println(Fs.exists("d/f.txt"))\n}\n' },

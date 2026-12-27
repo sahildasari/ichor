@@ -62,6 +62,7 @@ export function checkProgram(loaded: LoadResult, diags: Diagnostics, opts: Check
       file: lm.file,
       ast: lm.ast,
       isPrelude: lm.isPrelude,
+      pkg: lm.pkg,
       items: new Map(),
       scope: new Map(),
       imports: new Map(),

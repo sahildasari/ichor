@@ -154,6 +154,29 @@ fn main() {
 Two enums in scope have a variant `Off`, so the bare name does not say which is meant.
 **Fix:** qualify it: `Lamp.Off => true`.
 
+### E0205 — a package is missing, changed or badly described
+
+```ichor
+import textkit
+
+fn main() {
+    println(textkit.shout("hey"))
+}
+```
+
+```
+error[E0205]: the package `textkit` is not installed
+ --> main.ic:1:1
+  |
+1 | import textkit
+  | ^^^^^^^^^^^^^^ run `ichor add` to download it
+```
+
+The packages in `.ichor/packages/` have to be exactly the ones in `ichor.lock`, and those in
+`ichor.toml`. **Fix:** run `ichor add`. If somebody edited an installed package, delete its
+directory first. The same code marks a mistake in `ichor.toml`, such as an unknown setting. See
+[packages](packages.md).
+
 ## E03xx — types and patterns
 
 ### E0301 — type mismatch
@@ -616,6 +639,29 @@ A closure bound with `let` is an owned value that could outlive the handler it w
 `fn report(n: i64) uses Console { ... }`, or pass the closure literal directly to a
 non-escaping parameter, where it is charged to the enclosing function:
 `readings.each(n => println("reading {n}"))`.
+
+### E0513 — a package reaches something without permission
+
+```ichor
+import textkit
+
+fn main() {
+    println(textkit.shout("hey"))
+}
+```
+
+```
+error[E0513]: the package `textkit` reaches `Fs.read`, which it has no permission for
+ --> .ichor/packages/textkit/words.ic:2:60
+  |
+2 | pub fn count_file(p: str) -> u64 ! IoError uses Fs { count(Fs.read(p)?) }
+  |                                                            ^^^^^^^^^^ in `count_file`; if that is fine, run `ichor add` to allow it
+```
+
+`[permissions]` in `ichor.toml` says what each package may reach, and this package has code that
+reaches more. It counts even if your program never calls that function. **Fix:** look at the
+place. If you agree, run `ichor add` and answer `y`, or write `textkit = ["Fs.read"]` under `[permissions]`
+yourself. If not, go back with `ichor add textkit --rev v1.0.0`. See [packages](packages.md).
 
 ### E0520 — `spawn` outside a `group`
 

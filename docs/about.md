@@ -67,10 +67,11 @@ out of range or an integer overflow is a *panic*, which stops the program with t
 ### 4. The outside world is passed in
 
 Files, the console, the clock, environment variables and random numbers are *capabilities*. Only
-`main` starts with them, and a function that needs one declares it. Three things follow:
+`main` starts with them, and a function that needs one declares it. Four things follow:
 
 - A test replaces the file system or the clock with one line.
 - `ichor audit` can list everything a program is able to reach, because nothing is hidden.
+- A package can only reach what you allowed it to. An update that reaches for more does not compile.
 - `ichor run --record` can write down everything a program was given, and `ichor replay` can repeat
   the run exactly.
 
@@ -130,8 +131,8 @@ If a program compiles, and the compiler has no bug that affects it:
 
 ## When to use something else
 
-- You need to call C libraries or use a package manager. Ichor has neither yet. It can make HTTP
-  requests, but not run a server or open other connections.
+- You need to call C libraries, or a large choice of ready packages. [Packages](packages.md) work, but
+  the language is too new to have many. It can make HTTP requests, but not run a server or open other connections.
 - You need Windows or macOS. Only x86-64 Linux has been tested.
 - You need a language with years of production use behind it.
 - Your program is mostly a web of objects that point to each other, and indices would not do.

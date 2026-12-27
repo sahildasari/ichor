@@ -54,6 +54,8 @@ gives it a file system in memory, so no file is created.
 - **Capabilities.** Files, the network, time and randomness are interfaces named in a `uses` clause and
   supplied by the caller. Tests substitute them with `with`, and `ichor audit` lists everything a
   program can reach.
+- **Packages with permissions.** Each package lists what it may reach. An update that reaches for
+  more, such as reading files, does not compile until you allow it. See [packages](docs/packages.md).
 - **Checked arithmetic.** Integer overflow and out-of-range indexing panic in all builds.
 - **Structured concurrency.** `group`, `gather` and `first` join their tasks before returning.
 - **Testing.** `test` and `prop` blocks are built in; failing properties are shrunk.
@@ -76,6 +78,7 @@ bin/ichor run examples/hello.ic
 | `ichor run FILE --record REC` | run and record everything the program is given: input, files, time, random seed |
 | `ichor replay FILE REC` | repeat that run exactly, crash included, without touching any file |
 | `ichor audit FILE [--allow LIST]` | list the files, network addresses, clock, environment and randomness a program can reach |
+| `ichor add ADDRESS` | use a package from a Git repository, after showing what it can reach |
 | `ichor explain CODE` | explain an error such as `E0401`, with an example and a fix |
 | `ichor emit-c FILE` | print the generated C |
 

@@ -90,7 +90,7 @@ put('index.html', shell({
 const DOCS = [
   ['about', 'What Ichor is', 'Learn'], ['getting-started', 'Getting started'], ['learn', 'Course'], ['tour', 'Tour'], ['recipes', 'Recipes'],
   ['ownership', 'Ownership', 'Topics'], ['errors', 'Errors'], ['capabilities', 'Capabilities'], ['testing', 'Testing'],
-  ['concurrency', 'Concurrency'], ['performance', 'Performance'],
+  ['concurrency', 'Concurrency'], ['packages', 'Packages'], ['performance', 'Performance'],
   ['stdlib', 'Standard library', 'Reference'], ['cli', 'Command line'], ['diagnostics', 'Diagnostics'], ['spec', 'Specification'],
 ]
 for (const f of readdirSync(join(ROOT, 'docs'))) {

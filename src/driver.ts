@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { Diagnostics, SourceFile, fileProblem } from "./diag.ts";
 import { readSourceText } from "./files.ts";
 import { checkFile as check } from "./frontend.ts";
-import type { Frontend, Mode } from "./frontend.ts";
+import type { Frontend, Mode, OpenPackages } from "./frontend.ts";
+import { openPackages } from "./packages.ts";
 import { parseSource } from "./parser.ts";
 import { emitProgram } from "./emit.ts";
 import { HOST_INTERFACES } from "./check_caps.ts";
@@ -64,8 +65,8 @@ export function parseFile(path: string): Frontend {
 }
 
 /** `checkFile` of frontend.ts with the standard library of this installation. */
-export function checkFile(path: string, mode: Mode, sources?: ReadonlyMap<string, string>): Frontend {
-  return check(path, mode, STD_DIR, sources);
+export function checkFile(path: string, mode: Mode, sources?: ReadonlyMap<string, string>, open: OpenPackages = openPackages): Frontend {
+  return check(path, mode, STD_DIR, sources, open);
 }
 
 /** Every permission there is: the host interfaces and their methods, as std/prelude.ic declares them. */

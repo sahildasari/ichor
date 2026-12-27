@@ -9,7 +9,7 @@ the test that proves it is finished.
 | 1 | [Small gaps](#1-small-gaps) | done | |
 | 2 | [Try it in the browser](#2-try-it-in-the-browser) | checking done, running programs large | people using the page |
 | 3 | [Networking as a permission](#3-networking-as-a-permission) | done | |
-| 4 | [Packages with permissions](#4-packages-with-permissions) | large | owner's yes to `ichor add` going online |
+| 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
 | 5 | [Automatic JSON](#5-automatic-json) | medium | decision B |
 | 6 | [`ichor fix`](#6-ichor-fix) | small to medium | nothing |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | large, uncertain | written design |
@@ -22,7 +22,7 @@ Items 5 and 6 depend on nothing above them, so either can fill a gap between lar
 
 - **A. Network access. Decided 2026-12-27:** a program goes online only through `Net`; `build`, `run`,
   `check` and `test` never go online to compile or check.
-  **Still open for item 4:** may one explicit command, `ichor add`, download packages?
+  One command of the compiler does: `ichor add`, to download packages.
 - **B. Whole numbers in JSON.** `std.json` holds every number as `f64`, so integers above 2^53 lose
   precision silently. Proposal: add an integer variant before item 5, because changing it later
   breaks programs.
@@ -78,25 +78,18 @@ body type. No servers, no raw sockets, no streaming. A connection is not reused 
 
 ## 4. Packages with permissions
 
-**Goal:** installing a package shows what it can reach. If an update reaches for more, the build stops.
+**Done 2026-12-27.** `SPEC.md` §4 "Packages" and `docs/packages.md` describe it, `tests/cli/packages.mjs` tests it.
 
-**Today:** `ichor audit FILE --allow LIST` answers this for a whole program. It starts at `main`, which
-a library does not have. `ichor.toml` only marks the project root; its contents are never read.
+- `ichor add ADDRESS` fetches a package from a Git repository, shows what it can reach, and asks. It runs
+  none of the package's code.
+- `ichor.toml` lists the packages and what each may reach. `ichor.lock` has commits and hashes. The
+  permissions are only in `ichor.toml`: a second copy in the lock file could only disagree.
+- Every compilation checks the hashes and what each package reaches. Anything extra is `E0513`, which
+  names the package, the permission and the function.
+- `ichor audit` works on a file without `main`.
 
-1. Let `ichor audit` start from every public function of a library.
-2. Give `ichor.toml` contents: name, version, dependencies, and the permissions granted to each.
-3. Add `ichor add`. It fetches a package, prints what it can reach, and asks. No code from a package
-   runs during installation.
-4. Write a lock file with exact versions, content hashes and granted permissions.
-5. On every build compare what each package reaches with what was granted. Anything extra is an
-   error that names the package, the permission and the function using it.
-6. Start with packages from Git addresses. A central registry needs hosting, accounts and moderation,
-   so wait until there are packages to put in it.
-
-The compiler runs on Node, which can already download.
-
-**Done when:** a test updates a package from one that only computes to one that reads files, and the
-build fails naming the function.
+**Left over:** no registry (it needs hosting, accounts and moderation, so wait until there are packages for it),
+no version ranges, no packages from a local directory, no renaming. A permission says which method, not which file or address.
 
 ## 5. Automatic JSON
 

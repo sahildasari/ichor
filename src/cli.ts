@@ -7,6 +7,7 @@
 //   ichor check FILE                type-check only
 //   ichor test [FILE|DIR] [-k TEXT] [--seed N] [--cases N]
 //   ichor audit FILE [--allow LIST] what the program can reach outside itself
+//   ichor add [ADDRESS|NAME] [--rev TAG] [--allow LIST]   packages; the only command that goes online
 //   ichor emit-c FILE [--test]      print the generated C
 //   ichor parse FILE                print the syntax tree as JSON
 //   ichor explain CODE              what an error code means and how to fix it
@@ -24,6 +25,7 @@ import { constants as osConstants, machine } from "node:os";
 import { InternalError, fileProblem, renderDiagnostic } from "./diag.ts";
 import type { Diagnostics } from "./diag.ts";
 import { astToJson } from "./ast.ts";
+import { AddError, add } from "./add.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { usesTasks } from "./emit_task.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, hostMethods, parseFile, version } from "./driver.ts";
@@ -43,6 +45,10 @@ usage:
         [--cases N] [--seed N]             property tests: cases to try, random seed
   ichor audit FILE                         list what a program can reach: files, network, ...
         [--allow Console,Fs.read,...]      and fail if it can reach anything else
+  ichor add ADDRESS [--rev TAG]            use a package from a Git repository; shows what
+        [--allow Fs.read,...]              it can reach and asks, or allows only the list
+  ichor add NAME [--rev TAG]               change to its newest version, or to TAG
+  ichor add                                download what ichor.toml and ichor.lock name
   ichor explain CODE                       what an error such as E0401 means, with a fix
   ichor emit-c FILE [--test]               print the generated C
   ichor parse FILE                         print the syntax tree as JSON
@@ -99,10 +105,11 @@ interface Args {
   allow: string[] | null;
   record: string | null;
   recordable: boolean;
+  rev: string | null;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false };
+  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false, rev: null };
   for (let i = 0; i < argv.length; i++) {
     const s = argv[i]!;
     const value = (): string => {
@@ -117,6 +124,7 @@ function parseArgs(argv: string[]): Args {
     else if (s === "--release") a.release = true;
     else if (s === "-k") a.filter = value();
     else if (s === "--allow") a.allow = allowList(value());
+    else if (s === "--rev") a.rev = value();
     else if (s === "--record") a.record = value();
     else if (s === "--recordable") a.recordable = true;
     else if (s === "--test") a.testMode = true;
@@ -143,18 +151,19 @@ function allowList(text: string): string[] {
 }
 
 function cmdAudit(a: Args): number {
-  const fe = checkFile(oneFile(a, "audit"), "run");
+  const fe = checkFile(oneFile(a, "audit"), "library");
   report(fe.diags);
   if (fe.diags.hasErrors() || fe.program === null) return 1;
   const audit = auditProgram(fe.program);
+  const what = fe.program.main !== null ? "This program" : "This library";
   if (a.allow === null) {
-    out(renderAudit(audit));
+    out(renderAudit(audit, what));
     return 0;
   }
   const extra = notAllowed(audit, a.allow);
   if (extra.length === 0) return 0;
   err(renderAudit({ accesses: extra, unused: [] }));
-  err(`error: the program can reach ${extra.length} thing${extra.length === 1 ? "" : "s"} that \`--allow\` does not cover\n`);
+  err(`error: ${what.toLowerCase().replace("this", "the")} can reach ${extra.length} thing${extra.length === 1 ? "" : "s"} that \`--allow\` does not cover\n`);
   return 1;
 }
 
@@ -335,6 +344,12 @@ function main(argv: string[]): number {
     }
     case "test":
       return cmdTest(a);
+    case "add": {
+      const [what, more] = a.positional;
+      if (more !== undefined) throw new UsageError("`ichor add` takes one package: `ichor add https://.. [--rev TAG]`");
+      if (what === undefined && a.rev !== null) throw new UsageError("`--rev` needs a package: `ichor add NAME --rev TAG`");
+      return add({ what: what ?? null, rev: a.rev, allow: a.allow, out, report });
+    }
     case "lsp": {
       if (a.positional.length > 1) throw new UsageError("`ichor lsp` takes at most one entry file");
       runLsp(a.positional[0] ?? null);
@@ -351,7 +366,7 @@ try {
   if (e instanceof UsageError) {
     err(`error: ${e.message}\n\n${USAGE}`);
     process.exitCode = 2;
-  } else if (e instanceof SetupError) {
+  } else if (e instanceof SetupError || e instanceof AddError) {
     err(`error: ${e.message}\n`);
     process.exitCode = 1;
   } else if (e instanceof BuildError) {
