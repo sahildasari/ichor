@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Records and replays programs with tasks:
-//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--only order|programs|cuts|left-out]
+//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--only order|net|programs|cuts|left-out]
 //                         [--measure | --measure-replay]
 //
 // PROTOTYPE (design/replay-tasks.md, section 8). `ichor` still refuses to record such programs; this
@@ -9,9 +9,10 @@
 // are the same bytes as in the recorded run.
 
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startServer } from "./net/server.mjs";
 
 const argv = process.argv.slice(2);
 const number = (name, otherwise) => (argv.includes(name) ? Number(argv[argv.indexOf(name) + 1]) : otherwise);
@@ -34,12 +35,13 @@ function build(name, source, options = { release: false, recordable: true, order
   return buildExecutable(generateC(checked.program, "program", options.recordable), options);
 }
 
-function run(exe, env = {}, limit = 60_000) {
+function run(exe, env = {}, limit = 60_000, { args: given = [], input = null } = {}) {
   return new Promise((done) => {
-    const [command, args] = tsan ? ["setarch", ["-R", exe]] : [exe, []];
+    const [command, args] = tsan ? ["setarch", ["-R", exe, ...given]] : [exe, given];
     // threads that still run when the program ends early are no leak
     const clean = { ...process.env, ICHOR_RECORD: "", ICHOR_REPLAY: "", TSAN_OPTIONS: "exitcode=97:halt_on_error=1:report_thread_leaks=0", ASAN_OPTIONS: "exitcode=97:detect_leaks=1", ...env };
-    const p = spawn(command, args, { env: clean, stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(command, args, { env: clean, stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"] });
+    p.stdin?.on("error", () => {}).end(input); // the program may end without reading it
     let out = "", err = "", hung = false;
     const timer = setTimeout(() => ((hung = true), p.kill("SIGKILL")), limit);
     p.stdout.setEncoding("latin1").on("data", (d) => (out += d));
@@ -71,18 +73,40 @@ function generator(seed) {
   };
 }
 
-/** Tasks that send, receive, print, close and start groups of their own. Everything a task sees goes into its
- *  checksum `h`, which decides what it does next. It ends in one of several ways. */
-function randomProgram(seed) {
+/** Tasks that send, receive, print, close, draw random numbers, ask the host (files are in `dir`) and start groups of
+ *  their own. Everything a task sees goes into its checksum `h`, which decides what it does next. It ends in one of
+ *  several ways. */
+function randomProgram(seed, dir) {
   const pick = generator(seed);
   const channels = 1 + pick(3), tasks = 2 + pick(4);
   const names = Array.from({ length: channels }, (_, i) => `c${i}`);
   const params = names.map((c) => `${c}: Channel<List<u64>>`).join(", ");
   // with --tsan no stack overflow: it can happen inside the sanitizer, which then hangs on its own lock
   const ending = ["normal", "normal", "panic", "exit", "raise", tsan ? "panic" : "overflow"][pick(6)];
-  const uses = ending === "exit" ? "uses Console, Env" : "uses Console";
+  const uses = "uses Clock, Console, Env, Fs, Random";
+  const host = () => {
+    const file = `"${dir}/f{h % 3}"`;
+    const failed = "else { h = mix(h, 7) }";
+    return [
+      `h = mix(h, Random.next_u64() % 1000)`,
+      `h = mix(h, Random.next_u64() % 1000)`,
+      `h = mix(h, Clock.now_ms() % 1000)`,
+      `h = mix(h, (Console.read_line() else "").len())`,
+      `h = mix(h, Env.args().len())`,
+      `h = mix(h, (Env.get("ONLY_WHEN_RECORDING") else "").len())`,
+      `Fs.write(${file}, "{h}") ${failed}`,
+      `Fs.append(${file}, "{id} {h}") ${failed}`,
+      `Fs.remove(${file}) ${failed}`,
+      `h = mix(h, (Fs.read(${file}) else "none").len())`,
+      `h = mix(h, (Fs.list("${dir}") else []).len())`,
+      `if Fs.exists(${file}) { h = mix(h, 17) }`,
+      `if Fs.is_dir("${dir}") { h = mix(h, 19) }`,
+      `if Fs.is_link("${dir}/link") { h = mix(h, 23) }`,
+    ][pick(14)];
+  };
   const op = (blocking) => {
     const c = names[pick(channels)];
+    if (pick(4) === 0) return host();
     switch (pick(blocking ? 11 : 5)) {
       case 0: return `h = mix(h, first_of(${c}.try_recv()))`;
       case 1: return `println("{id} {h}")`;
@@ -127,10 +151,10 @@ ${steps}
     }
     println("element {id} {h}")
 `;
-    return `fn element${i}(${params}, id: u64) -> u64 uses Console {
+    return `fn element${i}(${params}, id: u64) -> u64 ${uses} {
 ${loop}    h
 }
-fn may_fail${i}(${params}, id: u64, fails: bool) -> u64 ! Stop uses Console {
+fn may_fail${i}(${params}, id: u64, fails: bool) -> u64 ! Stop ${uses} {
 ${loop}    if fails { raise Stop {} }
     h
 }
@@ -170,7 +194,7 @@ ${element(0)}${element(1)}${Array.from({ length: tasks }, (_, i) => task(i)).joi
     }
     println("parent {id}")
 }
-` : ""}fn work(${params}) ! Stop ${uses}, Clock {
+` : ""}fn work(${params}) ! Stop ${uses} {
     let id: u64 = 0
     var h: u64 = 1
     group {
@@ -186,29 +210,95 @@ ${names.map((c) => `        ${c}.close()`).join("\n")}
     println("main {h}")
 }
 fn main() {
-${names.map((c) => `    let ${c}: Channel<List<u64>> = Channel.new(${[0, 1, 1, 2, 5][pick(5)]})`).join("\n")}
+${pick(2) === 0 ? '    println("{Random.next_u64() % 1000} {Clock.now_ms() % 10}")\n' : ""}${names.map((c) => `    let ${c}: Channel<List<u64>> = Channel.new(${[0, 1, 1, 2, 5][pick(5)]})`).join("\n")}
     match try work(${names.join(", ")}) {
         Ok(_) => println("done")
         Err(e) => println("stopped {e}")
     }
-    println("{first_of(c0.try_recv())}")
+    println("{first_of(c0.try_recv())} {Random.next_u64() % 1000} {(Fs.read("${dir}/f1") else "none").len()}")
 }
 `;
 }
 
+const LINES = Array.from({ length: 60 }, (_, i) => "x".repeat(i % 11)).join("\n");
+
+/** Every operation of `randomProgram`'s `host`, in tasks that run at the same time. */
+const hostProgram = (dir) => `fn mix(h: u64, v: u64) -> u64 { (h * 31 + v + 1) % 1000003 }
+fn ask(id: u64) uses Clock, Console, Env, Fs, Random {
+    var h: u64 = id
+    for n in 0..30 {
+        let file = "${dir}/f{n % 3}"
+        h = mix(h, Random.next_u64() % 1000)
+        h = mix(h, Clock.now_ms() % 100000)
+        h = mix(h, (Console.read_line() else "").len())
+        h = mix(h, Env.args().len() + (Env.get("ONLY_WHEN_RECORDING") else "").len())
+        Fs.write(file, "{h}") else { h = mix(h, 7) }
+        Fs.append(file, "{id} {h}") else { h = mix(h, 7) }
+        h = mix(h, (Fs.read(file) else "none").len())
+        h = mix(h, (Fs.list("${dir}") else []).len())
+        if Fs.exists(file) { h = mix(h, 17) }
+        if n % 7 == 0 { Fs.remove(file) else { h = mix(h, 7) } }
+        if Fs.is_dir("${dir}") { h = mix(h, 19) }
+        if Fs.is_link("${dir}/link") { h = mix(h, 23) }
+        println("{id} {h}")
+    }
+}
+fn main() {
+    group {
+        spawn ask(1)
+        spawn ask(2)
+        spawn ask(3)
+        spawn ask(4)
+    }
+    println("{Random.next_u64()}")
+}
+`;
+
+/** Records one run of `source(dir)`. Its input, files, arguments and environment are gone when this returns. */
+async function record(name, source, env) {
+  const dir = join(tmp, `${name}.files`), rec = join(tmp, `${name}.rec`);
+  mkdirSync(dir);
+  symlinkSync("nowhere", join(dir, "link"));
+  const exe = build(name, source(dir));
+  const first = await run(exe, { ...env, ONLY_WHEN_RECORDING: "yes", ICHOR_RECORD: rec }, 60_000, { args: ["a", "b"], input: LINES });
+  rmSync(dir, { recursive: true });
+  return { exe, rec, first, dir };
+}
+
 // ---------------------------------------------------------------- the tests
 
-/** The number of events in a recording, by tag. Only events of tasks: these programs have no others. */
+/** The number of events in a recording, by tag. */
 function events(file) {
   const b = readFileSync(file);
   const end = Number(b.readBigUInt64LE(8));
   const seen = {};
-  for (let i = headerBytes; i < end; i++) {
-    const c = String.fromCharCode(b[i]);
-    const tag = c === "X" ? c + String.fromCharCode(b[++i]) : c;
+  let i = headerBytes;
+  const num = () => {
+    let v = 0;
+    for (let shift = 0; ; shift += 7) {
+      v += (b[i] & 0x7f) * 2 ** shift;
+      if (!(b[i++] & 0x80)) return v;
+    }
+  };
+  const str = () => { const n = num(); i += n; };
+  const strs = () => { for (let n = num(); n > 0; n--) str(); };
+  while (i < end) {
+    const c = String.fromCharCode(b[i++]);
+    const tag = c === "X" ? c + String.fromCharCode(b[i++]) : c;
     seen[tag] = (seen[tag] ?? 0) + 1;
-    if (tag === "@" || tag === "q") while (b[++i] & 0x80);
+    if ("@qT".includes(c)) num();
+    else if (c === "S") i += 32;
+    else if (c === "A") strs();
+    else if (c === "I") b[i++] && str();
+    else if ("GEFKRWPDLN".includes(c)) {
+      str();
+      const ok = b[i++] !== 0;
+      if (c === "N" && ok) num();
+      if ("LN".includes(c) && ok) strs();
+      else if (c === "R" || (c === "G" && ok) || ("WPDLN".includes(c) && !ok)) str();
+    }
   }
+  if (i !== end) fail(`${file}: the last event is not whole`);
   return seen;
 }
 let headerBytes = 0;
@@ -221,10 +311,8 @@ async function randomPrograms(count, firstSeed, { paused = false, skip = "", rep
   let wrong = 0;
   await each(count, async (i) => {
     const seed = firstSeed + i;
-    const exe = build(`random${seed}${paused ? "p" : ""}${skip}`, randomProgram(seed));
-    const rec = join(tmp, `random${seed}${paused ? "p" : ""}${skip}.rec`);
     const env = skip === "" ? {} : { ICHOR_ORDER_SKIP: skip };
-    const first = await run(exe, { ...env, ...pauses(paused, seed * 10), ICHOR_RECORD: rec });
+    const { exe, rec, first, dir } = await record(`random${seed}${paused ? "p" : ""}${skip}`, (d) => randomProgram(seed, d), { ...env, ...pauses(paused, seed * 10) });
     endings[first.status] = (endings[first.status] ?? 0) + 1;
     if (skip === "" && ![0, 3, 70].includes(first.status)) return fail(`program ${seed}: the recorded run: ${brief(first)}`);
     if (skip === "") for (const [tag, n] of Object.entries(events(rec))) total[tag] = (total[tag] ?? 0) + n;
@@ -235,6 +323,7 @@ async function randomPrograms(count, firstSeed, { paused = false, skip = "", rep
       if (skip === "") fail(`program ${seed}${paused ? " with pauses" : ""}, replay ${r + 1}:\n recorded ${brief(first)}\n replayed ${brief(again)}`);
       break;
     }
+    if (skip === "" && existsSync(dir)) fail(`program ${seed}: a replay made files`);
     rmSync(rec, { force: true });
   });
   return { total, endings, wrong };
@@ -309,6 +398,62 @@ async function races(replays, env = {}) {
   return wrong;
 }
 
+async function hosts(replays, skip = "") {
+  const env = skip === "" ? {} : { ICHOR_ORDER_SKIP: skip };
+  const { exe, rec, first, dir } = await record(`hosts${skip}`, hostProgram, env);
+  if (first.status !== 0) fail(`hosts: ${brief(first)}`);
+  let wrong = 0;
+  await each(replays, async (i) => {
+    const r = await run(exe, { ...env, ...pauses(i % 2 === 1, i), ICHOR_REPLAY: rec }, 5_000);
+    if (same(first, r)) return;
+    if (wrong++ === 0 && skip === "") fail(`hosts, replay ${i}:\n recorded ${brief(first)}\n replayed ${brief(r)}`);
+  });
+  if (skip === "" && existsSync(dir)) fail("hosts: a replay made files");
+  return wrong;
+}
+
+/** Requests in tasks, some of them cancelled while they wait for `/slow`. */
+const REQUESTS = `fn body(url: str) -> str uses Net {
+    match try Net.get(url) {
+        Ok(r) => "{r.status} {r.body}"
+        Err(e) => "{e}"
+    }
+}
+fn ask(url: str) -> str uses Net, Console {
+    let got = body(url)
+    var asked: u64 = 0
+    while url.ends_with("/slow") && !cancelled() { asked += 1 }
+    println("{url} {got.trim()} {asked}")
+    got
+}
+fn main() {
+    let at = Env.get("PLAIN") else "none"
+    for i in 0..5 {
+        let won = first { ask("{at}/count"), ask("{at}/slow"), ask("{at}/count") }
+        println(won)
+        let (a, b, c) = gather { ask("{at}/count"), ask("{at}/nothing"), ask("{at}/count") }
+        println("{a} {b} {c} {body("{at}/count")}")
+    }
+}
+`;
+
+async function requests(replays) {
+  const server = await startServer();
+  const exe = build("requests", REQUESTS);
+  const rec = join(tmp, "requests.rec");
+  const count = async () => Number(await (await fetch(`${server.PLAIN}/count`)).text());
+  const first = await run(exe, { ...server, ICHOR_RECORD: rec });
+  if (first.status !== 0 || !first.out.includes("cancelled")) return fail(`requests: ${brief(first)}`);
+  const before = await count();
+  let wrong = 0;
+  await each(replays, async (i) => {
+    const r = await run(exe, { ...pauses(i % 2 === 1, i), ICHOR_REPLAY: rec }, 20_000);
+    if (!same(first, r) && wrong++ === 0) fail(`requests, replay ${i}:\n recorded ${brief(first)}\n replayed ${brief(r)}`);
+  });
+  if ((await count()) !== before + 1) fail("requests: a replay asked the server");
+  console.log(`requests: ${replays} replays, ${wrong} different; events ${JSON.stringify(events(rec))}`);
+}
+
 async function rareFailure(replays) {
   const exe = build("sometimes", SOMETIMES);
   const rec = join(tmp, "sometimes.rec");
@@ -331,9 +476,7 @@ async function rareFailure(replays) {
 async function cutRecordings(programs, firstSeed) {
   let cuts = 0;
   for (let k = 0, seed = firstSeed; k < programs; seed++) {
-    const exe = build(`cut${seed}`, randomProgram(seed));
-    const rec = join(tmp, `cut${seed}.rec`);
-    const first = await run(exe, { ICHOR_RECORD: rec });
+    const { exe, rec, first } = await record(`cut${seed}`, (d) => randomProgram(seed, d), {});
     const whole = readFileSync(rec);
     const end = Number(whole.readBigUInt64LE(8));
     if (end - headerBytes > 1500) continue; // every byte is tried, so not a long one
@@ -397,6 +540,26 @@ fn main() {
 fn main() {
     let (a, b, c, d) = gather { ask(500000000), ask(500000000), ask(500000000), ask(500000000) }
     println("{a + b + c + d}")
+}
+`,
+  drawing: `fn draw(n: i64) -> u64 uses Random {
+    var h: u64 = 0
+    for i in 0..n { h = h ^ Random.next_u64() }
+    h
+}
+fn main() {
+    let (a, b, c, d) = gather { draw(500000), draw(500000), draw(500000), draw(500000) }
+    println("{(a ^ b ^ c ^ d) != 0}")
+}
+`,
+  clock: `fn read(n: i64) -> u64 uses Clock {
+    var last: u64 = 0
+    for i in 0..n { last = Clock.now_ms() }
+    last
+}
+fn main() {
+    let (a, b, c, d) = gather { read(500000), read(500000), read(500000), read(500000) }
+    println("{a > 0 && b > 0 && c > 0 && d > 0}")
 }
 `,
   separate: `fn alone(id: u64) uses Console {
@@ -463,6 +626,8 @@ if (argv.some((a) => a.startsWith("--measure"))) {
     await rareFailure(replays);
     console.log(`races of \`first\`: ${replays} replays of 4 recordings, ${await races(replays)} different`);
   }
+  if (part("order")) console.log(`host calls and Random: ${number("--replays", 100)} replays, ${await hosts(number("--replays", 100))} different`);
+  if (part("net")) await requests(40);
   if (part("programs")) for (const paused of [false, true]) {
     const { total, endings, wrong } = await randomPrograms(programs, seed, { paused });
     console.log(`random programs${paused ? " with pauses" : ""}: ${programs}, not replayed exactly: ${wrong}; events ${JSON.stringify(total)}; exit statuses ${JSON.stringify(endings)}`);
@@ -470,6 +635,11 @@ if (argv.some((a) => a.startsWith("--measure"))) {
   if (part("cuts")) await cutRecordings(3, seed);
   // `t` is not left out, nor `z`, which stands in for `s` or `r`: without it a replay does not know its tasks
   const enough = 30; // with fewer, a kind of event may go unnoticed
+  if (part("left-out")) for (const skip of "uTIAGEFKRWPDL") {
+    const wrong = await hosts(8, skip);
+    if (wrong === 0) fail(`nothing notices a recording without \`${skip}\``);
+    else console.log(`left out \`${skip}\`: ${wrong} of 8 replays noticed`);
+  }
   if (part("left-out")) for (const skip of ["s", "r", "y", "c", "o", "e", "q"]) {
     const { wrong } = await randomPrograms(enough, seed, { paused: true, skip });
     console.log(`left out \`${skip}\`: ${wrong} of ${enough} programs noticed`);
@@ -478,4 +648,4 @@ if (argv.some((a) => a.startsWith("--measure"))) {
   }
 }
 console.log(failures === 0 ? "ok" : `${failures} failures`);
-process.exitCode = failures === 0 ? 0 : 1;
+process.exit(failures === 0 ? 0 : 1); // the server of `requests` would keep it alive

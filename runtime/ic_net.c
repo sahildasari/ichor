@@ -254,7 +254,7 @@ static int ic_net_run(void *multi, void *easy) {
   if (curl.multi_add_handle(multi, easy) != 0) return 2;
   int result = 2;
   for (;;) {
-    if (ic_task_cancelled()) {
+    if (ic_task_was_cancelled()) {
       result = -1;
       break;
     }

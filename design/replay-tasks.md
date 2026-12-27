@@ -108,7 +108,7 @@ The events of today stay as they are. New ones:
 | `z` | | a `send` or `recv` ended by cancellation |
 | `m` `h` | | mutex acquired, handler lock acquired |
 | `a` | | atomic operation |
-| `u` | | draw from `Random` |
+| `u` | | draw from `Random`; the first of all is `S` with the seed instead |
 | `o` | | output |
 | `e` | | an element of `first` ended, or one of `gather` failed |
 | `q` | count | `cancelled()` answered `true` for the first time |
@@ -314,3 +314,30 @@ record but does not, 1.1 ns while recording and 1.2 ns in a replay.
   order lock. When a task notices is in the recording anyway.
 
 **Next:** host calls and `Random`. `Net.send` also asks whether its task is cancelled, and must not count as a call of the program.
+
+## 11. Host calls and `Random`: result
+
+Added 2026-12-27: `Console.read_line`, `Env`, `Fs`, `Net`, `Clock.now_ms` and `Random`, in any task. The random programs
+now use all of them except `Net`. Their input, files, arguments and environment are gone before the replays start.
+
+**Exact: yes, in everything tried.**
+
+| test | normal build | `--asan` | `--tsan` |
+|---|---|---|---|
+| random programs, 3 replays each | 200, all the same | 40, all the same | 30, all the same |
+| the same with random pauses | 200, all the same | 40, all the same | 30, all the same |
+| four tasks that make every host call but `Net`, and draw random numbers | 1000 replays, all the same | 100 | 60 |
+| requests to a local server in `first` and `gather`, some cancelled while they wait | 40 replays, all the same, none asked the server | 40 | 40 |
+| one kind of event left out (all of sections 9 to 11 except `t`, `z` and `N`) | each noticed | | |
+| recordings cut at every byte | 1799 cuts of 3 recordings, each stops with 71 | | |
+
+**Cost.** Four tasks that together do 2 million operations and nothing else: `Random.next_u64` takes 2.2 times as long
+while recorded, `Clock.now_ms` about 25 times (0.2 µs a call). The second is the weakness of section 9 again: reading the clock needs no lock
+by itself, but its event does.
+
+**What differed from the design**
+
+- The first draw writes the seed as its event and no `u`, because only that task's turn says who draws first.
+- `Net.send` asks for cancellation without being counted as the program's `cancelled()`.
+
+**Next:** `Mutex` and handlers.

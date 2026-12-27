@@ -204,6 +204,8 @@ static bool ic__cancelled(void) {
     return t != NULL && atomic_load(&t->cancelled);
 }
 
+bool ic_task_was_cancelled(void) { return ic__cancelled(); }
+
 bool ic_task_cancelled(void) {
     return ic_order_cancelled(ic__cancelled());
 }

@@ -1123,7 +1123,7 @@ static uint64_t ic_rotl(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); 
 static pthread_mutex_t ic_rand_mu = PTHREAD_MUTEX_INITIALIZER;
 
 uint64_t ic_random_u64(void) {
-  ic_order_uncovered("Random");
+  ic_order_begin('u');
   pthread_mutex_lock(&ic_rand_mu);
   if (!ic_rand_seeded) {
     FILE *f = fopen("/dev/urandom", "rb");
@@ -1152,6 +1152,7 @@ uint64_t ic_random_u64(void) {
   s[2] ^= t;
   s[3] = ic_rotl(s[3], 45);
   pthread_mutex_unlock(&ic_rand_mu);
+  ic_order_end();
   return result;
 }
 

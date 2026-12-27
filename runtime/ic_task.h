@@ -231,6 +231,9 @@ void ic_group_spawn(ic_group *g, ic_task_fn fn, void *arg);
 void ic_group_wait(ic_group *g);
 void ic_group_cancel(ic_group *g);
 bool ic_task_cancelled(void);
+
+/* The same for the runtime itself: not a call of `cancelled()` by the program, so a recording does not count it. */
+bool ic_task_was_cancelled(void);
 /* Is the calling thread a task (started by ic_group_spawn / ic_gather / ic_first)? */
 bool ic_task_is_task(void);
 /* The number of task threads that have been started and not yet joined. */

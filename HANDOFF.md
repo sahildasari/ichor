@@ -73,8 +73,8 @@ that before adding language features.
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
 6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 6 are done;
-   item 7 has a design and a working prototype for channels, `first`, `gather` and `cancelled()` (`design/replay-tasks.md`, sections 9
-   and 10); host calls and `Random` are next.
+   item 7 has a design and a working prototype for channels, `first`, `gather`, `cancelled()`, host calls and `Random`
+   (`design/replay-tasks.md`, sections 9 to 11); `Mutex` and handlers are next.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed
