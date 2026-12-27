@@ -14,7 +14,7 @@ the test that proves it is finished.
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | **done 2026-12-27** | |
 | 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | **done 2026-12-27** | |
-| 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
+| 9 | [Calling C libraries](#9-calling-c-libraries) | **rejected 2026-12-27** | |
 
 ## Decisions for the owner
 
@@ -23,8 +23,8 @@ the test that proves it is finished.
   One command of the compiler does: `ichor add`, to download packages.
 - **B. Whole numbers in JSON. Decided 2026-12-27:** `std.json` keeps them exact, as `Int(i64)`, and as
   `Big(u64)` above the largest `i64`.
-- **C. C code.** Item 9 lets a program step outside the memory safety guarantee. Decide whether
-  Ichor wants that at all before any work on it.
+- **C. C code. Decided 2026-12-27:** no. Ichor programs cannot call C libraries, so the memory safety
+  guarantee has no exception for them. Item 9 is not built.
 
 ## 1. Small gaps
 
@@ -159,6 +159,8 @@ therefore means running again from the start and stopping earlier.
 alone.
 
 ## 9. Calling C libraries
+
+**Rejected 2026-12-27** (decision C). Kept here as a record of what it would have taken.
 
 **Goal:** use existing graphics, database and game libraries.
 

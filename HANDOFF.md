@@ -78,7 +78,7 @@ that before adding language features.
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
 6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 8 are done, item 2 in
-   part (the page checks programs, it does not run them). Item 9 needs a design and a decision of the owner first.
+   part (the page checks programs, it does not run them). Item 9, calling C libraries, was rejected by the owner.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed
@@ -87,6 +87,7 @@ work on programs where Ichor already wins.
 ## Decisions the owner has made
 
 - The repository stays private until they say otherwise. Publishing anything needs their approval.
+- No calls to C libraries (decided 2026-12-27). Do not build or design item 9 of `PLAN.md`.
 - Voice recordings are never committed. `.gitignore` covers audio files and the rendered mp4.
 - README: brief, technical, professional. Short sentences, one code sample, one benchmark table. It
   must not read as AI-written.
