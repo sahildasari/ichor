@@ -1,0 +1,5 @@
+//! error: E0510 @3
+fn fetch(url: str) -> str ! NetError {
+    Net.get(url)?.body
+}
+fn main() {}

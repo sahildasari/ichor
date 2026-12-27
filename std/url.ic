@@ -1,0 +1,24 @@
+// std.url: text as part of an address (SPEC.md §12).
+
+const DIGITS: str = "0123456789ABCDEF"
+
+// `text` with every byte that is not an ASCII letter, a digit or one of `-._~` as `%XX`.
+pub fn encode(text: str) -> str {
+    var out = ""
+    for b in text.bytes() {
+        let c = char(b)
+        let plain = match c {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '.' | '_' | '~' => true,
+            _ => false,
+        }
+        if plain {
+            out.push_char(c)
+        } else {
+            let (high, low) = (u64(b / 16), u64(b % 16))
+            out.push("%")
+            out.push(DIGITS.slice(high, high + 1))
+            out.push(DIGITS.slice(low, low + 1))
+        }
+    }
+    out
+}

@@ -22,13 +22,14 @@ const RUNTIME_DIR = join(ROOT, "runtime");
  * Runtime translation units linked into every program, and the headers they share.
  * Add new units here (e.g. "ic_map", "ic_task") as the runtime grows.
  */
-const RUNTIME_UNITS = ["ic_rt", "ic_mem", "ic_map", "ic_tape", "ic_proptest", "ic_task", "ic_conc", "ic_record"];
+const RUNTIME_UNITS = ["ic_rt", "ic_mem", "ic_map", "ic_tape", "ic_proptest", "ic_task", "ic_conc", "ic_record", "ic_net"];
 const RUNTIME_HEADERS = [
   "ic_rt.h", "ic_sort.h", "ic_pow10.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h", "ic_record.h",
 ];
 /** Large frames touch every page they skip, so that a stack overflow always hits the guard page (ic_rt.c). */
 const STACK_FLAGS = ["-fstack-clash-protection"];
-const LINK_FLAGS = ["-lm", "-pthread"];
+/** (`dlopen`, for ic_net.c, is in a library of its own before glibc 2.34) */
+const LINK_FLAGS = ["-lm", "-pthread", "-ldl"];
 /** ic_map.c takes its allocator from ic_rt.h (see the note at the top of that header). */
 const UNIT_FLAGS: Record<string, string[]> = {
   ic_map: ['-DIC_MAP_CONFIG_H="ic_rt.h"'],

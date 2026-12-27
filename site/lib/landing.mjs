@@ -128,7 +128,7 @@ ${name ? `<g class="${inPlace ? 'in' : 'out'}"><path class="cord" d="M172 -300h1
   ]
   const capabilities = section('capabilities', 'mustard', 'Capabilities', `<div class="demo side" id="cap">
 <div class="say">
-<p>Printing, files, the clock, the environment and randomness are interfaces. A function has to name the ones it reaches with <code>uses</code>, and so does everything that calls it, up to <code>main</code> or a <code>with</code>.</p>
+<p>Printing, files, the network, the clock, the environment and randomness are interfaces. A function has to name the ones it reaches with <code>uses</code>, and so does everything that calls it, up to <code>main</code> or a <code>with</code>.</p>
 <p>A test installs its own version the same way a program installs the real one. You can declare interfaces for your own services too. <a href="${DOCS}capabilities.html">Capabilities</a></p>
 ${choices('cap', 'What to run', caps)}
 </div>

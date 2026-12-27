@@ -1,0 +1,27 @@
+the address does not start with http:// or https://
+the address does not start with http:// or https://
+the address does not start with http:// or https://
+the address does not start with http:// or https://
+the address does not start with http:// or https://
+the address has a character that must be percent-encoded
+the address has a character that must be percent-encoded
+the address has a character that must be percent-encoded
+the address has a character that must be percent-encoded
+the method is not valid
+the method is not valid
+the method is not valid
+the method is not valid
+the method is not valid
+the method is not valid
+a HEAD request has no body
+a header name is not valid
+a header name is not valid
+a header name is not valid
+a header name is not valid
+a header name is not valid
+a header value has a line break or a NUL byte
+a header value has a line break or a NUL byte
+a header value has a line break or a NUL byte
+the length of the body cannot be set by a header
+the length of the body cannot be set by a header
+the time limit is 0

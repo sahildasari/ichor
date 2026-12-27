@@ -1,0 +1,107 @@
+// newest.ic -- asks the Python package index for the newest version of each package named.
+//
+// Demonstrates: the `Net` capability. `newest` says `uses Net`, so the tests at the end run it against
+// `FakeNet`, which answers from memory: they need no network, and they can check what
+// happens when the server is busy or sends nonsense. The pauses between attempts use
+// `Clock`, so the tests do not wait for them either.
+//
+//   ichor run examples/newest.ic -- requests flask
+//   ichor test examples/newest.ic     5 tests
+//   ichor audit examples/newest.ic    shows the one address it can reach
+
+import std.json.{Json, JsonError}
+import std.url
+
+enum Problem {
+    NoSuchPackage,
+    Busy { attempts: u64 },
+    Status(i64),
+    NoVersion,
+} deriving Show, Eq
+
+const ATTEMPTS: u64 = 3
+
+fn newest(package: str) -> str ! NetError | JsonError | Problem uses Net, Clock {
+    let response = ask(package)?
+    if response.status == 404 { raise Problem.NoSuchPackage }
+    if !response.ok() { raise Problem.Status(response.status) }
+    match Json.parse(response.body)?.get("info") else Json.Null {
+        Json.Object(info) => match info.get("version") {
+            Some(Json.Str(version)) => version,
+            _ => raise Problem.NoVersion,
+        },
+        _ => raise Problem.NoVersion,
+    }
+}
+
+// Tries again, after 1 s and then 2 s, when the server says that it is busy.
+fn ask(package: str) -> Response ! NetError | Problem uses Net, Clock {
+    let request = Request.get().with_header("Accept", "application/json").with_timeout(10_000)
+    for attempt in 1..=ATTEMPTS {
+        let response = Net.send("https://pypi.org/pypi/{url.encode(package)}/json", request)?
+        if response.status != 429 && response.status != 503 { return response }
+        if attempt < ATTEMPTS { Clock.sleep(1000 * attempt) }
+    }
+    raise Problem.Busy { attempts: ATTEMPTS }
+}
+
+fn report(package: str) -> str uses Net, Clock {
+    newest(package) catch {
+        e: NetError => "no answer: {e.reason}",
+        e: JsonError => "the answer is not JSON: {e}",
+        e: Problem => "{e}",
+    }
+}
+
+fn main() {
+    let packages = Env.args()
+    if packages.is_empty() { println("usage: newest PACKAGE..") }
+    for package in packages { println("{package}: {report(package)}") }
+}
+
+const FLASK: str = "https://pypi.org/pypi/flask/json"
+
+test "reads the version" {
+    var net = FakeNet.new()
+    net.answer(FLASK, 200, "\{\"info\": \{\"name\": \"flask\", \"version\": \"3.1.0\"}}")
+    with Net = &net, Clock = FakeClock.new() { assert newest("flask")? == "3.1.0" }
+    let (_, request) = net.sent()[0].clone()
+    assert request.headers == [("Accept", "application/json")]
+}
+
+test "a package that does not exist" {
+    var net = FakeNet.new()
+    net.answer("https://pypi.org/pypi/no%20such/json", 404, "")
+    with Net = &net, Clock = FakeClock.new() {
+        assert report("no such") == "NoSuchPackage"
+    }
+}
+
+test "a busy server is asked three times, with pauses" {
+    var net = FakeNet.new()
+    var clock = FakeClock.new()
+    net.answer(FLASK, 503, "")
+    with Net = &net, Clock = &clock {
+        assert report("flask") == "Busy \{ attempts: 3 }"
+        assert Clock.now_ms() == 3000
+    }
+    assert net.sent().len() == 3
+}
+
+test "an answer without a version" {
+    var net = FakeNet.new()
+    for body in ["\{}", "[]", "\{\"info\": \{\"version\": 3}}"] {
+        net.answer(FLASK, 200, body)
+        with Net = &net, Clock = FakeClock.new() {
+            assert report("flask") == "NoVersion"
+        }
+    }
+}
+
+test "no connection is an error the caller sees" {
+    var net = FakeNet.new()
+    net.fail(FLASK, "no route to host")
+    with Net = &net, Clock = FakeClock.new() {
+        assert report("flask") == "no answer: no route to host"
+    }
+}

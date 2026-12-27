@@ -7,7 +7,7 @@
 
 import type { ParamMode } from "./ast.ts";
 import type { Type, IntType, FloatType, Lang, BuiltinTrait } from "./types.ts";
-import { STR, BOOL, U64, U8, U32, I32, NEVER, UNIT, CHAR, HASHER, listOf, optionOf } from "./types.ts";
+import { STR, BOOL, U64, U8, U32, I32, I64, NEVER, UNIT, CHAR, HASHER, listOf, optionOf } from "./types.ts";
 
 /** A type computed from the receiver type (or, for a static function, the type it is called on). */
 export type SpecFn = (self: Type, lang: Lang) => Type;
@@ -106,7 +106,7 @@ export const BUILTIN_METHODS = new Map<TypeKey, Map<string, BuiltinDef>>();
 /** Static functions of built-in types: `List.new()`, `Box.new(v)`, `str.from_chars(cs)`. */
 export const BUILTIN_STATICS = new Map<TypeKey, Map<string, BuiltinDef>>();
 /** The host interfaces of SPEC.md §9; `main` uses all of them implicitly. */
-export const HOST_CAPS: ReadonlySet<string> = new Set(["Console", "Fs", "Clock", "Env", "Random"]);
+export const HOST_CAPS: ReadonlySet<string> = new Set(["Console", "Fs", "Clock", "Env", "Random", "Net"]);
 /** The real implementations of host interface methods, by "Interface.method" (see `host` below). */
 export const HOST_METHODS = new Map<string, BuiltinDef>();
 /** Host interface methods that exist in the spec but are not implemented yet, with what they wait for. */
@@ -295,6 +295,11 @@ host("Fs", "remove", [STR, { inout: STR }], BOOL, (a) => `ic_fs_remove(${a[0]}, 
 host("Fs", "list", [STR, { inout: STR }], (_t, lang) => optionOf(lang, listOf(STR)), (a, cx) => {
   const v = cx.scratch(listOf(STR));
   return `(ic_fs_list(${a[0]}, &${v}, ${a[1]}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
+});
+// url, method, headers (name, value, ..), body, time limit; the response is its headers and then its body
+host("Net", "send", [STR, STR, listOf(STR), STR, U64, { inout: I64 }, { inout: STR }], (_t, lang) => optionOf(lang, listOf(STR)), (a, cx) => {
+  const v = cx.scratch(listOf(STR));
+  return `(ic_net_send(${a.slice(0, 5).join(", ")}, ${a[5]}, &${v}, ${a[6]}) ? ${cx.some(cx.ret, v)} : ${cx.none(cx.ret)})`;
 });
 
 /**

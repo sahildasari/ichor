@@ -110,7 +110,7 @@ work on programs where Ichor already wins.
 ## Known limits
 
 No generic traits, supertraits or generic type aliases. Interfaces cannot be implemented for generic
-or built-in types. No package manager, networking or C library calls. Programs with tasks cannot be
+or built-in types. No package manager or C library calls. `Net` makes HTTP requests with text bodies only. Programs with tasks cannot be
 recorded. A channel that contains itself is never freed, and some task programs can deadlock.
 
 ## Before going public

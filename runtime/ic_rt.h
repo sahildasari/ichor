@@ -660,7 +660,7 @@ void ic_dbg(const char *loc, const char *text, ic_str shown);
 /* swap(&a, &b): exchanges two values of `size` bytes (the places never partly overlap) */
 void ic_swap(void *a, void *b, size_t size);
 
-/* host interfaces Console, Clock, Random, Env, Fs (SPEC.md section 9) */
+/* host interfaces Console, Clock, Random, Env, Fs, Net (SPEC.md section 9) */
 /* How many of the n bytes at p, from the start, are valid UTF-8: n if all are. */
 uint64_t ic_utf8_valid(const uint8_t *p, uint64_t n);
 /* Reads one line from standard input without its line end; false at the end of input. */
@@ -681,6 +681,10 @@ bool ic_fs_write(ic_str path, ic_str data, bool append, ic_str *reason);
 bool ic_fs_remove(ic_str path, ic_str *reason);
 /* The names in a directory (without `.` and `..`), sorted. */
 bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason);
+/* One HTTP request. `headers` is name, value, name, value, ..; *out gets the headers of the
+ * response in the same form and then its body. */
+bool ic_net_send(ic_str url, ic_str method, ic_list headers, ic_str body, uint64_t timeout_ms, int64_t *status, ic_list *out,
+                 ic_str *reason);
 
 /* T.parse(s): the whole text must be a number that fits the type. */
 bool ic_parse_i8(ic_str s, int8_t *out);

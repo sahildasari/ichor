@@ -1,0 +1,113 @@
+//! tests: 9 passed, 0 failed
+import std.url
+import std.json.{Json}
+
+struct Quota { left: i64 } deriving Show
+
+fn title(id: str) -> str ! NetError | Quota uses Net {
+    let r = Net.get("https://api.test/items/{url.encode(id)}")?
+    if r.status == 429 { raise Quota { left: 0 } }
+    if !r.ok() { return "none" }
+    r.body.clone()
+}
+
+fn why(id: str) -> str uses Net {
+    title(id) catch {
+        e: NetError => e.reason.clone(),
+        e: Quota => "{e}",
+    }
+}
+
+test "a prepared answer" {
+    var net = FakeNet.new()
+    net.answer("https://api.test/items/a%2Fb", 200, "boat")
+    with Net = &net { assert title("a/b")? == "boat" }
+    assert net.sent() == [("https://api.test/items/a%2Fb", Request.get())]
+}
+
+test "an address without an answer" {
+    var net = FakeNet.new()
+    with Net = &net {
+        match try Net.get("https://api.test/") {
+            Ok(_) => panic("answered"),
+            Err(e) => { assert e == NetError { url: "https://api.test/", reason: "no answer prepared" } }
+        }
+    }
+    assert net.sent().len() == 1
+}
+
+test "a status is not an error" {
+    var net = FakeNet.new()
+    net.answer("https://api.test/items/x", 404, "gone")
+    net.answer("https://api.test/items/y", 429, "")
+    with Net = &net {
+        assert title("x")? == "none"
+        assert why("y") == "Quota \{ left: 0 }"
+    }
+}
+
+test "a failure, and a later answer" {
+    var net = FakeNet.new()
+    net.fail("https://api.test/items/x", "cable cut")
+    with Net = &net {
+        assert why("x") == "cable cut"
+    }
+    net.answer("https://api.test/items/x", 200, "back")
+    with Net = &net { assert title("x")? == "back" }
+}
+
+test "requests keep what they were given" {
+    var net = FakeNet.new()
+    net.answer("https://api.test/", 201, "")
+    with Net = &net {
+        let r = Request.post("body").with_header("X-A", "1").with_header("X-A", "2").with_timeout(5)
+        assert Net.send("https://api.test/", r)?.status == 201
+        assert r.method == "POST"          // `send` only reads it
+    }
+    let (to, r) = net.sent()[0].clone()
+    assert to == "https://api.test/"
+    assert r == Request { method: "POST", headers: [("X-A", "1"), ("X-A", "2")], body: "body", timeout_ms: 5 }
+    assert Request.new("PUT", "x").timeout_ms == 30000
+}
+
+test "headers in any letter case, first one wins" {
+    var response = Response.new(200, "")
+    response.headers = [("content-type", "text/plain"), ("x-a", "1"), ("x-a", "2")]
+    assert response.header("Content-Type") == Some("text/plain")
+    assert response.header("X-A") == Some("1")
+    assert response.header("x") == None
+    var net = FakeNet.new()
+    net.answer_with("https://api.test/", response)
+    with Net = &net { assert Net.get("https://api.test/")?.headers.len() == 3 }
+}
+
+test "ok is 200 to 299" {
+    assert [199, 200, 299, 300, 404].map(s => Response.new(s, "").ok()) == [false, true, true, false, false]
+}
+
+test "a wrapper around another Net" {
+    var net = FakeNet.new()
+    net.answer("https://api.test/", 200, "x")
+    with Net = &net {
+        with Net = Signed { key: "k" } { assert Net.get("https://api.test/")?.ok() }
+    }
+    assert net.sent()[0].1.headers == [("Authorization", "k")]
+}
+
+struct Signed { key: str }
+
+impl Net for Signed {
+    fn get(self, url: str) -> Response ! NetError uses Net {
+        Net.send(url, Request.get().with_header("Authorization", self.key))?
+    }
+    fn send(self, url: str, request: Request) -> Response ! NetError uses Net {
+        Net.send(url, request.clone().with_header("Authorization", self.key))?
+    }
+}
+
+prop "encoded text is plain ASCII" (text: str) {
+    let out = url.encode(text)
+    assert out.bytes().all(b => b > 32 && b < 127)
+    assert !out.contains("/") && !out.contains("&") && !out.contains("?")
+    assert out.len() >= text.len()
+}

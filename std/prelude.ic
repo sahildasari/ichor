@@ -26,6 +26,7 @@ pub enum Ordering {
 
 pub struct ParseError { text: str } deriving Show, Eq
 pub struct IoError { path: str, reason: str } deriving Show, Eq
+pub struct NetError { url: str, reason: str } deriving Show, Eq
 pub struct Closed
 
 // ---------------------------------------------------------------- traits (SPEC.md §7)
@@ -555,6 +556,65 @@ pub interface Random {
     fn next_u64() -> u64
 }
 
+pub interface Net {
+    fn get(url: str) -> Response ! NetError
+    fn send(url: str, request: Request) -> Response ! NetError
+}
+
+// One HTTP request, without the address it goes to.
+pub struct Request {
+    method: str,
+    headers: List<(str, str)>,
+    body: str,
+    timeout_ms: u64,
+} deriving Show, Eq
+
+impl Request {
+    fn new(method: str, body: str) -> Request {
+        Request { method: method.clone(), headers: [], body: body.clone(), timeout_ms: 30_000 }
+    }
+
+    fn get() -> Request { Request.new("GET", "") }
+
+    fn post(body: str) -> Request { Request.new("POST", body) }
+
+    fn with_header(own self, name: str, value: str) -> Request {
+        var request = self
+        request.headers.push((name.clone(), value.clone()))
+        request
+    }
+
+    // The time limit for the whole exchange, in milliseconds.
+    fn with_timeout(own self, ms: u64) -> Request {
+        var request = self
+        request.timeout_ms = ms
+        request
+    }
+}
+
+// What the server answered, whatever the status.
+pub struct Response {
+    status: i64,
+    headers: List<(str, str)>,
+    body: str,
+} deriving Show, Eq
+
+impl Response {
+    fn new(status: i64, body: str) -> Response {
+        Response { status: status, headers: [], body: body.clone() }
+    }
+
+    // Is the status 200 to 299?
+    fn ok(self) -> bool { self.status >= 200 && self.status < 300 }
+
+    // The first header of that name, in any letter case.
+    fn header(self, name: str) -> str? {
+        let wanted = name.to_lower()
+        for (n, v) in self.headers { if n.to_lower() == wanted { return Some(v.clone()) } }
+        None
+    }
+}
+
 // The real implementations: the handlers `main` starts with (and `Console` in tests, where
 // the runtime captures the output).
 
@@ -563,6 +623,7 @@ struct HostFs
 struct HostClock
 struct HostEnv
 struct HostRandom
+struct HostNet
 
 impl Console for HostConsole {
     fn print(self, s: str) { __console_print(s) }
@@ -614,6 +675,28 @@ impl Env for HostEnv {
 
 impl Random for HostRandom {
     fn next_u64(self) -> u64 { __random_next_u64() }
+}
+
+impl Net for HostNet {
+    fn get(self, url: str) -> Response ! NetError { __request(url, Request.get())? }
+    fn send(self, url: str, request: Request) -> Response ! NetError { __request(url, request)? }
+}
+
+fn __request(url: str, request: Request) -> Response ! NetError {
+    var sent: List<str> = []
+    for (name, value) in request.headers {
+        sent.push(name.clone())
+        sent.push(value.clone())
+    }
+    var status = 0
+    var reason = ""
+    // name, value, name, value, .., body
+    var parts = __net_send(url, request.method, sent, request.body, request.timeout_ms, &status, &reason)
+        else raise NetError { url: url.clone(), reason: reason }
+    let body = parts.pop() else ""
+    var headers: List<(str, str)> = []
+    for i in 0..parts.len() / 2 { headers.push((parts[2 * i].clone(), parts[2 * i + 1].clone())) }
+    Response { status: status, headers: headers, body: body }
 }
 
 // ---------------------------------------------------------------- test doubles (SPEC.md §9)
@@ -783,6 +866,42 @@ impl Random for SeededRandom {
         z = (z ^ (z >> 27)) *% 0x94d049bb133111eb
         z ^ (z >> 31)
     }
+}
+
+// An internet with prepared answers, one per address, that keeps what was sent.
+pub struct FakeNet {
+    answers: Map<str, Result<Response, str>>,
+    requests: List<(str, Request)>,
+}
+
+impl FakeNet {
+    fn new() -> FakeNet { FakeNet { answers: Map.new(), requests: [] } }
+
+    fn answer(inout self, url: str, status: i64, body: str) {
+        self.answer_with(url, Response.new(status, body))
+    }
+
+    fn answer_with(inout self, url: str, own response: Response) { self.answers[url.clone()] = Ok(response) }
+
+    // Requests to `url` get no response, for this reason.
+    fn fail(inout self, url: str, reason: str) { self.answers[url.clone()] = Err(reason.clone()) }
+
+    // Every address and request so far, in order.
+    fn sent(self) -> List<(str, Request)> { self.requests.clone() }
+
+    fn __reply(inout self, url: str, own request: Request) -> Response ! NetError {
+        self.requests.push((url.clone(), request))
+        match self.answers.get(url) {
+            Some(Ok(response)) => response,
+            Some(Err(reason)) => raise NetError { url: url.clone(), reason: reason },
+            None => raise NetError { url: url.clone(), reason: "no answer prepared" },
+        }
+    }
+}
+
+impl Net for FakeNet {
+    fn get(inout self, url: str) -> Response ! NetError { self.__reply(url, Request.get())? }
+    fn send(inout self, url: str, request: Request) -> Response ! NetError { self.__reply(url, request.clone())? }
 }
 
 // ---------------------------------------------------------------- concurrency (SPEC.md §11)

@@ -1,6 +1,6 @@
 // `ichor audit`: what a program can reach outside itself, and through which functions.
 //
-// Printing, files, the clock, the environment and randomness are interfaces, and a function that
+// Printing, files, the network, the clock, the environment and randomness are interfaces, and a function that
 // reaches one says so with `uses` (SPEC.md §9). So only functions with a `uses` clause have to be
 // followed from `main`; everything else can do no more than compute.
 //
@@ -23,7 +23,8 @@ type Handlers = ReadonlyMap<InterfaceInfo, ReadonlySet<Handler>>;
 export interface Access {
   iface: string;
   method: string;
-  /** the first argument if it is a literal; null if it is computed; undefined if there is none */
+  /** the first argument if it is a literal (for `Net` also with parts filled in, shown as `{..}`);
+   *  null if it is computed; undefined if there is none */
   subject: string | null | undefined;
   /** the functions on the way from `main`, `main` included */
   path: string[];
@@ -79,7 +80,7 @@ export function auditProgram(program: Program): Audit {
     };
     const access = (iface: InterfaceInfo, method: string, args: TExpr[], span: Span, path: string[]): void => {
       const first = args[0];
-      const subject = first === undefined ? undefined : first.kind === "StrLit" ? first.value : null;
+      const subject = first === undefined ? undefined : first.kind === "StrLit" ? first.value : iface.name === "Net" ? template(first) : null;
       const key = `${iface.name}.${method} ${span.file.path}:${span.start}`;
       if (!accesses.has(key)) accesses.set(key, { iface: iface.name, method, subject, path, span });
     };
@@ -139,6 +140,12 @@ export function auditProgram(program: Program): Audit {
   return { accesses: list, unused: hosts.map((i) => i.name).filter((n) => !list.some((a) => a.iface === n)) };
 }
 
+/** `"https://a.test/{id}/x"` as `https://a.test/{..}/x`: the server is worth knowing. */
+function template(e: TExpr): string | null {
+  if (e.kind !== "Interp") return null;
+  return e.parts.map((p) => (typeof p === "string" ? p : "{..}")).join("");
+}
+
 function nameOf(fn: FnInfo): string {
   const owner = fn.selfType !== null ? typeStr(fn.selfType) : fn.ownerName;
   return owner !== null ? `${owner}.${fn.name}` : fn.name;
@@ -178,9 +185,9 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** What a file or environment access is about; printed text is not interesting here. */
+/** What a file, network or environment access is about; printed text is not interesting here. */
 function subjectOf(a: Access): string {
-  if (a.iface !== "Fs" && !(a.iface === "Env" && a.method === "get")) return "";
+  if (a.iface !== "Fs" && a.iface !== "Net" && !(a.iface === "Env" && a.method === "get")) return "";
   if (a.subject === undefined) return "";
   if (a.subject === null) return " (computed)";
   const s = JSON.stringify(a.subject);

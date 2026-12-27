@@ -19,6 +19,7 @@
 //   tests/parse/**   `ichor parse` must succeed; if NAME.ast exists its JSON must match
 //
 //   tests/cli/cases.mjs  the command line itself: options, exit statuses, unreadable files
+//   tests/net/server.mjs the local server for the cases about `Net`
 //   tests/lsp/cases.mjs  the language server: JSON-RPC over stdin/stdout (tests/lsp/client.mjs)
 //
 // The same five kinds are looked for under tests/spec/<kind>/ and tests/found/<kind>/.
@@ -44,6 +45,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import cliCases from "./cli/cases.mjs";
+import { startServer } from "./net/server.mjs";
 import lspCases from "./lsp/cases.mjs";
 import { runSession } from "./lsp/client.mjs";
 
@@ -310,10 +312,15 @@ async function runTest(t) {
 }
 
 /**
- * One case of tests/cli/cases.mjs. `links`: symbolic links to make, name to target. `then`: more commands in the same directory, each checked
+ * One case of tests/cli/cases.mjs. `links`: symbolic links to make, name to target. `net`: start
+ * tests/net/server.mjs and put its addresses into the environment. `then`: more commands in the same directory, each checked
  * like the first; `exec` runs a program the case has built instead of `ichor`.
  */
+let server = null;
+
 async function runCli(c) {
+  if (c.net) server ??= startServer();
+  const env = c.net ? await server : {};
   const dir = mkdtempSync(join(tmpdir(), "ichor-cli-"));
   try {
     for (const [name, text] of Object.entries(c.files ?? {})) {
@@ -322,7 +329,7 @@ async function runCli(c) {
     }
     for (const [name, target] of Object.entries(c.links ?? {})) symlinkSync(target, join(dir, name));
     for (const [i, step] of [c, ...(c.then ?? [])].entries()) {
-      const problem = await runCliStep(dir, step);
+      const problem = await runCliStep(dir, { ...step, env: { ...env, ...c.env, ...step.env } });
       if (problem) return i === 0 ? problem : `step ${i + 1}: ${problem}`;
     }
     return null;

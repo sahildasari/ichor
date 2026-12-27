@@ -51,7 +51,7 @@ gives it a file system in memory, so no file is created.
 - **Ownership.** Parameters read, modify (`inout`) or consume (`own`) their arguments.
   References are second-class: they cannot be stored or returned, so no lifetimes are needed.
 - **Error sets.** `-> T ! A | B` lists every error type. `catch` is checked for exhaustiveness.
-- **Capabilities.** I/O, time and randomness are interfaces named in a `uses` clause and
+- **Capabilities.** Files, the network, time and randomness are interfaces named in a `uses` clause and
   supplied by the caller. Tests substitute them with `with`, and `ichor audit` lists everything a
   program can reach.
 - **Checked arithmetic.** Integer overflow and out-of-range indexing panic in all builds.
@@ -75,7 +75,7 @@ bin/ichor run examples/hello.ic
 | `ichor test [FILE\|DIR] [-k TEXT] [--seed N] [--cases N]` | run `test` and `prop` blocks |
 | `ichor run FILE --record REC` | run and record everything the program is given: input, files, time, random seed |
 | `ichor replay FILE REC` | repeat that run exactly, crash included, without touching any file |
-| `ichor audit FILE [--allow LIST]` | list the files, clock, environment and randomness a program can reach |
+| `ichor audit FILE [--allow LIST]` | list the files, network addresses, clock, environment and randomness a program can reach |
 | `ichor explain CODE` | explain an error such as `E0401`, with an example and a fix |
 | `ichor emit-c FILE` | print the generated C |
 

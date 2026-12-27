@@ -1,0 +1,10 @@
+// The names that came with `Net` are not reserved.
+struct Request { id: i64 } deriving Show
+struct Response { n: i64 } deriving Show
+interface Net { fn dial(n: i64) -> Response }
+struct Phone {}
+impl Net for Phone { fn dial(self, n: i64) -> Response { Response { n: n + 1 } } }
+fn call(r: Request) -> Response uses Net { Net.dial(r.id) }
+fn main() {
+    with Net = Phone {} { println(call(Request { id: 1 })) }
+}

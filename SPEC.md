@@ -630,6 +630,7 @@ failing tests). Everything else must be installed with `with`.
 | `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` | `FakeClock` (sleep advances virtual time at once) |
 | `Env` | `args() -> List<str>`, `get(name: str) -> str?` | `FakeEnv` |
 | `Random` | `next_u64() -> u64` | `SeededRandom` |
+| `Net` | `get(url: str) -> Response ! NetError`, `send(url: str, request: Request) -> Response ! NetError` | `FakeNet` |
 
 The prelude functions `print`, `println`, `eprintln` are shorthands for the `Console` methods
 (and so need `uses Console` outside `main` and tests). The shorthands accept any `Show` value
@@ -646,12 +647,74 @@ The test doubles are in the prelude:
 | `FakeClock` | `FakeClock.new()` (time 0), `FakeClock.at(ms)` | `advance(ms)` |
 | `FakeEnv` | `FakeEnv.new()` (no arguments, no variables) | `set(name, value)`, `set_args(args: List<str>)` |
 | `SeededRandom` | `SeededRandom.new(seed: u64)` | the same seed gives the same sequence |
+| `FakeNet` | `FakeNet.new()` | see below |
 
 The real `Fs` reads and writes UTF-8 text files; `IoError.reason` is the operating system's
 message. `Fs.list` yields the names in a directory, sorted. `is_dir` follows symbolic links,
 `is_link` looks at the path itself; both are false if there is nothing at the path or it cannot be examined. Reading a file that is not valid UTF-8 is
 an `IoError`. In lines from `read_line`, program arguments, environment variables and names from
 `Fs.list`, each byte that is not part of valid UTF-8 is replaced by U+FFFD.
+
+### `Net`
+
+A program goes online only through `Net`: one HTTP request, one response. There are no servers and
+no raw sockets. Compiling, checking and auditing a program never goes online.
+
+```ichor
+struct Request {
+    method: str,                    // "GET", "POST", ..
+    headers: List<(str, str)>,
+    body: str,
+    timeout_ms: u64,                // 30_000 unless set
+}
+struct Response { status: i64, headers: List<(str, str)>, body: str }
+struct NetError { url: str, reason: str }
+```
+
+All three derive `Show` and `Eq`.
+
+| Function | Result |
+|---|---|
+| `Request.new(method, body)` | a request without headers |
+| `Request.get()`, `Request.post(body)` | the same for `GET` (no body) and `POST` |
+| `with_header(own self, name, value) -> Request` | adds a header |
+| `with_timeout(own self, ms) -> Request` | sets the time limit |
+| `Response.new(status, body)` | a response without headers, for tests |
+| `ok(self) -> bool` | is the status 200 to 299? |
+| `header(self, name) -> str?` | the first header of that name, in any letter case |
+
+- `Net.get(url)` is `Net.send(url, Request.get())`.
+- **A response of any status is a `Response`**, 404 and 500 included. `NetError` means that there is
+  no usable response: no connection, no valid certificate, no answer in time, a broken request.
+- The address starts with `http://` or `https://`, has no spaces, and percent-encodes everything
+  that is not ASCII (`std.url`, §12). Anything else is a `NetError`; no other scheme works, `file:` included.
+- **HTTPS** checks the server's certificate and name against the system's list of authorities, or
+  the file named by `SSL_CERT_FILE`. It cannot be switched off, and a failure is a `NetError`, never
+  a second try over HTTP.
+- **Redirects are not followed.** The program gets the 3xx response and its `location` header. So
+  a request, with the secrets in it, goes to the address in the source and nowhere else.
+- **Every request has a time limit** for the whole exchange. A limit of 0 is a `NetError`; one above
+  2^31 - 1 counts as that. When a task is cancelled (§11), its request ends with a `NetError` whose reason is
+  `cancelled`.
+- The method is up to 20 capital letters, not `CONNECT`. A header name consists of letters, digits
+  and ``!#$%&'*+-.^_`|~``; a header value has no line breaks or NUL bytes. `Content-Length` and
+  `Transfer-Encoding` cannot be given. A request that breaks these rules is a `NetError` and is not sent.
+  `User-Agent` is `ichor` unless given; no `Content-Type` is added.
+- The names of response headers are in lower case. The body must be valid UTF-8, and body and headers together
+  at most 64 MiB; otherwise it is a `NetError`.
+- Requests go through the proxy named by `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy`, if set.
+- Requests are made by the system's `libcurl`, which is loaded when a program makes its first one. A
+  program that makes none does not need it. If it is missing, the first request is a `NetError` that says so.
+
+`FakeNet` answers from memory. An address without a prepared answer is a `NetError` with the reason
+`no answer prepared`.
+
+| Method | Effect |
+|---|---|
+| `answer(url, status: i64, body)` | the response for `url`, whatever the request; a later answer replaces an earlier one |
+| `answer_with(url, own response: Response)` | the same, with headers |
+| `fail(url, reason)` | requests to `url` are a `NetError` |
+| `sent() -> List<(str, Request)>` | every address and request so far, in order |
 
 ---
 
@@ -864,7 +927,7 @@ let winner = first { mirror_a(), mirror_b() }       // first to finish; the rest
 `List Map Set Box`, `Channel Mutex Atomic`, the built-in traits (§7), the host interfaces (§9),
 `print println eprintln dbg`, `panic(msg: str) -> Never`, `unreachable() -> Never`,
 `assume`, `swap replace take`, `min(a, b)`, `max(a, b)`, `cancelled`, `exit`,
-`ParseError`, `IoError`, `Closed`.
+`ParseError`, `IoError`, `NetError`, `Request`, `Response`, `Closed`.
 
 `IoError { path: str, reason: str }` and `ParseError { text: str }` derive `Show` and `Eq`.
 `Closed` is a unit struct.
@@ -958,6 +1021,10 @@ enum Json {
   hand and nested more deeply than the stack allows panics, like any deeply nested value.
 - A `deriving Json` (encode/decode of user types) is not in v1.
 
+**`std.url`:** `import std.url` provides `encode(text: str) -> str` for putting text into an address:
+ASCII letters, digits and `-._~` stay, every other byte becomes `%XX`. `/`, `?` and `&` are encoded
+too, so encode the parts, not the whole address.
+
 ---
 
 ## 13. Program entry and the CLI
@@ -973,7 +1040,8 @@ enum Json {
   happen, but misses none. With `--allow Console,Fs.read` it prints nothing and succeeds if the
   program can reach nothing else, and otherwise lists the rest and exits with 1.
   `ichor run FILE --record REC` — run, and write every answer the host gives (`Console.read_line`,
-  `Env`, `Fs`, `Clock.now_ms`, the seed of `Random`, the key of `Hasher`) to `REC`.
+  `Env`, `Fs`, `Net`, `Clock.now_ms`, the seed of `Random`, the key of `Hasher`) to `REC`. Of a request it keeps
+  the method and the address, of a response everything.
   `ichor replay FILE REC` — run with those answers instead of the host: nothing outside the program
   is read or changed except standard output and standard error, and `Clock.sleep` returns at once.
   The source may differ from the recorded one; if the program makes a different host call than the

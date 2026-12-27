@@ -8,8 +8,8 @@ the test that proves it is finished.
 |---|---|---|---|
 | 1 | [Small gaps](#1-small-gaps) | done | |
 | 2 | [Try it in the browser](#2-try-it-in-the-browser) | checking done, running programs large | people using the page |
-| 3 | [Networking as a permission](#3-networking-as-a-permission) | large | owner's decision A |
-| 4 | [Packages with permissions](#4-packages-with-permissions) | large | decision A, better after 3 |
+| 3 | [Networking as a permission](#3-networking-as-a-permission) | done | |
+| 4 | [Packages with permissions](#4-packages-with-permissions) | large | owner's yes to `ichor add` going online |
 | 5 | [Automatic JSON](#5-automatic-json) | medium | decision B |
 | 6 | [`ichor fix`](#6-ichor-fix) | small to medium | nothing |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | large, uncertain | written design |
@@ -20,9 +20,9 @@ Items 5 and 6 depend on nothing above them, so either can fill a gap between lar
 
 ## Decisions for the owner
 
-- **A. Network access.** `CLAUDE.md` rule 7 says "no network access at build or run time". Items 3
-  and 4 need that narrowed. Proposal: a program goes online only through `Net`, the compiler only in
-  the explicit command `ichor add`, and `build`, `run`, `check` and `test` never do.
+- **A. Network access. Decided 2026-12-27:** a program goes online only through `Net`; `build`, `run`,
+  `check` and `test` never go online to compile or check.
+  **Still open for item 4:** may one explicit command, `ichor add`, download packages?
 - **B. Whole numbers in JSON.** `std.json` holds every number as `f64`, so integers above 2^53 lose
   precision silently. Proposal: add an integer variant before item 5, because changing it later
   breaks programs.
@@ -64,23 +64,17 @@ Choose once people use the page.
 
 ## 3. Networking as a permission
 
-**Goal:** a function that goes online says `uses Net`, and tests swap in a fake internet.
+**Done 2026-12-27.** `SPEC.md` §9 describes `Net`, `examples/newest.ic` uses it.
 
-**Today:** no `Net`. The pattern to follow is `Fs`: a host interface, a test double, an entry in
-`ichor audit`, an event in the recording.
+- One HTTP request and its response: `Net.get(url)`, `Net.send(url, request)`. `FakeNet` for tests.
+- HTTPS is done by the system's `libcurl`, loaded at the first request (`runtime/ic_net.c`). Nothing is
+  linked, so a program without requests does not need it.
+- Every request has a time limit, and cancelling a task ends its request.
+- Requests are recorded and replayed. `ichor audit` shows the address, also when parts of it are filled in.
+- `std.url` encodes text for an address.
 
-1. Design the interface in `SPEC.md` §9. Start with one HTTP request and its response. Leave servers
-   and raw sockets for later.
-2. Settle HTTPS early. The runtime links only the C library today and HTTPS needs a TLS library.
-   Never write our own, and never fall back to plain HTTP silently.
-3. Add `FakeNet` to the prelude: prepared answers per address, and an error for any other address.
-4. Give every request a time limit, and make cancelling a task end its request.
-5. Record responses, so a failure caused by a server's answer replays offline. Recordings would then
-   hold private data such as tokens; say so in the docs.
-6. Let `ichor audit` show the address when it is a literal, as it does for file paths.
-
-**Done when:** an example that calls a web API is tested with `FakeNet`, replays with the network off,
-and `ichor audit --allow Console` rejects it.
+**Left over:** responses that are not UTF-8 text (images, archives) are an error, because `str` is the only
+body type. No servers, no raw sockets, no streaming. A connection is not reused by the next request.
 
 ## 4. Packages with permissions
 
@@ -99,8 +93,7 @@ a library does not have. `ichor.toml` only marks the project root; its contents 
 6. Start with packages from Git addresses. A central registry needs hosting, accounts and moderation,
    so wait until there are packages to put in it.
 
-The compiler runs on Node, which can already download, so this does not strictly need item 3. It is
-still better after it: "wants the internet" means little while nothing can use the internet.
+The compiler runs on Node, which can already download.
 
 **Done when:** a test updates a package from one that only computes to one that reads files, and the
 build fails naming the function.

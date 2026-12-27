@@ -34,14 +34,14 @@ const USAGE = `ichor ${version()} - the Ichor compiler
 
 usage:
   ichor run FILE [-- ARGS]                 compile and run a program
-        [--record REC]                     and record what it reads: input, files, time, ...
+        [--record REC]                     and record what it reads: input, files, network, ...
   ichor replay FILE REC                    run it again exactly as recorded
   ichor build FILE [-o OUT] [--release]    produce an executable
         [--recordable]                     that records when ICHOR_RECORD=REC is set
   ichor check FILE                         check a program without building it
   ichor test [FILE|DIR] [-k TEXT]          run the tests of a file or directory
         [--cases N] [--seed N]             property tests: cases to try, random seed
-  ichor audit FILE                         list what a program can reach: files, time, ...
+  ichor audit FILE                         list what a program can reach: files, network, ...
         [--allow Console,Fs.read,...]      and fail if it can reach anything else
   ichor explain CODE                       what an error such as E0401 means, with a fix
   ichor emit-c FILE [--test]               print the generated C

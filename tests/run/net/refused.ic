@@ -1,0 +1,20 @@
+// Requests that are never sent: no connection is made for any of these.
+fn attempt(url: str, request: Request) uses Net, Console {
+    match try Net.send(url, request) {
+        Ok(r) => println("sent: {r.status}"),
+        Err(e) => println(e.reason),
+    }
+}
+fn main() {
+    let to = "http://127.0.0.1:1/"
+    for url in ["", "file:///etc/passwd", "ftp://127.0.0.1/", "127.0.0.1", "http//x", "http://a b/", "http://a/\n", "http://a/é", "http://a/\0"] {
+        attempt(url, Request.get())
+    }
+    for method in ["", "get", "GET /x", "CONNECT", "G\r\nX: y", "ABCDEFGHIJKLMNOPQRSTU"] { attempt(to, Request.new(method, "")) }
+    attempt(to, Request.new("HEAD", "x"))
+    for name in ["", "a b", "a:", "é", "a\n"] { attempt(to, Request.get().with_header(name, "x")) }
+    for value in ["a\r\nX: y", "a\n", "\0"] { attempt(to, Request.get().with_header("X", value)) }
+    attempt(to, Request.post("x").with_header("content-LENGTH", "0"))
+    attempt(to, Request.post("x").with_header("Transfer-Encoding", "chunked"))
+    attempt(to, Request.get().with_timeout(0))
+}

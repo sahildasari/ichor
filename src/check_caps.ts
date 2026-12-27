@@ -22,7 +22,7 @@ import type { InterfaceInfo } from "./types.ts";
 import { prune, typeStr, STR } from "./types.ts";
 
 /** The host interfaces of SPEC.md §9, declared in std/prelude.ic. */
-export const HOST_INTERFACES = ["Console", "Fs", "Clock", "Env", "Random"] as const;
+export const HOST_INTERFACES = ["Console", "Fs", "Clock", "Env", "Random", "Net"] as const;
 
 /** A host interface by name (they live in the prelude); null if the prelude is missing. */
 export function hostInterface(cx: Checker, name: string): InterfaceInfo | null {

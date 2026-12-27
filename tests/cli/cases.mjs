@@ -73,14 +73,16 @@ function replays(how, status, stderr) {
 }
 const ASKS = 'fn main() { println(Env.get("A") else "-"); println(Env.get("B") else "-") }\n';
 
-/** examples/: each program against examples/expected/, and the tests written in it. */
+/** examples/: each program against examples/expected/, and the tests written in it. A program whose
+ *  output varies has the output of its tests there instead, as NAME.test.out. */
 const EXAMPLES = fileURLToPath(new URL("../../examples", import.meta.url));
 const examples = readdirSync(EXAMPLES).filter((f) => f.endsWith(".ic") || existsSync(join(EXAMPLES, f, "main.ic"))).flatMap((f) => {
   const name = f.replace(/\.ic$/, "");
   const path = join(EXAMPLES, f);
   const out = join(EXAMPLES, "expected", `${name}.out`);
+  const testOut = join(EXAMPLES, "expected", `${name}.test.out`);
   return [
-    { name: `example_${name}_tests`, args: ["test", path], status: 0, stdout: /\ntests: [1-9]\d* passed, 0 failed\n$/ },
+    { name: `example_${name}_tests`, args: ["test", path], status: 0, stdout: existsSync(testOut) ? readFileSync(testOut, "utf8") : /\ntests: [1-9]\d* passed, 0 failed\n$/ },
     ...(existsSync(out) ? [{ name: `example_${name}`, args: ["run", f.endsWith(".ic") ? path : join(path, "main.ic")], status: 0, stdout: readFileSync(out, "utf8") }] : []),
   ];
 });
@@ -103,7 +105,105 @@ const exercises = readdirSync(EXERCISES).filter((f) => f.endsWith(".ic")).flatMa
 
 const LINKS = "d: true false\nd/: true false\nd/f.txt: false false\nto_dir: true true\nto_file: false true\nnowhere: false true\nitself: false true\nnone: false false\n: false false\ntrue\n";
 
+/** Prints what `Net` gives for the paths named as arguments, at the server in the variable AT. */
+const FETCH = `fn show(url: str, request: Request) uses Net, Console {
+    match try Net.send(url, request) {
+        Ok(r) => println("{r.status} {r.header("x-two")} {r.header("link")} {r.body.trim()}"),
+        Err(e) => println("failed: {e.reason}"),
+    }
+}
+fn main() {
+    let at = Env.get(Env.get("AT") else "PLAIN") else ""
+    for path in Env.args() { show(at + path, Request.get().with_timeout(20_000)) }
+}
+`;
+/** A program about `Net`; `body` is its main, with the server's address in \`at\`. */
+const online = (name, body, stdout, more = {}) => ({
+  name: `net_${name}`, net: true, args: ["run", "a.ic"], status: 0, stdout, stderr: "",
+  files: { "a.ic": `fn main() ! NetError {\n    let at = Env.get("PLAIN") else ""\n    ${body}\n}\n` }, ...more,
+});
+/** No usable libcurl can be found with this. */
+const NO_CURL = { files: { "lib/libcurl.so.4": "", "lib/libcurl-gnutls.so.4": "" }, env: { LD_LIBRARY_PATH: "lib" } };
+
 export default [
+  {
+    name: "net_responses", net: true, files: { "a.ic": FETCH }, status: 0, stderr: "",
+    args: ["run", "a.ic", "--", "/hello", "/hints", "/none", "/moved"],
+    // the headers of an interim response are not the response's, and a redirect is not followed
+    stdout: "200 Some(one) None hi \u00e9\n200 None None after hints\n404 None None no such page\n302 None None \n",
+  },
+  {
+    name: "net_no_usable_response", net: true, files: { "a.ic": FETCH }, status: 0, stderr: "",
+    args: ["run", "a.ic", "--", "/binary", "/broken", "/big"],
+    stdout: /^failed: the response is not valid UTF-8\nfailed: .+\nfailed: the response is longer than 64 MiB\n$/,
+  },
+  {
+    name: "net_https", net: true, files: { "a.ic": FETCH }, env: { AT: "SECURE" }, status: 0, stderr: "",
+    args: ["run", "a.ic", "--", "/hello"], stdout: "200 Some(one) None hi \u00e9\n",
+    then: [ // an unknown authority, and a certificate for another name
+      { args: ["run", "a.ic", "--", "/hello"], env: { SSL_CERT_FILE: "" }, status: 0, stdout: /^failed: .*certificate.*\n$/i },
+      { args: ["run", "a.ic", "--", "/hello"], env: { AT: "WRONG_NAME" }, status: 0, stdout: /^failed: .*(name|match).*\n$/i },
+    ],
+  },
+  online("request", `for r in [
+        Request.post("a=1&b").with_header("X-A", "yes").with_header("X-Blank", ""),
+        Request.new("PUT", "").with_header("Content-Type", "text/plain").with_header("User-Agent", "me"),
+        Request.new("DELETE", ""), Request.new("GET", "odd"), Request.new("HEAD", ""),
+    ] { println(Net.send(at + "/echo", r)?.body) }`,
+    "POST [a=1&b] yes blank ichor undefined\nPUT [] undefined undefined me text/plain\nDELETE [] undefined undefined ichor undefined\nGET [odd] undefined undefined ichor undefined\n\n"),
+  online("time_limit", `for path in ["/slow", "/drip"] {
+        let start = Clock.now_ms()
+        match try Net.send(at + path, Request.get().with_timeout(300)) { Ok(_) => println("?"), Err(e) => println(e.reason) }
+        let took = Clock.now_ms() - start
+        println(took >= 290 && took < 5000)
+    }`, "no complete response within 300 ms\ntrue\nno complete response within 300 ms\ntrue\n"),
+  online("cancelled", `let start = Clock.now_ms()
+    let first = first {
+        match try Net.get(at + "/slow") { Ok(_) => "?", Err(e) => { println(e.reason); "request" } },
+        { Clock.sleep(200); "sleep" },
+    }
+    println("{first} {Clock.now_ms() - start < 5000}")`, "cancelled\nsleep true\n"),
+  // the host's `Net` takes no turns: one slow request does not hold up another task's
+  online("tasks", `let (a, b) = gather { Net.get(at + "/hello"), Net.get(at + "/none") }?
+    println(a.status + b.status)
+    let done = first {
+        { let r = Net.get(at + "/slow") else Response.new(0, ""); r.status },
+        { let r = Net.get(at + "/hello") else Response.new(1, ""); r.status },
+    }
+    println(done)`, "604\n200\n"),
+  online("error_escapes", `println(Net.get("http://127.0.0.1:1/")?.body)`, "", { status: 1, stderr: /^error: NetError \{ url: http:\/\/127\.0\.0\.1:1\/, reason: .+ \}\n$/ }),
+  {
+    // `/count` answers differently every time, and the replay has no library to ask with
+    name: "net_replay", net: true, args: ["run", "a.ic", "--record", "r.rec", "--", "/count", "/hello", "/binary"], status: 0, stderr: "",
+    files: { "a.ic": FETCH, "b.ic": FETCH.replace("Request.get()", 'Request.new("PUT", "")'), ...NO_CURL.files }, stdout: /^200 None None \d+\n200 Some\(one\) .*\nfailed: .*UTF-8\n$/,
+    then: [
+      { args: ["run", "a.ic", "--", "/hello"], env: NO_CURL.env, status: 0, stdout: /^failed: requests need the library libcurl, which is not installed .*\n$/ },
+      { args: ["replay", "a.ic", "r.rec"], env: NO_CURL.env, status: 0, stderr: "", stdout: /^200 None None \d+\n200 Some\(one\) .*\nfailed: .*UTF-8\n$/ },
+      { args: ["replay", "b.ic", "r.rec"], status: 71, stdout: "", stderr: /call 4 now: {6}Net\.send\("PUT http.*\/count"\)\n {2}in the recording: Net\.send\("GET http.*\/count"\)\n$/ },
+    ],
+  },
+  {
+    name: "audit_net", args: ["audit", "a.ic"], status: 0, stderr: "",
+    files: { "a.ic": `fn main() {
+    let id = "x"
+    let _ = Net.get("https://a.test/") else Response.new(0, "")
+    let _ = Net.send("https://a.test/{id}/b", Request.get()) else Response.new(0, "")
+    let _ = Net.get(id) else Response.new(0, "")
+    with Net = FakeNet.new() { let _ = Net.get("https://fake.test/") else Response.new(0, "") }
+}
+` },
+    stdout: `Net
+  get "https://a.test/"         a.ic:3  main
+  get (computed)                a.ic:5  main
+  send "https://a.test/{..}/b"  a.ic:4  main
+
+Not used: Console, Fs, Clock, Env, Random
+`,
+  },
+  {
+    name: "audit_net_not_allowed", args: ["audit", join(EXAMPLES, "newest.ic"), "--allow", "Console,Env,Clock"], status: 1, stdout: "",
+    stderr: /^Net\n {2}send "https:\/\/pypi\.org\/pypi\/\{\.\.\}\/json" .* main > report > newest > ask\nerror: the program can reach 1 thing/,
+  },
   ...examples,
   ...exercises,
   {
@@ -242,7 +342,7 @@ Fs
 Random
   next_u64  a.ic:14  main > draw > Dice.load
 
-Not used: Console
+Not used: Console, Net
 `,
   },
   { name: "audit_nothing", args: ["audit", "a.ic"], files: { "a.ic": "fn main() { let _ = 1 + 1 }\n" }, status: 0, stdout: "This program reaches nothing outside itself.\n" },

@@ -23,13 +23,14 @@ Always in scope, without an import:
 | collections | `List`, `Map`, `Set`, `Box` |
 | concurrency | `Channel`, `Mutex`, `Atomic`, `cancelled` |
 | built-in traits | `Eq`, `Ord`, `Hash`, `Show`, `Copy`, `Default`, `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`, `Iterator`, `Arbitrary` |
-| host interfaces | `Console`, `Fs`, `Clock`, `Env`, `Random` |
+| host interfaces | `Console`, `Fs`, `Clock`, `Env`, `Random`, `Net` |
+| requests | `Request`, `Response` |
 | output | `print`, `println`, `eprintln`, `dbg` |
 | stopping | `panic(msg: str) -> Never`, `unreachable() -> Never`, `exit(code: i32) -> Never` |
 | values | `swap`, `replace`, `take`, `min(a, b)`, `max(a, b)` |
 | property tests | `assume` |
-| error types | `ParseError`, `IoError`, `Closed` |
-| test doubles | `BufferConsole`, `MemFs`, `FakeClock`, `FakeEnv`, `SeededRandom` |
+| error types | `ParseError`, `IoError`, `NetError`, `Closed` |
+| test doubles | `BufferConsole`, `MemFs`, `FakeClock`, `FakeEnv`, `SeededRandom`, `FakeNet` |
 
 ### Functions
 
@@ -65,6 +66,7 @@ fn main() {
 |---|---|---|
 | `ParseError` | `ParseError { text: str }`, derives `Show` and `Eq` | `T.parse`, `str.from_utf8` |
 | `IoError` | `IoError { path: str, reason: str }`, derives `Show` and `Eq` | the `Fs` interface |
+| `NetError` | `NetError { url: str, reason: str }`, derives `Show` and `Eq` | the `Net` interface |
 | `Closed` | a unit struct | `Channel` operations |
 
 ## Numbers
@@ -366,11 +368,26 @@ Capabilities provided by the runtime; see [capabilities.md](capabilities.md).
 | `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` | `FakeClock` (sleep advances virtual time at once) |
 | `Env` | `args() -> List<str>`, `get(name: str) -> str?` | `FakeEnv` |
 | `Random` | `next_u64() -> u64` | `SeededRandom` |
+| `Net` | `get(url: str) -> Response ! NetError`, `send(url: str, request: Request) -> Response ! NetError` | `FakeNet` |
 
 `is_dir` follows symbolic links and `is_link` does not, so a walk through directories that skips links
 cannot run in circles. `read_line` returns a line without its line end, and `None` at the end of the input. Reading a file
 that is not valid UTF-8 is an `IoError`; in lines, arguments, environment variables and file names,
 bytes that are not valid UTF-8 are replaced by U+FFFD.
+
+### Requests and responses
+
+| Name | Meaning |
+|---|---|
+| `Request` | `{ method: str, headers: List<(str, str)>, body: str, timeout_ms: u64 }`; derives `Show`, `Eq` |
+| `Request.get()`, `Request.post(body)`, `Request.new(method, body)` | without headers, with a time limit of 30 seconds |
+| `with_header(name, value)`, `with_timeout(ms)` | take the request and return it changed |
+| `Response` | `{ status: i64, headers: List<(str, str)>, body: str }`; derives `Show`, `Eq` |
+| `Response.new(status, body)` | without headers |
+| `ok() -> bool` | is the status 200 to 299? |
+| `header(name) -> str?` | the first header of that name, in any letter case |
+
+[Going online](capabilities.md#going-online) shows them in use.
 
 ## Concurrency types
 
@@ -430,5 +447,19 @@ fn main() {
         Ok(v) => println(v.encode()),
         Err(e) => println(e.show()),                                // UnexpectedChar { line: 1, column: 5, found: x }
     }
+}
+```
+
+## std.url
+
+| Name | Meaning |
+|---|---|
+| `encode(text: str) -> str` | `text` for use inside an address: ASCII letters, digits and `-._~` stay, every other byte becomes `%XX` |
+
+```ichor
+import std.url
+
+fn main() {
+    println("https://a.test/find?q={url.encode("salt & sea")}")      // https://a.test/find?q=salt%20%26%20sea
 }
 ```

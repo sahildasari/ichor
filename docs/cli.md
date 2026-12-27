@@ -8,7 +8,7 @@
 | `ichor build FILE [-o OUT] [--release] [--recordable]` | produce an executable |
 | `ichor check FILE` | check types, ownership and errors without building |
 | `ichor test [FILE\|DIR] [-k TEXT]` | run the `test` and `prop` blocks of a file, or of every `.ic` file below a directory |
-| `ichor audit FILE [--allow LIST]` | list what the program can reach outside itself: files, the clock, the environment, randomness, the console ([more](#auditing-a-program)) |
+| `ichor audit FILE [--allow LIST]` | list what the program can reach outside itself: files, the network, the clock, the environment, randomness, the console ([more](#auditing-a-program)) |
 | `ichor explain CODE` | what an error such as `E0401` means, with an example and the usual fix |
 | `ichor emit-c FILE [--test]` | print the generated C |
 | `ichor parse FILE` | print the syntax tree as JSON |
@@ -44,15 +44,16 @@ Env
 Fs
   read (computed)  examples/word_freq.ic:101  main
 
-Not used: Clock, Random
+Not used: Clock, Random, Net
 ```
 
-A path or name written in the source is shown; `(computed)` means it is only known when the
+A path, name or address written in the source is shown, and an address with parts filled in as
+`"https://a.test/{..}"`; `(computed)` means it is only known when the
 program runs. A test double installed with `with` is not an access. The report may list something
 that never happens, such as a branch that is never taken, but it misses nothing that goes through
-a capability. There is no other way to reach files, the time, the environment or a random number generator.
+a capability. There is no other way to reach files, the network, the time, the environment or a random number generator.
 Four things are outside it: `dbg` and panics write to standard error, a hash from `Hasher` differs
-from run to run, and any program can use memory, processor time and threads. Ichor has no network interface.
+from run to run, and any program can use memory, processor time and threads.
 
 `--allow` turns the report into a check, for example in continuous integration. It fails when the
 program can reach anything that is not on the list:
@@ -64,7 +65,7 @@ ichor audit main.ic --allow Console,Fs.read
 ## Recording and replaying a run
 
 What a program does depends only on its source and on what it is given: input, files, arguments,
-environment variables, the time, random numbers. `--record` keeps all of that in a file, in the
+environment variables, answers from the network, the time, random numbers. `--record` keeps all of that in a file, in the
 order the program asked for it. `ichor replay` runs the program again and gives it the same
 answers, so a failure that happens once in a while happens every time:
 
@@ -77,7 +78,7 @@ panic: index out of range: the index is 2 but the length is 2
   at draw.ic:3
 ```
 
-A replay touches nothing outside the program. Files are not read, written or removed, and
+A replay touches nothing outside the program. Files are not read, written or removed, no request is sent, and
 `Clock.sleep` returns at once. The program prints as usual.
 
 The source may change between recording and replay, as long as the program still asks for the same
@@ -90,8 +91,8 @@ shows both calls. [Recipes](recipes.md#reproduce-a-crash) has the whole example.
   `ICHOR_RECORD=crash.rec` there. The recording it leaves can be replayed from the source. Without
   the variable such a program runs as usual; without `--recordable` the recorder is not in the
   executable at all.
-- A recording contains the text of every file and variable the program read. Look at what that is
-  before you give it to someone. It is created readable by its owner only.
+- A recording contains the text of every file and variable the program read, the address of every
+  request and the whole response. That can include passwords and tokens. Look at what it is before you give it to someone. It is created readable by its owner only.
 - Programs that start tasks cannot be recorded yet, because their result can also depend on how
   the threads interleave. `--record` refuses them.
 - Recording a program that does little but read costs time: 5 million lines of input took 0.31 s
@@ -136,6 +137,9 @@ An optional argument is checked as an extra entry file, as if it were open in th
 | `ICHOR_SANITIZE=thread` | the same with ThreadSanitizer |
 
 The cache can be deleted at any time. The compiler never uses the network.
+
+Programs that use `Net` also read `SSL_CERT_FILE` (certificate authorities to trust instead of the
+system's) and the proxy variables `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy`.
 
 ## Reading an error
 

@@ -76,7 +76,7 @@ detail lines is not, and may change.
   This keeps fallible setup short.
 - **A test body has only the `Console` capability**, captured by the runner and shown for
   failing tests (the `output:` lines above). Every other capability — files, clock,
-  environment, randomness, your own interfaces — must be installed with `with`. See
+  environment, randomness, the network, your own interfaces — must be installed with `with`. See
   [capabilities.md](capabilities.md).
 
 ```ichor

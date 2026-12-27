@@ -21,6 +21,7 @@
  *   R path yes text           Fs.read     (text: the contents, or the reason of the failure)
  *   W P D path yes [reason]   Fs.write, Fs.append, Fs.remove
  *   L path yes count names..  Fs.list     (or the reason)
+ *   N what yes status count texts..  Net   (or the reason; what: the method, a space, the address)
  *
  * The file is mapped into memory while recording. What a program stored there reaches the file
  * however the process ends, `kill -9` included, and costs no system call. The length in the
@@ -220,11 +221,12 @@ static const char *ic_rec_name(uint8_t tag) {
     case 'P': return "Fs.append";
     case 'D': return "Fs.remove";
     case 'L': return "Fs.list";
+    case 'N': return "Net.send";
     default: ic_rec_damaged();
   }
 }
 
-static bool ic_rec_keyed(uint8_t tag) { return strchr("GEFKRWPDL", tag) != NULL; }
+static bool ic_rec_keyed(uint8_t tag) { return strchr("GEFKRWPDLN", tag) != NULL; }
 
 static void ic_rec_say_call(uint8_t tag, const ic_str *key) {
   if (key == NULL) fprintf(stderr, "%s()", ic_rec_name(tag));
@@ -494,5 +496,39 @@ bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason) {
     else ic_rec_str(*reason);
     ic_rec_done();
   }
+  return ok;
+}
+
+bool ic_net_send(ic_str url, ic_str method, ic_list headers, ic_str body, uint64_t timeout_ms, int64_t *status, ic_list *out,
+                 ic_str *reason) {
+  if (ic_rec_mode == IC_REC_OFF) return ic_host_net_send(url, method, headers, body, timeout_ms, status, out, reason);
+  ic_str what = {0, 0, 0};
+  ic_str_push(&what, method);
+  ic_str_push_bytes(&what, " ", 1);
+  ic_str_push(&what, url);
+  bool ok;
+  if (ic_rec_mode == IC_REC_REPLAY) {
+    ic_rec_expect('N', &what);
+    ok = ic_rec_take_bool();
+    if (ok) {
+      *status = (int64_t)ic_rec_take_num();
+      *out = ic_rec_take_strs();
+    } else {
+      ic_rec_take_reason(reason);
+    }
+  } else {
+    ok = ic_host_net_send(url, method, headers, body, timeout_ms, status, out, reason);
+    ic_rec_byte('N');
+    ic_rec_str(what);
+    ic_rec_byte(ok);
+    if (ok) {
+      ic_rec_num((uint64_t)*status);
+      ic_rec_strs(*out);
+    } else {
+      ic_rec_str(*reason);
+    }
+    ic_rec_done();
+  }
+  ic_free(what.ptr);
   return ok;
 }

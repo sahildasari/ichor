@@ -40,5 +40,8 @@ bool ic_host_fs_read(ic_str path, ic_str *out, ic_str *reason);
 bool ic_host_fs_write(ic_str path, ic_str data, bool append, ic_str *reason);
 bool ic_host_fs_remove(ic_str path, ic_str *reason);
 bool ic_host_fs_list(ic_str path, ic_list *out, ic_str *reason);
+/* ic_net.c */
+bool ic_host_net_send(ic_str url, ic_str method, ic_list headers, ic_str body, uint64_t timeout_ms, int64_t *status,
+                      ic_list *out, ic_str *reason);
 
 #endif /* IC_RECORD_H */

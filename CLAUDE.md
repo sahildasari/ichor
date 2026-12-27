@@ -11,6 +11,7 @@ unimplementable, fix `SPEC.md` in the same change and say so in your report.
   types and include the `.ts` extension in relative imports.
 - `npx tsc --noEmit` type-checks (TypeScript is a dev dependency; the compiler has **zero
   runtime dependencies**).
+- The tests of `Net` need the `openssl` command and the library `libcurl.so.4` (no headers).
 - gcc 13 (C11, pthreads). No clang, Rust, Go, LLVM. Do not install system packages.
 
 ## Layout
@@ -31,6 +32,7 @@ runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic
 tests/
   run.mjs            test driver:  node tests/run.mjs [path-substring-filter]
+  net/server.mjs     the local HTTP(S) server for the `net: true` cases of tests/cli/cases.mjs
   browser.mjs        the website's copy of the checker against the compiler's; run it after changing what frontend.ts imports
   run/<area>/        must compile and run; expected stdout in the sibling `NAME.out` file
   reject/<area>/     must fail to compile; first line `//! error: E0401` (optionally `E0401 @LINE`)
@@ -73,5 +75,7 @@ docs/                user documentation
    and by Koka, Effekt, Hylo, Zig and Trio. Do not copy code, text, examples or naming from
    Blood; write our own. The README states this lineage truthfully.
 7. Generated C and build artifacts go in a temp/cache directory (`.ichor-cache/` or the OS temp
-   dir), never next to sources. No telemetry, no network access at build or run time.
+   dir), never next to sources. No telemetry. A program goes online only through `Net` (SPEC.md §9);
+   `build`, `run`'s compile step, `check`, `test` and every other command never do. Tests talk to
+   `tests/net/server.mjs` on this machine at most.
 8. Keep compiler errors in the `error[E....]` format of SPEC.md §13 — tests match on the code.

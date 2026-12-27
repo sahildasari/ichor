@@ -1,6 +1,6 @@
 # Examples
 
-Longer programs. The output of most is in [`expected/`](expected/), and the test suite checks it.
+Longer programs. The output of most, or of their tests, is in [`expected/`](expected/), and the test suite checks it.
 
 | Program | Subject |
 |---|---|
@@ -9,6 +9,7 @@ Longer programs. The output of most is in [`expected/`](expected/), and the test
 | [ledger.ic](ledger.ic) | parameter modes and ownership |
 | [json.ic](json.ic) | a parser with error sets |
 | [config.ic](config.ic) | layered configuration with two capabilities |
+| [newest.ic](newest.ic) | a web API, tested without a network |
 | [rate_limiter.ic](rate_limiter.ic) | a clock that tests control |
 | [inventory.ic](inventory.ic) | traits and generics |
 | [priority_queue.ic](priority_queue.ic) | a generic heap with property tests |

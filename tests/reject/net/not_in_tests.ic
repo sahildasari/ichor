@@ -1,0 +1,5 @@
+//! error: E0510 @4
+fn main() {}
+test "a test cannot go online" {
+    let _ = Net.get("http://127.0.0.1:1/") else Response.new(0, "")
+}

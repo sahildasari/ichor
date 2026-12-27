@@ -1,0 +1,6 @@
+ok   reads the version
+ok   a package that does not exist
+ok   a busy server is asked three times, with pauses
+ok   an answer without a version
+ok   no connection is an error the caller sees
+tests: 5 passed, 0 failed

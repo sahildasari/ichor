@@ -143,20 +143,22 @@ const table = [...read('examples/README.md').matchAll(/^\| \[([\w./]+)\]\([\w./]
 const EXAMPLES = table.map(m => ({ name: m[1].replace(/\.ic$|\/$/, ''), label: m[1], subject: m[2] }))
 if (!EXAMPLES.length) throw new Error('examples/README.md has no table of examples')
 const exList = EXAMPLES.map(e => [e.name, e.label])
+const hasOutput = e => existsSync(join(ROOT, 'examples/expected', e.name + '.out'))
 EXAMPLES.forEach((e, i) => {
   const files = e.label.endsWith('/')
     ? readdirSync(join(ROOT, 'examples', e.name)).filter(f => f.endsWith('.ic')).sort((a, b) => (b === 'main.ic') - (a === 'main.ic')).map(f => `${e.name}/${f}`)
     : [e.label]
   const main = files[0]
-  const out = read('examples/expected', e.name + '.out')
+  const runs = hasOutput(e) // otherwise its output varies, and that of its tests is shown
+  const out = read('examples/expected', e.name + (runs ? '.out' : '.test.out'))
   const html = `<p>${esc(e.subject[0].toUpperCase() + e.subject.slice(1))}.</p>` +
     files.map(f => `<h2 id="${basename(f, '.ic')}">${esc(f)}</h2><pre class="ic" tabindex="0"><code>${highlight(read('examples', f))}</code></pre>`).join('') +
-    `<h2 id="output">Output</h2><pre class="term" tabindex="0"><code><span class="l cmd">$ bin/ichor run examples/${esc(main)}</span>${out.replace(/\n$/, '').split('\n').map(l => `<span class="l">${esc(l) || ' '}</span>`).join('')}</code></pre>`
+    `<h2 id="output">Output</h2><pre class="term" tabindex="0"><code><span class="l cmd">$ bin/ichor ${runs ? 'run' : 'test'} examples/${esc(main)}</span>${out.replace(/\n$/, '').split('\n').map(l => `<span class="l">${esc(l) || ' '}</span>`).join('')}</code></pre>`
   docPage({ out: `examples/${e.name}.html`, name: e.name, title: e.label, html, prev: exList[i - 1], next: exList[i + 1], page: 'examples', list: exList,
     description: `${e.label}, an example program in Ichor: ${e.subject}.` })
 })
 docPage({ out: 'examples/index.html', name: 'index', title: 'Examples', page: 'examples', list: exList, next: exList[0], description: 'Example programs in Ichor, with their output.',
-  html: `<p>Longer programs, each with the output it prints.</p><div class="table"><table><thead><tr><th>Program</th><th>Subject</th></tr></thead><tbody>${EXAMPLES.map(e =>
+  html: `<p>Longer programs, each with the output it prints or that of its tests.</p><div class="table"><table><thead><tr><th>Program</th><th>Subject</th></tr></thead><tbody>${EXAMPLES.map(e =>
     `<tr><td><a href="${e.name}.html"><code>${e.label}</code></a></td><td>${esc(e.subject)}</td></tr>`).join('')}</tbody></table></div>` })
 
 // --- the checker in the browser ---------------------------------------------------------------------
@@ -168,7 +170,7 @@ const reasons = Object.fromEntries(diagnostics.split(/(?=<h[23] )/).flatMap(part
 }))
 if (Object.keys(reasons).length !== read('docs/diagnostics.md').match(/^### [EW]\d{4}/gm).length) throw new Error('the page of diagnostics has headings that site/build.mjs does not recognise')
 const programs = [
-  ...EXAMPLES.filter(e => e.label.endsWith('.ic')).map(e => ({ id: e.name, label: e.label, text: read('examples', e.label), output: read('examples/expected', e.name + '.out') })),
+  ...EXAMPLES.filter(e => e.label.endsWith('.ic') && hasOutput(e)).map(e => ({ id: e.name, label: e.label, text: read('examples', e.label), output: read('examples/expected', e.name + '.out') })),
   ...mistakes(read('docs/diagnostics.md')),
 ]
 put('play/index.html', shell({

@@ -1,7 +1,7 @@
 # Capabilities
 
 In Ichor a function cannot reach the outside world just because it wants to. Printing, files,
-the clock, the environment, randomness, and any service you define yourself are
+the clock, the environment, randomness, the network, and any service you define yourself are
 **capabilities**: a function must declare the ones it uses, and some caller must have
 installed an implementation. This page follows [`SPEC.md`](../SPEC.md) §9.
 
@@ -175,7 +175,7 @@ test "a discount wraps the prices outside it" {
 
 ## Host capabilities
 
-The runtime provides five interfaces. They are in the prelude.
+The runtime provides six interfaces. They are in the prelude.
 
 | Interface | Methods |
 |---|---|
@@ -184,6 +184,7 @@ The runtime provides five interfaces. They are in the prelude.
 | `Clock` | `now_ms() -> u64`, `sleep(ms: u64)` |
 | `Env` | `args() -> List<str>`, `get(name: str) -> str?` |
 | `Random` | `next_u64() -> u64` |
+| `Net` | `get(url: str) -> Response ! NetError`, `send(url: str, request: Request) -> Response ! NetError` |
 
 - **`main` implicitly `uses` every host interface**, with the real implementations.
 - **`test` and `prop` bodies implicitly use only `Console`**, which the test runner captures
@@ -224,6 +225,7 @@ import:
 | `Clock` | `FakeClock.new()`, `FakeClock.at(ms)` | starts at 0 or at `ms`; `sleep` advances virtual time at once, and so does `advance(ms)` |
 | `Env` | `FakeEnv.new()` | no arguments and no variables until `set_args(args)` and `set(name, value)` |
 | `Random` | `SeededRandom.new(seed)` | the same seed gives the same sequence |
+| `Net` | `FakeNet.new()` | answers prepared with `answer(url, status, body)`; `fail(url, reason)` prepares a failure; `sent()` is what was asked |
 
 ```ichor
 fn log_line(path: str, text: str) ! IoError uses Fs, Clock {
@@ -257,10 +259,58 @@ When you need to assert on something the library double does not record,
 write your own as in [A handler with state](#a-handler-with-state-the-test-double): a
 handler is an ordinary struct with an `impl`.
 
+## Going online
+
+`Net` sends one HTTP request and gives back the response. A function that does so says `uses Net`:
+
+```ichor
+import std.url
+
+fn weather(city: str) -> str ! NetError uses Net {
+    let response = Net.get("https://weather.test/now?city={url.encode(city)}")?
+    if response.ok() { response.body.clone() } else { "unknown ({response.status})" }
+}
+
+fn report(text: str) -> i64 ! NetError uses Net {
+    let request = Request.post(text)
+        .with_header("Content-Type", "text/plain")
+        .with_timeout(5_000)
+    Net.send("https://weather.test/report", request)?.status
+}
+
+test "asks for the city" {
+    var net = FakeNet.new()
+    net.answer("https://weather.test/now?city=S%C3%A3o%20Paulo", 200, "sunny")
+    with Net = &net { assert weather("São Paulo")? == "sunny" }
+}
+
+test "sends the text" {
+    var net = FakeNet.new()
+    net.answer("https://weather.test/report", 201, "")
+    with Net = &net { assert report("hail")? == 201 }
+    let (_, request) = net.sent()[0].clone()
+    assert request.body == "hail" && request.timeout_ms == 5000
+}
+```
+
+- A 404 or a 500 is a response like any other: look at `status` or `ok()`. `NetError` means that no
+  usable response came: no connection, a bad certificate, no answer in time.
+- Every request has a time limit, 30 seconds unless you set one.
+- Redirects are not followed. The response has the status 301 or similar and a `location` header.
+- `https://` addresses have their certificate checked, always. There is no switch to turn it off, and no
+  second try without encryption.
+- Put text into an address with `url.encode`, or a `&` in it becomes part of the address.
+- The body has to be UTF-8 text of at most 64 MiB. Images and archives do not work yet.
+- Requests need the system library `libcurl`. Most Linux systems have it. A program that makes no
+  requests does not need it.
+
+[`examples/newest.ic`](../examples/newest.ic) calls a real web API and tests what happens when it is busy.
+The exact rules are in [`SPEC.md`](../SPEC.md) §9.
+
 ## See what a program can reach
 
 Because every access is declared, the compiler can list them all: `ichor audit main.ic` names each
-file, clock, environment and randomness access that `main` can get to, and `--allow` turns that
+file, network, clock, environment and randomness access that `main` can get to, and `--allow` turns that
 into a check. See [auditing a program](cli.md#auditing-a-program).
 
 ## Errors you will meet

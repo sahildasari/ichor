@@ -115,7 +115,7 @@ If a program compiles, and the compiler has no bug that affects it:
 | no silent integer overflow | overflow check, at run time |
 | no unhandled error | error sets, at compile time |
 | no data race between tasks | tasks only read what they share, at compile time |
-| no hidden access to files, clock, environment or randomness | capabilities, at compile time |
+| no hidden access to files, network, clock, environment or randomness | capabilities, at compile time |
 | no task that outlives the block that started it | structured concurrency |
 
 ## What is not guaranteed
@@ -130,8 +130,8 @@ If a program compiles, and the compiler has no bug that affects it:
 
 ## When to use something else
 
-- You need to call C libraries, open network connections or use a package manager. Ichor has none
-  of these yet.
+- You need to call C libraries or use a package manager. Ichor has neither yet. It can make HTTP
+  requests, but not run a server or open other connections.
 - You need Windows or macOS. Only x86-64 Linux has been tested.
 - You need a language with years of production use behind it.
 - Your program is mostly a web of objects that point to each other, and indices would not do.

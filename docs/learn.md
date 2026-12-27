@@ -465,7 +465,7 @@ test "counts lines with a TODO" {
 }
 ```
 
-- `Console`, `Fs`, `Clock`, `Env` and `Random` are the five services the system provides. `main` has
+- `Console`, `Fs`, `Clock`, `Env`, `Random` and `Net` are the six services the system provides. `main` has
   all of them, and passes them on to the functions that declare them.
 - `with Fs = &files { }` supplies another file system for the length of the block. The function under
   test does not know the difference.
