@@ -13,7 +13,7 @@ the test that proves it is finished.
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | **done 2026-12-27** | |
-| 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | large | written design |
+| 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | designed, large | |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
 ## Decisions for the owner
@@ -147,11 +147,12 @@ order of those operations, and enforcing it on replay, should be enough. This is
 **Today:** a recording holds what the outside world answered, not the program's variables. Going back
 therefore means running again from the start and stopping earlier.
 
-1. Write the design: what counts as a step, and how variables are shown.
+1. Done 2026-12-27: [the design](design/step-back.md): what counts as a step, how variables are shown, tests and when to stop.
+   A probe suggests that running again is fast enough, without saved states.
 2. First version: `ichor replay --trace` lists the functions entered and each answer from outside, up to
    the crash.
-3. Then stop at a chosen step and show its variables, and move by running again. Add saved states only
-   if long recordings turn out to be too slow.
+3. Then stop at a chosen step and show its variables, and move by running again, also to the last change of a variable. Add saved
+   states only if long recordings turn out to be too slow. Tasks last.
 
 **Done when:** a crash caused by a value set much earlier can be traced to that line from the recording
 alone.

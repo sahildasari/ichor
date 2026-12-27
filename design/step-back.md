@@ -1,0 +1,246 @@
+# Design: stepping backward through a crash
+
+Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Nothing here is built yet.** The costs in
+[section 6](#6-cost) were measured with a throwaway probe; everything else is a plan.
+
+**Goal:** a crash caused by a value that was set much earlier can be traced to that line from the recording alone.
+
+**In short:** a replay is exact, so "go back" means "run again and stop earlier". The replayed program is compiled with a counter
+that goes up at every statement. Each command of the user runs the program once from the start to some count, prints what it finds
+there and ends. No state is saved, and no process is kept alive between commands. The most useful command is not "one step back" but
+`last x`: go to the step that last changed `x`.
+
+## 1. What it looks like
+
+This program divides by zero, because the input has a letter `O` where a zero belongs:
+
+```ichor
+struct Item { name: str, price: i64, pack: i64 }
+
+fn parse(line: str) -> Item {
+    let parts = line.split(" ")
+    let price = i64.parse(parts[1]) catch { _ => 0 }
+    let pack = i64.parse(parts[2]) catch { _ => 0 }
+    Item { name: parts[0].clone(), price, pack }
+}
+
+fn cheapest(items: List<Item>) -> i64 {
+    var best = 1000000
+    for item in items {
+        let each = item.price / item.pack
+        if each < best { best = each }
+    }
+    best
+}
+
+fn main() {
+    var items: List<Item> = []
+    while let Some(line) = Console.read_line() {
+        items.push(parse(line))
+    }
+    println("cheapest: {cheapest(items)}")
+}
+```
+
+The panic names line 13. The mistake is on line 6. The session that should lead there (step numbers invented):
+
+```text
+$ printf 'tea 300 20\nrice 450 1O\nsalt 90 3\n' | ichor run shop.ic --record shop.rec
+panic: division by zero
+  at shop.ic:13
+$ ichor replay shop.ic shop.rec --step
+panic: division by zero
+  at shop.ic:13
+step 31, cheapest, called from main at shop.ic:23
+  13 |         let each = item.price / item.pack
+  item = Item { name: "rice", price: 450, pack: 0 }
+  best = 15
+  items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
+> up
+step 31, main
+  23 |     println("cheapest: {cheapest(items)}")
+  items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
+> last items[1]
+step 15, main: here items[1] got its value
+  21 |         items.push(parse(line))
+  line = "rice 450 1O"
+> next in
+step 16, parse, called from main at shop.ic:21
+   4 |     let parts = line.split(" ")
+  line = "rice 450 1O"
+```
+
+Three more `next` lead to line 7, with `price = 450` and `pack = 0`: line 6 made the zero.
+
+## 2. What a step is
+
+A step is the moment **before** one of these runs:
+
+- a statement;
+- the last expression of a block, if it is the block's value;
+- the condition of `if`, `while` and a `match` guard, each time it is evaluated, and the next round of a `for`;
+- the expression of a `defer`, when it runs.
+
+Steps are counted from 1, from the start of the program. Code of the prelude and `std/` has no steps: a call into it is part of the
+step that made it. If it calls back a function of the program (`xs.map(x => ..)`), the steps of that function count.
+
+The number of a step is the same in every replay of one recording with one source, because the program does the same things in the same order. If
+the source changed since the recording, the numbers are those of the source as it is now.
+
+A panic happens during a step. So the last step shows the values just before the line that failed, which is what one wants to see.
+
+With tasks there is one count per task, and a step is a task and a number. See [section 7](#7-tasks).
+
+## 3. Commands
+
+Read from standard input. That is free, since the program's own input comes from the recording.
+
+| Command | Goes to |
+|---|---|
+| `back`, `next` | the step before or after, without going into functions that are called |
+| `back in`, `next in` | the step before or after, whatever function it is in |
+| `last PLACE` | the last step before this one that changed the place: `x`, `p.name`, `xs[3]`, `m["key"]` |
+| `up`, `down` | the caller, or back: which function's variables are shown. The step stays the same |
+| `go N` | step N |
+
+`show PLACE` prints a value in full, `where` lists the calls, `output` prints what the program had printed by then, `quit` ends. Short
+forms are the first letters (`b`, `n`, `bi`, `ni`, `l`). An empty line repeats the last command.
+
+`last` in detail: the place is looked up again after every step while its function runs, a place that does not exist yet counts as a value of its
+own, and the last step after which it differs is the answer. This finds changes made through `inout` parameters without knowing about them. If a
+parameter has had its value since the function was entered, `last` says so and names the call, and the user goes on with `up`.
+
+Two decisions:
+
+- **No breakpoints in the first version.** `last` and `go` cover the goal. `dbg` exists for the rest.
+- **The program's output is not repeated** at every command. It is shown once, at the start, and by `output`.
+
+Ctrl-C during a run stops at the step reached so far and shows it. This also covers a program that hung in a loop and was killed while it was recorded.
+
+## 4. `--trace`
+
+`ichor replay FILE REC --trace` needs only the functions and the host calls, no variables. It is the first stage, because it tests the counter
+and the frames:
+
+```text
+     1  main
+     2    Console.read_line -> "tea 300 20"
+     3    parse (shop.ic:21)
+     7    Console.read_line -> "rice 450 1O"
+        ..
+    24    cheapest (shop.ic:23)
+    31  panic: division by zero, at shop.ic:13
+```
+
+It prints the last 200 lines, or as many as `--trace=N` says. Texts are cut at 60 characters. The output may hold secrets, like the recording itself.
+
+## 5. Showing variables without reading freed memory
+
+This is the part that can go wrong. A C variable whose value has been moved away still has its old bits, and they point to memory that may be
+freed. A tool that prints it would crash or, worse, show a wrong value.
+
+What helps is already in the generated code (`src/emit_own.ts`):
+
+- Every variable that owns memory has a flag `NAME_live`, which is cleared when the value is moved and set when it gets a new one.
+- A value cannot be moved out of a field or an element (`E0403`), so a value is there as a whole or not at all.
+- Other variables borrow, and the borrow checker does not let what they borrow from be moved or changed while they are in use.
+
+### How it is generated
+
+Only with `--step` or `--trace`. Ordinary programs, and recordable ones, do not change.
+
+- Each function of the program has a **frame**: its name, the caller's frame, the step at which it began, the current **site**, and the addresses of
+  its variables and their flags, filled in where they are declared.
+- Each step has a site, a constant: line, and which variables are in scope there. The step stores the site in the frame, adds 1 to the counter, and compares it
+  with the number to stop at.
+- Each type that is shown has a **description**, a constant: struct with names, offsets and types of its fields, enum with its variants,
+  list, map, and so on. One function in the runtime prints any value from it, another finds `p.xs[3]`, a third hashes a value for `last`.
+
+The descriptions do not use `Show`. A `Show` written by hand is code of the program: it could panic, or never end, or hide the field that is wrong. So
+every type can be shown, and a type without a useful form (function, channel, handler) as its kind, like `<channel>`. Printing allocates nothing.
+
+### Rules
+
+1. A variable is shown only if it is in the site's list and its flag, if it has one, is set. If the flag is not set, it says `moved`.
+2. **Leaving a block puts the site of the enclosing statement back.** Otherwise `{ let y = ..; f(y) } + g()` would show the destroyed `y` during `g()`.
+   A jump (`break`, `return`, `?`) is followed by a step of its own or by the end of the frame.
+3. **A variable is not shown while the runtime is changing it.** `xs.sort_by(f)` calls `f` while `xs` is half sorted, and `m.update(k, f)` while the entry
+   is being replaced. So before a call that gets a variable as `inout` and a function of the program, the variable is marked `in use`, until the call returns. The same
+   for maps whose keys have a hand-written `Hash` or `Eq`.
+4. Strings that are views (`src/emit_view.ts`) and range loops with an unchecked copy (`src/emit_loop.ts`) are switched off, since both only save time.
+
+If a place comes up that these rules do not cover, the variable is not shown. A gap is acceptable, a wrong value is not.
+
+## 6. Cost
+
+Every command runs the program again up to a step, so what matters is how fast it runs. A probe added the counter, the frames and the addresses of all
+variables to each statement of six programs in `bench/`, without conditions, last expressions, flags and descriptions. Seconds, best of 3 runs for the first two
+columns, one run for the others:
+
+| | `--release` | probe, `-O1` | today's `ichor run` (`-O0`) | probe, comparing one number at every step (`last`) | steps |
+|---|---|---|---|---|---|
+| `nbody` | 0.21 | 0.77 | 0.79 | 1.67 | 770 million |
+| `fannkuch` | 0.17 | 0.52 | 1.21 | 1.10 | 420 million |
+| `word_count` | 0.28 | 0.27 | 0.53 | 0.34 | 60 million |
+| `int_map` | 0.30 | 0.36 | 1.32 | 0.44 | 33 million |
+| `sorting` | 0.14 | 0.16 | 0.31 | 0.16 | 3 million |
+| `binary_trees` | 0.12 | 0.16 | 0.33 | 0.16 | 0.2 million |
+
+(The probe columns are the same program, run in two ways.)
+
+So a stepping build should use `-O1`. In the probe it was no slower than what `ichor run` does today, at 0.8 to 1 billion steps per second in the two
+programs with the most steps. `-O1` makes the C compiler slower: 0.7 instead of 0.2 seconds for `examples/hunt`, once per session.
+
+Consequences:
+
+- **No saved states.** For a run of a second or two, every command answers in about that time. `fork` could keep copies of the process at some
+  steps, but not with threads. Only if real recordings prove too slow.
+- `last` on a big list is slow, because it hashes the list at every step. `last xs[3]` is fast. The message while waiting says so.
+
+## 7. Tasks
+
+The recording keeps the order of what tasks share, and nothing about what they do in between. So the steps of each task are the same in
+every replay, but there is no fixed order between a step of one task and a step of another.
+
+- The session starts in the task that ended the program. `task 3` changes to another one, at the step it had reached.
+- When a task stops at its step, the others run on until they wait for it or end. Only the variables of the stopped task are shown, because only they are
+  known to stand still. What it borrowed from its parent is shown too: nobody can change that while the task runs.
+- What is inside a channel, a mutex or an atomic is not shown.
+- Another task's last steps after its last recorded event can differ between replays, since the program ended while it was running. The tool does not offer
+  steps after that event, except for the task that ended the program.
+
+Tasks are the last stage. Until then `--step` and `--trace` refuse a program that starts tasks and say so.
+
+## 8. What it will not do
+
+- **Change a value and go on.** The recording fits only the run that was recorded.
+- **Evaluate expressions.** `last` and `show` take places. A call could change the program.
+- **Stack overflow.** The stepping build needs more stack for each call, so it would overflow at another depth. It gets a larger stack and
+  shows where it is when the recording ends or the stack does. The number of the step is then not the one of the recorded crash.
+- **Step into `std/`.** Its variables would not mean much to the reader.
+
+## 9. Tests, and when to stop
+
+1. **Same behaviour.** Every program in `tests/run/` and `tests/panic/` that can be recorded: the stepping build has to replay with the same output, message and status.
+2. **No bad reads.** The same programs under AddressSanitizer, with all variables of all frames printed at every step (for long programs, at the first and the last few thousand). This is the
+   test for section 5. It needs cases for each rule: moved, moved in one branch, a block inside an expression, `defer`, early `return`, `sort_by`, `Map.update`, closures,
+   `inout` through three calls.
+3. **Right values.** Put `eprintln("{x}")` before a random statement of a random program, record, and compare its text with what `--step` shows for `x` there. The
+   two ways share no code.
+4. **Right `last`.** Compare with the slow way: show the place at every step and find the last difference.
+5. **The goal.** The session of section 1 as a test, and three programs with planted mistakes, written by somebody who does not know the tool's code.
+
+Stop conditions:
+
+- Test 2 or 3 finds a wrong value that no rule like those in section 5 can exclude: ship `--trace` alone.
+- The real stepping build takes more than twice as long as `ichor run` does today on the programs of section 6: look at saved states before going on.
+
+## 10. Order of work
+
+1. Counter, frames, `--trace`; test 1.
+2. Descriptions and `--step` with `back`, `next`, `up`, `down`, `go`, `show`, `where`, `output`; tests 2 and 3.
+3. `last`; tests 4 and 5. **With this the goal is reached for programs without tasks.**
+4. Tasks.
+
+`SPEC.md` §13, `docs/cli.md` and a recipe change with each stage. The generated code is in a file of its own (`src/emit_step.ts`), and so is the runtime part
+(`runtime/ic_step.c`), linked only into stepping builds.

@@ -76,7 +76,7 @@ that before adding language features.
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
 6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 7 are done, item 2 in
-   part (the page checks programs, it does not run them). Items 8 and 9 need a written design first.
+   part (the page checks programs, it does not run them). Item 8 has a design (`design/step-back.md`) and no code; item 9 needs one first.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed
