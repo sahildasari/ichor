@@ -164,8 +164,8 @@ every type can be shown, and a type without a useful form (function, channel, ha
 1. A variable is shown only if it is in the site's list and its flag, if it has one, is set. If the flag is not set, it says `moved`.
 2. **Leaving a block puts the site of the enclosing statement back.** Otherwise `{ let y = ..; f(y) } + g()` would show the destroyed `y` during `g()`.
    A jump (`break`, `return`, `?`) is followed by a step of its own or by the end of the frame.
-3. **A variable is not shown while the runtime is changing it.** `xs.sort_by(f)` calls `f` while `xs` is half sorted, and `m.update(k, f)` while the entry
-   is being replaced. So before a call that gets a variable as `inout` and a function of the program, the variable is marked `in use`, until the call returns. The same
+3. **A variable is not shown while the runtime is changing it.** `xs.sort_by(f)` calls `f` while `xs` is half sorted, and `m.update(k, v, f)` lets
+   `f` change an entry of `m` in place. So before a call that gets a variable as `inout` and a function of the program, the variable is marked `in use`, until the call returns. The same
    for maps whose keys have a hand-written `Hash` or `Eq`.
 4. Strings that are views (`src/emit_view.ts`) and range loops with an unchecked copy (`src/emit_loop.ts`) are switched off, since both only save time.
 
