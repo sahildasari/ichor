@@ -239,6 +239,7 @@ function elseFallback(cx: Checker, e: Extract<A.Expr, { kind: "Else" }>, expecte
   const type = st.args[0]!;
   const fallback = cx.expect(e.fallback, type);
   const local = cx.newLocal("some", type, false, "let", e.expr.span);
+  local.hidden = true;
   return {
     kind: "Match",
     scrut,

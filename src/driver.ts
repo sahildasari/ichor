@@ -39,7 +39,7 @@ const UNIT_FLAGS: Record<string, string[]> = {
 };
 /** The units that behave differently in a program built for recording. */
 const RECORDING_UNITS = ["ic_rt", "ic_mem", "ic_task", "ic_conc", "ic_record"];
-/** Linked only into a program built for `replay --trace`, where the units after it differ too. */
+/** Linked only into a program built for `replay --trace` or `--step`, where the units after it differ too. */
 const STEPPING_UNIT = "ic_step";
 const STEPPING_UNITS = ["ic_rt", "ic_record", STEPPING_UNIT];
 /** The standard library: `std/prelude.ic` (part of every program) and the `std.*` modules. */

@@ -22,7 +22,7 @@ import { prune, makeSubst, substType } from "./types.ts";
 import type { CGen } from "./emit.ts";
 import { FnGen, localCName, passedByValue } from "./emit.ts";
 import { emitExpr, emitArgs, isUnitLike } from "./emit_expr.ts";
-import { enterFrame, stepOf } from "./emit_step.ts";
+import { enterFrame, finishFrame, seeLocal, stepOf } from "./emit_step.ts";
 import { ownLocal } from "./emit_own.ts";
 import { errsOfFn, resultCType, widen } from "./emit_errors.ts";
 import { typeKey } from "./emit_types.ts";
@@ -181,18 +181,23 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   const fnType = prune(e.type);
   if (fnType.k === "fn") cf.errs = flattenErrs(fnType.errs);
   const decls = ["void *ic_env", ...e.params.map((p) => g.paramDecl(p))];
-  for (const p of e.params) cf.scope.locals.push(p);
   cf.line(`${env} *ic_e = (${env} *)ic_env;`);
   cf.line("(void)ic_e;");
+  for (const c of caps) cf.captured.set(c.local, byPtr(c) ? `(*ic_e->${slot(c.local)})` : `ic_e->${slot(c.local)}`);
+  if (f.stepName !== null) enterFrame(cf, f.stepName.startsWith("closure in ") ? f.stepName : `closure in ${f.stepName}`);
+  for (const c of caps) seeLocal(cf, c.local);
+  for (const p of e.params) {
+    cf.scope.locals.push(p);
+    seeLocal(cf, p);
+  }
   // an `own` parameter belongs to the closure's code, as in emitFn
   for (const p of e.params) if (p.mode === "own") ownLocal(cf, p);
-  for (const c of caps) cf.captured.set(c.local, byPtr(c) ? `(*ic_e->${slot(c.local)})` : `ic_e->${slot(c.local)}`);
   cf.knownDepth = f.knownDepth;
   for (const [l, known] of f.knownCode) cf.knownCode.set(l, known);
   evs.forEach(([iface], i) => setEvidence(cf, iface, `ic_e->ev${i}`));
-  if (f.stepName !== null) enterFrame(cf, f.stepName.startsWith("closure in ") ? f.stepName : `closure in ${f.stepName}`);
   if (cf.stepName !== null) stepOf(cf, e.body);
   cf.emitBody(e.body);
+  finishFrame(cf);
   const sig = `static ${cReturn(g, e.ret, cf.errs)} ${code}(${decls.join(", ")})`;
   g.protos.push(`${sig};`);
   const where = `/* closure at ${f.loc(e.span).replace(/"/g, "")} */`;

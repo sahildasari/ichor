@@ -21,6 +21,8 @@ export interface LocalVar {
   /** parameter passing mode; `inout` locals are pointers in the generated C */
   mode: ParamMode | null;
   span: Span;
+  /** made by the compiler: nothing in the source has this name */
+  hidden?: boolean;
 }
 
 export interface TArg {

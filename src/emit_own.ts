@@ -40,7 +40,7 @@ import { fieldName, variantMember, localCName } from "./emit.ts";
 import type { EScope, OwnedTemp } from "./emit_scope.ts";
 import { unwindTo } from "./emit_scope.ts";
 import { emitExpr, emitOperands, emitPlace, isUnitLike } from "./emit_expr.ts";
-import { step } from "./emit_step.ts";
+import { seeFlag, step } from "./emit_step.ts";
 import { patTest } from "./emit_pattern.ts";
 import { patLocals, borrowableTuple } from "./own.ts";
 
@@ -94,6 +94,7 @@ export function ownLocal(f: FnGen, l: LocalVar): void {
   f.line(`bool ${flag} = true;`);
   f.line(`(void)${flag};`); // nothing reads it if every way out of the scope is a panic
   f.flags.set(l, flag);
+  seeFlag(f, l, flag);
   f.scope.owned.push(l);
 }
 

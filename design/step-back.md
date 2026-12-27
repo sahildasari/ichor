@@ -1,7 +1,7 @@
 # Design: stepping backward through a crash
 
-Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Stage 1 (`--trace`) is built**, for programs without tasks;
-sections 2, 4 and 6 describe it as it is. `--step` and everything it needs is still a plan.
+Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Stages 1 and 2 (`--trace` and `--step`) are built**, for programs without tasks.
+The command `last` and tasks (section 7) are still a plan.
 
 **Goal:** a crash caused by a value that was set much earlier can be traced to that line from the recording alone.
 
@@ -42,7 +42,7 @@ fn main() {
 }
 ```
 
-The panic names line 13. The mistake is on line 6. The session that should lead there (the numbers are real, the session is a plan):
+The panic names line 13. The mistake is on line 6. The session that should lead there (all but `last` works):
 
 ```text
 $ printf 'tea 300 20\nrice 450 1O\nsalt 90 3\n' | ichor run shop.ic --record shop.rec
@@ -169,8 +169,9 @@ every type can be shown, and a type without a useful form (function, channel, ha
 2. **Leaving a block puts the site of the enclosing statement back.** Otherwise `{ let y = ..; f(y) } + g()` would show the destroyed `y` during `g()`.
    A jump (`break`, `return`, `?`) is followed by a step of its own or by the end of the frame.
 3. **A variable is not shown while the runtime is changing it.** `xs.sort_by(f)` calls `f` while `xs` is half sorted, and `m.update(k, v, f)` lets
-   `f` change an entry of `m` in place. So before a call that gets a variable as `inout` and a function of the program, the variable is marked `in use`, until the call returns. The same
-   for maps whose keys have a hand-written `Hash` or `Eq`.
+   `f` change an entry of `m` in place. So around a call into the runtime, the prelude or `std` that can run code of the program and gets something as `inout`, the address of that is marked
+   `in use`, until the call returns. Every variable, field or element at that address then shows `<in use>`, in all frames. Assigning `m[k] = v` counts as such a call if the
+   keys have a hand-written `Hash` or `Eq`.
 4. Strings that are views (`src/emit_view.ts`) and range loops with an unchecked copy (`src/emit_loop.ts`) are switched off, since both only save time.
 
 If a place comes up that these rules do not cover, the variable is not shown. A gap is acceptable, a wrong value is not.
@@ -206,8 +207,21 @@ programs with the most steps. `-O1` makes the C compiler slower: 0.7 instead of 
 | `sorting` | 0.29 | 0.26 | 31 million |
 | `binary_trees` | 0.32 | 0.25 | 60 million |
 
-It is faster than the probe because no address of a variable is taken yet, so the C compiler can still keep variables in registers. Stage 2 has to be
-measured again. A first version with a `volatile` counter took 1.65 s for `nbody`; now each round of a loop has a barrier instead, which keeps the counter
+It is faster than the probe because no address of a variable is taken yet, so the C compiler can still keep variables in registers. Stage 2 takes them, and
+that costs time. One build serves `--trace` and `--step`, measured on the same day:
+
+| | `ichor run` | replay in the stepping build |
+|---|---|---|
+| `nbody` | 0.78 | 1.47 |
+| `fannkuch` | 1.23 | 0.99 |
+| `word_count` | 0.49 | 0.30 |
+| `int_map` | 1.23 | 0.44 |
+| `sorting` | 0.29 | 0.27 |
+| `binary_trees` | 0.33 | 0.33 |
+
+`nbody` is close to the limit of twice the time (section 9), so `last` has to be measured before it is built in full.
+
+A first version with a `volatile` counter took 1.65 s for `nbody`; now each round of a loop has a barrier instead, which keeps the counter
 right for Ctrl-C.
 
 Consequences:
@@ -244,8 +258,8 @@ Tasks are the last stage. Until then `--step` and `--trace` refuse a program tha
 2. **No bad reads.** The same programs under AddressSanitizer, with all variables of all frames printed at every step (for long programs, at the first and the last few thousand). This is the
    test for section 5. It needs cases for each rule: moved, moved in one branch, a block inside an expression, `defer`, early `return`, `sort_by`, `Map.update`, closures,
    `inout` through three calls.
-3. **Right values.** Put `eprintln("{x}")` before a random statement of a random program, record, and compare its text with what `--step` shows for `x` there. The
-   two ways share no code.
+3. **Right values.** Put `dbg(x)` before a few statements of each program, record, and compare its text with what `--step` shows for `x` there. The
+   two ways share no code. This found two mistakes: `dbg` and `panic` cut a text at a NUL character, and a `'` in a character was not escaped.
 4. **Right `last`.** Compare with the slow way: show the place at every step and find the last difference.
 5. **The goal.** The session of section 1 as a test, and three programs with planted mistakes, written by somebody who does not know the tool's code.
 
@@ -257,8 +271,8 @@ Stop conditions:
 ## 10. Order of work
 
 1. Done 2026-12-27: counter, frames, `--trace`; test 1 (`node tests/step.mjs`).
-2. Descriptions and `--step` with `back`, `next`, `up`, `down`, `go`, `show`, `where`, `output`; tests 2 and 3.
-3. `last`; tests 4 and 5. **With this the goal is reached for programs without tasks.**
+2. Done 2026-12-27: descriptions and `--step` with `back`, `next`, `up`, `down`, `go`, `show`, `where`, `output`; tests 2 and 3.
+3. Next: `last`; tests 4 and 5. **With this the goal is reached for programs without tasks.**
 4. Tasks.
 
 `SPEC.md` §13, `docs/cli.md` and a recipe change with each stage. The generated code is in a file of its own (`src/emit_step.ts`), and so is the runtime part

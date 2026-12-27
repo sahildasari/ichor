@@ -133,6 +133,7 @@ export function forChannel(cx: Checker, e: Extract<A.Expr, { kind: "For" }>, ite
   const recv = findBuiltinMethod(t, "__recv");
   if (!some || !clone || !recv) return cx.unimpl("`for` over a channel (the prelude is incomplete)", span);
   const it = cx.newLocal("chan", t, false, "let", iter.span);
+  it.hidden = true;
   const itRef: TExpr = { kind: "Local", local: it, type: t, span: iter.span };
   const init: TExpr = isPlace(iter)
     ? { kind: "Builtin", def: clone, typeArgs: [], args: [{ mode: "read", expr: iter }], text: "", type: t, span: iter.span }

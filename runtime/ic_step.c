@@ -1,12 +1,22 @@
 /*
- * ic_step.c -- see ic_step.h. Linked only into programs built for `ichor replay --trace`.
+ * ic_step.c -- see ic_step.h. Linked only into programs built for `ichor replay` with `--trace` or `--step`.
  *
  * The trace is a ring of the last lines. A line for a call is a few words, because a program may make a hundred
  * million of them; its text is made when it is printed. The report may be printed by a signal handler (stack
  * overflow, Ctrl-C), so it allocates nothing and does not use stdio.
+ *
+ * For `--step` src/step.ts runs the program once for each command. ICHOR_STEP says what for, as `KIND STOP FRAME`:
+ *   end               run to the end, and say how many steps there were
+ *   show N K          stop before step N and describe the variables of frame K (0 is the innermost, 1 its caller, ..),
+ *                     or the value of the place in ICHOR_PLACE
+ *   next N K          the same at the next step after N in frame K of step N, or in its caller if it ends first
+ *   where N 0         stop before step N and list the calls
+ *   check, dump N     only for tests/step.mjs: see ic_step_stop
+ * The answer goes to file descriptor 3.
  */
 #define _GNU_SOURCE
 #include "ic_step.h"
+#include "ic_map.h"
 #include "ic_rt.h"
 
 #include <signal.h>
@@ -18,17 +28,20 @@
 
 #define IC_STEP_TEXT 60       /* characters shown of a text */
 #define IC_STEP_INDENT 24     /* levels of calls that are indented */
-#define IC_STEP_STACK (64u << 20)
+#define IC_STEP_STACK (56u << 20) /* with the 8 MB more for an answer at most 64, above which AddressSanitizer warns */
 
 typedef struct ic_step_line {
   uint64_t step, depth;
   const char *name; /* of the function; NULL for an answer of the host */
-  const char *at;   /* where it was called, or NULL */
+  const ic_site *at; /* where it was called, or NULL */
   char *text;       /* the answer, made by malloc */
 } ic_step_line;
 
 uint64_t ic_steps = 0;
 ic_frame *ic_top = NULL;
+uint64_t ic_stop = 0;
+ic_frame *ic_watch = NULL;
+const ic_busy *ic_busy_top = NULL;
 
 static ic_step_line *ic_lines = NULL;
 static uint64_t ic_lines_cap = 0, ic_lines_max = 0;
@@ -38,14 +51,34 @@ static volatile sig_atomic_t ic_reported = 0;
 
 /* ------------------------------------------------------------------ texts */
 
-/* A buffer that stops taking text when it is full. */
+/* A buffer. When it is full it is written to `fd`, or takes no more if that is 0. */
 typedef struct ic_step_buf {
   char *p;
   size_t len, cap;
+  int fd;
+  size_t gone; /* bytes that were written */
 } ic_step_buf;
 
+static void ic_flush(ic_step_buf *b) {
+  for (size_t at = 0; at < b->len;) {
+    ssize_t k = write(b->fd, b->p + at, b->len - at);
+    if (k <= 0) break;
+    at += (size_t)k;
+  }
+  b->gone += b->len;
+  b->len = 0;
+}
+
 static void ic_put_bytes(ic_step_buf *b, const char *s, size_t n) {
-  if (n > b->cap - b->len) n = b->cap - b->len;
+  while (n > b->cap - b->len) {
+    size_t part = b->cap - b->len;
+    memcpy(b->p + b->len, s, part);
+    b->len += part;
+    if (b->fd == 0) return;
+    ic_flush(b);
+    s += part;
+    n -= part;
+  }
   memcpy(b->p + b->len, s, n);
   b->len += n;
 }
@@ -67,11 +100,11 @@ static void ic_put_hex(ic_step_buf *b, uint8_t c) {
   ic_put_bytes(b, &digits[c & 15], 1);
 }
 
-/* The first IC_STEP_TEXT characters of a text. It is valid UTF-8, and is cut between two characters. A character that could
+/* The first `most` characters of a text. It is valid UTF-8, and is cut between two characters. A character that could
  * end the line or control a terminal is written as an escape. */
-static void ic_put_text(ic_step_buf *b, const uint8_t *s, uint64_t len) {
+static void ic_put_text(ic_step_buf *b, const uint8_t *s, uint64_t len, uint64_t most) {
   uint64_t i = 0;
-  for (unsigned shown = 0; i < len && shown < IC_STEP_TEXT; shown++) {
+  for (uint64_t shown = 0; i < len && shown < most; shown++) {
     uint8_t c = s[i];
     uint64_t n = c < 0x80 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
     if (n > len - i) n = len - i;
@@ -88,6 +121,423 @@ static void ic_put_text(ic_step_buf *b, const uint8_t *s, uint64_t len) {
     i += n;
   }
   if (i < len) ic_put(b, "..");
+}
+
+/* ------------------------------------------------------------------ values */
+
+/* What is shown of a value: how much of it, and how deep. */
+typedef struct ic_show {
+  ic_step_buf *b;
+  size_t from;    /* what the buffer had taken before the value */
+  size_t most;    /* after so many bytes nothing more is begun */
+  uint64_t text;  /* characters of a text */
+  uint32_t deep;  /* levels */
+} ic_show;
+
+static bool ic_is_busy(const void *at, size_t size) {
+  uintptr_t p = (uintptr_t)at;
+  for (const ic_busy *b = ic_busy_top; b; b = b->outer) {
+    uintptr_t from = (uintptr_t)b->at;
+    if (p >= from && p + size <= from + b->size) return true;
+  }
+  return false;
+}
+
+static bool ic_show_more(const ic_show *s) { return s->b->gone + s->b->len - s->from < s->most; }
+
+static void ic_put_count(ic_step_buf *b, uint64_t n) {
+  ic_put(b, " (");
+  ic_put_num(b, n, 0);
+  ic_put(b, ")");
+}
+
+static void ic_put_value(const ic_show *s, const ic_type *t, const void *at, unsigned level);
+
+/* The members between brackets. `all`: may any be shown? */
+static void ic_put_members(const ic_show *s, const ic_member *m, uint32_t count, bool names, const uint8_t *at, bool all,
+                           unsigned level) {
+  for (uint32_t i = 0; i < count; i++) {
+    if (i > 0) ic_put(s->b, ", ");
+    if (!all || (i > 0 && !ic_show_more(s))) {
+      ic_put(s->b, "..");
+      return;
+    }
+    if (names) ic_put(s->b, m[i].name), ic_put(s->b, ": ");
+    ic_put_value(s, m[i].type, at + m[i].at, level);
+  }
+}
+
+static void ic_put_named(const ic_show *s, const char *name, uint32_t shape, const ic_member *m, uint32_t count,
+                         const uint8_t *at, bool all, unsigned level) {
+  ic_put(s->b, name);
+  if (shape == IC_SHAPE_UNIT || count == 0) return;
+  ic_put(s->b, shape == IC_SHAPE_TUPLE ? "(" : " { ");
+  ic_put_members(s, m, count, shape == IC_SHAPE_STRUCT, at, all, level);
+  ic_put(s->b, shape == IC_SHAPE_TUPLE ? ")" : " }");
+}
+
+static int64_t ic_int_at(const void *at, size_t size) {
+  switch (size) {
+    case 1: return *(const int8_t *)at;
+    case 2: return *(const int16_t *)at;
+    case 4: return *(const int32_t *)at;
+    default: return *(const int64_t *)at;
+  }
+}
+
+static uint64_t ic_uint_at(const void *at, size_t size) {
+  switch (size) {
+    case 1: return *(const uint8_t *)at;
+    case 2: return *(const uint16_t *)at;
+    case 4: return *(const uint32_t *)at;
+    default: return *(const uint64_t *)at;
+  }
+}
+
+static uint64_t ic_utf8(uint32_t c, uint8_t out[4]) {
+  if (c < 0x80) return out[0] = (uint8_t)c, 1;
+  if (c < 0x800) return out[0] = (uint8_t)(0xc0 | c >> 6), out[1] = (uint8_t)(0x80 | (c & 63)), 2;
+  if (c < 0x10000) {
+    out[0] = (uint8_t)(0xe0 | c >> 12), out[1] = (uint8_t)(0x80 | (c >> 6 & 63)), out[2] = (uint8_t)(0x80 | (c & 63));
+    return 3;
+  }
+  out[0] = (uint8_t)(0xf0 | c >> 18), out[1] = (uint8_t)(0x80 | (c >> 12 & 63));
+  out[2] = (uint8_t)(0x80 | (c >> 6 & 63)), out[3] = (uint8_t)(0x80 | (c & 63));
+  return 4;
+}
+
+/* A value of the program. No code of the program runs, a hand-written `Show` neither. */
+static void ic_put_value(const ic_show *s, const ic_type *t, const void *at, unsigned level) {
+  ic_step_buf *b = s->b;
+  if (ic_is_busy(at, t->size)) {
+    ic_put(b, "<in use>");
+    return;
+  }
+  bool all = level < s->deep && ic_show_more(s);
+  switch (t->kind) {
+    case IC_KIND_OPAQUE:
+      ic_put(b, "<");
+      ic_put(b, t->name);
+      ic_put(b, ">");
+      return;
+    case IC_KIND_INT: {
+      int64_t v = ic_int_at(at, t->size);
+      if (v < 0) ic_put(b, "-");
+      ic_put_num(b, v < 0 ? 0 - (uint64_t)v : (uint64_t)v, 0);
+      return;
+    }
+    case IC_KIND_UINT: ic_put_num(b, ic_uint_at(at, t->size), 0); return;
+    case IC_KIND_FLOAT: {
+      ic_str text = {0, 0, 0};
+      if (t->size == sizeof(float)) ic_show_f32(&text, *(const float *)at);
+      else ic_show_f64(&text, *(const double *)at);
+      ic_put_bytes(b, (const char *)text.ptr, (size_t)text.len);
+      ic_str_drop(&text);
+      return;
+    }
+    case IC_KIND_BOOL: ic_put(b, *(const bool *)at ? "true" : "false"); return;
+    case IC_KIND_CHAR: {
+      uint8_t bytes[4];
+      uint32_t c = *(const uint32_t *)at;
+      ic_put(b, c == '\'' ? "'\\" : "'");
+      ic_put_text(b, bytes, ic_utf8(c, bytes), 1);
+      ic_put(b, "'");
+      return;
+    }
+    case IC_KIND_STR: {
+      const ic_str *v = at;
+      ic_put(b, "\"");
+      ic_put_text(b, v->ptr, v->len, s->text);
+      ic_put(b, "\"");
+      return;
+    }
+    case IC_KIND_UNIT: ic_put(b, "()"); return;
+    case IC_KIND_BOX:
+      if (!all) ic_put(b, "..");
+      else ic_put_value(s, t->a, *(ic_box const *)at, level + 1);
+      return;
+    case IC_KIND_LIST: {
+      const ic_list *v = at;
+      uint64_t i = 0;
+      ic_put(b, "[");
+      for (; i < v->len && all && ic_show_more(s); i++) {
+        if (i > 0) ic_put(b, ", ");
+        ic_put_value(s, t->a, (const uint8_t *)v->ptr + i * t->a->size, level + 1);
+      }
+      if (i < v->len) ic_put(b, i > 0 ? ", ..]" : "..]"), ic_put_count(b, v->len);
+      else ic_put(b, "]");
+      return;
+    }
+    case IC_KIND_MAP:
+    case IC_KIND_SET: {
+      const ic_map *m = *(ic_map *const *)at;
+      uint64_t i = 0, len = ic_map_len(m);
+      size_t cursor = 0;
+      void *k, *v;
+      ic_put(b, "{");
+      for (; i < len && all && ic_show_more(s) && ic_map_next(m, &cursor, &k, &v); i++) {
+        if (i > 0) ic_put(b, ", ");
+        ic_put_value(s, t->a, k, level + 1);
+        if (t->kind == IC_KIND_MAP) ic_put(b, ": "), ic_put_value(s, t->b, v, level + 1);
+      }
+      if (i < len) ic_put(b, i > 0 ? ", ..}" : "..}"), ic_put_count(b, len);
+      else ic_put(b, "}");
+      return;
+    }
+    case IC_KIND_TUPLE:
+      ic_put(b, "(");
+      ic_put_members(s, t->members, t->count, false, at, all, level + 1);
+      ic_put(b, t->count == 1 ? ",)" : ")");
+      return;
+    case IC_KIND_STRUCT:
+      ic_put_named(s, t->name, IC_SHAPE_STRUCT, t->members, t->count, at, all, level + 1);
+      return;
+    case IC_KIND_ENUM: {
+      uint32_t tag = *(const uint32_t *)at;
+      if (tag >= t->count) {
+        ic_put(b, "<?>");
+        return;
+      }
+      const ic_variant *v = &t->variants[tag];
+      ic_put_named(s, v->name, v->shape, v->members, v->count, at, all, level + 1);
+      return;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ places */
+
+/* Has the value of the variable been moved away? */
+static bool ic_is_moved(const ic_frame *f, const ic_var *v) { return v->live >= 0 && !*(const bool *)f->slots[v->live]; }
+
+/* Is the key at `at` the one written as `want`: `i-12`, `s` and its bytes in hexadecimal, `c` and a code, `b1`? */
+static bool ic_is_key(const ic_type *t, const void *at, const char *want) {
+  const char *p = want + 1;
+  switch (t->kind) {
+    case IC_KIND_INT: return *want == 'i' && (*p == '-' || strtoull(p, NULL, 10) <= INT64_MAX) && strtoll(p, NULL, 10) == ic_int_at(at, t->size);
+    case IC_KIND_UINT: return *want == 'i' && *p != '-' && strtoull(p, NULL, 10) == ic_uint_at(at, t->size);
+    case IC_KIND_BOOL: return *want == 'b' && (*p == '1') == *(const bool *)at;
+    case IC_KIND_CHAR: return *want == 'c' && strtoul(p, NULL, 10) == *(const uint32_t *)at;
+    case IC_KIND_STR: {
+      const ic_str *v = at;
+      if (*want != 's' || strlen(p) != 2 * v->len) return false;
+      for (uint64_t i = 0; i < v->len; i++) {
+        const char byte[3] = {p[2 * i], p[2 * i + 1], 0};
+        if (strtoul(byte, NULL, 16) != v->ptr[i]) return false;
+      }
+      return true;
+    }
+    default: return false;
+  }
+}
+
+/* The value of a place in frame `f`, or an explanation why there is none. The place has one part per line:
+ * the variable, then `.field` or `[key`, with the key as in ic_is_key. */
+static void ic_put_place(const ic_show *s, const ic_frame *f, const char *place) {
+  ic_step_buf *b = s->b;
+  char part[1024];
+  const ic_type *t = NULL;
+  const uint8_t *at = NULL;
+  for (const char *p = place; *p;) {
+    size_t n = strcspn(p, "\n");
+    if (n >= sizeof part) {
+      ic_put(b, "the key is too long");
+      return;
+    }
+    memcpy(part, p, n);
+    part[n] = 0;
+    p += n + (p[n] != 0);
+    if (!t) {
+      const ic_var *v = NULL;
+      for (uint32_t i = 0; f->at && i < f->at->count && !v; i++) {
+        if (strcmp(f->at->vars[i].name, part) == 0) v = &f->at->vars[i];
+      }
+      if (!v || ic_is_moved(f, v)) {
+        ic_put(b, v ? "`" : "there is no variable `");
+        ic_put(b, part);
+        ic_put(b, v ? "` was moved" : "` here");
+        return;
+      }
+      t = v->type;
+      at = f->slots[v->at];
+      continue;
+    }
+    while (t->kind == IC_KIND_BOX && !ic_is_busy(at, t->size)) at = *(ic_box const *)at, t = t->a;
+    if (ic_is_busy(at, t->size)) break; /* said below */
+    if (part[0] == '.') {
+      const ic_member *all = NULL, *m = NULL;
+      uint32_t count = 0;
+      if (t->kind == IC_KIND_STRUCT || t->kind == IC_KIND_TUPLE) all = t->members, count = t->count;
+      if (t->kind == IC_KIND_ENUM && *(const uint32_t *)(const void *)at < t->count) { /* of the variant that it is */
+        const ic_variant *v = &t->variants[*(const uint32_t *)(const void *)at];
+        all = v->members, count = v->count;
+      }
+      for (uint32_t i = 0; i < count && !m; i++) {
+        if (strcmp(all[i].name, part + 1) == 0) m = &all[i];
+      }
+      if (!m) {
+        ic_put(b, "there is no field `");
+        ic_put(b, part + 1);
+        ic_put(b, "`");
+        return;
+      }
+      at += m->at;
+      t = m->type;
+    } else if (t->kind == IC_KIND_LIST) {
+      const ic_list *v = (const ic_list *)(const void *)at;
+      uint64_t i = strtoull(part + 2, NULL, 10);
+      if (part[1] != 'i' || part[2] == '-' || i >= v->len) {
+        ic_put(b, "there is no such element: the length is ");
+        ic_put_num(b, v->len, 0);
+        return;
+      }
+      t = t->a;
+      at = (const uint8_t *)v->ptr + i * t->size;
+    } else if (t->kind == IC_KIND_MAP) {
+      const ic_map *m = *(ic_map *const *)(const void *)at;
+      size_t cursor = 0;
+      void *k, *v;
+      const uint8_t *found = NULL;
+      while (!found && ic_map_next(m, &cursor, &k, &v)) {
+        if (!ic_is_busy(k, t->a->size) && ic_is_key(t->a, k, part + 1)) found = v;
+      }
+      if (!found) {
+        ic_put(b, "there is no such key");
+        return;
+      }
+      t = t->b;
+      at = found;
+    } else {
+      ic_put(b, "only a list or a map has elements");
+      return;
+    }
+  }
+  if (t) ic_put_value(s, t, at, 0);
+}
+
+/* ------------------------------------------------------------------ stopping at a step */
+
+typedef enum ic_run { IC_RUN_TRACE, IC_RUN_END, IC_RUN_SHOW, IC_RUN_NEXT, IC_RUN_WHERE, IC_RUN_CHECK, IC_RUN_DUMP } ic_run;
+static ic_run ic_kind_of_run = IC_RUN_TRACE;
+static uint64_t ic_run_frame = 0, ic_run_steps = 0;
+static const char *ic_place = NULL;
+
+static const char *ic_where(const ic_frame *f) { return f->at ? f->at->where : ""; }
+
+/* The variables of a frame, a line for each. */
+static void ic_put_vars(ic_show s, const ic_frame *f) {
+  for (uint32_t i = 0; f->at && i < f->at->count; i++) {
+    const ic_var *v = &f->at->vars[i];
+    ic_put(s.b, "  ");
+    ic_put(s.b, v->name);
+    ic_put(s.b, " = ");
+    s.from = s.b->gone + s.b->len;
+    if (ic_is_moved(f, v)) ic_put(s.b, "<moved>");
+    else ic_put_value(&s, v->type, f->slots[v->at], 0);
+    ic_put(s.b, "\n");
+  }
+}
+
+static void ic_put_calls(ic_step_buf *b) {
+  uint64_t count = ic_top->depth + 1;
+  uint64_t k = 0;
+  for (const ic_frame *f = ic_top; f; f = f->caller, k++) {
+    if (count > 60 && k == 40) {
+      ic_put(b, "  .. ");
+      ic_put_num(b, count - 50, 0);
+      ic_put(b, " more calls\n");
+    }
+    if (count > 60 && k >= 40 && k < count - 10) continue;
+    ic_put(b, "  ");
+    ic_put(b, f->name);
+    ic_put(b, " at ");
+    ic_put(b, ic_where(f));
+    ic_put(b, "\n");
+  }
+}
+
+static char ic_answer_space[1 << 16];
+
+void ic_step_stop(void) {
+  static bool from_here = false;
+  if (ic_kind_of_run >= IC_RUN_CHECK) {
+    /* check: at many steps all variables of the frames, only for the sanitizers to watch. dump: those of the
+     * innermost frame in full at each of the first steps. */
+    bool dump = ic_kind_of_run == IC_RUN_DUMP;
+    ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, dump ? 3 : 0, 0};
+    if (dump) {
+      ic_put(&b, "step ");
+      ic_put_num(&b, ic_steps, 0);
+      ic_put(&b, " ");
+      ic_put(&b, ic_where(ic_top));
+      ic_put(&b, "\n");
+      ic_put_vars((ic_show){&b, 0, 1 << 20, UINT64_MAX, UINT32_MAX}, ic_top);
+      ic_flush(&b);
+      static size_t said = 0;
+      said += b.gone;
+      if (ic_steps < ic_run_steps && said < 1 << 24) ic_stop = ic_steps + 1;
+      return;
+    }
+    uint64_t k = 0;
+    for (const ic_frame *f = ic_top; f; f = f->caller, k++) {
+      if (k >= 20 && f->depth >= 5) continue;
+      b.len = 0;
+      ic_put_vars((ic_show){&b, 0, 4000, 200, 200}, f);
+    }
+    ic_stop = ic_steps + 1 + ic_steps / 2000;
+    return;
+  }
+  if (ic_kind_of_run == IC_RUN_NEXT) {
+    if (!from_here) {
+      from_here = true;
+      ic_watch = ic_top;
+      for (uint64_t k = 0; k < ic_run_frame && ic_watch->caller; k++) ic_watch = ic_watch->caller;
+      ic_run_frame = 0;
+      ic_stop = ic_steps + 1;
+      return;
+    }
+    if (ic_top != ic_watch) {
+      ic_stop = ic_steps + 1;
+      return;
+    }
+  }
+  ic_reported = 1;
+  fflush(stdout);
+  const ic_frame *f = ic_top;
+  for (uint64_t k = 0; k < ic_run_frame && f->caller; k++) f = f->caller;
+  /* back: the step before this one in the frame that is shown, or the call that led to it */
+  uint64_t back = f->step != 0 ? f->step : f->caller ? f->caller->step : 0;
+  ic_step_buf b = {ic_answer_space, 0, sizeof ic_answer_space, 3, 0};
+  ic_put(&b, "stop ");
+  ic_put_num(&b, ic_steps, 0);
+  ic_put(&b, " ");
+  ic_put_num(&b, back, 0);
+  ic_put(&b, " ");
+  ic_put_num(&b, ic_top->depth, 0);
+  const char *head[] = {f->name, ic_where(f), f->caller ? f->caller->name : "", f->caller ? ic_where(f->caller) : ""};
+  for (size_t i = 0; i < 4; i++) ic_put(&b, "\n"), ic_put(&b, head[i]);
+  ic_put(&b, "\n");
+  if (ic_kind_of_run == IC_RUN_WHERE) ic_put_calls(&b);
+  else if (ic_place && *ic_place) {
+    ic_put_place(&(ic_show){&b, b.len, 1 << 20, 1 << 20, UINT32_MAX}, f, ic_place);
+    ic_put(&b, "\n");
+  }
+  else ic_put_vars((ic_show){&b, 0, IC_STEP_TEXT, IC_STEP_TEXT, 20}, f);
+  ic_flush(&b);
+  _exit(0);
+}
+
+/* The program ended, or was interrupted, before the step it was to stop at. */
+static void ic_step_say_end(const char *how) {
+  if (ic_reported) return;
+  ic_reported = 1;
+  char space[64];
+  ic_step_buf b = {space, 0, sizeof space, 3, 0};
+  ic_put(&b, how);
+  ic_put(&b, " ");
+  ic_put_num(&b, ic_steps, 0);
+  ic_put(&b, "\n");
+  ic_flush(&b);
 }
 
 /* ------------------------------------------------------------------ keeping lines */
@@ -134,11 +584,11 @@ void ic_step_answer(const char *name, const uint8_t *key, uint64_t key_len, cons
                     uint64_t text_len) {
   if (ic_lines_max == 0) return;
   char space[1200];
-  ic_step_buf b = {space, 0, sizeof space};
+  ic_step_buf b = {space, 0, sizeof space, 0, 0};
   ic_put(&b, name);
   if (key) {
     ic_put(&b, "(\"");
-    ic_put_text(&b, key, key_len);
+    ic_put_text(&b, key, key_len, IC_STEP_TEXT);
     ic_put(&b, "\")");
   }
   ic_put(&b, " -> ");
@@ -146,7 +596,7 @@ void ic_step_answer(const char *name, const uint8_t *key, uint64_t key_len, cons
   if (text || !word) {
     if (word) ic_put(&b, " ");
     ic_put(&b, "\"");
-    ic_put_text(&b, text, text_len);
+    ic_put_text(&b, text, text_len, IC_STEP_TEXT);
     ic_put(&b, "\"");
   }
   char *kept = malloc(b.len + 1);
@@ -164,10 +614,10 @@ void ic_step_answer(const char *name, const uint8_t *key, uint64_t key_len, cons
 /* ------------------------------------------------------------------ the end */
 
 void ic_step_ends(const char *what, const uint8_t *text, uint64_t len, const char *loc) {
-  ic_step_buf b = {ic_ending, 0, sizeof ic_ending - 1};
+  ic_step_buf b = {ic_ending, 0, sizeof ic_ending - 1, 0, 0};
   ic_put(&b, what);
   const uint8_t *line_end = len ? memchr(text, '\n', len) : NULL;
-  if (len) ic_put_text(&b, text, line_end ? (uint64_t)(line_end - text) : len);
+  if (len) ic_put_text(&b, text, line_end ? (uint64_t)(line_end - text) : len, IC_STEP_TEXT);
   if (loc) {
     ic_put(&b, ", at ");
     ic_put(&b, loc);
@@ -181,16 +631,11 @@ void ic_step_exits(int32_t code) {
   ic_step_ends(what, NULL, 0, NULL);
 }
 
-static void ic_flush(ic_step_buf *b) {
-  for (size_t at = 0; at < b->len;) {
-    ssize_t k = write(2, b->p + at, b->len - at);
-    if (k <= 0) break;
-    at += (size_t)k;
-  }
-  b->len = 0;
-}
-
 void ic_step_report(void) {
+  if (ic_kind_of_run != IC_RUN_TRACE) {
+    ic_step_say_end("end");
+    return;
+  }
   uint64_t made = ic_lines_made;
   if (ic_reported || made == 0) return;
   ic_reported = 1;
@@ -202,7 +647,7 @@ void ic_step_report(void) {
     if (l->depth < least) least = l->depth;
   }
   static char space[4096];
-  ic_step_buf b = {space, 0, sizeof space};
+  ic_step_buf b = {space, 0, sizeof space, 2, 0};
   ic_put(&b, "trace:\n");
   if (first > 0) {
     ic_put(&b, "    .. ");
@@ -211,7 +656,6 @@ void ic_step_report(void) {
   }
   for (uint64_t k = first; k < made; k++) {
     const ic_step_line *l = &ic_lines[k % ic_lines_max];
-    if (b.cap - b.len < 2048) ic_flush(&b);
     ic_put_num(&b, l->step, 6);
     ic_put(&b, "  ");
     uint64_t in = l->depth - least;
@@ -220,7 +664,7 @@ void ic_step_report(void) {
     ic_put(&b, what);
     if (l->at) {
       ic_put(&b, " (");
-      ic_put(&b, l->at);
+      ic_put(&b, l->at->where);
       ic_put(&b, ")");
     }
     ic_put(&b, "\n");
@@ -235,23 +679,46 @@ void ic_step_report(void) {
 }
 
 static void ic_on_interrupt(int sig) {
-  ic_step_ends("interrupted", NULL, 0, ic_top ? ic_top->at : NULL);
+  if (ic_kind_of_run != IC_RUN_TRACE) {
+    ic_step_say_end("interrupted");
+    _exit(128 + sig);
+  }
+  ic_step_ends("interrupted", NULL, 0, ic_top && ic_top->at ? ic_top->at->where : NULL);
   ic_step_report();
   signal(sig, SIG_DFL);
   raise(sig);
 }
 
-void ic_step_init(void) {
-  const char *lines = getenv("ICHOR_TRACE");
-  ic_lines_max = lines ? strtoull(lines, NULL, 10) : 0;
-  if (ic_lines_max == 0) return;
-  /* The recorded build may have used less stack for a call. (Where the limit cannot be raised for a
-   * running program, a deep recursion ends earlier here than in the recording.) */
+static void ic_step_stack(rlim_t want) {
   struct rlimit stack;
-  if (getrlimit(RLIMIT_STACK, &stack) == 0 && stack.rlim_cur != RLIM_INFINITY && stack.rlim_cur < IC_STEP_STACK) {
-    stack.rlim_cur = stack.rlim_max == RLIM_INFINITY || stack.rlim_max > IC_STEP_STACK ? IC_STEP_STACK : stack.rlim_max;
+  if (getrlimit(RLIMIT_STACK, &stack) == 0 && stack.rlim_cur != RLIM_INFINITY && stack.rlim_cur < want) {
+    stack.rlim_cur = stack.rlim_max == RLIM_INFINITY || stack.rlim_max > want ? want : stack.rlim_max;
     setrlimit(RLIMIT_STACK, &stack);
   }
+}
+
+void ic_step_init(void) {
+  const char *step = getenv("ICHOR_STEP"), *lines = getenv("ICHOR_TRACE");
+  if (step && *step) {
+    static const char *const kinds[] = {"", "end", "show", "next", "where", "check", "dump"};
+    size_t n = strcspn(step, " ");
+    for (int k = IC_RUN_END; k <= IC_RUN_DUMP; k++) {
+      if (strlen(kinds[k]) == n && memcmp(kinds[k], step, n) == 0) ic_kind_of_run = (ic_run)k;
+    }
+    char *rest = (char *)(uintptr_t)step + n;
+    uint64_t number = strtoull(rest, &rest, 10);
+    ic_run_frame = strtoull(rest, &rest, 10);
+    ic_place = getenv("ICHOR_PLACE");
+    ic_stop = ic_kind_of_run >= IC_RUN_CHECK ? 1 : number;
+    ic_run_steps = number;
+  } else {
+    ic_lines_max = lines ? strtoull(lines, NULL, 10) : 0;
+    if (ic_lines_max == 0) return;
+  }
+  /* The recorded build may have used less stack for a call. (Where the limit cannot be raised for a
+   * running program, a deep recursion ends earlier here than in the recording.) */
+  bool stops = ic_kind_of_run != IC_RUN_TRACE && ic_kind_of_run != IC_RUN_END;
+  ic_step_stack(stops ? IC_STEP_STACK + (8 << 20) : IC_STEP_STACK); /* the last step before an overflow has to have room for the answer */
   struct sigaction sa = {0};
   sa.sa_handler = ic_on_interrupt;
   sa.sa_flags = SA_ONSTACK;

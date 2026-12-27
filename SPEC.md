@@ -1151,6 +1151,15 @@ too, so encode the parts, not the whole address.
   `match`, loop or block is no step of its own, its parts are, and `a else b` counts like a `match`. Steps count from 1. The prelude and `std` have none, and their functions are not in the
   trace. The last line says how the program ended. Output, messages and exit status stay as without `--trace`, but
   a stack overflow can come at another depth. A program that starts tasks is refused with exit status 1.
+  `ichor replay FILE REC --step` runs the program the same way, then shows its last step and reads commands from standard input, until `quit`
+  or the end of the input. The exit status is then 0. The commands are `back`, `next` (the step before or after in this function), `back in`, `next in`
+  (in any function), `up`, `down` (to the caller, and to the function it called), `go N`, `show PLACE`, `where` (the calls), `output` (what the program had
+  printed by then), `help` and `quit`, also by their first letters. An empty line repeats the last one. For a step it shows the function, the line and the variables
+  in scope, as they are before the step. `PLACE` is a variable, or a field, element or map value in it: `p.xs[3]`, `m["key"]`. The fields of an enum are those of
+  the variant it has, and unnamed ones are `0`, `1`, as in a tuple: `shape.0`. No code of the
+  program is called to print a value, so an `impl Show` has no effect. A variable that was moved from shows `<moved>`, and one that a function
+  of the prelude or `std` is changing while it calls the program (as `sort_by` and `Map.update` do) shows `<in use>`. `--step` cannot be
+  combined with `--trace` or `--release`, and a program that starts tasks is refused with exit status 1.
   `ichor build FILE --recordable` — an executable that records to `$ICHOR_RECORD` if that is set.
   `ichor explain CODE` — print what an error code means, with an example and the usual fix; exit
   status 1 if there is no such code.

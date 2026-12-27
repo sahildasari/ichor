@@ -4,12 +4,13 @@
 //
 // Test 1 of design/step-back.md: every program of tests/run/, tests/panic/ (and the same under spec/ and found/) and
 // examples/ without tasks is recorded and replayed by the build that counts steps. Standard output, standard error
-// before the trace, and the exit status must be the same. `--measure` times programs of bench/ instead.
+// before the trace, and the exit status must be the same. Test 2: also when all variables are read on the way (with --asan
+// that finds a variable whose memory is gone). Test 3: what steps show for variables is what `dbg` prints there. `--measure` times programs of bench/ instead.
 
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
 const argv = process.argv.slice(2);
@@ -26,15 +27,22 @@ const fail = (what) => (failures++, console.log(`FAIL ${what}`));
 
 function start(command, args, env = {}, { input = null, interrupt = 0, limit = 120_000 } = {}) {
   return new Promise((done) => {
-    const p = spawn(command, args, { cwd: ROOT, env: { ...process.env, ICHOR_RECORD: "", ICHOR_REPLAY: "", ASAN_OPTIONS: "exitcode=97:detect_leaks=1", ...env }, stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe"] });
+    const p = spawn(command, args, { cwd: ROOT, env: { ...process.env, ICHOR_RECORD: "", ICHOR_REPLAY: "", ASAN_OPTIONS: "exitcode=97:detect_leaks=1", ...env }, stdio: [input === null ? "ignore" : "pipe", "pipe", "pipe", "pipe"] });
     p.stdin?.on("error", () => {}).end(input);
-    let out = "", err = "";
+    let out = "", err = "", said = "";
     const timer = setTimeout(() => p.kill("SIGKILL"), limit);
     if (interrupt > 0) setTimeout(() => p.kill("SIGINT"), interrupt);
     p.stdout.setEncoding("latin1").on("data", (d) => (out += d));
-    p.stderr.setEncoding("latin1").on("data", (d) => (err += d));
-    p.on("close", (status, signal) => (clearTimeout(timer), done({ status: status ?? signal, out, err })));
+    p.stderr.setEncoding("latin1").on("data", (d) => (err.length < 1 << 26 ? (err += d) : p.kill("SIGKILL"))); // `dbg` in a long loop
+    p.stdio[3].setEncoding("latin1").on("data", (d) => (said += d));
+    p.on("close", (status, signal) => (clearTimeout(timer), done({ status: status ?? signal, out, err, said })));
   });
+}
+
+/** Has the compiler `pid` started the program? */
+function running(pid) {
+  const r = spawnSync("ps", ["-o", "comm=", "--ppid", String(pid)], { encoding: "utf8" });
+  return r.stdout.split("\n").some((c) => c.startsWith("prog-"));
 }
 
 function build(path, trace, release = false) {
@@ -53,9 +61,80 @@ async function one(path) {
   const rec = join(tmp, "r.rec");
   const was = await start(plain, [], { ICHOR_RECORD: rec }, { input: "one\n\nthree\n" });
   const now = await start(stepping, [], { ICHOR_REPLAY: rec, ICHOR_TRACE: "200" });
-  if (was.status === now.status && was.out === now.out && was.err === before(now.err) && /(^|\n)trace:\n/.test(now.err)) return "same";
+  const same = was.status === now.status && was.out === now.out && was.err === before(now.err) && /(^|\n)trace:\n/.test(now.err);
+  // the same again, reading all variables of all frames at the first 2000 steps and then at more and more distant ones
+  const read = same ? await start(stepping, [], { ICHOR_REPLAY: rec, ICHOR_STEP: "check" }) : now;
+  if (same && was.status === read.status && was.out === read.out && was.err === read.err) return argv.includes("--asan") ? "same" : await values(path, stepping, rec);
   const brief = (r) => `status ${r.status}\n    out ${JSON.stringify(r.out.slice(-200))}\n    err ${JSON.stringify(r.err.slice(-500))}`;
-  return `different\n  recorded: ${brief(was)}\n  traced:   ${brief(now)}`;
+  return `different\n  recorded: ${brief(was)}\n  ${same ? "read" : "traced"}:   ${brief(read)}`;
+}
+
+// what ICHOR_STEP=dump says: for each step its line, and the variables of the innermost function as text
+function parseDump(text, path) {
+  const steps = [];
+  for (const l of text.split("\n")) {
+    const head = /^step \d+ (.*):(\d+)$/.exec(l);
+    if (head !== null) steps.push({ line: head[1] === path ? Number(head[2]) : 0, vars: new Map() });
+    else if (l.startsWith("  ")) steps.at(-1).vars.set(...l.slice(2).split(/ = (.*)/s, 2));
+  }
+  return steps;
+}
+
+// a value as `Show` writes it: texts and characters without quotes and escapes
+const plain = (v) =>
+  v.replace(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)+)'/g, (_, a, b) =>
+    (a ?? b).replace(/\\(?:u\{([0-9a-f]+)\}|x([0-9a-f]{2})|(.))/g, (_m, u, x, c) => (c === undefined ? Buffer.from(String.fromCodePoint(parseInt(u ?? x, 16))).toString("latin1") : ({ n: "\n", t: "\t", r: "\r", 0: "\0" }[c] ?? c))));
+
+/** Test 3: `dbg(x)` in some places of the program prints what the step there shows for `x`. */
+async function values(path, stepping, rec) {
+  const text = readFileSync(path, "utf8");
+  if (/impl Show for/.test(text)) return "same"; // steps show the fields, not what the program makes of them
+  const N = 1000;
+  const run = { ICHOR_REPLAY: rec, ICHOR_STEP: `dump ${N}` };
+  const places = new Map();
+  for (const s of parseDump((await start(stepping, [], run)).said, path)) {
+    for (const [x, v] of s.vars) if (s.line > 0 && v !== "<moved>") places.set(`${s.line} ${x}`, [s.line, x]);
+  }
+  // six of them, always the same ones for a program
+  let seed = [...path].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const left = [...places.values()];
+  const chosen = [];
+  const lines = text.split("\n");
+  const withDbg = (all) => lines.flatMap((l, i) => [...all.filter(([n]) => n === i + 1).map(([, x]) => `dbg(${x})`), l]).join("\n");
+  const other = path.endsWith("/main.ic") ? join(dirname(path), "step_test_main.ic") : join(tmp, basename(path));
+  try {
+    for (let tries = 0; tries < 15 && left.length > 0 && chosen.length < 6; tries++) {
+      seed = (seed * 1103515245 + 12345) >>> 0;
+      const [place] = left.splice((seed >>> 8) % left.length, 1);
+      writeFileSync(other, withDbg([...chosen, place]));
+      const c = checkFile(other, "run"); // not where a value was moved, has no `Show`, or no statement can stand
+      if (c.program !== null && !c.diags.hasErrors()) chosen.push(place);
+    }
+    if (chosen.length === 0) return "same";
+    writeFileSync(other, withDbg(chosen));
+    const exe = build(other, true);
+    const again = `${rec}2`;
+    const was = await start(exe, [], { ICHOR_RECORD: again }, { input: "one\n\nthree\n" });
+    const steps = parseDump((await start(exe, [], { ICHOR_REPLAY: again, ICHOR_STEP: `dump ${N}` })).said, other);
+    let at = 0;
+    let compared = 0;
+    const source = readFileSync(other, "utf8").split("\n");
+    for (const s of steps) {
+      const x = /^dbg\((\w+)\)$/.exec(source[s.line - 1] ?? "")?.[1];
+      if (x === undefined) continue;
+      const want = `:${s.line}] ${x} = `;
+      const from = was.err.indexOf(want, at);
+      const value = plain(s.vars.get(x) ?? "nothing");
+      if (from < 0) return `at line ${s.line} the program did not print ${x}`;
+      at = from + want.length;
+      if (!was.err.startsWith(`${value}\n`, at)) return `line ${s.line}, ${x}: the step shows ${JSON.stringify(value)}, the program ${JSON.stringify(was.err.slice(at, at + value.length + 40))}`;
+      compared++;
+    }
+    parentPort.postMessage(["", compared]);
+    return "same";
+  } finally {
+    rmSync(other, { force: true });
+  }
 }
 
 function programs(dir) {
@@ -98,6 +177,7 @@ if (!isMainThread) {
   const chosen = all.filter((p) => filters.length === 0 || filters.some((f) => p.includes(f)));
   const count = { same: 0, tasks: 0 };
   const seen = new Set();
+  let compared = 0;
   const PARTS = 4;
   await Promise.all(Array.from({ length: PARTS }, async (_, k) => {
     const mine = chosen.filter((_p, i) => i % PARTS === k);
@@ -105,6 +185,10 @@ if (!isMainThread) {
     const r = await start(process.execPath, [import.meta.filename, "--part", ...(argv.includes("--asan") ? ["--asan"] : []), ...mine], {}, { limit: 1_800_000 });
     for (const line of r.out.split("\n").filter((l) => l !== "")) {
       const [path, said] = JSON.parse(line);
+      if (path === "") {
+        compared += said;
+        continue;
+      }
       seen.add(path);
       if (said in count) count[said]++;
       else fail(`${path}: ${said}`);
@@ -122,7 +206,27 @@ if (!isMainThread) {
     const said = /^trace:\n {5}1 {2}main\n {5}2 {4}spin \(.*hangs\.ic:10\)\n *(\d+) {2}interrupted, at .*hangs\.ic:[34]\n$/.exec(r.err);
     if (r.status !== "SIGINT" || said === null || Number(said[1]) < 1_000_000) fail(`hangs: status ${r.status}, ${r.err}`);
     else count.same++;
+
+    // and --step stops there too: the first Ctrl-C is for the program, the one at the prompt ends the session
+    const p = spawn(process.execPath, [join(ROOT, "src/main.ts"), "replay", path, rec, "--step"], { cwd: tmp, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    let out = "";
+    let prompts = 0;
+    const interrupt = () => process.kill(-p.pid, "SIGINT"); // all of its process group, as a terminal does
+    const status = await new Promise((done) => {
+      const timer = setTimeout(() => process.kill(-p.pid, "SIGKILL"), 20_000);
+      const waiting = setInterval(() => out === "" && running(p.pid) && interrupt(), 300);
+      p.stdout.setEncoding("utf8").on("data", (d) => {
+        out += d;
+        for (; out.split("\n> ").length - 1 > prompts; prompts++) {
+          if (prompts === 0) p.stdin.write("show n\n");
+          else interrupt();
+        }
+      });
+      p.on("close", (_code, signal) => (clearTimeout(timer), clearInterval(waiting), done(signal)));
+    });
+    if (status !== "SIGINT" || !/^step \d{6,}, spin, called from main at .*hangs\.ic:10\n {3}[34] \|.*\n {2}k = \d+\n {2}n = 1\n> 1\n> /.test(out)) fail(`hangs with --step: status ${status}, ${out}`);
+    else count.same++;
   }
-  console.log(`step: ${count.same} the same with --trace, ${failures} not, ${count.tasks} with tasks left out`);
+  console.log(`step: ${count.same} the same with --trace, ${failures} not, ${count.tasks} with tasks left out${argv.includes("--asan") ? "" : `, ${compared} values compared`}`);
 }
 process.exitCode = failures > 0 ? 1 : 0;

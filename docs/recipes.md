@@ -265,7 +265,41 @@ trace:
 The second line of input ends in the letter `O`, not in a zero. `parse` also took one step more for it than for the other two (10 to 14, not 4 to 7):
 the `_ => 0` on line 6, which turned the mistake into a 0.
 
-See [what happened before the end](cli.md#what-happened-before-the-end) for how to read the list.
+To see the values, replay with `--step` and go to one of these steps:
+
+```
+$ ichor replay shop.ic shop.rec --step
+panic: division by zero
+  at shop.ic:13
+step 29, cheapest, called from main at shop.ic:24
+  13 |         let each = item.price / item.pack
+  item = Item { name: "rice", price: 450, pack: 0 }
+  best = 15
+  items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
+> go 10
+step 10, parse, called from main at shop.ic:22
+   4 |     let parts = line.split(" ")
+  line = "rice 450 1O"
+> next
+step 11, parse, called from main at shop.ic:22
+   5 |     let price = i64.parse(parts[1]) catch { _ => 0 }
+  parts = ["rice", "450", "1O"]
+  line = "rice 450 1O"
+> next
+step 12, parse, called from main at shop.ic:22
+   6 |     let pack = i64.parse(parts[2]) catch { _ => 0 }
+  price = 450
+  parts = ["rice", "450", "1O"]
+  line = "rice 450 1O"
+> show parts[2]
+"1O"
+> quit
+```
+
+The session starts at the crash, and `rice` has the pack size 0 there. At step 10 `parse` reads its line, and two statements later the text to convert is `1O`.
+
+See [what happened before the end](cli.md#what-happened-before-the-end) for how to read the list, and
+[go back from the end](cli.md#go-back-from-the-end) for all commands.
 
 ## Split work between threads
 

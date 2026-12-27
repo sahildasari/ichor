@@ -1083,10 +1083,19 @@ void ic_eprintln(ic_str s) {
   ic_order_end();
 }
 
+/* The text and a line end to standard error. (Not with `%s`, which would end at a NUL.) */
+static void ic_say(ic_str text) {
+  if (text.len > 0) fwrite(text.ptr, 1, (size_t)text.len, stderr);
+  fputc('\n', stderr);
+}
+
 void ic_dbg(const char *loc, const char *text, ic_str shown) {
   ic_order_output(text, strlen(text), shown.ptr, shown.len);
   fflush(stdout);
-  fprintf(stderr, "[%s] %s = %.*s\n", loc, text, (int)shown.len, (const char *)shown.ptr);
+  flockfile(stderr);
+  fprintf(stderr, "[%s] %s = ", loc, text);
+  ic_say(shown);
+  funlockfile(stderr);
   ic_order_end();
 }
 
@@ -1359,7 +1368,11 @@ static _Noreturn void ic_fail(ic_str msg, const char *loc, bool is_panic) {
   ic_order_last('P');
   pthread_mutex_lock(&fail_mu);
   fflush(stdout);
-  fprintf(stderr, "panic: %.*s\n  at %s\n", (int)msg.len, (const char *)msg.ptr, loc);
+  flockfile(stderr);
+  fputs("panic: ", stderr);
+  ic_say(msg);
+  fprintf(stderr, "  at %s\n", loc);
+  funlockfile(stderr);
   ic_step_ends("panic: ", msg.ptr, msg.len, loc);
   exit(70);
 }
@@ -1396,7 +1409,8 @@ _Noreturn void ic_assert_fail(const char *text, const char *loc, const ic_str *l
 
 _Noreturn void ic_main_error(ic_str shown) {
   fflush(stdout);
-  fprintf(stderr, "error: %.*s\n", (int)shown.len, (const char *)shown.ptr);
+  fputs("error: ", stderr);
+  ic_say(shown);
   fflush(stderr);
   ic_step_ends("error: ", shown.ptr, shown.len, NULL);
   exit(1);

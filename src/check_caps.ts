@@ -197,6 +197,7 @@ export const exprHandlers: ExprHandlers = {
         cx.requireCap(u, `the handler \`${typeStr(t)}\` (its \`impl ${iface.name}\` uses it)`, b.handler.span);
       }
       const local = byRef ? null : cx.newLocal(`with_${iface.name}`, t, true, "let", b.handler.span);
+      if (local !== null) local.hidden = true;
       bindings.push({ iface, impl, byRef, handler, local });
     }
     const body = withCaps(cx, installed, () => checkBlock(cx, e.body, expected, discard));

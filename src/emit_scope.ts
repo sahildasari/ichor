@@ -78,6 +78,7 @@ export function emitScopeExit(f: FnGen, scope: EScope, failing = false): void {
     const saved = f.scope;
     f.open("{");
     f.scope = newScope("block", saved);
+    f.scope.locals.push(...scope.locals); // they are still there
     const d = scope.defers[i]!;
     const site = f.site;
     stepOf(f, d.expr);

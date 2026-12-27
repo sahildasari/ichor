@@ -20,7 +20,7 @@ import { fieldName, variantMember, localCName, passedByValue } from "./emit.ts";
 import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts";
 import { emitStmt } from "./emit_stmt.ts";
-import { around, endStep, round, step, stepCode, stepOf, stepOfStmt } from "./emit_step.ts";
+import { around, endStep, round, seeLocal, step, stepCode, stepOf, stepOfStmt, whileBusy } from "./emit_step.ts";
 import { forEachView, letView } from "./emit_view.ts";
 import { patTest, patBind, bindingOrs } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
@@ -742,7 +742,7 @@ const EMIT: Handlers = {
     if (e.def.atoms) {
       args = args.map((a, i) => (isAtom(a) || e.args[i]!.mode === "inout" ? a : f.alias(e.args[i]!.expr.type, a)));
     }
-    const c = e.def.c(args, builtinCx(f, e));
+    const c = whileBusy(f, e.args, args, false, e.def.c(args, builtinCx(f, e)));
     if (isUnitLike(e.type)) {
       // the template may be a call returning void or an expression whose `()` value is unused
       f.line(`(void)(${c});`);
@@ -954,6 +954,7 @@ const EMIT: Handlers = {
         f.scope.locals.push(e.pat.local);
         f.line(`${elem} *${localCName(e.pat.local)} = &${at};`);
         f.line(`(void)${localCName(e.pat.local)};`);
+        seeLocal(f, e.pat.local);
       } else {
         const v = f.fresh("item");
         f.line(e.enumerate ? `${item} ${v} = {${i}, ${at}};` : `${item} ${v} = ${at};`);

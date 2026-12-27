@@ -1,0 +1,118 @@
+// what `ichor replay --step` must not read wrongly (design/step-back.md, section 5); tests/step.mjs reads
+// all variables at every step, and tests/cli/cases.mjs goes to some of them
+
+struct Key { id: i64, tag: str }
+
+impl Eq for Key { fn eq(self, other: Key) -> bool { self.id == other.id } }
+impl Hash for Key {
+    fn hash(self, inout h: Hasher) { self.id.hash(&h) }
+}
+
+enum Shape { Dot, Round(i64), Named { name: str, sides: List<i64> } }
+
+fn eat(own s: str) -> u64 { s.len() }
+
+fn early(n: i64) -> str {
+    let a = "early".repeat(3)
+    if n > 0 {
+        let b = a + "!"
+        return b
+    }
+    a
+}
+
+fn moved(flag: bool) uses Console {
+    let s = "moved".repeat(2)
+    let t = "kept".repeat(2)
+    if flag { eat(s) } else { 0 }
+    println(t)
+}
+
+fn deferred() uses Console {
+    let first = "first".repeat(2)
+    defer println("deferred {first.len()}")
+    let second = "second".repeat(2)
+    eat(second)
+    println("leaving")
+}
+
+fn inner(n: i64) -> i64 {
+    { let y = "gone".repeat(2); i64.wrap(y.len()) } + twice(n)
+}
+
+fn twice(n: i64) -> i64 { n * 2 }
+
+fn third(inout xs: List<str>) {
+    xs.push("three".repeat(2))
+    xs[0] = "zero".repeat(2)
+}
+fn second(inout xs: List<str>) { third(&xs) }
+fn first(inout xs: List<str>) { second(&xs) }
+
+fn sorted(inout xs: List<str>) {
+    xs.sort_by((a, b) => {
+        let order = b.cmp(a)
+        order
+    })
+}
+
+fn main() {
+    println(early(1) + early(0))
+    moved(true)
+    moved(false)
+    deferred()
+    println("{inner(4)}")
+
+    var xs = ["one".repeat(2), "two".repeat(2)]
+    first(&xs)
+    sorted(&xs)
+    println("{xs}")
+
+    var m: Map<str, List<i64>> = Map.new()
+    for w in ["a", "b", "a"] {
+        m.update(w, [], v => {
+            v.push(1)
+            v.push(2)
+        })
+    }
+    println("{m["a"].len()} {m["b"].len()}")
+
+    var keys: Map<Key, str> = Map.new()
+    for i in 0..20 { keys[Key { id: i % 12, tag: "t{i}" }] = "v{i}" }
+    keys.remove(Key { id: 3, tag: "" })
+    println("{keys.len()}")
+
+    var total = 0
+    let word = "word".repeat(2)
+    [1, 2, 3].map(x => {
+        total += x
+        total + i64.wrap(word.len())
+    })
+    let adder = (x: i64) => x + i64.wrap(word.len())
+    println("{total} {adder(1)}")
+
+    var shapes = [Shape.Dot, Shape.Round(3), Shape.Named { name: "tri".repeat(2), sides: [3, 4, 5] }]
+    for s in &shapes {
+        match &s {
+            Named { name, sides } => {
+                name += "angle"
+                sides.push(6)
+            }
+            Round(r) if r > 100 => println("big")
+            _ => {}
+        }
+    }
+    for s in shapes {
+        match s {
+            Dot => println("dot")
+            Round(r) => println("round {r}")
+            Named { name, sides } => println("{name} {sides}")
+        }
+    }
+    var word2 = "again".repeat(2)
+    for i in 0..3 {
+        let old = word2
+        word2 = old + "{i}"
+    }
+    println(word2)
+}

@@ -33,6 +33,18 @@ if (isMainThread) {
   worker.on("exit", (code) => {
     if (process.exitCode === undefined) process.exitCode = code;
   });
+  // Ctrl-C in `ichor replay --step`: while the program runs it is meant for that (step.ts)
+  worker.on("message", (m: unknown) => {
+    const runs = (m as { programRuns?: Int32Array }).programRuns;
+    if (runs === undefined) return;
+    const interrupted = () => {
+      if (Atomics.load(runs, 0) === 1) return;
+      // (`process.exit` would wait for the worker, which waits for a line of input)
+      process.off("SIGINT", interrupted);
+      process.kill(process.pid, "SIGINT");
+    };
+    process.on("SIGINT", interrupted);
+  });
   // `ichor lsp` speaks JSON-RPC over stdio, but a worker's process.stdin is a dummy:
   // the main thread relays stdin to the worker and the worker's replies back out.
   if (process.argv[2] === "lsp") {

@@ -30,7 +30,8 @@ import { resolveTraitCall } from "./traits.ts";
 import { ownLocal } from "./emit_own.ts";
 import { errsOfFn, resultCType, emitFallibleBody, emitEntry } from "./emit_errors.ts";
 import { evidenceParams, bindFnEvidence, hostEvidence } from "./emit_caps.ts";
-import { enterFrame, hasSteps, traceName } from "./emit_step.ts";
+import type { Frame } from "./emit_step.ts";
+import { StepTables, enterFrame, finishFrame, hasSteps, seeLocal, traceName } from "./emit_step.ts";
 import { usesTasks } from "./emit_task.ts";
 
 export interface EmitOptions {
@@ -88,6 +89,8 @@ export class CGen {
   concurrent: boolean;
   /** the functions of the program have steps and frames (emit_step.ts) */
   stepping = false;
+  /** the constants that steps refer to */
+  steps: StepTables;
   private queue: FnInstance[] = [];
   private requested = new Map<string, FnInstance>();
 
@@ -95,6 +98,7 @@ export class CGen {
     this.program = program;
     this.derive = new DeriveGen(this);
     this.props = new PropGen(this);
+    this.steps = new StepTables(this);
     this.concurrent = usesTasks(program);
   }
 
@@ -231,14 +235,17 @@ export class CGen {
     f.knownDepth = inst.depth;
     for (const [i, code] of inst.known) f.knownCode.set(body.paramLocals[i]!, code);
     bindFnEvidence(f, fn);
-    if (body.selfLocal) f.scope.locals.push(body.selfLocal);
-    for (const p of body.paramLocals) f.scope.locals.push(p);
+    for (const p of [...(body.selfLocal ? [body.selfLocal] : []), ...body.paramLocals]) {
+      f.scope.locals.push(p);
+      seeLocal(f, p);
+    }
     // an `own` parameter belongs to the callee, which destroys it unless it moves it on
     for (const p of [...(body.selfLocal ? [body.selfLocal] : []), ...body.paramLocals]) {
       if (p.mode === "own") ownLocal(f, p);
     }
     if (fn.module.isPrelude) f.line("(void)ic_caller;");
     f.emitBody(body.body);
+    finishFrame(f);
     const what = inst.typeArgs.length ? ` /* ${fn.name}<${inst.typeArgs.map(typeStr).join(", ")}> */` : "";
     this.bodies.push(`static inline ${sig} {${what}\n${f.out.join("\n")}\n}`);
   }
@@ -318,6 +325,7 @@ export class CGen {
       "",
       "/* ---- types ---- */",
       ...this.typeDefs,
+      ...this.steps.text(),
       "",
       // function prototypes first: a derived helper calls the method of a hand-written impl
       "/* ---- functions ---- */",
@@ -407,7 +415,8 @@ export class FnGen {
   /** with steps (emit_step.ts): the function's name in a trace, else null */
   stepName: string | null = null;
   /** the step that the code being emitted belongs to; null where none or where nothing depends on it */
-  site: Span | null = null;
+  site: string | null = null;
+  frame: Frame | null = null;
   /** how many steps have been emitted */
   steps = 0;
 
@@ -517,6 +526,7 @@ export class FnGen {
     this.line(init === null ? `${ty} ${name};` : `${ty} ${name} = ${init};`);
     // locals may be unused; keep the C free of warnings
     this.line(`(void)${name};`);
+    seeLocal(this, l);
   }
 
   /** "file:line" of a span as a C string literal, for panics. */

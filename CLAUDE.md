@@ -25,7 +25,8 @@ src/                 the compiler, TypeScript
   resolve.ts types.ts check*.ts        names, types, traits, effects, errors
   derive_json.ts                       the impl that `deriving Json` stands for, written as Ichor source
   own.ts                               ownership / borrow checking, drop placement
-  emit*.ts                             C code generation (emit_step.ts: only for `replay --trace`)
+  emit*.ts                             C code generation (emit_step.ts: only for `replay --trace` and `--step`)
+  step.ts input.ts                     the session of `replay --step`; reading a line that is typed
   lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, quick fixes, hover, definition, completion
   frontend.ts files.ts                 load + parse + check as one call; the only file access it has (the website replaces it)
   toml.ts manifest.ts                  ichor.toml and ichor.lock
@@ -42,7 +43,7 @@ tests/
   cli/packages.mjs   the cases for packages; their Git repositories are made on the spot by run.mjs
   net/server.mjs     the local HTTP(S) server for the `net: true` cases of tests/cli/cases.mjs
   replay.mjs         records and replays programs with tasks (design/replay-tasks.md); also --asan, --tsan, --measure
-  step.mjs           replays the test programs with `--trace` and compares (design/step-back.md); also --asan, --measure
+  step.mjs           replays the test programs with `--trace`, reads their variables, and compares (design/step-back.md); also --asan, --measure
   browser.mjs        the website's copy of the checker against the compiler's; run it after changing what frontend.ts imports
   run/<area>/        must compile and run; expected stdout in the sibling `NAME.out` file
   reject/<area>/     must fail to compile; first line `//! error: E0401` (optionally `E0401 @LINE`)

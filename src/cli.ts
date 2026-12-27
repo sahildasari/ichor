@@ -33,6 +33,7 @@ import { usesTasks } from "./emit_task.ts";
 import { codeOf, explain } from "./explain.ts";
 import { fixAll, renderChanges } from "./fix.ts";
 import { runLsp } from "./lsp.ts";
+import { stepThrough } from "./step.ts";
 
 const USAGE = `ichor ${version()} - the Ichor compiler
 
@@ -41,6 +42,7 @@ usage:
         [--record REC]                     and record what it reads: input, files, network, ...
   ichor replay FILE REC                    run it again exactly as recorded
         [--trace[=N]]                      then list its last N calls, 200 if N is not given
+        [--step]                           then go through it step by step, backward too
   ichor build FILE [-o OUT] [--release]    produce an executable
         [--recordable]                     that records when ICHOR_RECORD=REC is set
   ichor check FILE                         check a program without building it
@@ -113,11 +115,12 @@ interface Args {
   rev: string | null;
   /** the lines that `--trace` prints at most */
   trace: string | null;
+  step: boolean;
   write: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false, rev: null, trace: null, write: false };
+  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false, rev: null, trace: null, step: false, write: false };
   for (let i = 0; i < argv.length; i++) {
     const s = argv[i]!;
     const value = (): string => {
@@ -137,6 +140,7 @@ function parseArgs(argv: string[]): Args {
     else if (s === "--recordable") a.recordable = true;
     else if (s === "--trace") a.trace = "200";
     else if (s.startsWith("--trace=")) a.trace = count("--trace", s.slice("--trace=".length), 1n, 1_000_000_000n);
+    else if (s === "--step") a.step = true;
     else if (s === "--write") a.write = true;
     else if (s === "--test") a.testMode = true;
     else if (s === "--seed") a.seed = count(s, value(), 0n, (1n << 64n) - 1n);
@@ -239,16 +243,17 @@ function execute(exe: string, args: string[], env: Record<string, string> = {}):
   return r.status ?? 1;
 }
 
-function compile(path: string, mode: "run" | "test", release: boolean, recordable = false, trace = false): string | null {
+function compile(path: string, mode: "run" | "test", release: boolean, recordable = false, trace: "--trace" | "--step" | null = null, sources?: Map<string, string>): string | null {
   const fe = checkFile(path, mode);
   report(fe.diags);
   if (fe.diags.hasErrors() || fe.program === null) return null;
-  if (trace && usesTasks(fe.program)) {
-    err(`error: \`--trace\` does not work yet for a program that starts tasks; \`ichor replay\` without it does\n`);
+  if (trace !== null && usesTasks(fe.program)) {
+    err(`error: \`${trace}\` does not work yet for a program that starts tasks; \`ichor replay\` without it does\n`);
     return null;
   }
-  const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable, trace);
-  return buildExecutable(c, { release, recordable, trace });
+  for (const m of fe.program.modules) sources?.set(m.file.path, m.file.text);
+  const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable, trace !== null);
+  return buildExecutable(c, { release, recordable, trace: trace !== null });
 }
 
 function collectTestFiles(path: string, out: string[]): void {
@@ -382,10 +387,14 @@ function main(argv: string[]): number {
         throw new UsageError("`ichor replay` takes a program and a recording: `ichor replay main.ic run.rec`");
       }
       if (a.rest.length > 0) throw new UsageError("`ichor replay` takes no arguments for the program: they are in the recording");
-      if (a.trace !== null && a.release) throw new UsageError("`--trace` has a build of its own; leave out `--release`");
-      const exe = compile(file, "run", a.release, true, a.trace !== null);
+      if (a.trace !== null && a.step) throw new UsageError("use either `--trace` or `--step`");
+      const special = a.trace !== null ? "--trace" : a.step ? "--step" : null;
+      if (special !== null && a.release) throw new UsageError(`\`${special}\` has a build of its own; leave out \`--release\``);
+      const sources = new Map<string, string>();
+      const exe = compile(file, "run", a.release, true, special, sources);
       if (exe === null) return 1;
-      return execute(exe, [], { ICHOR_REPLAY: recording, ICHOR_RECORD: "", ...(a.trace !== null ? { ICHOR_TRACE: a.trace } : {}) });
+      const env = { ICHOR_REPLAY: recording, ICHOR_RECORD: "", ICHOR_TRACE: a.trace ?? "", ICHOR_STEP: "" };
+      return a.step ? stepThrough({ command: program(exe, []), env, sources, out, err }) : execute(exe, [], env);
     }
     case "test":
       return cmdTest(a);

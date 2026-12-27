@@ -84,6 +84,7 @@ function tryConversion(cx: Checker, target: Type, operand: TExpr, src: Type, spa
   if (!option || !some || !none) return cx.unimpl("`T.try(x)` without the prelude", span);
   const type = optionOf(cx.lang, target);
   const local = cx.newLocal("try", src, false, "let", span);
+  local.hidden = true;
   const read: TExpr = { kind: "Local", local, type: src, span };
   const mode = target.k === "float" ? "from" : src.k === "float" ? "sat" : "wrap";
   const fits: TExpr = { kind: "Builtin", def: FITS, typeArgs: [target], args: [{ mode: "read", expr: read }], text: "", type: BOOL, span };

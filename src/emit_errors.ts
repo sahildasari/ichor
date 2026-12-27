@@ -29,6 +29,7 @@ import { emitFallibleGather } from "./emit_task.ts";
 import { evidenceArgs, ifaceCallString, hostEvidence } from "./emit_caps.ts";
 import { callValueString, codeBehind, codeType } from "./emit_closure.ts";
 import { flattenErrs } from "./errsets.ts";
+import { hasSteps, whileBusy } from "./emit_step.ts";
 
 interface ErrState {
   ids: Map<string, number>;
@@ -172,13 +173,14 @@ export function callString(f: FnGen, e: Extract<TExpr, { kind: "Call" }>): strin
     // the loop in std/prelude.ic is for comparisons that can fail
     const t = prune(e.args[1]!.expr.type);
     if (t.k !== "fn") return ice("sort_by without a function", e.span);
-    return `${f.g.derive.sortByFn(e.typeArgs[0]!, known.get(0) ?? `(${codeType(f.g, t)})ctx.fn`)}(${args[0]}, *(${args[1]}))`;
+    return whileBusy(f, e.args, args, true, `${f.g.derive.sortByFn(e.typeArgs[0]!, known.get(0) ?? `(${codeType(f.g, t)})ctx.fn`)}(${args[0]}, *(${args[1]}))`);
   }
   const name = f.g.fnName(e.fn, e.typeArgs, known, f.knownDepth + 1);
   // prelude functions take the location to report panics at
   if (f.g.takesCallerLoc(e.fn, e.typeArgs)) args.push(f.loc(e.span));
   args.push(...evidenceArgs(f, e.fn));
-  return `${name}(${args.join(", ")})`;
+  const call = `${name}(${args.join(", ")})`;
+  return hasSteps(e.fn.module) ? call : whileBusy(f, e.args, args, e.fn.uses.length > 0, call);
 }
 
 /**

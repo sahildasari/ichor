@@ -203,6 +203,7 @@ function checkClosure(cx: Checker, e: Extract<A.Expr, { kind: "Closure" }>, expe
       // `inout` argument can be modified, those of an `own` one can be moved
       const byRef = mode === "inout";
       const local = cx.newLocal("argument", type, byRef, "param", p.pat.span, mode);
+      local.hidden = true;
       params.push(local);
       const binds = new Map<string, LocalVar>();
       const pat = checkPattern(cx, p.pat, type, binds, byRef);

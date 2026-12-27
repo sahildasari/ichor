@@ -81,6 +81,7 @@ export function forIterator(cx: Checker, e: Extract<A.Expr, { kind: "For" }>, it
   const some = cx.lang.option?.variants.find((v) => v.name === "Some");
   if (!some) return cx.unimpl("iterators (the prelude has no `Option`)", span);
   const it = cx.newLocal("iter", t, true, "let", iter.span);
+  it.hidden = true;
   const call: TExpr = {
     kind: "Call",
     fn: next,

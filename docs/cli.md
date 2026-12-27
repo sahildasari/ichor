@@ -5,6 +5,7 @@
 | `ichor run FILE [-- ARGS]` | compile and run; everything after `--` goes to the program |
 | `ichor run FILE --record REC [-- ARGS]` | the same, and record what the program is given ([more](#recording-and-replaying-a-run)) |
 | `ichor replay FILE REC [--trace[=N]]` | run the program again with everything as it was recorded, and list what led to its end ([more](#what-happened-before-the-end)) |
+| `ichor replay FILE REC --step` | run it again, then go backward from its end and look at the variables ([more](#go-back-from-the-end)) |
 | `ichor build FILE [-o OUT] [--release] [--recordable]` | produce an executable |
 | `ichor check FILE` | check types, ownership and errors without building |
 | `ichor fix FILE [--write]` | show the changes that the errors suggest, or make them ([more](#fixing-errors)) |
@@ -26,6 +27,7 @@
 | `--write` | `fix` | change the file instead of only showing the changes |
 | `--recordable` | `build` | an executable that records when `ICHOR_RECORD=REC` is set |
 | `--trace`, `--trace=N` | `replay` | then list the last 200 (or `N`) calls and answers from outside |
+| `--step` | `replay` | then read commands that go to other steps and show variables |
 | `--rev TAG` | `add` | this tag or full commit instead of the newest version |
 | `--allow LIST` | `audit`, `add` | what may be reached, such as `Console,Fs.read` |
 | `-o OUT` | `build` | where to put the executable |
@@ -165,6 +167,47 @@ replay. The program is in [Recipes](recipes.md#see-what-led-to-a-crash).
 - Programs with tasks are refused for now. `ichor replay` without `--trace` works for them.
 - `--trace` compiles the program in its own way, so it does not go with `--release`. A stack overflow can come at another depth
   than in the recorded run.
+
+### Go back from the end
+
+With `--step` the replay does not end with the program. It shows the last step and the variables there, and waits for commands:
+
+```
+$ ichor replay shop.ic shop.rec --step
+panic: division by zero
+  at shop.ic:13
+step 29, cheapest, called from main at shop.ic:24
+  13 |         let each = item.price / item.pack
+  item = Item { name: "rice", price: 450, pack: 0 }
+  best = 15
+  items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
+>
+```
+
+A step shows the values from before its line ran. The numbers are those of `--trace`. [Recipes](recipes.md#see-what-led-to-a-crash) has the program and a whole session.
+
+| Command | Short | |
+|---|---|---|
+| `back`, `next` | `b`, `n` | the step before or after in this function. Calls that it makes are passed over |
+| `back in`, `next in` | `bi`, `ni` | the step before or after in any function |
+| `up`, `down` | `u`, `d` | the variables of the caller, or of the function it called |
+| `go N` | `g N` | go to step `N` |
+| `show PLACE` | `s PLACE` | print a value in full: `x`, `p.name`, `xs[3]`, `m["key"]`, and `shape.0` for the first value in an enum's variant |
+| `where` | `w` | list the calls that led here |
+| `output` | `o` | print what the program had printed by now |
+| `quit` | `q` | end, with status 0 |
+
+An empty line repeats the last command, and `help` lists them all.
+
+- Each command runs the program again from the start, up to the step it asks for. So a command takes about as long as the program needs to get there.
+  Files, the network and other programs are not touched.
+- No command can change a variable or call a function. Printing a value does not call its `Show` either, also not one that you wrote: you see the fields as they are.
+- `<moved>` is a variable whose value was given away. `<in use>` is one that the library is working on at that moment: a list while its
+  `sort_by` calls your closure, a map in `update`. `<function>` and `<channel>` have nothing to show.
+- Variables are cut after 60 characters. `show` prints up to 1 MB.
+- Ctrl-C stops a command that takes too long. If the recorded program hung, press it during the first run: the session starts where it was.
+- The session can show input, paths, variables of the environment and answers from the network. Look at it before you post it somewhere.
+- Programs with tasks are refused for now, and `--step` does not go with `--trace` or `--release`.
 
 ### Programs with tasks
 

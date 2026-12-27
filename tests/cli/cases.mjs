@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fix } from "./fix.mjs";
 import { packages } from "./packages.mjs";
+import { PLACES, PLACES_SESSION, RULES, RULES_OUT, RULES_SESSION, session, SHOP_COMMANDS } from "./step.mjs";
 
 const HELLO = 'fn main() { println("hi") }\n';
 const USAGE = /\nusage:\n {2}ichor run FILE/;
@@ -119,6 +120,8 @@ const recipe = (heading, command = null) => {
   const blocks = [...section.matchAll(/^```\w*\n([^]*?)^```$/gm)].map((m) => m[1]);
   return command === null ? blocks[0] : blocks.find((b) => b.startsWith(command)).replace(/^.*\n/, "");
 };
+
+const CRASH = "panic: division by zero\n  at shop.ic:13\n";
 
 /** Prints what `Net` gives for the paths named as arguments, at the server in the variable AT. */
 const FETCH = `fn show(url: str, request: Request) uses Net, Console {
@@ -461,6 +464,53 @@ fn main() {
       { args: ["replay", "a.ic", "r.rec", "--trace", "--release"], status: 2, stdout: "", stderr: /leave out `--release`/ },
     ],
   },
+  {
+    name: "step", args: ["run", "shop.ic", "--record", "r.rec"], stdin: "tea 300 20\nrice 450 1O\nsalt 90 3\n", status: 70, stderr: CRASH,
+    files: { "shop.ic": recipe("See what led to a crash") },
+    then: [
+      // the session in docs/recipes.md
+      { args: ["replay", "shop.ic", "r.rec", "--step"], status: 0, ...session(recipe("See what led to a crash", "$ ichor replay shop.ic shop.rec --step").replace(CRASH, "")), stderr: CRASH },
+      { args: ["replay", "shop.ic", "r.rec", "--step"], status: 0, ...session(SHOP_COMMANDS), stderr: CRASH },
+    ],
+  },
+  // what must not be read wrongly (design/step-back.md, section 5); tests/step.mjs reads all of it, with AddressSanitizer
+  {
+    name: "step_rules", args: ["run", "rules.ic", "--record", "r.rec"], status: 0, stdout: RULES_OUT, stderr: "",
+    files: { "rules.ic": RULES },
+    then: [{ args: ["replay", "rules.ic", "r.rec", "--step"], status: 0, stdin: RULES_SESSION.stdin, stdout: RULES_OUT + RULES_SESSION.stdout, stderr: "" }],
+  },
+  {
+    name: "step_places", args: ["run", "places.ic", "--record", "r.rec"], status: 0, stdout: "done\n",
+    files: { "places.ic": PLACES },
+    then: [{ args: ["replay", "places.ic", "r.rec", "--step"], status: 0, stdin: PLACES_SESSION.stdin, stdout: `done\n${PLACES_SESSION.stdout}`, stderr: "" }],
+  },
+  {
+    name: "step_other_ends", args: ["run", "a.ic", "--record", "r.rec"], env: { A: "1", B: "2" }, status: 0, stdout: "1\n2\n",
+    files: {
+      "a.ic": ASKS,
+      "other.ic": 'fn main() { println(Env.get("A") else "-"); println(Env.get("C") else "-") }\n',
+      "deep.ic": 'fn down(n: u64) -> u64 { if n == 0 { 0 } else { down(n + 1) + 1 } }\nfn main() { println("{down(1)}") }\n',
+      "error.ic": 'struct Bad { why: str } deriving Show\nfn main() ! Bad {\n    let x = 1\n    raise Bad { why: "so" }\n}\n',
+      "tasks.ic": "fn main() { group { spawn println(1) } }\n",
+      "none.ic": "fn main() {}\n",
+    },
+    then: [
+      { args: ["replay", "other.ic", "r.rec", "--step"], stdin: "q\n", status: 0, stdout: /^1\nstep \d+, main\n {3}1 \| fn main/, stderr: /\n {2}in the recording: Env\.get\("B"\)\n$/ },
+      { args: ["replay", "deep.ic", "r.rec", "--step"], stdin: "where\nq\n", status: 0, stdout: /^step \d{5,}, down, called from down at deep\.ic:1\n[^]*\n {2}n = \d{5,}\n> [^]* {2}main at deep\.ic:2\n> $/, stderr: /panic: stack overflow\n {2}at runtime\n$/ },
+      { args: ["replay", "error.ic", "r.rec", "--step"], stdin: "", status: 0, stdout: 'step 2, main\n   4 |     raise Bad { why: "so" }\n  x = 1\n> \n', stderr: /error: Bad \{ why: so \}\n/ },
+      { args: ["replay", "none.ic", "r.rec", "--step"], stdin: "q\n", status: 0, stdout: "the program ended without a step\n" },
+      { args: ["replay", "tasks.ic", "r.rec", "--step"], status: 1, stdout: "", stderr: "error: `--step` does not work yet for a program that starts tasks; `ichor replay` without it does\n" },
+      { args: ["replay", "a.ic", "r.rec", "--step", "--trace"], status: 2, stdout: "", stderr: /either `--trace` or `--step`/ },
+      { args: ["replay", "a.ic", "r.rec", "--step", "--release"], status: 2, stdout: "", stderr: /leave out `--release`/ },
+      { args: ["replay", "a.ic", "r.rec", "--step"], stdin: "output\n", status: 0, stdout: /^1\n2\nstep \d+, main\n[^]*\n> 1\n> \n$/, stderr: "" },
+    ],
+  },
+  {
+    // all of a message, also after a NUL character
+    name: "nul_in_messages", args: ["run", "a.ic"], status: 70, stdout: "", stderr: "[a.ic:1] \"a\\u{0}b\" = a\0b\npanic: c\0d\n  at a.ic:1\n",
+    files: { "a.ic": 'fn main() { dbg("a\\u{0}b"); panic("c\\u{0}d") }\n' },
+  },
+  { name: "nul_in_error", args: ["run", "a.ic"], status: 1, stdout: "", stderr: /^error: a\0b\n/, files: { "a.ic": 'struct Bad { why: str }\nimpl Show for Bad { fn show(self) -> str { self.why.clone() } }\nfn main() ! Bad { raise Bad { why: "a\\u{0}b" } }\n' } },
   { name: "replay_needs_a_recording", args: ["replay", "a.ic"], files: { "a.ic": HELLO }, status: 2, stderr: /takes a program and a recording/ },
   { name: "run", files: { "a.ic": HELLO }, args: ["run", "a.ic"], status: 0, stdout: "hi\n", stderr: "" },
   { name: "run_release", files: { "a.ic": HELLO }, args: ["run", "a.ic", "--release"], status: 0, stdout: "hi\n" },

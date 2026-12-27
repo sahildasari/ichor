@@ -2,7 +2,7 @@
 // packages the project needs, downloads those that are not there, checks them, shows what they can
 // reach, asks, and only then changes the project: `.ichor/packages/`, `ichor.lock`, `ichor.toml`.
 
-import { existsSync, mkdirSync, readFileSync, readSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Audit } from "./audit.ts";
 import { auditPackage, notAllowed, renderAudit } from "./audit.ts";
@@ -10,6 +10,7 @@ import { Diagnostics, SourceFile } from "./diag.ts";
 import { checkFile, hostMethods } from "./driver.ts";
 import { shownPath } from "./files.ts";
 import { FetchError, fetchPackage, newestRev } from "./git.ts";
+import { readLine } from "./input.ts";
 import type { Dependency, Lock, Manifest } from "./manifest.ts";
 import { badAddress, badRev, readLock, readManifest } from "./manifest.ts";
 import { projectRoot } from "./modules.ts";
@@ -257,28 +258,6 @@ function agreed(o: AddOptions, more: Audit["accesses"]): boolean {
   const answer = readLine();
   if (answer === null) o.out("\n");
   return /^\s*(y|yes)\s*$/i.test(answer ?? "");
-}
-
-function readLine(): string | null {
-  const bytes: number[] = [];
-  const one = Buffer.alloc(1);
-  for (;;) {
-    let n: number;
-    try {
-      n = readSync(0, one, 0, 1, null);
-    } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code === "EAGAIN") {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); // a non-blocking terminal: try again
-        continue;
-      }
-      if (code === "EOF") n = 0;
-      else throw e;
-    }
-    if (n === 0) return bytes.length === 0 ? null : Buffer.from(bytes).toString("utf8");
-    if (one[0] === 10) return Buffer.from(bytes).toString("utf8");
-    bytes.push(one[0]!);
-  }
 }
 
 function renderLock(lock: Lock): string {

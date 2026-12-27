@@ -8,6 +8,8 @@ import { prune } from "./types.ts";
 import type { FnGen } from "./emit.ts";
 import { fieldName, variantMember, localCName } from "./emit.ts";
 import { cInt, cConst } from "./emit_types.ts";
+import { patLocals } from "./own.ts";
+import { seeLocal } from "./emit_step.ts";
 
 function scalar(t: Type, v: bigint): string {
   const p = prune(t);
@@ -118,6 +120,7 @@ function declRef(f: FnGen, p: Extract<TPat, { kind: "Bind" }>, init: string | nu
   const name = localCName(p.local);
   f.line(`${f.g.ctype(p.local.type)} *${name}${init === null ? "" : ` = &${init}`};`);
   f.line(`(void)${name};`);
+  if (init !== null) seeLocal(f, p.local);
 }
 
 /** Declares (without a value) every variable the pattern binds. */
@@ -167,6 +170,7 @@ export function patBind(f: FnGen, p: TPat, v: string, byRef = false, sel: Select
     // which alternative matched is only known at run time: declare first, then assign
     declareAll(f, p, byRef);
     assignAll(f, p, v, byRef, sel);
+    if (byRef) for (const l of patLocals(p)) seeLocal(f, l); // the pointers are only set now
     return;
   }
   switch (p.kind) {

@@ -13,6 +13,7 @@ import {
 } from "./emit_expr.ts";
 import { Taken, takeNow, ownLocal, assignPlace, emitScrut, takeScrut, ownPattern, needsDrop, dropValue } from "./emit_own.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
+import { whileBusy } from "./emit_step.ts";
 
 /** `view`: the C value of a `let` whose string is not copied (emit_view.ts), else null. */
 type Handler<K extends TStmt["kind"]> = (f: FnGen, s: Extract<TStmt, { kind: K }>, view: string | null) => void;
@@ -60,7 +61,9 @@ const STMT: { [K in TStmt["kind"]]: Handler<K> } = {
       const found = f.fresh("found");
       const slot = f.fresh("slot");
       f.line(`bool ${found};`);
-      f.line(`${vt} *${slot} = (${vt} *)${f.g.derive.mapEntry(kt, target.type, map, `&${k}`, `&${found}`)};`);
+      const entry = f.g.derive.mapEntry(kt, target.type, map, `&${k}`, `&${found}`);
+      // (a hand-written `Hash` or `Eq` of the key can run)
+      f.line(`${vt} *${slot} = (${vt} *)${whileBusy(f, [{ mode: "inout", expr: target.obj }], [`&${map}`], false, entry)};`);
       // an existing entry keeps its key: its old value and the new key are destroyed
       if (needsDrop(f, kt) || needsDrop(f, target.type)) {
         f.open(`if (${found}) {`);
