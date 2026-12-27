@@ -40,6 +40,7 @@ import { fieldName, variantMember, localCName } from "./emit.ts";
 import type { EScope, OwnedTemp } from "./emit_scope.ts";
 import { unwindTo } from "./emit_scope.ts";
 import { emitExpr, emitOperands, emitPlace, isUnitLike } from "./emit_expr.ts";
+import { step } from "./emit_step.ts";
 import { patTest } from "./emit_pattern.ts";
 import { patLocals, borrowableTuple } from "./own.ts";
 
@@ -349,6 +350,7 @@ export function emitScrut(f: FnGen, e: TExpr, mode: "borrow" | "consume" | "ref"
  * for the time of the guard it is a temporary of the scope around the arm.
  */
 export function emitGuard(f: FnGen, guard: TExpr, armScope: EScope, held: OwnedTemp | null): string {
+  step(f, guard.span);
   const outer = armScope.parent;
   if (held === null || outer === null) return emitExpr(f, guard);
   outer.temps.push(held);

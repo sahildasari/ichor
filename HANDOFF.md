@@ -21,6 +21,7 @@ node tests/run.mjs --asan       # after touching runtime/ or src/emit*: skips te
 ICHOR_SANITIZE=1 node tests/run.mjs cli/
 node tests/run.mjs --tsan conc
 node tests/replay.mjs           # after touching tasks or the recorder; also with --asan and --tsan
+node tests/step.mjs             # after touching src/emit* or the recorder; also with --asan
 ```
 
 ## Branches
@@ -34,9 +35,9 @@ lists it. The rest of the table was merged into `main` on 2026-12-27. A further 
 | `feature/json` | `std/json.ic`: parse, encode, errors with line and column | merged |
 | `feature/lsp` | `ichor lsp` and a VS Code extension | merged, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | merged, needs a timing run |
-| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks | merged 2026-12-27, work goes on here |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks, `replay --trace` | merged 2026-12-27, work goes on here |
 
-Checked on 2026-12-27 on `lsp-1clsbo`, with replay for tasks in `ichor`: `tsc` clean, 1840 tests passed and 0 failed, 156 documentation
+Checked on 2026-12-27 on `lsp-1clsbo`, with `replay --trace` in `ichor`: `tsc` clean, 1844 tests passed and 0 failed, 157 documentation
 samples passed, the concurrency tests clean under AddressSanitizer, the concurrency tests clean under
 ThreadSanitizer, `node tests/replay.mjs` exact in all three builds.
 
@@ -76,7 +77,7 @@ that before adding language features.
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
 6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 7 are done, item 2 in
-   part (the page checks programs, it does not run them). Item 8 has a design (`design/step-back.md`) and no code; item 9 needs one first.
+   part (the page checks programs, it does not run them). Of item 8 (`design/step-back.md`) `ichor replay --trace` is built, `--step` is next; item 9 needs a design first.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed

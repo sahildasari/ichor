@@ -33,6 +33,7 @@
 #include "ic_record.h"
 #include "ic_map.h"
 #include "ic_order.h"
+#include "ic_step.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -171,6 +172,7 @@ static void ic_rec_done(void) {
 
 static _Noreturn void ic_rec_stop(void) {
   fputc('\n', stderr);
+  ic_step_ends("the replay stops", NULL, 0, NULL);
   ic_rec_over = true;
   exit(IC_REC_DIVERGED);
 }
@@ -1241,6 +1243,19 @@ void ic_record_init(const char *program) {
  *
  * Each asks the host and records the answer, or replays it: ic_rec_expect, read the answer, ic_rec_called. */
 
+/* For `--trace`: the call `tag` about `key` was answered with `word`, then `text` in quotes; one of them may be NULL. */
+static void ic_rec_trace(uint8_t tag, const ic_str *key, const ic_str *text, const char *word) {
+  ic_step_answer(ic_rec_name(tag), key ? key->ptr : NULL, key ? key->len : 0, word,
+                 text ? text->ptr : NULL, text ? text->len : 0);
+}
+
+/* The same for a number, of things that are called `what`. */
+static void ic_rec_trace_count(uint8_t tag, const ic_str *key, uint64_t n, const char *what) {
+  char answer[64];
+  snprintf(answer, sizeof answer, what ? "%llu %s%s" : "%llu", (unsigned long long)n, what, n == 1 ? "" : "s");
+  ic_rec_trace(tag, key, NULL, answer);
+}
+
 static int ic_rec_doing(uint8_t tag) { return ic_ord_skips((char)tag) ? IC_REC_OFF : ic_rec_mode; }
 
 /* At the first use of Random. With tasks, the caller is between ic_order_begin('u') and ic_order_end. */
@@ -1263,6 +1278,7 @@ void ic_record_seed(uint64_t state[4]) {
   if (ic_rec_mode == IC_REC_REPLAY) {
     ic_rec_expect('S', NULL);
     memcpy(state, ic_rec_take(32), 32);
+    ic_rec_trace('S', NULL, NULL, "the seed");
   } else {
     ic_rec_call('S');
     ic_rec_bytes(state, 32);
@@ -1275,6 +1291,7 @@ bool ic_read_line(ic_str *out) {
     ic_rec_expect('I', NULL);
     bool ok = ic_rec_take_bool();
     if (ok) *out = ic_rec_take_str();
+    ic_rec_trace('I', NULL, ok ? out : NULL, ok ? NULL : "None");
     ic_rec_called();
     return ok;
   }
@@ -1292,6 +1309,7 @@ ic_list ic_env_args(void) {
   if (ic_rec_doing('A') == IC_REC_REPLAY) {
     ic_rec_expect('A', NULL);
     ic_list l = ic_rec_take_strs();
+    ic_rec_trace_count('A', NULL, l.len, "argument");
     ic_rec_called();
     return l;
   }
@@ -1309,6 +1327,7 @@ bool ic_env_get(ic_str name, ic_str *out) {
     ic_rec_expect('G', &name);
     bool ok = ic_rec_take_bool();
     if (ok) *out = ic_rec_take_str();
+    ic_rec_trace('G', &name, ok ? out : NULL, ok ? NULL : "None");
     ic_rec_called();
     return ok;
   }
@@ -1327,6 +1346,7 @@ uint64_t ic_clock_now_ms(void) {
   if (ic_rec_doing('T') == IC_REC_REPLAY) {
     ic_rec_expect('T', NULL);
     uint64_t ms = ic_rec_take_num();
+    ic_rec_trace_count('T', NULL, ms, NULL);
     ic_rec_called();
     return ms;
   }
@@ -1344,6 +1364,7 @@ static bool ic_rec_ask(uint8_t tag, ic_str path, bool (*host)(ic_str)) {
   if (ic_rec_doing(tag) == IC_REC_REPLAY) {
     ic_rec_expect(tag, &path);
     bool ok = ic_rec_take_bool();
+    ic_rec_trace(tag, &path, NULL, ok ? "true" : "false");
     ic_rec_called();
     return ok;
   }
@@ -1367,6 +1388,7 @@ bool ic_fs_read(ic_str path, ic_str *out, ic_str *reason) {
     bool ok = ic_rec_take_bool();
     if (ok) *out = ic_rec_take_str();
     else ic_rec_take_reason(reason);
+    ic_rec_trace('R', &path, ok ? out : reason, ok ? NULL : "error");
     ic_rec_called();
     return ok;
   }
@@ -1386,6 +1408,7 @@ static bool ic_rec_replay_change(uint8_t tag, ic_str path, ic_str *reason) {
   ic_rec_expect(tag, &path);
   bool ok = ic_rec_take_bool();
   if (!ok) ic_rec_take_reason(reason);
+  ic_rec_trace(tag, &path, ok ? NULL : reason, ok ? "done" : "error");
   ic_rec_called();
   return ok;
 }
@@ -1419,6 +1442,8 @@ bool ic_fs_list(ic_str path, ic_list *out, ic_str *reason) {
     bool ok = ic_rec_take_bool();
     if (ok) *out = ic_rec_take_strs();
     else ic_rec_take_reason(reason);
+    if (ok) ic_rec_trace_count('L', &path, out->len, "name");
+    else ic_rec_trace('L', &path, reason, "error");
     ic_rec_called();
     return ok;
   }
@@ -1448,8 +1473,10 @@ bool ic_net_send(ic_str url, ic_str method, ic_list headers, ic_str body, uint64
     if (ok) {
       *status = (int64_t)ic_rec_take_num();
       *out = ic_rec_take_strs();
+      ic_rec_trace_count('N', &what, (uint64_t)*status, NULL);
     } else {
       ic_rec_take_reason(reason);
+      ic_rec_trace('N', &what, reason, "error");
     }
     ic_rec_called();
   } else {

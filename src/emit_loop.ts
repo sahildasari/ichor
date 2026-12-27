@@ -263,6 +263,7 @@ function countersOf(body: TExpr): Map<LocalVar, bigint> {
  * the bound of its loop variable; null if the loop has nothing to gain (then nothing is emitted).
  */
 export function planFastLoop(f: FnGen, e: ForRangeT, start: string, end: string): { fast: FastLoop; bound: string } | null {
+  if (f.stepName !== null) return null; // it only saves time (design/step-back.md)
   const t = prune(e.local.type);
   if (t.k !== "int" || t.name !== "u64" || !keepsLists(e.body)) return null;
   const varies = new Set<LocalVar>([e.local]);

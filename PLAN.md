@@ -13,7 +13,7 @@ the test that proves it is finished.
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | **done 2026-12-27** | |
-| 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | designed, large | |
+| 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | `--trace` done, `--step` next | |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
 ## Decisions for the owner
@@ -149,7 +149,7 @@ therefore means running again from the start and stopping earlier.
 
 1. Done 2026-12-27: [the design](design/step-back.md): what counts as a step, how variables are shown, tests and when to stop.
    A probe suggests that running again is fast enough, without saved states.
-2. First version: `ichor replay --trace` lists the functions entered and each answer from outside, up to
+2. Done 2026-12-27 for programs without tasks: `ichor replay --trace` lists the functions entered and each answer from outside, up to
    the crash.
 3. Then stop at a chosen step and show its variables, and move by running again, also to the last change of a variable. Add saved
    states only if long recordings turn out to be too slow. Tasks last.

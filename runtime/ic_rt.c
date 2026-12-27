@@ -4,6 +4,7 @@
 #include "ic_pow10.h"
 #include "ic_record.h"
 #include "ic_order.h"
+#include "ic_step.h"
 
 #include <dirent.h>
 #include <pthread.h>
@@ -162,6 +163,8 @@ static bool ic_near_stack_pointer(uintptr_t addr, void *context) {
 _Noreturn void ic_stack_overflow_exit(void) {
   if (!ic_in_output) fflush(stdout);
   ic_write_err("panic: stack overflow\n  at runtime\n");
+  ic_step_ends("panic: stack overflow", NULL, 0, NULL);
+  ic_step_report();
   ic_record_finish();
   _exit(70);
 }
@@ -1325,6 +1328,7 @@ _Noreturn void ic_exit(int32_t code) {
   ic_order_last('E');
   fflush(stdout);
   fflush(stderr);
+  ic_step_exits(code);
   exit((int)code);
 }
 
@@ -1356,6 +1360,7 @@ static _Noreturn void ic_fail(ic_str msg, const char *loc, bool is_panic) {
   pthread_mutex_lock(&fail_mu);
   fflush(stdout);
   fprintf(stderr, "panic: %.*s\n  at %s\n", (int)msg.len, (const char *)msg.ptr, loc);
+  ic_step_ends("panic: ", msg.ptr, msg.len, loc);
   exit(70);
 }
 
@@ -1393,6 +1398,7 @@ _Noreturn void ic_main_error(ic_str shown) {
   fflush(stdout);
   fprintf(stderr, "error: %.*s\n", (int)shown.len, (const char *)shown.ptr);
   fflush(stderr);
+  ic_step_ends("error: ", shown.ptr, shown.len, NULL);
   exit(1);
 }
 
@@ -1639,6 +1645,7 @@ void ic_rt_init(int argc, char **argv) {
 
 int ic_rt_finish(void) {
   fflush(stdout);
+  ic_step_ends("the program ends", NULL, 0, NULL);
   return 0;
 }
 

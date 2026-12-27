@@ -20,6 +20,7 @@ import { fieldName, variantMember, localCName, passedByValue } from "./emit.ts";
 import { cInt, cFloat, cStr, cConst, cBytes, cStrZ, primCType } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo, innermostLoop } from "./emit_scope.ts";
 import { emitStmt } from "./emit_stmt.ts";
+import { around, endStep, round, step, stepCode, stepOf, stepOfStmt } from "./emit_step.ts";
 import { forEachView, letView } from "./emit_view.ts";
 import { patTest, patBind, bindingOrs } from "./emit_pattern.ts";
 import type { BuiltinEmitCx } from "./builtins.ts";
@@ -215,7 +216,8 @@ const PRODUCERS = new Set<TExpr["kind"]>(["Call", "CallValue", "Builtin", "Binar
 
 export function emitExpr(f: FnGen, e: TExpr): string {
   const h = EMIT[e.kind] as Handler<TExpr["kind"]>;
-  const s = h(f, e);
+  // (those that `emitInto` handles pass through `around` there)
+  const s = Object.hasOwn(INTO, e.kind) ? h(f, e) : around(f, e, () => h(f, e));
   // every temporary of a move type gets a named C local (ownership tracks them by name)
   if (PRODUCERS.has(e.kind) && !isCopy(e.type) && !f.isTemp(s)) return f.spill(e.type, s);
   return s;
@@ -232,25 +234,10 @@ export function emitDiscard(f: FnGen, e: TExpr): void {
  */
 export function emitInto(f: FnGen, e: TExpr, dest: string | null): void {
   if (dest !== null && isUnitLike(e.type)) dest = null;
-  switch (e.kind) {
-    case "Block":
-      blockInto(f, e, dest);
-      return;
-    case "If":
-      ifInto(f, e, dest);
-      return;
-    case "IfLet":
-      ifLetInto(f, e, dest);
-      return;
-    case "Match":
-      matchInto(f, e, dest);
-      return;
-    case "Loop":
-      loopInto(f, e, dest);
-      return;
-    case "Group":
-      emitGroup(f, e, dest);
-      return;
+  const into = INTO[e.kind] as IntoHandler<TExpr["kind"]> | undefined;
+  if (into !== undefined) {
+    around(f, e, () => into(f, e, dest));
+    return;
   }
   if (dest !== null && e.kind === "Variant") {
     // Field by field. The same value as a compound literal reaches `dest` through a copy of the
@@ -446,14 +433,21 @@ export function showValue(f: FnGen, type: Type, value: string): string {
 
 // ---------------------------------------------------------------- block-like expressions
 
+/** `emitInto` for an expression that is a step (emit_step.ts): the value of a block, the body of an arm. */
+export function stepInto(f: FnGen, e: TExpr, dest: string | null): void {
+  stepOf(f, e);
+  emitInto(f, e, dest);
+}
+
 function blockInto(f: FnGen, e: TBlock, dest: string | null): void {
   f.open("{");
   enterScope(f, "block");
   e.stmts.forEach((s, i) => {
+    stepOfStmt(f, s);
     const view = s.kind === "Let" ? letView(f, s, e.tail === null ? e.stmts.slice(i + 1) : [...e.stmts.slice(i + 1), e.tail]) : null;
     emitStmt(f, s, view);
   });
-  if (e.tail !== null) emitInto(f, e.tail, dest);
+  if (e.tail !== null) stepInto(f, e.tail, dest);
   leaveScope(f, prune(e.type).k !== "never");
   f.close();
 }
@@ -466,13 +460,15 @@ function branchInto(f: FnGen, e: TExpr, dest: string | null): void {
   }
   f.open("{");
   enterScope(f, "block");
-  emitInto(f, e, dest);
+  stepInto(f, e, dest);
   leaveScope(f, prune(e.type).k !== "never");
   f.close();
 }
 
 function ifInto(f: FnGen, e: Extract<TExpr, { kind: "If" }>, dest: string | null): void {
+  step(f, e.cond.span);
   const c = emitExpr(f, e.cond);
+  endStep(f);
   f.line(`if (${c})`);
   branchInto(f, e.then, dest);
   if (e.else !== null) {
@@ -484,7 +480,9 @@ function ifInto(f: FnGen, e: Extract<TExpr, { kind: "If" }>, dest: string | null
 function ifLetInto(f: FnGen, e: Extract<TExpr, { kind: "IfLet" }>, dest: string | null): void {
   f.open("{");
   enterScope(f, "block");
+  step(f, e.scrut.span);
   const sc = emitScrut(f, e.scrut, e.mode);
+  endStep(f);
   const test = patTest(f, e.pat, sc.v);
   // a temporary is taken on both paths; a variable (consuming `if let`) only where it matches
   if (sc.owned === "temp") takeScrut(f, sc);
@@ -511,7 +509,9 @@ function ifLetInto(f: FnGen, e: Extract<TExpr, { kind: "IfLet" }>, dest: string 
 function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string | null): void {
   f.open("{");
   enterScope(f, "block");
+  step(f, e.scrut.span);
   const sc = emitScrut(f, e.scrut, e.mode);
+  endStep(f);
   const byRef = e.mode === "ref";
   // every arm takes the scrutinee (a temporary, or the variable of a consuming match)
   const owning = sc.owned !== null;
@@ -542,7 +542,7 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
       f.open(`if (${g}) {`);
       enterScope(f, "block");
       if (owning) ownPattern(f, arm.pat, s, sel);
-      emitInto(f, arm.body, dest);
+      stepInto(f, arm.body, dest);
       if (!diverges) {
         unwindTo(f, armScope);
         f.line(`goto ${end};`);
@@ -572,7 +572,7 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
       f.open(`if (${g}) {`);
       enterScope(f, "block");
       if (owning) ownPattern(f, arm.pat, s);
-      emitInto(f, arm.body, dest);
+      stepInto(f, arm.body, dest);
       if (!diverges) {
         // leaving the arm with the guard passed
         unwindTo(f, armScope);
@@ -584,7 +584,7 @@ function matchInto(f: FnGen, e: Extract<TExpr, { kind: "Match" }>, dest: string 
       leaveScope(f); // the guard failed: fall through to the next arm
     } else {
       if (owning) ownPattern(f, arm.pat, s);
-      emitInto(f, arm.body, dest);
+      stepInto(f, arm.body, dest);
       leaveScope(f, !diverges);
       if (!diverges && !always) {
         f.line(`goto ${end};`);
@@ -610,10 +610,23 @@ function loopInto(f: FnGen, e: Extract<TExpr, { kind: "Loop" }>, dest: string | 
   f.open("for (;;) {");
   const scope = enterScope(f, "loop");
   scope.breakVar = dest;
+  round(f);
   emitInto(f, e.body, null);
   leaveScope(f);
   f.close();
 }
+
+type IntoHandler<K extends TExpr["kind"]> = (f: FnGen, e: Extract<TExpr, { kind: K }>, dest: string | null) => void;
+
+/** The expressions that write into their destination from each branch. */
+const INTO: { [K in TExpr["kind"]]?: IntoHandler<K> } = {
+  Block: blockInto,
+  If: ifInto,
+  IfLet: ifLetInto,
+  Match: matchInto,
+  Loop: loopInto,
+  Group: (f, e, dest) => emitGroup(f, e, dest),
+};
 
 /** Emits a block-like expression that has a value through a result temporary. */
 function viaTemp(f: FnGen, e: TExpr): string {
@@ -826,7 +839,8 @@ const EMIT: Handlers = {
 
   While(f, e) {
     enterScope(f, "loop");
-    const cond = f.capture(() => emitExpr(f, e.cond));
+    const cond = f.capture(() => (step(f, e.cond.span), emitExpr(f, e.cond)));
+    endStep(f);
     if (cond.lines.length === 0) {
       f.open(`while (${cond.value}) {`);
     } else {
@@ -841,6 +855,7 @@ const EMIT: Handlers = {
         f.close();
       }
     }
+    round(f);
     emitInto(f, e.body, null);
     leaveScope(f);
     f.close();
@@ -850,7 +865,9 @@ const EMIT: Handlers = {
   WhileLet(f, e) {
     f.open("for (;;) {");
     const loop = enterScope(f, "loop");
+    step(f, e.scrut.span);
     const sc = emitScrut(f, e.scrut, e.mode);
+    endStep(f);
     const test = patTest(f, e.pat, sc.v);
     if (test !== "1") {
       // no match: the loop ends. A temporary scrutinee is destroyed with the scope; a variable
@@ -863,6 +880,7 @@ const EMIT: Handlers = {
     if (sc.owned !== null) takeScrut(f, sc);
     patBind(f, e.pat, sc.v, e.mode === "ref");
     if (sc.owned !== null) ownPattern(f, e.pat, sc.v);
+    round(f);
     emitInto(f, e.body, null);
     leaveScope(f);
     f.close();
@@ -871,12 +889,15 @@ const EMIT: Handlers = {
 
   ForRange(f, e) {
     const ct = f.g.ctype(e.local.type);
+    step(f, e.lo.span);
     const [lo, hi] = emitOperands(f, [e.lo, e.hi]);
+    endStep(f);
+    const again = f.stepName === null ? "" : `${stepCode(f, e.lo.span)}, `; // the next round is a step
     f.open("{");
     const i = f.fresh("i");
     const end = f.fresh("end");
     // the surrogates U+D800..U+DFFF are not chars: a range of `char` steps over them
-    const step = prune(e.local.type).k === "char" ? `(${i} == 0xD7FF ? (${i} = 0xE000) : ${i}++)` : `${i}++`;
+    const next = prune(e.local.type).k === "char" ? `(${i} == 0xD7FF ? (${i} = 0xE000) : ${i}++)` : `${i}++`;
     f.line(`${ct} ${i} = ${lo};`);
     f.line(`${ct} ${end} = ${hi};`);
     if (e.inclusive) {
@@ -884,13 +905,14 @@ const EMIT: Handlers = {
       const done = f.fresh("done");
       f.line(`bool ${done} = !(${i} <= ${end});`);
       emitFastLoop(f, e, i, end, `${done} = true;`);
-      f.open(`for (; !${done}; ${i} == ${end} ? (void)(${done} = true) : (void)${step}) {`);
+      f.open(`for (; !${done}; ${again}${i} == ${end} ? (void)(${done} = true) : (void)${next}) {`);
     } else {
       emitFastLoop(f, e, i, end, `${i} = ${end};`);
-      f.open(`for (; ${i} < ${end}; ${step}) {`);
+      f.open(`for (; ${i} < ${end}; ${again}${next}) {`);
     }
     enterScope(f, "loop");
     f.declLocal(e.local, i);
+    round(f);
     emitInto(f, e.body, null);
     leaveScope(f);
     f.close();
@@ -907,6 +929,8 @@ const EMIT: Handlers = {
     // the collection: a pointer to the list (frozen for the loop, so the address is stable),
     // or the map handle
     const src = f.fresh("it");
+    step(f, e.iter.span);
+    const again = f.stepName === null ? "" : stepCode(f, e.iter.span); // the next round is a step
     const view = forEachView(f, e);
     if (view !== null) {
       // the pieces of a string, one after the other (emit_view.ts)
@@ -922,7 +946,7 @@ const EMIT: Handlers = {
       const i = f.fresh("i");
       const iterType = prune(e.iter.type);
       const elem = f.g.ctype(iterType.k === "app" ? iterType.args[0]! : itemType);
-      f.open(`for (uint64_t ${i} = 0; ${i} < ${src}->len; ${i}++) {`);
+      f.open(`for (uint64_t ${i} = 0; ${i} < ${src}->len; ${again === "" ? "" : `${again}, `}${i}++) {`);
       enterScope(f, "loop");
       const at = `((${elem} *)${src}->ptr)[${i}]`;
       if (e.byRef) {
@@ -943,7 +967,8 @@ const EMIT: Handlers = {
       const vp = f.fresh("vp");
       f.line(`size_t ${cur} = 0;`);
       f.line(`void *${kp} = 0, *${vp} = 0;`);
-      f.open(`while (ic_map_next(${src}, &${cur}, &${kp}, &${vp})) {`);
+      const more = `ic_map_next(${src}, &${cur}, &${kp}, &${vp})`;
+      f.open(again === "" ? `while (${more}) {` : `for (; ${more}; ${again}) {`);
       enterScope(f, "loop");
       const v = f.fresh("item");
       const t = prune(itemType);
@@ -955,6 +980,8 @@ const EMIT: Handlers = {
       f.line(`(void)${v};`);
       patBind(f, e.pat, v);
     }
+    endStep(f);
+    round(f);
     emitInto(f, e.body, null);
     leaveScope(f);
     f.close();

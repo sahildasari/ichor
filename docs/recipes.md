@@ -205,6 +205,68 @@ The winner is Ana
 
 See [recording and replaying a run](cli.md#recording-and-replaying-a-run) for what is recorded.
 
+## See what led to a crash
+
+This program divides by zero on line 13:
+
+```ichor
+struct Item { name: str, price: i64, pack: i64 }
+
+fn parse(line: str) -> Item {
+    let parts = line.split(" ")
+    let price = i64.parse(parts[1]) catch { _ => 0 }
+    let pack = i64.parse(parts[2]) catch { _ => 0 }
+    Item { name: parts[0].clone(), price, pack }
+}
+
+fn cheapest(items: List<Item>) -> i64 {
+    var best = 1000000
+    for item in items {
+        let each = item.price / item.pack
+        if each < best { best = each }
+    }
+    best
+}
+
+fn main() {
+    var items: List<Item> = []
+    while let Some(line) = Console.read_line() {
+        items.push(parse(line))
+    }
+    println("cheapest: {cheapest(items)}")
+}
+```
+
+```
+$ printf 'tea 300 20\nrice 450 1O\nsalt 90 3\n' | ichor run shop.ic --record shop.rec
+panic: division by zero
+  at shop.ic:13
+```
+
+Nothing is wrong with line 13. Some item has a pack size of 0, and the question is which one. Replay with `--trace`:
+
+```
+$ ichor replay shop.ic shop.rec --trace
+panic: division by zero
+  at shop.ic:13
+trace:
+     1  main
+     2    Console.read_line -> "tea 300 20"
+     4    parse (shop.ic:22)
+     8    Console.read_line -> "rice 450 1O"
+    10    parse (shop.ic:22)
+    15    Console.read_line -> "salt 90 3"
+    17    parse (shop.ic:22)
+    21    Console.read_line -> None
+    23    cheapest (shop.ic:24)
+    29  panic: division by zero, at shop.ic:13
+```
+
+The second line of input ends in the letter `O`, not in a zero. `parse` also took one step more for it than for the other two (10 to 14, not 4 to 7):
+the `_ => 0` on line 6, which turned the mistake into a 0.
+
+See [what happened before the end](cli.md#what-happened-before-the-end) for how to read the list.
+
 ## Split work between threads
 
 `gather` runs each expression in its own thread and waits for all of them.

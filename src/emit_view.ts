@@ -144,6 +144,7 @@ const VIEW_STACK_CAP = 8;
  */
 export function letView(f: FnGen, s: Extract<TStmt, { kind: "Let" }>, rest: Tree[]): string | null {
   const e = s.init;
+  if (f.stepName !== null) return null; // it only saves time (design/step-back.md)
   if (s.pat.kind !== "Bind" || s.else !== null || e.kind !== "Builtin") return null;
   const make = Object.hasOwn(MAKES_VIEW, e.def.id) ? MAKES_VIEW[e.def.id]! : null;
   if (make === null || (e.def.id === "str.split" && !plainSeparator(e))) return null;
@@ -182,6 +183,7 @@ function emitPlaceOnce(f: FnGen, e: TExpr): string {
  */
 export function forEachView(f: FnGen, e: ForEachT): { head: string; piece: string } | null {
   const it = e.iter;
+  if (f.stepName !== null) return null;
   if (e.byRef || it.kind !== "Builtin" || prune(it.type).k !== "app") return null;
   const lines = it.def.id === "str.lines";
   if (!lines && !(it.def.id === "str.split" && plainSeparator(it))) return null;

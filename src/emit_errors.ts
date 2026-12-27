@@ -22,7 +22,7 @@ import type { CGen, KnownCode } from "./emit.ts";
 import { FnGen, variantMember } from "./emit.ts";
 import { mangleType, typeKey, cStr } from "./emit_types.ts";
 import { enterScope, leaveScope, unwindTo } from "./emit_scope.ts";
-import { emitExpr, emitInto, emitArgs, isUnitLike, showValue } from "./emit_expr.ts";
+import { emitExpr, emitInto, stepInto, emitArgs, isUnitLike, showValue } from "./emit_expr.ts";
 import { patTest, patBind } from "./emit_pattern.ts";
 import { takeNow, emitGuard, ownPattern, dropValue } from "./emit_own.ts";
 import { emitFallibleGather } from "./emit_task.ts";
@@ -377,7 +377,7 @@ function catchInto(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>, dest: string 
       f.open(`if (${g}) {`);
       enterScope(f, "block");
       take();
-      emitInto(f, arm.body, dest);
+      stepInto(f, arm.body, dest);
       if (!diverges) {
         unwindTo(f, armScope);
         f.line(`goto ${end};`);
@@ -388,7 +388,7 @@ function catchInto(f: FnGen, e: Extract<TExpr, { kind: "Catch" }>, dest: string 
       leaveScope(f); // the guard failed: on to the next arm
     } else {
       take();
-      emitInto(f, arm.body, dest);
+      stepInto(f, arm.body, dest);
       leaveScope(f, !diverges);
       if (!diverges && !always) {
         f.line(`goto ${end};`);

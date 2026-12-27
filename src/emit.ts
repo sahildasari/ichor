@@ -30,6 +30,7 @@ import { resolveTraitCall } from "./traits.ts";
 import { ownLocal } from "./emit_own.ts";
 import { errsOfFn, resultCType, emitFallibleBody, emitEntry } from "./emit_errors.ts";
 import { evidenceParams, bindFnEvidence, hostEvidence } from "./emit_caps.ts";
+import { enterFrame, hasSteps, traceName } from "./emit_step.ts";
 import { usesTasks } from "./emit_task.ts";
 
 export interface EmitOptions {
@@ -37,6 +38,8 @@ export interface EmitOptions {
   mode: "program" | "test";
   /** can the run be recorded and replayed? if so, what identifies the source (ic_record.h) */
   recordAs: string | null;
+  /** count steps and keep frames, for `ichor replay --trace` (emit_step.ts) */
+  trace?: boolean;
 }
 
 /** One function instance to generate: a function and the type arguments for its generic parameters. */
@@ -83,6 +86,8 @@ export class CGen {
   props: PropGen;
   /** the program starts threads: handler calls are serialised and tests run one per process */
   concurrent: boolean;
+  /** the functions of the program have steps and frames (emit_step.ts) */
+  stepping = false;
   private queue: FnInstance[] = [];
   private requested = new Map<string, FnInstance>();
 
@@ -221,6 +226,7 @@ export class CGen {
     // internal linkage and the `inline` hint: all of the program is this one translation unit
     this.protos.push(`static inline ${sig};`);
     const f = new FnGen(this, body.ret, fn.module.file.path, fn.module.isPrelude);
+    if (this.stepping && hasSteps(fn.module) && fn.generated !== true) enterFrame(f, traceName(fn));
     f.errs = errsOfFn(fn, inst.typeArgs);
     f.knownDepth = inst.depth;
     for (const [i, code] of inst.known) f.knownCode.set(body.paramLocals[i]!, code);
@@ -262,6 +268,7 @@ export class CGen {
 
   generate(opts: EmitOptions): string {
     const program = this.program;
+    this.stepping = opts.trace === true;
     let entry: string;
     // every non-generic user function is generated, used or not, so that its C is always
     // compiled; generic functions and the prelude are generated on demand
@@ -291,6 +298,7 @@ export class CGen {
       if (!program.main) ice("no main function");
       entry =
         HOT_MAIN + `int main(int argc, char **argv) {\n  ic_rt_init(argc, argv);\n` +
+        (this.stepping ? "  ic_step_init();\n" : "") +
         (opts.recordAs !== null ? `  ic_record_init("${opts.recordAs}");\n` : "") +
         `  return ${emitEntry(this)}();\n}\n`;
       this.drain();
@@ -301,6 +309,7 @@ export class CGen {
       '#include "ic_proptest.h"',
       '#include "ic_conc.h"',
       ...(opts.recordAs !== null ? ['#include "ic_record.h"'] : []),
+      ...(this.stepping ? ['#include "ic_step.h"'] : []),
       "",
       "/* Valid Ichor that gcc -Wall questions: `x == x` (the NaN test) and a function that",
       "   always calls itself. These are properties of the source program, not of this file. */",
@@ -395,6 +404,12 @@ export class FnGen {
   knownDepth = 0;
   /** a test body: an error escaping through `?` / `raise` fails the test */
   isTest = false;
+  /** with steps (emit_step.ts): the function's name in a trace, else null */
+  stepName: string | null = null;
+  /** the step that the code being emitted belongs to; null where none or where nothing depends on it */
+  site: Span | null = null;
+  /** how many steps have been emitted */
+  steps = 0;
 
   constructor(g: CGen, ret: Type, path: string, callerLoc = false) {
     this.g = g;

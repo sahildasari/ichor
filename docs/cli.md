@@ -4,7 +4,7 @@
 |---|---|
 | `ichor run FILE [-- ARGS]` | compile and run; everything after `--` goes to the program |
 | `ichor run FILE --record REC [-- ARGS]` | the same, and record what the program is given ([more](#recording-and-replaying-a-run)) |
-| `ichor replay FILE REC` | run the program again with everything as it was recorded |
+| `ichor replay FILE REC [--trace[=N]]` | run the program again with everything as it was recorded, and list what led to its end ([more](#what-happened-before-the-end)) |
 | `ichor build FILE [-o OUT] [--release] [--recordable]` | produce an executable |
 | `ichor check FILE` | check types, ownership and errors without building |
 | `ichor fix FILE [--write]` | show the changes that the errors suggest, or make them ([more](#fixing-errors)) |
@@ -25,6 +25,7 @@
 | `--release` | `build`, `run`, `test` | optimise: `gcc -O3` with link-time optimisation. Slower to build. Checks stay on |
 | `--write` | `fix` | change the file instead of only showing the changes |
 | `--recordable` | `build` | an executable that records when `ICHOR_RECORD=REC` is set |
+| `--trace`, `--trace=N` | `replay` | then list the last 200 (or `N`) calls and answers from outside |
 | `--rev TAG` | `add` | this tag or full commit instead of the newest version |
 | `--allow LIST` | `audit`, `add` | what may be reached, such as `Console,Fs.read` |
 | `-o OUT` | `build` | where to put the executable |
@@ -131,6 +132,39 @@ shows both calls. [Recipes](recipes.md#reproduce-a-crash) has the whole example.
   request and the whole response. That can include passwords and tokens. Look at what it is before you give it to someone. It is created readable by its owner only.
 - Recording a program that does little but read costs time: 5 million lines of input took 0.31 s
   instead of 0.17 s on the machine described in [performance](performance.md).
+
+### What happened before the end
+
+With `--trace` the replay ends with a list of what led there: every call of one of the program's functions, with the line it was
+called from, and every answer from outside.
+
+```
+$ ichor replay shop.ic shop.rec --trace
+panic: division by zero
+  at shop.ic:13
+trace:
+     1  main
+     2    Console.read_line -> "tea 300 20"
+     4    parse (shop.ic:22)
+     8    Console.read_line -> "rice 450 1O"
+    10    parse (shop.ic:22)
+    15    Console.read_line -> "salt 90 3"
+    17    parse (shop.ic:22)
+    21    Console.read_line -> None
+    23    cheapest (shop.ic:24)
+    29  panic: division by zero, at shop.ic:13
+```
+
+A call is indented below the function that made it. The number in front counts steps: roughly, the statements and conditions that ran up to there. It is the same in every
+replay. The program is in [Recipes](recipes.md#see-what-led-to-a-crash).
+
+- The last 200 lines are shown, or as many as `--trace=N` says. Texts are cut after 60 characters.
+- Calls of the standard library are not listed. A function that it calls back is, below the function that called the library.
+- If the recorded program hung, press Ctrl-C during the replay. The trace then ends where it was.
+- The trace can show input, paths, variables of the environment and answers from the network. Look at it before you post it somewhere.
+- Programs with tasks are refused for now. `ichor replay` without `--trace` works for them.
+- `--trace` compiles the program in its own way, so it does not go with `--release`. A stack overflow can come at another depth
+  than in the recorded run.
 
 ### Programs with tasks
 

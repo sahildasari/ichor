@@ -1,7 +1,7 @@
 # Design: stepping backward through a crash
 
-Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Nothing here is built yet.** The costs in
-[section 6](#6-cost) were measured with a throwaway probe; everything else is a plan.
+Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **Stage 1 (`--trace`) is built**, for programs without tasks;
+sections 2, 4 and 6 describe it as it is. `--step` and everything it needs is still a plan.
 
 **Goal:** a crash caused by a value that was set much earlier can be traced to that line from the recording alone.
 
@@ -42,7 +42,7 @@ fn main() {
 }
 ```
 
-The panic names line 13. The mistake is on line 6. The session that should lead there (step numbers invented):
+The panic names line 13. The mistake is on line 6. The session that should lead there (the numbers are real, the session is a plan):
 
 ```text
 $ printf 'tea 300 20\nrice 450 1O\nsalt 90 3\n' | ichor run shop.ic --record shop.rec
@@ -51,35 +51,38 @@ panic: division by zero
 $ ichor replay shop.ic shop.rec --step
 panic: division by zero
   at shop.ic:13
-step 31, cheapest, called from main at shop.ic:23
+step 29, cheapest, called from main at shop.ic:24
   13 |         let each = item.price / item.pack
   item = Item { name: "rice", price: 450, pack: 0 }
   best = 15
   items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
 > up
-step 31, main
-  23 |     println("cheapest: {cheapest(items)}")
+step 29, main
+  24 |     println("cheapest: {cheapest(items)}")
   items = [Item { name: "tea", price: 300, pack: 20 }, Item { name: "rice", .. }, ..] (3)
 > last items[1]
-step 15, main: here items[1] got its value
-  21 |         items.push(parse(line))
+step 9, main: here items[1] got its value
+  22 |         items.push(parse(line))
   line = "rice 450 1O"
 > next in
-step 16, parse, called from main at shop.ic:21
+step 10, parse, called from main at shop.ic:22
    4 |     let parts = line.split(" ")
   line = "rice 450 1O"
 ```
 
-Three more `next` lead to line 7, with `price = 450` and `pack = 0`: line 6 made the zero.
+Two more `next` lead to line 6, and a third to its `_ => 0`: there the letter became a zero.
 
 ## 2. What a step is
 
 A step is the moment **before** one of these runs:
 
 - a statement;
-- the last expression of a block, if it is the block's value;
-- the condition of `if`, `while` and a `match` guard, each time it is evaluated, and the next round of a `for`;
+- the last expression of a block, if it is the block's value, and the body of a `match` arm, a `catch` arm or a closure;
+- the condition of `if`, `while` and a guard, each time it is evaluated. What `if let`, `while let` and `match` look at counts as a condition;
+- each round of a `for`, and the check that ends it;
 - the expression of a `defer`, when it runs.
+
+An `if`, `match`, loop or block is no step of its own, since its parts are. `a else b` is a `match` to the compiler, so it counts like one.
 
 Steps are counted from 1, from the start of the program. Code of the prelude and `std/` has no steps: a call into it is part of the
 step that made it. If it calls back a function of the program (`xs.map(x => ..)`), the steps of that function count.
@@ -125,14 +128,15 @@ and the frames:
 ```text
      1  main
      2    Console.read_line -> "tea 300 20"
-     3    parse (shop.ic:21)
-     7    Console.read_line -> "rice 450 1O"
+     4    parse (shop.ic:22)
+     8    Console.read_line -> "rice 450 1O"
         ..
-    24    cheapest (shop.ic:23)
-    31  panic: division by zero, at shop.ic:13
+    23    cheapest (shop.ic:24)
+    29  panic: division by zero, at shop.ic:13
 ```
 
-It prints the last 200 lines, or as many as `--trace=N` says. Texts are cut at 60 characters. The output may hold secrets, like the recording itself.
+A call has the number of the first step in it, an answer that of the step it came in. The trace goes to standard error, after the program's own message.
+It has the last 200 lines, or as many as `--trace=N` says. Texts are cut at 60 characters. The output may hold secrets, like the recording itself.
 
 ## 5. Showing variables without reading freed memory
 
@@ -191,6 +195,21 @@ columns, one run for the others:
 So a stepping build should use `-O1`. In the probe it was no slower than what `ichor run` does today, at 0.8 to 1 billion steps per second in the two
 programs with the most steps. `-O1` makes the C compiler slower: 0.7 instead of 0.2 seconds for `examples/hunt`, once per session.
 
+**What stage 1 costs**, conditions, last expressions and calls included, measured the same way on 2026-12-27 (`node tests/step.mjs --measure`):
+
+| | `ichor run` | replay with `--trace` | steps |
+|---|---|---|---|
+| `nbody` | 0.78 | 0.31 | 875 million |
+| `fannkuch` | 1.22 | 0.46 | 549 million |
+| `word_count` | 0.49 | 0.25 | 57 million |
+| `int_map` | 1.21 | 0.43 | 47 million |
+| `sorting` | 0.29 | 0.26 | 31 million |
+| `binary_trees` | 0.32 | 0.25 | 60 million |
+
+It is faster than the probe because no address of a variable is taken yet, so the C compiler can still keep variables in registers. Stage 2 has to be
+measured again. A first version with a `volatile` counter took 1.65 s for `nbody`; now each round of a loop has a barrier instead, which keeps the counter
+right for Ctrl-C.
+
 Consequences:
 
 - **No saved states.** For a run of a second or two, every command answers in about that time. `fork` could keep copies of the process at some
@@ -237,7 +256,7 @@ Stop conditions:
 
 ## 10. Order of work
 
-1. Counter, frames, `--trace`; test 1.
+1. Done 2026-12-27: counter, frames, `--trace`; test 1 (`node tests/step.mjs`).
 2. Descriptions and `--step` with `back`, `next`, `up`, `down`, `go`, `show`, `where`, `output`; tests 2 and 3.
 3. `last`; tests 4 and 5. **With this the goal is reached for programs without tasks.**
 4. Tasks.

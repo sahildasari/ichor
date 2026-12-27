@@ -15,6 +15,7 @@ import type { TExpr, LocalVar } from "./tast.ts";
 import type { Type } from "./types.ts";
 import type { FnGen } from "./emit.ts";
 import { emitDiscard } from "./emit_expr.ts";
+import { stepOf } from "./emit_step.ts";
 import { emitScopeDrops } from "./emit_own.ts";
 
 /**
@@ -78,7 +79,10 @@ export function emitScopeExit(f: FnGen, scope: EScope, failing = false): void {
     f.open("{");
     f.scope = newScope("block", saved);
     const d = scope.defers[i]!;
+    const site = f.site;
+    stepOf(f, d.expr);
     d.run(() => emitDiscard(f, d.expr));
+    f.site = site;
     emitScopeDrops(f, f.scope);
     f.scope = saved;
     f.close();

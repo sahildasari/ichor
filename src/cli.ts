@@ -29,6 +29,7 @@ import { astToJson } from "./ast.ts";
 import { AddError, add } from "./add.ts";
 import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, hostMethods, parseFile, version } from "./driver.ts";
+import { usesTasks } from "./emit_task.ts";
 import { codeOf, explain } from "./explain.ts";
 import { fixAll, renderChanges } from "./fix.ts";
 import { runLsp } from "./lsp.ts";
@@ -39,6 +40,7 @@ usage:
   ichor run FILE [-- ARGS]                 compile and run a program
         [--record REC]                     and record what it reads: input, files, network, ...
   ichor replay FILE REC                    run it again exactly as recorded
+        [--trace[=N]]                      then list its last N calls, 200 if N is not given
   ichor build FILE [-o OUT] [--release]    produce an executable
         [--recordable]                     that records when ICHOR_RECORD=REC is set
   ichor check FILE                         check a program without building it
@@ -109,11 +111,13 @@ interface Args {
   record: string | null;
   recordable: boolean;
   rev: string | null;
+  /** the lines that `--trace` prints at most */
+  trace: string | null;
   write: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false, rev: null, write: false };
+  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false, rev: null, trace: null, write: false };
   for (let i = 0; i < argv.length; i++) {
     const s = argv[i]!;
     const value = (): string => {
@@ -131,6 +135,8 @@ function parseArgs(argv: string[]): Args {
     else if (s === "--rev") a.rev = value();
     else if (s === "--record") a.record = value();
     else if (s === "--recordable") a.recordable = true;
+    else if (s === "--trace") a.trace = "200";
+    else if (s.startsWith("--trace=")) a.trace = count("--trace", s.slice("--trace=".length), 1n, 1_000_000_000n);
     else if (s === "--write") a.write = true;
     else if (s === "--test") a.testMode = true;
     else if (s === "--seed") a.seed = count(s, value(), 0n, (1n << 64n) - 1n);
@@ -233,12 +239,16 @@ function execute(exe: string, args: string[], env: Record<string, string> = {}):
   return r.status ?? 1;
 }
 
-function compile(path: string, mode: "run" | "test", release: boolean, recordable = false): string | null {
+function compile(path: string, mode: "run" | "test", release: boolean, recordable = false, trace = false): string | null {
   const fe = checkFile(path, mode);
   report(fe.diags);
   if (fe.diags.hasErrors() || fe.program === null) return null;
-  const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable);
-  return buildExecutable(c, { release, recordable });
+  if (trace && usesTasks(fe.program)) {
+    err(`error: \`--trace\` does not work yet for a program that starts tasks; \`ichor replay\` without it does\n`);
+    return null;
+  }
+  const c = generateC(fe.program, mode === "test" ? "test" : "program", recordable, trace);
+  return buildExecutable(c, { release, recordable, trace });
 }
 
 function collectTestFiles(path: string, out: string[]): void {
@@ -372,9 +382,10 @@ function main(argv: string[]): number {
         throw new UsageError("`ichor replay` takes a program and a recording: `ichor replay main.ic run.rec`");
       }
       if (a.rest.length > 0) throw new UsageError("`ichor replay` takes no arguments for the program: they are in the recording");
-      const exe = compile(file, "run", a.release, true);
+      if (a.trace !== null && a.release) throw new UsageError("`--trace` has a build of its own; leave out `--release`");
+      const exe = compile(file, "run", a.release, true, a.trace !== null);
       if (exe === null) return 1;
-      return execute(exe, [], { ICHOR_REPLAY: recording, ICHOR_RECORD: "" });
+      return execute(exe, [], { ICHOR_REPLAY: recording, ICHOR_RECORD: "", ...(a.trace !== null ? { ICHOR_TRACE: a.trace } : {}) });
     }
     case "test":
       return cmdTest(a);

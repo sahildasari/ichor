@@ -22,6 +22,7 @@ import { prune, makeSubst, substType } from "./types.ts";
 import type { CGen } from "./emit.ts";
 import { FnGen, localCName, passedByValue } from "./emit.ts";
 import { emitExpr, emitArgs, isUnitLike } from "./emit_expr.ts";
+import { enterFrame, stepOf } from "./emit_step.ts";
 import { ownLocal } from "./emit_own.ts";
 import { errsOfFn, resultCType, widen } from "./emit_errors.ts";
 import { typeKey } from "./emit_types.ts";
@@ -189,6 +190,8 @@ export function emitClosure(f: FnGen, e: Extract<TExpr, { kind: "Closure" }>): s
   cf.knownDepth = f.knownDepth;
   for (const [l, known] of f.knownCode) cf.knownCode.set(l, known);
   evs.forEach(([iface], i) => setEvidence(cf, iface, `ic_e->ev${i}`));
+  if (f.stepName !== null) enterFrame(cf, f.stepName.startsWith("closure in ") ? f.stepName : `closure in ${f.stepName}`);
+  if (cf.stepName !== null) stepOf(cf, e.body);
   cf.emitBody(e.body);
   const sig = `static ${cReturn(g, e.ret, cf.errs)} ${code}(${decls.join(", ")})`;
   g.protos.push(`${sig};`);

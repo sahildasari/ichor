@@ -113,6 +113,13 @@ if (!PERMISSIONS.includes("Net.send") || !PERMISSIONS.includes("Fs.is_dir")) thr
 
 const LINKS = "d: true false\nd/: true false\nd/f.txt: false false\nto_dir: true true\nto_file: false true\nnowhere: false true\nitself: false true\nnone: false false\n: false false\ntrue\n";
 
+/** From a section of docs/recipes.md: its program, or what the command starting with `command` prints. */
+const recipe = (heading, command = null) => {
+  const section = readFileSync(fileURLToPath(new URL("../../docs/recipes.md", import.meta.url)), "utf8").split(`\n## ${heading}\n`)[1].split("\n## ")[0];
+  const blocks = [...section.matchAll(/^```\w*\n([^]*?)^```$/gm)].map((m) => m[1]);
+  return command === null ? blocks[0] : blocks.find((b) => b.startsWith(command)).replace(/^.*\n/, "");
+};
+
 /** Prints what `Net` gives for the paths named as arguments, at the server in the variable AT. */
 const FETCH = `fn show(url: str, request: Request) uses Net, Console {
     match try Net.send(url, request) {
@@ -312,6 +319,146 @@ fn main() { let a = Atomic.new(0); group { spawn count(1, a); spawn count(2, a) 
     then: [
       { exec: "a", env: { A: "1", B: "2", ICHOR_RECORD: "r.rec" }, status: 0, stdout: "1 2\n" },
       { args: ["replay", "a.ic", "r.rec"], status: 0, stdout: "1 2\n", stderr: "" },
+    ],
+  },
+  // the program and its trace are also in docs/recipes.md
+  {
+    name: "trace", args: ["run", "shop.ic", "--record", "r.rec"], stdin: "tea 300 20\nrice 450 1O\nsalt 90 3\n", status: 70, stdout: "", stderr: "panic: division by zero\n  at shop.ic:13\n",
+    files: { "shop.ic": recipe("See what led to a crash") },
+    then: [
+      { args: ["replay", "shop.ic", "r.rec", "--trace"], status: 70, stdout: "", stderr: recipe("See what led to a crash", "$ ichor replay") },
+      { args: ["replay", "shop.ic", "r.rec", "--trace=2"], status: 70, stdout: "", stderr: "panic: division by zero\n  at shop.ic:13\ntrace:\n    .. 7 earlier lines\n    21  Console.read_line -> None\n    23  cheapest (shop.ic:24)\n    29  panic: division by zero, at shop.ic:13\n" },
+      { args: ["replay", "shop.ic", "r.rec"], status: 70, stdout: "", stderr: "panic: division by zero\n  at shop.ic:13\n" },
+    ],
+  },
+  {
+    // counted by hand: what is a step, and the line of a call that comes after a block, a closure, a loop or a `defer`
+    name: "trace_steps", args: ["run", "a.ic", "--record", "r.rec"], status: 0, stdout: "9 1 true\nbye 9\n", stderr: "",
+    files: {
+      "geo.ic": "pub struct Point { pub x: i64 }\n\nimpl Point {\n    pub fn far(self) -> bool { self.x > 2 }\n}\n\npub fn twice(n: i64) -> i64 { n * 2 }\n",
+      "a.ic": `import geo
+
+struct Bad { why: str }
+
+fn id(n: i64) -> i64 { n }
+
+fn half(n: i64) -> i64 ! Bad {
+    if n % 2 == 1 { raise Bad { why: "odd" } }
+    n / 2
+}
+
+fn main() {
+    let a = match id(1) {
+        1 if id(5) == 5 => id(2),
+        _ => 0,
+    } + id(3)
+    defer println("bye {id(9)}")
+    let xs = [1, 2, 3]
+    let ys = xs.map(x =>
+        id(x))
+    for y in ys.clone() {
+        if y == 2 { continue }
+        id(y)
+    }
+    let h = (half(3) catch { _ => id(7) }) + geo.twice(1)
+    let p = geo.Point { x: a }
+    while !p.far() { break }
+    var n = 0
+    for i in 0..2 { n += i }
+    println("{h} {n} {Env.get("NOPE").is_none()}")
+}
+`,
+    },
+    then: [{
+      args: ["replay", "a.ic", "r.rec", "--trace"], status: 0, stdout: "9 1 true\nbye 9\n",
+      stderr: `trace:
+     1  main
+     3    id (a.ic:13)
+     5    id (a.ic:14)
+     7    id (a.ic:14)
+     8    id (a.ic:13)
+    12    closure in main (a.ic:19)
+    13      id (a.ic:20)
+    14    closure in main (a.ic:19)
+    15      id (a.ic:20)
+    16    closure in main (a.ic:19)
+    17      id (a.ic:20)
+    21    id (a.ic:23)
+    28    id (a.ic:23)
+    31    half (a.ic:25)
+    34    id (a.ic:25)
+    35    geo.twice (a.ic:25)
+    38    geo.Point.far (a.ic:27)
+    45    Env.get("NOPE") -> None
+    47    id (a.ic:17)
+    47  the program ends
+`,
+    }],
+  },
+  {
+    name: "trace_answers", args: ["run", "a.ic", "--record", "r.rec", "--", "x", "y"], stdin: `\n${"\u00e4".repeat(61)}\n"\\\t\u001b[31m\u0085\n`, env: { A: "1" }, status: 0, stdout: "", stderr: "",
+    files: {
+      "in.txt": "one\ntwo\n",
+      "a.ic": `fn main() {
+    for _ in 0..3 { Console.read_line() }
+    Env.args()
+    Env.get("A")
+    Fs.exists("none")
+    Fs.is_dir(".")
+    Fs.is_link("in.txt")
+    try Fs.read("in.txt")
+    try Fs.read("none")
+    try Fs.write("out.txt", "text")
+    try Fs.append("out.txt", "text")
+    try Fs.remove("out.txt")
+    try Fs.remove("out.txt")
+    try Fs.list("d")
+    Random.next_u64()
+    Random.next_u64()
+}
+`, "d/f": "" },
+    then: [{
+      args: ["replay", "a.ic", "r.rec", "--trace"], status: 0, stdout: "",
+      stderr: `trace:
+     1  main
+     2    Console.read_line -> ""
+     4    Console.read_line -> "${"\u00e4".repeat(60)}.."
+     6    Console.read_line -> "\\"\\\\\\t\\u{1b}[31m\\u{85}"
+     8    Env.args -> 2 arguments
+     9    Env.get("A") -> "1"
+    10    Fs.exists("none") -> false
+    11    Fs.is_dir(".") -> true
+    12    Fs.is_link("in.txt") -> false
+    13    Fs.read("in.txt") -> "one\\ntwo\\n"
+    14    Fs.read("none") -> error "No such file or directory"
+    15    Fs.write("out.txt") -> done
+    16    Fs.append("out.txt") -> done
+    17    Fs.remove("out.txt") -> done
+    18    Fs.remove("out.txt") -> error "No such file or directory"
+    19    Fs.list("d") -> 1 name
+    20    Random.next_u64 -> the seed
+    21  the program ends
+`,
+    }],
+  },
+  {
+    name: "trace_other_ends", args: ["run", "a.ic", "--record", "r.rec"], env: { A: "1", B: "2" }, status: 0, stdout: "1\n2\n",
+    files: {
+      "a.ic": ASKS,
+      "other.ic": 'fn main() { println(Env.get("A") else "-"); println(Env.get("C") else "-") }\n',
+      "deep.ic": 'fn down(n: u64) -> u64 { if n == 0 { 0 } else { down(n + 1) + 1 } }\nfn main() { println("{down(1)}") }\n',
+      "error.ic": 'struct Bad { why: str } deriving Show\nfn main() ! Bad { raise Bad { why: "so" } }\n',
+      "tasks.ic": "fn main() { group { spawn println(1) } }\n",
+      "exit.ic": "fn main() {\n    stop()\n}\nfn stop() uses Env { exit(3) }\n",
+    },
+    then: [
+      { args: ["replay", "other.ic", "r.rec", "--trace"], status: 71, stdout: "1\n", stderr: /\n {2}in the recording: Env\.get\("B"\)\ntrace:\n {5}1 {2}main\n {5}2 {4}Env\.get\("A"\) -> "1"\n {5}5 {2}the replay stops\n$/ },
+      { args: ["replay", "deep.ic", "r.rec", "--trace=2"], status: 70, stdout: "", stderr: /\npanic: stack overflow\n {2}at runtime\ntrace:\n {4}\.\. \d{5,} earlier lines\n *\d+ {2}down \(deep\.ic:1\)\n *\d+ {4}down \(deep\.ic:1\)\n *\d+ {2}panic: stack overflow\n$/ },
+      { args: ["replay", "error.ic", "r.rec", "--trace"], status: 1, stdout: "", stderr: /\nerror: Bad \{ why: so \}\n[^]*\ntrace:\n {5}1 {2}main\n {5}1 {2}error: Bad \{ why: so \}\n$/ },
+      { args: ["replay", "exit.ic", "r.rec", "--trace"], status: 3, stdout: "", stderr: /\ntrace:\n {5}1 {2}main\n {5}2 {4}stop \(exit\.ic:2\)\n {5}2 {2}exit\(3\)\n$/ },
+      { args: ["replay", "tasks.ic", "r.rec", "--trace"], status: 1, stdout: "", stderr: "error: `--trace` does not work yet for a program that starts tasks; `ichor replay` without it does\n" },
+      { args: ["replay", "a.ic", "r.rec", "--trace=0"], status: 2, stdout: "", stderr: /`--trace` needs an integer from 1/ },
+      { args: ["replay", "a.ic", "r.rec", "--trace", "--release"], status: 2, stdout: "", stderr: /leave out `--release`/ },
     ],
   },
   { name: "replay_needs_a_recording", args: ["replay", "a.ic"], files: { "a.ic": HELLO }, status: 2, stderr: /takes a program and a recording/ },

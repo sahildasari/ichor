@@ -26,7 +26,7 @@ const RUNTIME_DIR = join(ROOT, "runtime");
  */
 const RUNTIME_UNITS = ["ic_rt", "ic_mem", "ic_map", "ic_tape", "ic_proptest", "ic_task", "ic_conc", "ic_record", "ic_net"];
 const RUNTIME_HEADERS = [
-  "ic_rt.h", "ic_sort.h", "ic_pow10.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h", "ic_record.h", "ic_order.h",
+  "ic_rt.h", "ic_sort.h", "ic_pow10.h", "ic_map.h", "ic_tape.h", "ic_proptest.h", "ic_task.h", "ic_task_config.h", "ic_conc.h", "ic_record.h", "ic_order.h", "ic_step.h",
 ];
 /** Large frames touch every page they skip, so that a stack overflow always hits the guard page (ic_rt.c). */
 const STACK_FLAGS = ["-fstack-clash-protection"];
@@ -39,6 +39,9 @@ const UNIT_FLAGS: Record<string, string[]> = {
 };
 /** The units that behave differently in a program built for recording. */
 const RECORDING_UNITS = ["ic_rt", "ic_mem", "ic_task", "ic_conc", "ic_record"];
+/** Linked only into a program built for `replay --trace`, where the units after it differ too. */
+const STEPPING_UNIT = "ic_step";
+const STEPPING_UNITS = ["ic_rt", "ic_record", STEPPING_UNIT];
 /** The standard library: `std/prelude.ic` (part of every program) and the `std.*` modules. */
 const STD_DIR = join(ROOT, "std");
 
@@ -82,8 +85,8 @@ export function hostMethods(): Map<string, string[]> {
   return new Map([...found].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
-export function generateC(program: Program, mode: "program" | "test", recordable = false): string {
-  return emitProgram(program, { mode, recordAs: recordable ? hash(...program.modules.map((m) => m.file.text)) : null });
+export function generateC(program: Program, mode: "program" | "test", recordable = false, trace = false): string {
+  return emitProgram(program, { mode, trace, recordAs: recordable ? hash(...program.modules.map((m) => m.file.text)) : null });
 }
 
 // ---------------------------------------------------------------- C compiler and cache
@@ -137,6 +140,9 @@ function runCc(args: string[], what: string): void {
   }
 }
 
+/** Optimising, gcc warns about the unused part of an enum that is copied whole, such as the text of a `None`. */
+const NO_GUESSES = ["-Wno-maybe-uninitialized"];
+
 /** With ICHOR_STRICT_C=1 (set by the test driver) C warnings are errors. */
 function warnFlags(): string[] {
   return process.env.ICHOR_STRICT_C === "1" ? ["-Wall", "-Werror"] : ["-w"];
@@ -162,18 +168,21 @@ function tmpName(base: string): string {
  * `--release`: -O3 with link-time optimisation, so that runtime functions (map lookups,
  * allocation, strings) are inlined into the program as if it were one translation unit.
  */
-function optFlags(release: boolean): string[] {
+function optFlags({ release, trace }: BuildOptions): string[] {
+  // every step is code of its own: unoptimised it would take longer than an ordinary run
+  if (trace === true) return ["-O1", ...STACK_FLAGS];
   return release ? ["-O3", "-flto=auto", ...STACK_FLAGS] : ["-O0", ...STACK_FLAGS];
 }
 
-function runtimeObjects({ release, recordable, orderTest }: BuildOptions): { objects: string[]; key: string } {
+function runtimeObjects(opts: BuildOptions): { objects: string[]; key: string } {
+  const { release, recordable, orderTest, trace } = opts;
   const dir = cacheDir();
   const headers = RUNTIME_HEADERS.map((h) => readFileSync(join(RUNTIME_DIR, h), "utf8"));
   const objects: string[] = [];
   const keys: string[] = [];
-  for (const unit of RUNTIME_UNITS) {
+  for (const unit of trace === true ? [...RUNTIME_UNITS, STEPPING_UNIT] : RUNTIME_UNITS) {
     const src = join(RUNTIME_DIR, `${unit}.c`);
-    const flags = ["-std=c11", ...(release ? optFlags(true) : ["-O2", ...STACK_FLAGS]), ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? []), ...(recordable && RECORDING_UNITS.includes(unit) ? ["-DIC_RECORDABLE", ...(orderTest === true ? ["-DIC_ORDER_TEST"] : [])] : [])];
+    const flags = ["-std=c11", ...(release ? optFlags(opts) : ["-O2", ...STACK_FLAGS]), ...warnFlags(), ...sanitizeFlags(), ...(UNIT_FLAGS[unit] ?? []), ...(recordable && RECORDING_UNITS.includes(unit) ? ["-DIC_RECORDABLE", ...(orderTest === true ? ["-DIC_ORDER_TEST"] : [])] : []), ...(trace === true && STEPPING_UNITS.includes(unit) ? ["-DIC_STEPPING"] : [])];
     const key = hash(readFileSync(src, "utf8"), ...headers, flags.join(" "), cc());
     const obj = join(dir, `${unit}-${key}.o`);
     if (!existsSync(obj)) {
@@ -193,13 +202,15 @@ export interface BuildOptions {
   recordable: boolean;
   /** only tests/replay.mjs: the recorder can also pause at random and leave out a kind of event */
   orderTest?: boolean;
+  /** link the step counter (ic_step.h); the program was generated with `trace` */
+  trace?: boolean;
 }
 
 /** Compiles generated C to an executable in the cache and returns its path. */
 export function buildExecutable(c: string, opts: BuildOptions): string {
   const dir = cacheDir();
   const rt = runtimeObjects(opts);
-  const flags = ["-std=c11", ...optFlags(opts.release), ...warnFlags(), ...sanitizeFlags()];
+  const flags = ["-std=c11", ...optFlags(opts), ...warnFlags(), ...(opts.trace === true ? NO_GUESSES : []), ...sanitizeFlags()];
   const key = hash(c, flags.join(" "), rt.key, cc());
   const exe = join(dir, `prog-${key}`);
   if (existsSync(exe)) return exe;

@@ -1144,6 +1144,13 @@ too, so encode the parts, not the whole address.
   recording has next, or one more than it has, the replay stops with exit status 71. In a program with tasks the same holds
   for each of the operations above except output. Output that the recording does not have is printed at once, and output that
   the program no longer has is skipped. If no task can go on, the replay stops with exit status 71 as well.
+  With `--trace` it then prints a trace on standard error: the calls of the program's functions and the answers of the host, in order, at most the
+  last 200, or `N` with `--trace=N`. Each line starts with a step number, for a call that of the first step in it. A step is a statement, the last
+  expression of a block, the body of a `match` or `catch` arm or of a closure, the condition of `if` or `while` (what `if let`, `while let`
+  and `match` look at counts as one) and of a guard, each round of a `for` and the one that ends it, and a `defer` when it runs. An `if`,
+  `match`, loop or block is no step of its own, its parts are, and `a else b` counts like a `match`. Steps count from 1. The prelude and `std` have none, and their functions are not in the
+  trace. The last line says how the program ended. Output, messages and exit status stay as without `--trace`, but
+  a stack overflow can come at another depth. A program that starts tasks is refused with exit status 1.
   `ichor build FILE --recordable` — an executable that records to `$ICHOR_RECORD` if that is set.
   `ichor explain CODE` — print what an error code means, with an example and the usual fix; exit
   status 1 if there is no such code.
