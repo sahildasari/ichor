@@ -37,10 +37,10 @@ lists it. The rest of the table was merged into `main` on 2026-12-27. A further 
 | `feature/fast-lines` | faster `split`, `lines` and `find` | merged, needs a timing run |
 | `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks, `replay --trace` and `--step` | merged 2026-12-27 except `replay --trace` and `--step`, work goes on here |
 
-Checked on 2026-12-27 on `lsp-1clsbo`, with `replay --step` in `ichor`: `tsc` clean, 1851 tests passed and 0 failed, 157 documentation
+Checked on 2026-12-27 on `lsp-1clsbo`, with tasks in `replay --trace` and `--step`: `tsc` clean, 1863 tests passed and 0 failed, 158 documentation
 samples passed, the concurrency tests clean under AddressSanitizer, the concurrency tests clean under
-ThreadSanitizer, `node tests/replay.mjs` exact in all three builds. `node tests/step.mjs` found 717 programs the same, also
-under AddressSanitizer, and 9303 values of variables equal to what `dbg` prints.
+ThreadSanitizer, `node tests/replay.mjs` exact in all three builds. `node tests/step.mjs` found 764 programs the same, 39 of them with tasks, also
+under AddressSanitizer (those with tasks also under ThreadSanitizer), and 14906 values of variables equal to what `dbg` prints.
 
 **Do not merge or build on `std-json` and `lsp`, or pull requests 1 and 2.** They hold the same
 work, but were pushed from a local history that contains private voice recordings and large video
