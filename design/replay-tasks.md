@@ -1,0 +1,236 @@
+# Design: recording and replaying programs with tasks
+
+Written 2026-12-27 for item 7 of [`PLAN.md`](../PLAN.md). **Nothing described here is built.** Today
+`--record`, `--recordable` and `replay` refuse a program that starts tasks (`SPEC.md` §13).
+
+**Goal:** a program that fails now and then because of timing fails identically on every replay of one
+recording: same standard output, same standard error, same exit status.
+
+**In short:** the recording gets one list of everything that tasks do to each other, in the order it
+happened. On replay every task waits for its turn in that list. The argument that this is exact is in
+[section 3](#3-why-this-should-be-exact), and [section 8](#8-prototype-and-when-to-stop) says how to test it and
+when to give up.
+
+## 1. What can differ between two runs
+
+Without tasks a program depends only on its source and on what the host answers, and the recorder already
+keeps every answer. Tasks add one thing: the order in which they touch what they share. A task cannot change what it
+captured (`SPEC.md` §11), so this is the complete list of what they share:
+
+| Shared | Why order matters | Handled by |
+|---|---|---|
+| `Channel` | who receives which element, who gets `Closed`, what `try_recv` finds | event |
+| `Mutex` | who gets the lock next | event |
+| `Atomic` | which value a `load` sees, what `add` returns | event |
+| handler installed with `with` | calls take turns, and it may keep state | event |
+| `Random` | all tasks draw from one generator | event |
+| standard output, standard error | the order of lines | event |
+| host answers | which task read which input line, what time it was | event with the answer, as today |
+| end of a `first` or failed `gather` element | the first one decides the result | event |
+| cancellation | when a task notices it | event at the task that notices |
+| `spawn` | gives tasks their numbers | event |
+| panic, `exit`, stack overflow | how far the other tasks got | last event of the recording |
+
+Shared too, but a program cannot see it, so it is not recorded:
+
+- **Which task drops the last handle of a channel.** Ichor has no user code in destructors, and dropping a
+  channel does not close it.
+- **Addresses and the memory pools.** No value shows its address, and hashing uses the recorded key.
+- **The order in which a `group` joins its tasks.** The owner does nothing else until all are done.
+- **Which waiting task the runtime wakes.** Only the task that then completes the operation counts.
+- **Sleeping.** What a program sees of it is the clock, and clock answers are recorded.
+
+If a later feature adds shared state, it must be added to one of these lists before programs that use it can be recorded.
+
+## 2. What is recorded
+
+### One order for everything
+
+All events go into one list, under one lock, the **order lock**. An order per channel or per mutex would let
+unrelated tasks run without waiting for each other. But then the lists have to be shown to fit together, and
+objects need names that are the same in every run. One list needs neither, because at its turn a task simply performs its next
+operation on whatever object it has. Start with this and split it only if the measurements demand it.
+
+### Rule 1: the event and its effect are one step
+
+If the list says A before B, then A happened before B wherever the two could affect each other.
+
+- **Channel, atomic, output, `Random`, end of an element:** the operation is done while holding the order lock.
+  A channel operation takes the channel's lock first, then the order lock, never the other way round. A blocked `send` or
+  `recv` writes nothing until it completes.
+- **Mutex and handler lock:** the task acquires the lock as usual, then writes the event while it holds it. The
+  next owner can only acquire it, and write its event, after the release. The release itself needs no event.
+- **Host calls:** `Net.send` can take seconds, so it runs without the order lock, and the event is written
+  when the answer is there. A replay does not repeat the effect, so only the answer must be right.
+
+### Rule 2: writing an event never depends on the outcome
+
+On replay a task must know whether to wait for its turn before it knows the result. So every `first` element writes an
+event when it ends, not only the winner, and `try_recv` writes one when it finds nothing.
+
+Cancellation is the one exception. A loop may ask `cancelled()` millions of times, and only the first `true`
+matters:
+
+- `cancelled()` counts its calls per task and writes one event at the first `true`, with that count. A
+  replay reads these counts before it starts, at most one per task. Every earlier call answers `false` without
+  waiting, every later one `true`.
+- A `send` or `recv` that ends because of cancellation writes an event of its own kind. The replay raises `Closed`
+  there without looking at the channel.
+- A replay does not deliver cancellation at all. What a task noticed is in the recording.
+
+So the moment of `cancel` itself needs no event, and neither do groups that start out cancelled.
+
+### Rule 3: the end is an event
+
+A panic, `exit` or stack overflow takes the order lock, writes the last event, prints its message and
+**never releases the lock**. From then on no other task can print or change anything. Without this, a few more
+lines of another task may or may not appear before the process ends.
+
+- A stack overflow is handled in a signal handler, so the order lock must be usable there. A pthread mutex is not.
+  It also has to notice that this very thread holds it, in which case the unfinished event is discarded.
+- `ic_rt.c` and `ic_mem.c` have paths that call `exit(70)` directly. They all have to go through one function.
+
+### When nothing is written
+
+While no task is alive, `main` is alone and its order is fixed, so only host answers are written, as today.
+The runtime already counts live tasks (`ic_task_live`). Only `main` can see zero, and it sees it at the same
+points in every run.
+
+### File format
+
+The events of today stay as they are. New ones:
+
+| Tag | Fields | Event |
+|---|---|---|
+| `@` | task | the following events belong to this task |
+| `t` | | `spawn`; the new task gets the next number |
+| `s` `r` `y` `c` | | `send`, `recv`, `try_recv`, `close` |
+| `z` | | a `send` or `recv` ended by cancellation |
+| `m` `h` | | mutex acquired, handler lock acquired |
+| `a` | | atomic operation |
+| `u` | | draw from `Random` |
+| `o` | | output |
+| `e` | | an element of `first` ended, or one of `gather` failed |
+| `q` | count | `cancelled()` answered `true` for the first time |
+| `X` | kind | panic, `exit` or stack overflow; always last |
+
+`main` is task 0, and `spawn` numbers the others in the order of the list, so numbers are the same on replay. An
+event takes one byte, plus two or more when the task changes. The magic becomes `ICHREC2`; a program without tasks
+writes the same events as before, and `ICHREC1` files can still be replayed.
+
+## 3. Why this should be exact
+
+Claim: if the source, compiler and build flags are the same and the recording ends with `X` or with the normal end of
+the program, a replay gives the same output and exit status.
+
+1. Between two events a task uses only its own variables, frozen captures and constants. So what it does up to its next event
+   depends only on its state after the previous one.
+2. The result of an event depends on the task's state, on the shared state, and for host calls and
+   cancellation on what the recording says.
+3. By rule 1 the shared state at an event is what the events before it in the list made of it.
+4. By rule 2 the replay performs the same events in the same order.
+
+By induction over the list every event has the same result, every task is in the same state after it, and the output, itself a
+series of events, is the same. By rule 3 the list has a definite end.
+
+Step 1 carries the weight. It holds only if the table in section 1 is complete, and that is a claim about the runtime and
+the compiler, not about this text. It is what the tests in section 8 try to break.
+
+**Can a replay get stuck?** Not with an unchanged program. The task whose turn it is can always go on: a `recv`
+finds its element, because the `send` came earlier in the list. A mutex may still be held, but its owner has no event
+left before the release, or that event would come first in the list.
+
+## 4. Replay
+
+- A task that reaches an event waits until the next event in the list is its own, checks that the kind matches, performs it,
+  and wakes the task that comes next. Each task sleeps on its own condition variable, so only one wakes up.
+- Channels never block on replay. If it is a `recv`'s turn and the channel is empty, the program has diverged.
+- `Clock.sleep` returns at once.
+- If another task wrote `X`, a task without further events waits until that task ends the process.
+- A stack overflow in a task that has not reached its turn waits too, inside the signal handler.
+
+## 5. When the program does something else
+
+- **Unchanged source** (the recording holds a hash): any mismatch is an error in Ichor. The replay stops with status 71
+  and says so.
+- **Changed source:** adding `dbg` and replaying again is the main use of a recording, so output must not count as a
+  mismatch. An output call without an event in the recording prints at once, and a recorded one that no longer happens is
+  skipped. Lines added this way may appear in a different place each time, relative to other tasks. Any other
+  difference stops the replay with status 71 once the task's turn comes, and shows both operations.
+- **Nobody can move:** a changed program can leave every task waiting for a turn, a lock or a `group`. The runtime counts tasks that can
+  run, and at zero it stops with status 71 instead of hanging.
+- **The recording ends without `X`** (`kill -9`, Ctrl-C, full disk): the replay runs up to there and stops with status 71
+  and a message without a task name, because which task gets there first is not fixed.
+- **A program that hung** and was killed: same as above. The message then lists what each task waits for, sorted by
+  task number, once no task can run.
+
+## 6. What it does not cover
+
+- **Running out of memory, or failing to start a thread.** These depend on the machine. The recording says that it happened, and a
+  replay on which it does not happen stops with status 71 instead of going on.
+- **Stack overflow in another build.** Frame sizes differ between a normal and a `--release` build, so replay with the
+  one that was recorded. The recording should store which it was.
+- **Bugs that recording hides.** Taking turns changes the timing, so a rare failure may become rarer or more frequent while it is
+  recorded. What is recorded replays exactly; that it gets recorded is not promised.
+- **`ichor test`,** as today.
+- **C libraries** (item 9): they can share state the recorder never sees.
+
+## 7. Cost
+
+Two small C programs show the order of magnitude. They are not the runtime. Measured 2026-12-27 on the 4 core
+cloud machine used for development, not on the one in `docs/performance.md`:
+
+| | |
+|---|---|
+| lock, add to a counter, write the event, unlock: 1 thread | 14 ns |
+| the same, 2 threads without other work | 73 to 82 ns |
+| the same, 4 threads without other work | 53 to 58 ns |
+| replay, when the turn changes to another thread at every event | 11 µs |
+
+For comparison, without recording, with two tasks in a `--release` build: one `Atomic.add` 37 to 44 ns, one `send` or
+`recv` 79 to 95 ns.
+
+- **Recording:** programs that do real work between events should hardly notice. A program that does nothing but channel operations may take
+  about twice as long, and unrelated channels now compete for one lock.
+- **Size:** a task that spins on `Atomic.load` writes an event each time, millions per second. If that matters, repeated loads of
+  one task can be counted instead.
+- **Replay** can be slower than the original: a million changes of turn take about 11 seconds.
+- **Not recording:** an ordinary build must not change at all. As now, the recorder is compiled in only with
+  `IC_RECORDABLE`, which would then also apply to `ic_task`, `ic_conc`, `ic_rt` and `ic_mem`.
+
+## 8. Prototype and when to stop
+
+**First, a fix that is needed anyway.** `println` writes the text and the newline in two steps, and another task can get in
+between. Three tasks printing 200,000 lines each left 6,392 of 600,000 lines glued together or empty. One output
+call has to be one step.
+
+**The prototype** covers `spawn`, the channel operations, cancellation in them, output, panic and
+`exit`. It is not reachable from `ichor`; programs with `Mutex`, `Atomic`, `first`, `gather`, `cancelled()`, `Random`,
+handlers of their own or host calls in tasks stay refused.
+
+**Tests**
+
+1. A program that panics only in some orders. Run it until it fails, then replay that recording 1000 times: standard output,
+   standard error and exit status must be the same bytes each time.
+2. Random programs made of the covered operations, each recorded and replayed. Tasks mix every received value
+   into a running checksum and print it, so that a wrong order shows.
+3. Tests 1 and 2 again with random pauses before and after each event, in the recording and in the replay. Without them a
+   replay could be right by luck.
+4. A check that the tests can fail: with one kind of event left out on purpose, 2 and 3 must report it.
+5. A recording cut off at every event must replay up to there and stop with 71, never hang.
+6. All of it under `--tsan`.
+
+**Measure** recording against not recording: `examples/parallel_wc.ic` on a larger input, a pipeline that only passes numbers on,
+and four tasks that use four separate channels.
+
+**Stop if**
+
+- one replay of an unchanged program differs and the cause is not a plain mistake in the code. That means the table in section 1 is
+  incomplete in a way this design cannot repair.
+- `parallel_wc` takes more than 1.5 times as long, or the pipeline more than 4 times, and an order per object does not
+  bring it below. Few would leave recording on then, and a rare bug is only caught with it on. Both limits are
+  proposals.
+
+**After that,** one kind at a time, each with tests 1 to 6: `first`, `gather` and `cancelled()`; host calls and `Random`;
+`Mutex` and handlers; `Atomic`. The refusal in `ichor` goes away only when all are done, together with `SPEC.md` §13 and
+the docs.

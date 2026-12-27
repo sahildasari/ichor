@@ -12,7 +12,7 @@ the test that proves it is finished.
 | 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
-| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | large, uncertain | written design |
+| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | design done, prototype next; large, uncertain | |
 | 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | large | written design |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
@@ -125,7 +125,8 @@ fixes in the editor. `tests/cli/fix.mjs` has each kind before and after, with a 
 **Idea to test:** tasks share data only through channels, `Mutex`, `Atomic` and handlers. Recording the
 order of those operations, and enforcing it on replay, should be enough. This is not proven.
 
-1. Write the design first: every operation whose order matters, including cancellation and `first`.
+1. Done 2026-12-27: [the design](design/replay-tasks.md), with every operation whose order matters, the argument
+   for exactness, the tests and when to stop.
 2. Build a prototype for channels only. Measure how much recording slows programs down.
 3. Continue only if the result is exact. A replay that is usually right is worse than none.
 

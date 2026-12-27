@@ -57,6 +57,7 @@ it imports, and `main.out` for run tests). Directives are the first line of the 
 examples/            example programs; run and tested by tests/cli/cases.mjs
 exercises/           one per lesson of docs/learn.md; must fail as they are, solutions/ must pass
 docs/                user documentation
+design/              designs of things not built yet; not user documentation
 ```
 
 ## Rules
