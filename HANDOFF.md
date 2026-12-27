@@ -75,11 +75,11 @@ that before adding language features.
    `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
-6. **Then, by what step 4 shows:** replay for programs with tasks (design proposal first), calling
-   C libraries, generic traits, networking, macOS.
+6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions.
+   Not in it: generic traits, macOS.
 
-Not now: a package manager (there are no packages), a self-hosted compiler, or more speed work on
-programs where Ichor already wins.
+Not now: a central package registry (there are no packages), a self-hosted compiler, or more speed
+work on programs where Ichor already wins.
 
 ## Decisions the owner has made
 
