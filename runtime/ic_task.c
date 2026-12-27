@@ -629,6 +629,7 @@ static int ic__chan_replay_recv(ic_chan *c, void *out) {
 int ic_chan_send(ic_chan *c, const void *elem) {
     int rc;
     char tag = 's';
+    ic_order_ready();
     if (ic_order_replaying()) return ic__chan_replay_send(c, elem);
     pthread_mutex_lock(&c->mu);
     for (;;) {
@@ -656,6 +657,7 @@ int ic_chan_send(ic_chan *c, const void *elem) {
 int ic_chan_recv(ic_chan *c, void *out) {
     int rc;
     char tag = 'r';
+    ic_order_ready();
     if (ic_order_replaying()) return ic__chan_replay_recv(c, out);
     pthread_mutex_lock(&c->mu);
     for (;;) {
@@ -683,6 +685,7 @@ int ic_chan_recv(ic_chan *c, void *out) {
 int ic_chan_try_recv(ic_chan *c, void *out) {
     int rc;
     bool replay = ic_order_replaying();
+    ic_order_ready();
     if (replay) ic_order_take("y");
     pthread_mutex_lock(&c->mu);
     if (c->count > 0) {
@@ -699,6 +702,7 @@ int ic_chan_try_recv(ic_chan *c, void *out) {
 
 void ic_chan_close(ic_chan *c) {
     bool replay = ic_order_replaying();
+    ic_order_ready();
     if (replay) ic_order_take("c");
     pthread_mutex_lock(&c->mu);
     c->closed = 1;
@@ -743,12 +747,17 @@ void *ic_mutex_value(ic_mutex *m) { return (unsigned char *)m + sizeof(ic__mutex
 
 void *ic_mutex_lock(ic_mutex *m) {
     uintptr_t self = ic__self_id();
-    ic_order_uncovered("Mutex");
+    bool replay = ic_order_replaying();
+    ic_order_ready();
     /* `owner` can only equal our id if we stored it ourselves, so this test has no
      * false positives whatever other threads are doing. */
     if (atomic_load(&m->owner) == self) ic__panic("Mutex is already locked by this task");
+    /* Replay: whoever still holds it gives it back without another event, or that would come first. */
+    if (replay) ic_order_take("m");
     pthread_mutex_lock(&m->mu);
     atomic_store(&m->owner, self);
+    if (replay) ic_order_pass();
+    else ic_order_note('m'); /* while it is held: the next owner's event comes later */
     return ic_mutex_value(m);
 }
 
@@ -772,23 +781,29 @@ void ic_mutex_free(ic_mutex *m) {
 void ic_atomic_init(ic_atomic *a, int64_t v) { atomic_init(&a->v, v); }
 
 int64_t ic_atomic_load(ic_atomic *a) {
-    ic_order_uncovered("Atomic");
-    return atomic_load(&a->v);
+    ic_order_begin('a');
+    int64_t v = atomic_load(&a->v);
+    ic_order_end();
+    return v;
 }
 
 void ic_atomic_store(ic_atomic *a, int64_t v) {
-    ic_order_uncovered("Atomic");
+    ic_order_begin('a');
     atomic_store(&a->v, v);
+    ic_order_end();
 }
 
 int64_t ic_atomic_add(ic_atomic *a, int64_t delta) {
+    ic_order_begin('a');
     int64_t old = atomic_load(&a->v);
-    ic_order_uncovered("Atomic");
-    int64_t sum;
+    int64_t sum = 0;
+    bool overflow;
     do {
-        if ((delta > 0 && old > INT64_MAX - delta) || (delta < 0 && old < INT64_MIN - delta))
-            ic__panic("Atomic.add overflow");
+        overflow = (delta > 0 && old > INT64_MAX - delta) || (delta < 0 && old < INT64_MIN - delta);
+        if (overflow) break;
         sum = old + delta;
     } while (!atomic_compare_exchange_weak(&a->v, &old, sum));
+    ic_order_end(); /* the panic is an event of its own */
+    if (overflow) ic__panic("Atomic.add overflow");
     return sum;
 }

@@ -250,6 +250,9 @@ static const char *ic_rec_name(uint8_t tag) {
     case 'e': return "the end of an element of `first` or `gather`";
     case 'q': return "cancelled()";
     case 'u': return "Random.next_u64";
+    case 'm': return "Mutex.lock";
+    case 'h': return "a call of a handler";
+    case 'a': return "an operation on an Atomic";
     case 'X': return "the end of the program";
     default: ic_rec_damaged();
   }
@@ -301,6 +304,8 @@ static void ic_rec_expect(uint8_t tag, const ic_str *key) {
  *   z                         a send or recv that cancellation ended
  *   o                         print, println, eprintln, dbg
  *   e                         an element of `first` ended, or one of `gather` failed
+ *   m h                       Mutex.lock, and a call of a handler that tasks share: it is held now
+ *   a                         load, store or add of an Atomic
  *   u                         a draw from Random; if it is the first of all, its event is S
  *   q count                   that call of `cancelled()` by this task was the first to answer true
  *   X kind                    the program ended; always the last event
@@ -547,13 +552,6 @@ void ic_order_pass(void) {
 
 /* ---- both */
 
-void ic_order_uncovered(const char *what) {
-  if (!ic_order_on()) return;
-  ic_ord_stop_once();
-  fprintf(stderr, "error: a run in which tasks use %s cannot be recorded yet\n", what);
-  _exit(1);
-}
-
 ic_order_task *ic_order_spawn(void) {
   if (ic_rec_mode == IC_REC_OFF) return NULL;
   ic_order_task *t = calloc(1, sizeof *t);
@@ -595,6 +593,10 @@ static __attribute__((noinline)) void ic_ord_room(void) {
   volatile char room[16384];
   room[0] = 0;
   room[sizeof room - 1] = 0;
+}
+
+void ic_order_ready(void) {
+  if (ic_order_on()) ic_ord_room();
 }
 
 void ic_order_begin(char tag) {
@@ -770,7 +772,7 @@ static void ic_ord_scan(void) {
     switch (tag) {
       case '@': task = ic_ord_scan_num(&c); break;
       case 't': count++; break;
-      case 's': case 'r': case 'y': case 'c': case 'z': case 'o': case 'e': case 'u': break;
+      case 's': case 'r': case 'y': case 'c': case 'z': case 'o': case 'e': case 'u': case 'm': case 'h': case 'a': break;
       case 'q': {
         uint64_t n = ic_ord_scan_num(&c);
         if (!c.ok || task >= count) goto damaged;

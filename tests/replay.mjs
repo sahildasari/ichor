@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Records and replays programs with tasks:
-//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--only order|net|programs|cuts|left-out]
-//                         [--measure | --measure-replay]
+//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--only order|locks|net|programs|cuts|left-out]
+//                         [--measure | --measure-replay [--which NAME,NAME]]
 //
 // PROTOTYPE (design/replay-tasks.md, section 8). `ichor` still refuses to record such programs; this
 // script builds them itself, with a recorder that can also pause at random around events and leave out
@@ -80,10 +80,10 @@ function randomProgram(seed, dir) {
   const pick = generator(seed);
   const channels = 1 + pick(3), tasks = 2 + pick(4);
   const names = Array.from({ length: channels }, (_, i) => `c${i}`);
-  const params = names.map((c) => `${c}: Channel<List<u64>>`).join(", ");
+  const params = names.map((c) => `${c}: Channel<List<u64>>`).join(", ") + ", m: Mutex<List<u64>>, a: Atomic";
   // with --tsan no stack overflow: it can happen inside the sanitizer, which then hangs on its own lock
   const ending = ["normal", "normal", "panic", "exit", "raise", tsan ? "panic" : "overflow"][pick(6)];
-  const uses = "uses Clock, Console, Env, Fs, Random";
+  const uses = "uses Clock, Console, Env, Fs, Random, Tally";
   const host = () => {
     const file = `"${dir}/f{h % 3}"`;
     const failed = "else { h = mix(h, 7) }";
@@ -104,9 +104,22 @@ function randomProgram(seed, dir) {
       `if Fs.is_link("${dir}/link") { h = mix(h, 23) }`,
     ][pick(14)];
   };
+  const shared = (c) => [
+    `h = mix(h, m.lock(l => {\n            l[0] = mix(l[0], h)\n            l[0]\n        }))`,
+    `h = mix(h, m.lock(l => {\n            println("{id} holds {l[0]}")\n            l.push(id)\n            l.len()\n        }))`,
+    `h = mix(h, m.lock(l => {\n            l[0] = mix(l[0], first_of(${c}.try_recv()))\n            l[0]\n        }))`,
+    `h = mix(h, m.clone().lock(l => l[0]))`,
+    `h = mix(h, Tally.add(h))`,
+    `h = mix(h, Tally.say(id))`,
+    `Tally.each((n) => { h = mix(h, n + Tally.now()) })`,
+    `h = mix(h, u64.wrap(a.load()))`,
+    `h = mix(h, u64.wrap(a.add(1)))`,
+    `a.store(i64.wrap(h))`,
+  ][pick(10)];
   const op = (blocking) => {
     const c = names[pick(channels)];
     if (pick(4) === 0) return host();
+    if (pick(3) === 0) return shared(c);
     switch (pick(blocking ? 11 : 5)) {
       case 0: return `h = mix(h, first_of(${c}.try_recv()))`;
       case 1: return `println("{id} {h}")`;
@@ -124,7 +137,7 @@ function randomProgram(seed, dir) {
   }[ending];
   const body = (blocking, n) => Array.from({ length: n }, () => `        ${op(blocking)}`).join("\n");
   // `first` and `gather`, in some tasks: elements like tasks, and ones that ask `cancelled()` until it is true
-  const all = names.join(", ");
+  const all = names.join(", ") + ", m, a";
   const several = () => {
     const [a, b] = [pick(2), pick(2)];
     return "        " + [
@@ -170,8 +183,30 @@ ${pick(2) === 0 ? several() : ""}${end !== undefined ? `        ${end}\n` : ""}$
 }
 `;
   const nested = pick(3) === 0;
-  const call = (i, id) => `spawn task${i}(${names.join(", ")}, ${id})`;
-  return `struct Stop {} deriving Show
+  const call = (i, id) => `spawn task${i}(${all}, ${id})`;
+  return `interface Tally {
+    fn add(v: u64) -> u64
+    fn say(id: u64) -> u64
+    fn each(f: fn(u64) -> ()) -> ()
+    fn now() -> u64
+}
+struct Counter { n: u64 }
+impl Tally for Counter {
+    fn add(inout self, v: u64) -> u64 {
+        self.n = mix(self.n, v)
+        self.n
+    }
+    fn say(self, id: u64) -> u64 uses Console {
+        println("{id} counts {self.n}")
+        self.n
+    }
+    fn each(self, f: fn(u64) -> ()) {
+        f(self.n)
+        f(self.n + 1)
+    }
+    fn now(self) -> u64 { self.n }
+}
+struct Stop {} deriving Show
 fn mix(h: u64, v: u64) -> u64 { (h * 31 + v + 1) % 1000003 }
 fn first_of(got: List<u64>?) -> u64 {
     match got {
@@ -199,7 +234,7 @@ ${element(0)}${element(1)}${Array.from({ length: tasks }, (_, i) => task(i)).joi
     var h: u64 = 1
     group {
 ${Array.from({ length: tasks }, (_, i) => `        ${call(i, i + 1)}`).join("\n")}
-${nested ? `        spawn parent(${names.join(", ")}, 100)\n` : ""}        for n in 0..${3 + pick(12)} {
+${nested ? `        spawn parent(${all}, 100)\n` : ""}        for n in 0..${3 + pick(12)} {
             h = mix(h, u64.wrap(n))
 ${body(false, 2)}
             if n % 4 == 0 { Clock.sleep(1) }
@@ -211,9 +246,14 @@ ${names.map((c) => `        ${c}.close()`).join("\n")}
 }
 fn main() {
 ${pick(2) === 0 ? '    println("{Random.next_u64() % 1000} {Clock.now_ms() % 10}")\n' : ""}${names.map((c) => `    let ${c}: Channel<List<u64>> = Channel.new(${[0, 1, 1, 2, 5][pick(5)]})`).join("\n")}
-    match try work(${names.join(", ")}) {
-        Ok(_) => println("done")
-        Err(e) => println("stopped {e}")
+    let m: Mutex<List<u64>> = Mutex.new([1])
+    let a = Atomic.new(0)
+    with Tally = Counter { n: 1 } {
+        match try work(${all}) {
+            Ok(_) => println("done")
+            Err(e) => println("stopped {e}")
+        }
+        println("{Tally.now()} {a.load()} {m.lock(l => l.clone())}")
     }
     println("{first_of(c0.try_recv())} {Random.next_u64() % 1000} {(Fs.read("${dir}/f1") else "none").len()}")
 }
@@ -380,6 +420,156 @@ fn main() {
     println("{won}")
 }
 `;
+
+/** Tasks that fight over one mutex, one handler and one atomic. Every result depends on who came before. */
+const FIGHTS = `interface Tally {
+    fn add(v: u64) -> u64
+    fn each(f: fn(u64) -> ()) -> ()
+}
+struct Counter { n: u64 }
+fn mix(h: u64, v: u64) -> u64 { (h * 31 + v + 1) % 1000003 }
+impl Tally for Counter {
+    fn add(inout self, v: u64) -> u64 {
+        self.n = mix(self.n, v)
+        self.n
+    }
+    fn each(self, f: fn(u64) -> ()) { f(self.n) }
+}
+fn on_mutex(m: Mutex<u64>, id: u64) uses Console {
+    var h = id
+    for n in 0..2000 {
+        h = m.lock(v => {
+            v = mix(v, h)
+            v
+        })
+    }
+    println("mutex {id} {h}")
+}
+fn on_handler(id: u64) uses Console, Tally {
+    var h = id
+    for n in 0..1000 {
+        h = Tally.add(h)
+        Tally.each(v => { h = mix(h, v) })
+    }
+    println("handler {id} {h}")
+}
+fn on_atomic(a: Atomic, id: u64) uses Console {
+    var h = id
+    for n in 0..1000 {
+        h = mix(h, u64.wrap(a.add(1)))
+        a.store(i64.wrap(h))
+        h = mix(h, u64.wrap(a.load()))
+    }
+    println("atomic {id} {h}")
+}
+fn main() {
+    let m: Mutex<u64> = Mutex.new(1)
+    let a = Atomic.new(1)
+    with Tally = Counter { n: 1 } {
+        group {
+            for id in 0..3 {
+                let id = u64.wrap(id)
+                spawn on_mutex(m, id)
+                spawn on_handler(id)
+                spawn on_atomic(a, id)
+            }
+        }
+        println("{m.lock(v => v)} {Tally.add(1)} {a.load()}")
+    }
+}
+`;
+
+/** Ends in the middle of an operation, or while a lock is held, with other tasks at work. */
+const ending = (how) => `interface Tally { fn each(f: fn(u64) -> u64) -> u64 }
+struct Counter { n: u64 }
+impl Tally for Counter { fn each(self, f: fn(u64) -> u64) -> u64 { f(self.n) } }
+fn deep_lock(m: Mutex<u64>, n: u64) -> u64 {
+    let got = m.lock(v => { v += 1
+        v })
+    if n > 5000000 { got } else { deep_lock(m, n + 1) + 1 }
+}
+fn deep_handler(n: u64) -> u64 uses Tally {
+    let got = Tally.each(v => v + 1)
+    if n > 5000000 { got } else { deep_handler(n + 1) + 1 }
+}
+fn nested_handler(n: u64) -> u64 uses Tally { Tally.each(v => if n > 5000000 { v } else { nested_handler(n + 1) + 1 }) }
+fn deep_atomic(a: Atomic, n: u64) -> u64 { if a.add(1) < 0 { 1 } else { if n > 5000000 { 0 } else { deep_atomic(a, n + 1) + 1 } } }
+fn deep_channel(c: Channel<u64>, n: u64) -> u64 {
+    c.send(n) else {}
+    let got = c.recv() else 0
+    if n > 5000000 { got } else { deep_channel(c, n + 1) + 1 }
+}
+fn busy(m: Mutex<u64>, a: Atomic, id: u64) uses Console, Tally {
+    for i in 0..300 {
+        let x = m.lock(v => { v += 1
+            v })
+        println("{id} {x} {a.add(1)} {Tally.each(v => v)}")
+    }
+}
+fn last(m: Mutex<u64>, a: Atomic) uses Console, Tally {
+    for i in 0..50 { println("last {m.lock(v => v)}") }
+    let c: Channel<u64> = Channel.new(1)
+    ${how}
+}
+fn main() {
+    let m: Mutex<u64> = Mutex.new(1)
+    let a = Atomic.new(1)
+    with Tally = Counter { n: 1 } {
+        group {
+            spawn busy(m, a, 1)
+            spawn busy(m, a, 2)
+            spawn last(m, a)
+        }
+    }
+}
+`;
+const ENDINGS = {
+  "panic with the mutex": `m.lock(v => { if v > 0 { panic("held") } })`,
+  "panic in a handler": `println("{Tally.each(v => if v > 0 { panic("in the handler") } else { v })}")`,
+  "the same mutex twice": `m.lock(v => { m.lock(w => { w += 1 }) })`,
+  "Atomic.add overflow": `a.store(9223372036854775807)\n    for i in 0..100000 { a.add(9223372036854775807) }`,
+  ...(tsan ? {} : {
+    "stack overflow with a mutex": `println("{deep_lock(m, 0)}")`,
+    "stack overflow with a handler": `println("{deep_handler(0)}")`,
+    "stack overflow in a handler": `println("{nested_handler(0)}")`,
+    "stack overflow with an atomic": `println("{deep_atomic(a, 0)}")`,
+    "stack overflow with a channel": `println("{deep_channel(c, 0)}")`,
+  }),
+};
+
+async function fights(replays, skip = "") {
+  const env = skip === "" ? {} : { ICHOR_ORDER_SKIP: skip };
+  const exe = build("fights", FIGHTS);
+  const rec = join(tmp, `fights${skip}.rec`);
+  let wrong = 0;
+  await each(4, async (k) => {
+    const first = await run(exe, { ...env, ...pauses(k % 2 === 1, k), ICHOR_RECORD: `${rec}${k}` });
+    if (first.status !== 0) fail(`fights: ${brief(first)}`);
+    for (let i = 0; i < replays / 4; i++) {
+      const r = await run(exe, { ...env, ...pauses(i % 2 === 1, i), ICHOR_REPLAY: `${rec}${k}` }, 20_000);
+      if (same(first, r)) continue;
+      if (wrong++ === 0 && skip === "") fail(`fights, replay ${i}:\n recorded ${brief(first)}\n replayed ${brief(r)}`);
+    }
+  });
+  return wrong;
+}
+
+async function endings(recordings, replays) {
+  let wrong = 0;
+  for (const [name, how] of Object.entries(ENDINGS)) {
+    const exe = build(`ending${Object.keys(ENDINGS).indexOf(name)}`, ending(how));
+    await each(recordings, async (k) => {
+      const rec = join(tmp, `ending.rec${k}`);
+      const first = await run(exe, { ...pauses(k % 2 === 1, k), ICHOR_RECORD: rec });
+      if (first.status !== 70) return fail(`${name}: ${brief(first)}`);
+      for (let i = 0; i < replays; i++) {
+        const r = await run(exe, { ...pauses(i % 2 === 1, i), ICHOR_REPLAY: rec }, 20_000);
+        if (!same(first, r) && wrong++ < 3) fail(`${name}, replay ${i}:\n recorded ${brief(first)}\n replayed ${brief(r)}`);
+      }
+    });
+  }
+  console.log(`endings: ${Object.keys(ENDINGS).length} programs, ${recordings} recordings of each, ${replays} replays of each, ${wrong} different`);
+}
 
 async function races(replays, env = {}) {
   const exe = build("races", RACES);
@@ -562,6 +752,69 @@ fn main() {
     println("{a > 0 && b > 0 && c > 0 && d > 0}")
 }
 `,
+  locking: `fn lock(m: Mutex<u64>, n: i64) { for i in 0..n { m.lock(v => { v += 1 }) } }
+fn main() {
+    let m: Mutex<u64> = Mutex.new(0)
+    group {
+        spawn lock(m, 500000)
+        spawn lock(m, 500000)
+        spawn lock(m, 500000)
+        spawn lock(m, 500000)
+    }
+    println("{m.lock(v => v)}")
+}
+`,
+  handling: `interface Tally { fn add() -> u64 }
+struct Counter { n: u64 }
+impl Tally for Counter {
+    fn add(inout self) -> u64 {
+        self.n += 1
+        self.n
+    }
+}
+fn call(n: i64) uses Tally { for i in 0..n { Tally.add() } }
+fn main() {
+    with Tally = Counter { n: 0 } {
+        group {
+            spawn call(500000)
+            spawn call(500000)
+            spawn call(500000)
+            spawn call(500000)
+        }
+        println("{Tally.add()}")
+    }
+}
+`,
+  adding: `fn add(a: Atomic, n: i64) { for i in 0..n { a.add(1) } }
+fn main() {
+    let a = Atomic.new(0)
+    group {
+        spawn add(a, 500000)
+        spawn add(a, 500000)
+        spawn add(a, 500000)
+        spawn add(a, 500000)
+    }
+    println("{a.load()}")
+}
+`,
+  // four tasks take turns, and ask in a loop whether it is theirs
+  waiting: `fn wait(a: Atomic, id: i64) {
+    for i in 0..300 {
+        while a.load() % 4 != id { }
+        a.add(1)
+    }
+}
+fn main() {
+    let a = Atomic.new(0)
+    group {
+        spawn wait(a, 0)
+        spawn wait(a, 1)
+        spawn wait(a, 2)
+        spawn wait(a, 3)
+    }
+    println("{a.load()}")
+}
+`,
   separate: `fn alone(id: u64) uses Console {
     let ch: Channel<u64> = Channel.new(0)
     var sum: u64 = 0
@@ -584,7 +837,8 @@ fn main() {
 
 async function measure() {
   const long = argv.includes("--measure-replay");
-  for (const [name, source] of Object.entries(MEASURED)) {
+  const which = argv.includes("--which") ? argv[argv.indexOf("--which") + 1].split(",") : Object.keys(MEASURED);
+  for (const [name, source] of Object.entries(MEASURED).filter(([name]) => which.includes(name))) {
     const plain = build(name, source, { release: true, recordable: false });
     const recorder = build(name, source, { release: true, recordable: true });
     const rec = join(tmp, `${name}.rec`);
@@ -627,6 +881,10 @@ if (argv.some((a) => a.startsWith("--measure"))) {
     console.log(`races of \`first\`: ${replays} replays of 4 recordings, ${await races(replays)} different`);
   }
   if (part("order")) console.log(`host calls and Random: ${number("--replays", 100)} replays, ${await hosts(number("--replays", 100))} different`);
+  if (part("locks")) {
+    console.log(`fights over a mutex, a handler and an atomic: ${number("--replays", 100)} replays of 4 recordings, ${await fights(number("--replays", 100))} different`);
+    await endings(8, 6);
+  }
   if (part("net")) await requests(40);
   if (part("programs")) for (const paused of [false, true]) {
     const { total, endings, wrong } = await randomPrograms(programs, seed, { paused });
@@ -637,6 +895,11 @@ if (argv.some((a) => a.startsWith("--measure"))) {
   const enough = 30; // with fewer, a kind of event may go unnoticed
   if (part("left-out")) for (const skip of "uTIAGEFKRWPDL") {
     const wrong = await hosts(8, skip);
+    if (wrong === 0) fail(`nothing notices a recording without \`${skip}\``);
+    else console.log(`left out \`${skip}\`: ${wrong} of 8 replays noticed`);
+  }
+  if (part("left-out")) for (const skip of "mha") {
+    const wrong = await fights(8, skip);
     if (wrong === 0) fail(`nothing notices a recording without \`${skip}\``);
     else console.log(`left out \`${skip}\`: ${wrong} of 8 replays noticed`);
   }

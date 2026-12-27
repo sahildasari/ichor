@@ -55,7 +55,11 @@ static ic_hlock *ic_hlock_of(const void *handler) {
 }
 
 void ic_handler_lock(const void *handler) {
-  ic_order_uncovered("handlers of their own");
+  bool replay = ic_order_replaying();
+  ic_order_ready();
+  if (replay) ic_order_take("h");
   pthread_mutex_lock(&ic_hlock_of(handler)->mu);
+  if (replay) ic_order_pass();
+  else ic_order_note('h'); /* while it is held: the next owner's event comes later */
 }
 void ic_handler_unlock(const void *handler) { pthread_mutex_unlock(&ic_hlock_of(handler)->mu); }

@@ -12,7 +12,7 @@ the test that proves it is finished.
 | 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
 | 6 | [`ichor fix`](#6-ichor-fix) | done | |
-| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | prototype works, except for `Mutex`, `Atomic` and handlers; large | |
+| 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | prototype works for everything tasks share; not in `ichor` yet | |
 | 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | large | written design |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
 
@@ -133,7 +133,10 @@ order of those operations, and enforcing it on replay, should be enough. This is
 3. Continue only if the result is exact. A replay that is usually right is worse than none.
 4. One kind at a time. Done 2026-12-27: `first`, `gather` and `cancelled()`, also exact
    ([result](design/replay-tasks.md#10-first-gather-and-cancelled-result)); then host calls and `Random`, also exact
-   ([result](design/replay-tasks.md#11-host-calls-and-random-result)). Next: `Mutex` and handlers; then `Atomic`.
+   ([result](design/replay-tasks.md#11-host-calls-and-random-result)); then `Mutex`,
+   handlers and `Atomic`, also exact ([result](design/replay-tasks.md#12-mutex-handlers-and-atomic-result)).
+5. Next, so that `ichor` can record such programs: a new magic number for the file, output that may change when the source
+   did, a replay that stops instead of waiting forever; then `SPEC.md` §13 and the docs.
 
 **Done when:** a program that fails now and then fails identically on 1000 replays of one recording.
 

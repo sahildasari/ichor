@@ -1,7 +1,7 @@
 # Design: recording and replaying programs with tasks
 
 Written 2026-12-27 for item 7 of [`PLAN.md`](../PLAN.md). **`ichor` does not do this yet.** A prototype for
-channels passed its tests ([section 9](#9-the-prototype-result)). Today `--record`, `--recordable` and `replay` refuse a program that starts tasks (`SPEC.md` §13).
+everything that tasks can share passed its tests ([sections 9 to 12](#9-the-prototype-result)). Today `--record`, `--recordable` and `replay` refuse a program that starts tasks (`SPEC.md` §13).
 
 **Goal:** a program that fails now and then because of timing fails identically on every replay of one
 recording: same standard output, same standard error, same exit status.
@@ -341,3 +341,45 @@ by itself, but its event does.
 - `Net.send` asks for cancellation without being counted as the program's `cancelled()`.
 
 **Next:** `Mutex` and handlers.
+
+## 12. `Mutex`, handlers and `Atomic`: result
+
+Added 2026-12-27. With these every row of the table in section 1 is covered, and the runtime no longer refuses anything.
+The random programs now also lock one mutex, call one handler and use one atomic from all tasks; some print, receive or call the handler
+again while they hold a lock.
+
+**Exact: yes, in everything tried.**
+
+| test | normal build | `--asan` | `--tsan` |
+|---|---|---|---|
+| random programs, 3 replays each | 200, all the same | 40, all the same | 20, all the same |
+| the same with random pauses | 200, all the same | 40, all the same | 20, all the same |
+| nine tasks that fight over a mutex, a handler and an atomic | 1000 replays of 4 recordings, all the same | 40 | 20 |
+| 9 programs that end while a lock is held or in the middle of an operation, 48 replays each | all the same | all the same | all the same (4 programs) |
+| one kind of event left out (`m h a`, and all of the earlier ones again) | each noticed | | |
+| recordings cut at every byte | 1072 cuts of 3 recordings, each stops with 71 | | |
+
+The nine endings are panics, locking the same mutex twice, an overflow in `Atomic.add` and five stack overflows. The stack overflows are not
+run with `--tsan`, for the reason in section 9.
+
+**Cost.** Four tasks that do nothing but 2 million operations on one shared object, `--release`, middle of 7 runs (replay: one run):
+
+| | not recorded | recorded | replayed |
+|---|---|---|---|
+| `Mutex.lock` | 0.19 s | 0.25 s, 1.3 times | 1.4 s |
+| handler calls | 0.31 s | 0.43 s, 1.4 times | 2.3 s |
+| `Atomic.add` | 0.10 s | 0.17 s, 1.7 times | 1.2 s |
+
+`parallel_wc` and the pipeline cost what they did (1.4 and 2.2 to 2.5 times).
+
+A task that spins on `Atomic.load` writes an event each time, as section 7 says: four tasks that take turns this way wrote 0.2 MB in
+0.014 s, so about 14 MB per second.
+
+**What differed from the design**
+
+- The panic of `Atomic.add` comes after its event and not inside it, because the end is an event too.
+- Every operation now first touches some stack, as output did already, so that a stack overflow should not fall between
+  an operation and its event. No test shows that it is needed: the endings also pass without it.
+
+**Next, before `ichor` can stop refusing such programs:** a new magic number, output that may change when the source did, and a
+replay that stops instead of waiting forever when no task can go on (all in sections 2 and 5). Then `SPEC.md` §13 and the docs.
