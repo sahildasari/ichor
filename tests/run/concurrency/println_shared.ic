@@ -1,0 +1,12 @@
+// Tasks that print at the same time: each line stays whole, and `--tsan` finds no race in it.
+fn say() uses Console {
+    for _ in 0..40 { println("one whole line") }
+}
+
+fn main() {
+    group {
+        spawn say()
+        spawn say()
+        spawn say()
+    }
+}

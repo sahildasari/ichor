@@ -1049,7 +1049,7 @@ void ic_println(ic_str s) {
   ic_in_output++;
   flockfile(stdout); /* the line and its end in one step: other tasks print too */
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stdout);
-  putc_unlocked('\n', stdout);
+  fputc('\n', stdout);
   funlockfile(stdout);
   ic_in_output--;
 }
@@ -1062,7 +1062,7 @@ void ic_eprintln(ic_str s) {
   fflush(stdout);
   flockfile(stderr);
   if (s.len) fwrite(s.ptr, 1, (size_t)s.len, stderr);
-  putc_unlocked('\n', stderr);
+  fputc('\n', stderr);
   funlockfile(stderr);
 }
 
