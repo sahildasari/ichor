@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Records and replays programs with tasks:
-//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--measure | --measure-replay]
+//   node tests/replay.mjs [--programs N] [--seed S] [--replays N] [--tsan | --asan] [--only order|programs|cuts|left-out]
+//                         [--measure | --measure-replay]
 //
 // PROTOTYPE (design/replay-tasks.md, section 8). `ichor` still refuses to record such programs; this
 // script builds them itself, with a recorder that can also pause at random around events and leave out
@@ -98,12 +99,49 @@ function randomProgram(seed) {
     overflow: `if h % ${31 + pick(60)} == 0 { println("{deep(h)}") }`,
   }[ending];
   const body = (blocking, n) => Array.from({ length: n }, () => `        ${op(blocking)}`).join("\n");
+  // `first` and `gather`, in some tasks: elements like tasks, and ones that ask `cancelled()` until it is true
+  const all = names.join(", ");
+  const several = () => {
+    const [a, b] = [pick(2), pick(2)];
+    return "        " + [
+      `if n % 5 == 2 { h = mix(h, first { element${a}(${all}, id * 10 + 1), element${b}(${all}, id * 10 + 2) }) }`,
+      `if n % 5 == 2 { h = mix(h, first { element${a}(${all}, id * 10 + 1), spin(id * 10 + 2), spin(id * 10 + 3) }) }`,
+      `if n % 5 == 2 {
+            let (a, b, c) = gather { may_fail${a}(${all}, id * 10 + 1, h % 2 == 0), may_fail${b}(${all}, id * 10 + 2, h % 3 == 0), mix(h, 1) } else (1, 2, 3)
+            h = mix(h, a + b + c)
+        }`,
+      `if n % 5 == 2 {
+            let (a, b) = gather { may_fail${a}(${all}, id * 10 + 1, true), spin(id * 10 + 2) } else (h, 2)
+            h = mix(h, a + b)
+        }`,
+      `if cancelled() { h = mix(h, 11) }`,
+    ][pick(5)] + "\n";
+  };
+  const element = (i) => {
+    const steps = body(true, 1 + pick(3));
+    const loop = `    var h: u64 = id
+    for n in 0..${1 + pick(8)} {
+        h = mix(h, u64.wrap(n))
+${steps}
+        if cancelled() { h = mix(h, 13) }
+    }
+    println("element {id} {h}")
+`;
+    return `fn element${i}(${params}, id: u64) -> u64 uses Console {
+${loop}    h
+}
+fn may_fail${i}(${params}, id: u64, fails: bool) -> u64 ! Stop uses Console {
+${loop}    if fails { raise Stop {} }
+    h
+}
+`;
+  };
   const task = (i) => `fn task${i}(${params}, id: u64) ${uses} {
     var h: u64 = id
     for n in 0..${3 + pick(20)} {
         h = mix(h, u64.wrap(n))
 ${body(true, 1 + pick(5))}
-${end !== undefined ? `        ${end}\n` : ""}${pick(12) === 0 ? `        if h % 40 == 1 { ${names[pick(channels)]}.close() }\n` : ""}    }
+${pick(2) === 0 ? several() : ""}${end !== undefined ? `        ${end}\n` : ""}${pick(12) === 0 ? `        if h % 40 == 1 { ${names[pick(channels)]}.close() }\n` : ""}    }
     println("task {id} {h}")
 }
 `;
@@ -119,7 +157,13 @@ fn first_of(got: List<u64>?) -> u64 {
 }
 fn deep(n: u64) -> u64 { if n > 5000000 { 0 } else { deep(n + 1) + 1 } }
 fn leave(yes: bool) ! Stop { if yes { raise Stop {} } }
-${Array.from({ length: tasks }, (_, i) => task(i)).join("")}${nested ? `fn parent(${params}, id: u64) ${uses} {
+fn spin(id: u64) -> u64 uses Console {
+    var asked: u64 = 0
+    while !cancelled() { asked += 1 }
+    println("{id} asked {asked} times, {cancelled()}")
+    id
+}
+${element(0)}${element(1)}${Array.from({ length: tasks }, (_, i) => task(i)).join("")}${nested ? `fn parent(${params}, id: u64) ${uses} {
     group {
         ${call(0, "id + 1")}
         ${call(1, "id + 2")}
@@ -163,7 +207,7 @@ function events(file) {
     const c = String.fromCharCode(b[i]);
     const tag = c === "X" ? c + String.fromCharCode(b[++i]) : c;
     seen[tag] = (seen[tag] ?? 0) + 1;
-    if (tag === "@") while (b[++i] & 0x80);
+    if (tag === "@" || tag === "q") while (b[++i] & 0x80);
   }
   return seen;
 }
@@ -231,6 +275,39 @@ fn main() {
     println("fine")
 }
 `;
+
+/** Many races of `first` between equals: who wins depends on nothing but timing. */
+const RACES = `fn runner(id: u64) -> u64 { id }
+fn asks(id: u64) -> u64 uses Console {
+    var asked: u64 = 0
+    while !cancelled() { asked += 1 }
+    println("asked {asked} times")
+    id
+}
+fn main() {
+    var won: List<u64> = []
+    for i in 0..60 { won.push(first { runner(1), runner(2), runner(3) }) }
+    for i in 0..10 { won.push(first { asks(4), runner(5) }) }
+    println("{won}")
+}
+`;
+
+async function races(replays, env = {}) {
+  const exe = build("races", RACES);
+  const rec = join(tmp, "races.rec");
+  let wrong = 0;
+  await each(4, async (k) => {
+    const first = await run(exe, { ...env, ...pauses(k % 2 === 1, k), ICHOR_RECORD: `${rec}${k}` });
+    if (first.status !== 0) fail(`races: ${brief(first)}`);
+    for (let i = 0; i < replays / 4; i++) {
+      const r = await run(exe, { ...env, ...pauses(i % 2 === 1, i), ICHOR_REPLAY: `${rec}${k}` }, 20_000);
+      if (same(first, r)) continue;
+      wrong++;
+      if (env.ICHOR_ORDER_SKIP === undefined) fail(`races, replay ${i}:\n recorded ${brief(first)}\n replayed ${brief(r)}`);
+    }
+  });
+  return wrong;
+}
 
 async function rareFailure(replays) {
   const exe = build("sometimes", SOMETIMES);
@@ -312,6 +389,16 @@ fn main() {
     println("{sum}")
 }
 `,
+  asking: `fn ask(n: i64) -> u64 {
+    var yes: u64 = 0
+    for i in 0..n { if cancelled() { yes += 1 } }
+    yes
+}
+fn main() {
+    let (a, b, c, d) = gather { ask(500000000), ask(500000000), ask(500000000), ask(500000000) }
+    println("{a + b + c + d}")
+}
+`,
   separate: `fn alone(id: u64) uses Console {
     let ch: Channel<u64> = Channel.new(0)
     var sum: u64 = 0
@@ -369,18 +456,25 @@ if (argv.some((a) => a.startsWith("--measure"))) {
   await measure();
 } else {
   const programs = number("--programs", 100), seed = number("--seed", 1);
-  await rareFailure(number("--replays", 100));
-  for (const paused of [false, true]) {
+  const only = argv.includes("--only") ? argv[argv.indexOf("--only") + 1] : "";
+  const part = (name) => only === "" || only === name;
+  if (part("order")) {
+    const replays = number("--replays", 100);
+    await rareFailure(replays);
+    console.log(`races of \`first\`: ${replays} replays of 4 recordings, ${await races(replays)} different`);
+  }
+  if (part("programs")) for (const paused of [false, true]) {
     const { total, endings, wrong } = await randomPrograms(programs, seed, { paused });
     console.log(`random programs${paused ? " with pauses" : ""}: ${programs}, not replayed exactly: ${wrong}; events ${JSON.stringify(total)}; exit statuses ${JSON.stringify(endings)}`);
   }
-  await cutRecordings(3, seed);
-  // `t` is not left out: without it a replay does not know its tasks
+  if (part("cuts")) await cutRecordings(3, seed);
+  // `t` is not left out, nor `z`, which stands in for `s` or `r`: without it a replay does not know its tasks
   const enough = 30; // with fewer, a kind of event may go unnoticed
-  for (const skip of ["s", "r", "y", "c", "o"]) {
+  if (part("left-out")) for (const skip of ["s", "r", "y", "c", "o", "e", "q"]) {
     const { wrong } = await randomPrograms(enough, seed, { paused: true, skip });
     console.log(`left out \`${skip}\`: ${wrong} of ${enough} programs noticed`);
-    if (wrong === 0) fail(`nothing notices a recording without \`${skip}\``);
+    if (skip === "e" && (await races(8, { ICHOR_ORDER_SKIP: "e" })) === 0) fail("the races do not notice a recording without `e`");
+    if (wrong === 0 && skip !== "e") fail(`nothing notices a recording without \`${skip}\``);
   }
 }
 console.log(failures === 0 ? "ok" : `${failures} failures`);

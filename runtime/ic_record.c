@@ -246,6 +246,8 @@ static const char *ic_rec_name(uint8_t tag) {
     case 'c': return "Channel.close";
     case 'z': return "a cancelled channel operation";
     case 'o': return "output";
+    case 'e': return "the end of an element of `first` or `gather`";
+    case 'q': return "cancelled()";
     case 'X': return "the end of the program";
     default: ic_rec_damaged();
   }
@@ -295,7 +297,9 @@ static void ic_rec_expect(uint8_t tag, const ic_str *key) {
  *   s r y c                   Channel.send, recv, try_recv, close
  *   z                         a send or recv that cancellation ended
  *   o                         print, println, eprintln, dbg
- *   X kind                    the program ended while tasks ran; the last event
+ *   e                         an element of `first` ended, or one of `gather` failed
+ *   q count                   that call of `cancelled()` by this task was the first to answer true
+ *   X kind                    the program ended; always the last event
  */
 #ifdef IC_RECORDABLE
 #include <pthread.h>
@@ -310,6 +314,9 @@ static void ic_rec_expect(uint8_t tag, const ic_str *key) {
 struct ic_order_task {
   uint32_t number;
   _Atomic uint32_t wakes; /* replay: what the task sleeps on while it waits for its turn */
+  bool cancel_seen;       /* `cancelled()` has answered true */
+  uint64_t cancel_calls;  /* how often it answered so far */
+  uint64_t cancel_at;     /* replay: the call that answers true, 0 if the recording has none */
 };
 
 static ic_order_task ic_ord_main;
@@ -318,6 +325,7 @@ static _Thread_local uint32_t ic_ord_children = 0; /* tasks this one started and
 /* this thread holds the order lock, or has the turn */
 static _Thread_local volatile sig_atomic_t ic_ord_held = 0;
 static _Thread_local volatile sig_atomic_t ic_ord_ending = 0;
+static _Thread_local char ic_ord_begun = 0; /* recording: the operation of `ic_order_begin` */
 
 static uint32_t ic_ord_count = 1;   /* tasks so far */
 
@@ -325,6 +333,10 @@ static uint32_t ic_ord_count = 1;   /* tasks so far */
 static _Atomic uint32_t ic_ord_turn = 0; /* replay: the task the next event belongs to */
 static ic_order_task **ic_ord_tasks = NULL; /* replay: by number; changed only by the task with the turn */
 static uint32_t ic_ord_tasks_cap = 0;
+/* replay, filled before the program starts */
+static uint64_t *ic_ord_cancels = NULL; /* by task number: `cancel_at` */
+static uint32_t ic_ord_cancels_len = 0;
+static bool ic_ord_complete = false; /* the recording has its last event */
 
 /* Not a pthread mutex: a stack overflow has to take the lock inside a signal handler. */
 static void ic_ord_sleep(_Atomic uint32_t *word, uint32_t seen) {
@@ -483,17 +495,19 @@ void ic_order_impossible(const char *what) {
   ic_rec_stop();
 }
 
+static _Noreturn void ic_ord_ends_here(void) {
+  ic_ord_stop_once();
+  fprintf(stderr, "replay: the recording ends here, after %llu events", (unsigned long long)ic_rec.events);
+  ic_rec_stop();
+}
+
 static void ic_ord_wait_turn(void) {
   uint32_t me = ic_ord_me->number;
   for (int i = 0;; i++) {
     uint32_t seen = atomic_load(&ic_ord_me->wakes);
     uint32_t turn = atomic_load(&ic_ord_turn);
     if (turn == me) break;
-    if (turn == IC_ORD_END) {
-      ic_ord_stop_once();
-      fprintf(stderr, "replay: the recording ends here, after %llu events", (unsigned long long)ic_rec.events);
-      ic_rec_stop();
-    }
+    if (turn == IC_ORD_END) ic_ord_ends_here();
     if (i < 200) ic_ord_relax();
     else ic_ord_sleep(&ic_ord_me->wakes, seen);
   }
@@ -527,9 +541,9 @@ void ic_order_pass(void) {
 /* ---- both */
 
 void ic_order_uncovered(const char *what) {
-  if (what == NULL ? ic_rec_mode == IC_REC_OFF : !ic_order_on()) return;
+  if (!ic_order_on()) return;
   ic_ord_stop_once();
-  fprintf(stderr, "error: a run in which tasks use %s cannot be recorded yet\n", what == NULL ? "`gather` or `first`" : what);
+  fprintf(stderr, "error: a run in which tasks use %s cannot be recorded yet\n", what);
   _exit(1);
 }
 
@@ -545,6 +559,7 @@ ic_order_task *ic_order_spawn(void) {
       ic_ord_tasks = realloc(ic_ord_tasks, ic_ord_tasks_cap * sizeof *ic_ord_tasks);
       if (ic_ord_tasks == NULL) ic_panic("out of memory", "runtime");
     }
+    if (t->number < ic_ord_cancels_len) t->cancel_at = ic_ord_cancels[t->number];
     ic_ord_tasks[ic_ord_count++] = t;
     ic_order_pass();
   } else {
@@ -580,6 +595,7 @@ void ic_order_begin(char tag) {
   } else {
     ic_ord_pause();
     ic_ord_lock();
+    ic_ord_begun = tag;
   }
 }
 
@@ -589,13 +605,49 @@ void ic_order_end(void) {
     ic_order_pass();
     return;
   }
-  ic_ord_write('o');
+  ic_ord_write(ic_ord_begun);
   ic_ord_unlock();
   ic_ord_pause();
 }
 
+/* The recording has only the first true, with its number: a task may ask millions of times. A replay knows that
+ * number from the start (ic_ord_scan), so the earlier calls answer false without waiting for anybody. */
+bool ic_order_cancelled(bool now) {
+  ic_order_task *t = ic_ord_me;
+  if (!ic_order_on() || t == &ic_ord_main) return now; /* `main` is never cancelled */
+  if (t->cancel_seen) return true;
+  t->cancel_calls++;
+  if (ic_rec_mode == IC_REC_REPLAY) {
+    if (t->cancel_calls != t->cancel_at) {
+      /* a task may ask forever, and what it waits for was not recorded any more */
+      if (!ic_ord_complete && atomic_load(&ic_ord_turn) == IC_ORD_END) ic_ord_ends_here();
+      return false;
+    }
+    ic_order_take("q");
+    ic_rec_take_num();
+    ic_order_pass();
+  } else {
+    if (!now) return false;
+    if (!ic_ord_skips('q')) {
+      ic_ord_pause();
+      ic_ord_lock();
+      ic_rec_begin('q');
+      ic_rec_num(t->cancel_calls);
+      ic_rec_done();
+      ic_ord_unlock();
+      ic_ord_pause();
+    }
+  }
+  t->cancel_seen = true;
+  return true;
+}
+
 void ic_order_last(char kind) {
-  if (!ic_order_on() || ic_ord_ending) return;
+  if (ic_rec_mode == IC_REC_OFF || ic_ord_ending) return;
+  if (!ic_order_on()) {
+    if (ic_ord_count == 1) return;
+    if (ic_rec_mode == IC_REC_REPLAY) ic_order_settle(); /* `main` alone, after its tasks */
+  }
   ic_ord_ending = 1;
   if (ic_rec_mode == IC_REC_REPLAY) {
     if (!ic_ord_held) {
@@ -616,6 +668,92 @@ void ic_order_last(char kind) {
   }
   ic_rec_over = true; /* and the lock, or the turn, is never given back */
 }
+
+/* ---- before a replay: finds the calls of `cancelled()` that answer true, and whether the end is there */
+
+typedef struct { uint64_t at; bool ok; } ic_ord_cursor;
+
+static uint8_t ic_ord_scan_byte(ic_ord_cursor *c) {
+  if (c->at >= ic_rec.end) return c->ok = false, 0;
+  return ic_rec.map[c->at++];
+}
+
+static uint64_t ic_ord_scan_num(ic_ord_cursor *c) {
+  uint64_t v = 0;
+  for (unsigned shift = 0; shift < 64; shift += 7) {
+    uint8_t b = ic_ord_scan_byte(c);
+    v |= (uint64_t)(b & 0x7f) << shift;
+    if (!(b & 0x80)) return v;
+  }
+  return c->ok = false, 0;
+}
+
+static void ic_ord_scan_skip(ic_ord_cursor *c, uint64_t n) {
+  if (n > ic_rec.end - c->at) c->ok = false;
+  else c->at += n;
+}
+
+static void ic_ord_scan_str(ic_ord_cursor *c) { ic_ord_scan_skip(c, ic_ord_scan_num(c)); }
+
+static void ic_ord_scan_strs(ic_ord_cursor *c) {
+  for (uint64_t n = ic_ord_scan_num(c); n > 0 && c->ok; n--) ic_ord_scan_str(c);
+}
+
+/* With tasks, a recording ends before its first damaged event: a task that asks `cancelled()` until it is true would
+ * never get to it. Without tasks the replay reports the damage when it gets there. */
+static void ic_ord_scan(void) {
+  ic_ord_cursor c = {ic_rec.at, true};
+  uint64_t whole = c.at; /* up to here all events are fine */
+  uint64_t task = 0, cap = 0;
+  uint32_t count = 1;
+  for (;; whole = c.at) {
+    if (c.at == ic_rec.end) return;
+    uint8_t tag = ic_ord_scan_byte(&c);
+    switch (tag) {
+      case '@': task = ic_ord_scan_num(&c); break;
+      case 't': count++; break;
+      case 's': case 'r': case 'y': case 'c': case 'z': case 'o': case 'e': break;
+      case 'q': {
+        uint64_t n = ic_ord_scan_num(&c);
+        if (!c.ok || task >= count) goto damaged;
+        if (task >= cap) {
+          uint64_t more = count + 64;
+          uint64_t *grown = realloc(ic_ord_cancels, more * sizeof *grown);
+          if (grown == NULL) ic_panic("out of memory", "runtime");
+          memset(grown + cap, 0, (more - cap) * sizeof *grown);
+          ic_ord_cancels = grown;
+          cap = more;
+          ic_ord_cancels_len = (uint32_t)cap;
+        }
+        ic_ord_cancels[task] = n;
+        break;
+      }
+      case 'X':
+        ic_ord_scan_byte(&c);
+        if (!c.ok || c.at != ic_rec.end) goto damaged;
+        ic_ord_complete = true;
+        return;
+      case 'S': ic_ord_scan_skip(&c, 32); break;
+      case 'I': if (ic_ord_scan_byte(&c)) ic_ord_scan_str(&c); break;
+      case 'A': ic_ord_scan_strs(&c); break;
+      case 'T': ic_ord_scan_num(&c); break;
+      case 'G': case 'E': case 'F': case 'K': case 'R': case 'W': case 'P': case 'D': case 'L': case 'N': {
+        ic_ord_scan_str(&c);
+        bool ok = ic_ord_scan_byte(&c) != 0;
+        if (tag == 'E' || tag == 'F' || tag == 'K') break;
+        if (tag == 'G' ? !ok : (tag == 'W' || tag == 'P' || tag == 'D') && ok) break;
+        if (tag == 'N' && ok) ic_ord_scan_num(&c);
+        if ((tag == 'N' || tag == 'L') && ok) ic_ord_scan_strs(&c);
+        else ic_ord_scan_str(&c);
+        break;
+      }
+      default: goto damaged;
+    }
+    if (!c.ok) goto damaged;
+  }
+damaged:
+  if (count > 1) ic_rec.end = whole;
+}
 #else
 static void ic_rec_begin(uint8_t tag) { ic_rec_byte(tag); }
 static void ic_order_settle(void) {}
@@ -623,9 +761,15 @@ static void ic_order_settle(void) {}
 
 #ifdef IC_RECORDABLE
 static void ic_rec_replay_exit(void) {
+  if (!ic_rec_over) ic_order_last('N');
   if (ic_rec_mode != IC_REC_REPLAY || ic_rec_over || ic_rec.at == ic_rec.end) return;
   fflush(stdout);
   fprintf(stderr, "replay: the program ended before the recording did, after %llu call%s\n", (unsigned long long)ic_rec.events, ic_rec.events == 1 ? "" : "s");
+}
+
+static void ic_rec_exit(void) {
+  if (!ic_rec_over) ic_order_last('N');
+  ic_record_finish();
 }
 
 /* ------------------------------------------------------------------ starting */
@@ -654,7 +798,7 @@ static void ic_rec_start(const char *program) {
   ic_rec.at = IC_REC_HEADER;
   ic_rec_commit();
   ic_rec_set_mode(IC_REC_ON);
-  atexit(ic_record_finish);
+  atexit(ic_rec_exit);
 }
 
 static void ic_rec_open(const char *program) {
@@ -676,6 +820,7 @@ static void ic_rec_open(const char *program) {
   ic_hash_priv_key_make();
   memcpy(ic_hash_priv_key, ic_rec.map + IC_REC_KEY, sizeof ic_hash_priv_key);
   ic_rec.at = IC_REC_HEADER;
+  ic_ord_scan();
   ic_rec_set_mode(IC_REC_REPLAY);
   atexit(ic_rec_replay_exit);
 }

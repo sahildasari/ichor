@@ -44,7 +44,11 @@ void ic_order_pass(void);
 void ic_order_begin(char tag);
 void ic_order_end(void);
 
-/* The process is about to end while tasks run: P panic, E exit, S stack overflow, M out of memory.
+/* `cancelled()`: `now` is whether the task has been cancelled. Returns what the program is told. */
+bool ic_order_cancelled(bool now);
+
+/* The process is about to end: P panic, E exit, S stack overflow, M out of memory, N the end of `main`.
+ * Does nothing in a program that never started a task.
  * When it returns no other task will perform an event any more. Safe in a signal handler. */
 void ic_order_last(char kind);
 
@@ -66,6 +70,7 @@ static inline char ic_order_take(const char *tags) { return tags[0]; }
 static inline void ic_order_pass(void) {}
 static inline void ic_order_begin(char tag) { (void)tag; }
 static inline void ic_order_end(void) {}
+static inline bool ic_order_cancelled(bool now) { return now; }
 static inline void ic_order_last(char kind) { (void)kind; }
 static inline void ic_order_impossible(const char *what) { (void)what; }
 static inline void ic_order_uncovered(const char *what) { (void)what; }

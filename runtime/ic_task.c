@@ -205,8 +205,7 @@ static bool ic__cancelled(void) {
 }
 
 bool ic_task_cancelled(void) {
-    ic_order_uncovered("cancelled()");
-    return ic__cancelled();
+    return ic_order_cancelled(ic__cancelled());
 }
 
 static void *ic__task_main(void *p) {
@@ -357,7 +356,11 @@ typedef struct ic__slot {
 
 static void ic__decide(ic__slot *s) {
     ptrdiff_t expected = -1;
-    if (atomic_compare_exchange_strong(&s->multi->decided, &expected, s->index))
+    bool first;
+    ic_order_begin('e'); /* also when it is not the first: a replay cannot know that before its turn */
+    first = atomic_compare_exchange_strong(&s->multi->decided, &expected, s->index);
+    ic_order_end();
+    if (first)
         ic_group_cancel(&s->multi->group);
 }
 
@@ -376,7 +379,6 @@ static ptrdiff_t ic__run_all(const ic_thunk *thunks, size_t n, ic_task_fn body) 
     ic__multi m;
     ic__slot *slots;
     ptrdiff_t decided;
-    ic_order_uncovered(NULL);
     if (n > (size_t)PTRDIFF_MAX / sizeof *slots) ic__panic("too many tasks");
     slots = (ic__slot *)ic__alloc(n * sizeof *slots);
     atomic_init(&m.decided, -1);

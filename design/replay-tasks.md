@@ -112,7 +112,7 @@ The events of today stay as they are. New ones:
 | `o` | | output |
 | `e` | | an element of `first` ended, or one of `gather` failed |
 | `q` | count | `cancelled()` answered `true` for the first time |
-| `X` | kind | panic, `exit` or stack overflow; always last |
+| `X` | kind | panic, `exit`, stack overflow or the normal end of `main`; always last |
 
 `main` is task 0, and `spawn` numbers the others in the order of the list, so numbers are the same on replay. An
 event takes one byte, plus two or more when the task changes. The magic becomes `ICHREC2`; a program without tasks
@@ -120,8 +120,7 @@ writes the same events as before, and `ICHREC1` files can still be replayed.
 
 ## 3. Why this should be exact
 
-Claim: if the source, compiler and build flags are the same and the recording ends with `X` or with the normal end of
-the program, a replay gives the same output and exit status.
+Claim: if the source, compiler and build flags are the same and the recording ends with `X`, a replay gives the same output and exit status.
 
 1. Between two events a task uses only its own variables, frozen captures and constants. So what it does up to its next event
    depends only on its state after the previous one.
@@ -237,6 +236,8 @@ the docs.
 
 ## 9. The prototype: result
 
+This is the result for channels. Section 10 adds `first`, `gather` and `cancelled()`.
+
 Built 2026-12-27: `runtime/ic_order.h`, "the order of tasks" in `runtime/ic_record.c`, and hooks in the runtime that
 are empty in an ordinary build. Only `node tests/replay.mjs` can build a program with it.
 
@@ -281,3 +282,35 @@ of a changed program can wait forever if the task whose turn it is never comes. 
 itself hangs.
 
 **Verdict:** neither reason to stop applies. Go on with the next kind: `first`, `gather` and `cancelled()`.
+
+## 10. `first`, `gather` and `cancelled()`: result
+
+Added 2026-12-27, as sections 2 and 4 describe them. The random programs now also use `first`, `gather` with elements that
+fail, and loops that ask `cancelled()` until it is true and print how often they asked.
+
+**Exact: yes, in everything tried.**
+
+| test | normal build | `--asan` | `--tsan` |
+|---|---|---|---|
+| random programs, 3 replays each | 200, all the same | 40, all the same | 40, all the same |
+| the same with random pauses | 200, all the same | 40, all the same | 40, all the same |
+| 70 races of `first` in one program, half of the replays with pauses | 1000 of 4 recordings, all the same | 40, all the same | |
+| one kind of event left out (`s r y c o e q`) | each noticed | | |
+| recordings cut at every byte | 2152 cuts of 9 recordings, each stops with 71 | | |
+
+A missing `e` shows in few random programs, because the winner is usually far ahead. The races are there for it.
+
+**Cost.** The three programs of section 9 cost the same as before. New is a program with four tasks that each ask
+`cancelled()` 500 million times and do nothing else. One call takes about 0.4 ns in an ordinary build, 0.7 ns in one that can
+record but does not, 1.1 ns while recording and 1.2 ns in a replay.
+
+**What differed from the design**
+
+- The normal end of `main` is an event too, once a task was ever started. Without it nobody can tell a complete recording from one that was
+  cut, and then a task may ask `cancelled()` forever for an answer that is not in the file.
+- For the same reason a replay reads all events before it starts, and not only the counts of `q`. A damaged event ends the recording
+  there: the replay runs up to it and stops with 71.
+- `first` and `gather` write the event and decide the winner in one step, but cancel the others after giving back the
+  order lock. When a task notices is in the recording anyway.
+
+**Next:** host calls and `Random`. `Net.send` also asks whether its task is cancelled, and must not count as a call of the program.
