@@ -1,6 +1,6 @@
 # Handoff
 
-Written 2026-12-26 for the agent that continues this work on another machine. `CLAUDE.md` holds
+Written 2026-12-26, last updated 2026-12-27, for the agent that continues this work on another machine. `CLAUDE.md` holds
 the working rules and `SPEC.md` the contract; this file holds the state and the plan. Update it as
 things change, and delete it before the repository becomes public.
 
@@ -25,19 +25,20 @@ node tests/replay.mjs           # after touching tasks or the recorder; also wit
 
 ## Branches
 
-All of these are merged into `main` (2026-12-27).
+**Work on `lsp-1clsbo`.** It is ahead of `main` by everything in `PLAN.md` that is done; `git log origin/main..lsp-1clsbo`
+lists it. The rest of the table was merged into `main` on 2026-12-27. A further merge needs the owner's go-ahead.
 
 | Branch | Content | State |
 |---|---|---|
 | `main` | version 1.1.0 and everything below | not tagged |
-| `feature/json` | `std/json.ic`: parse, encode, errors with line and column | complete, needs review |
-| `feature/lsp` | `ichor lsp` and a VS Code extension | complete, extension never run in VS Code |
-| `feature/fast-lines` | faster `split`, `lines` and `find` | tested, needs a timing run |
-| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, `ichor fix`, the course and its exercises, `docs/about.md`, new video script | complete |
+| `feature/json` | `std/json.ic`: parse, encode, errors with line and column | merged |
+| `feature/lsp` | `ichor lsp` and a VS Code extension | merged, extension never run in VS Code |
+| `feature/fast-lines` | faster `split`, `lines` and `find` | merged, needs a timing run |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`: merged. Not merged: `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, the replay prototype | in progress |
 
-Checked on 2026-12-26 on `feature/fast-lines`, which contains all of the above: `tsc` clean, 1637 tests
-passed and 0 failed, the same programs clean under AddressSanitizer and UndefinedBehaviorSanitizer,
-the concurrency tests clean under ThreadSanitizer, 128 documentation samples passed, site built.
+Checked on 2026-12-27 on `lsp-1clsbo` at `e4b917b`: `tsc` clean, 1838 tests passed and 0 failed, 155 documentation
+samples passed, the concurrency, console and panic tests clean under AddressSanitizer, the concurrency tests clean under
+ThreadSanitizer, `node tests/replay.mjs` exact in all three builds.
 
 **Do not merge or build on `std-json` and `lsp`, or pull requests 1 and 2.** They hold the same
 work, but were pushed from a local history that contains private voice recordings and large video
@@ -51,7 +52,7 @@ that before adding language features.
 1. **Launch 1.1.0 first.** It is what the video shows. The owner reviews README, video and site.
    On their approval: clean up the old branches (see "Before going public"), tag `v1.1.0`, make the
    repository public, put `site/dist` on GitHub Pages.
-2. **Review and merge the three branches**, one pull request each, in order. That is 1.2.0.
+2. **Check what was merged from the three `feature/` branches.** That is 1.2.0.
    - JSON: whole numbers are exact since 2026-12-27 (`Int`, `Big`), and `deriving Json` works for
      structs and enums.
    - LSP: install the extension in a real VS Code and try errors while typing, hover, go to
@@ -68,7 +69,9 @@ that before adding language features.
    - fields cannot be moved out of an owned local one at a time; the struct has to be destructured;
    - the generic matcher is 4 to 6.5 times slower than GNU grep; a lazily built automaton would help.
 5. **The new video.** Rewritten for people who have never coded: 32 lines, all scenes built, waiting for the
-   owner's voice. They live in `media/`, which is not in git; the zip the owner has predates the rewrite. When the recordings are in `media/voice/`, run
+   owner's voice. They live in `media/`, which is not in git; the owner got
+   a zip of it on 2026-12-27. Line 30 is out of date in the script and on screen: `ichor add` and `Net` exist now. The owner has a new
+   wording: "Ichor is new. There's no Mac version yet, and you won't find many packages to download." When the recordings are in `media/voice/`, run
    `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
