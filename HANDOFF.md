@@ -35,7 +35,7 @@ lists it. The rest of the table was merged into `main` on 2026-12-27. A further 
 | `feature/json` | `std/json.ic`: parse, encode, errors with line and column | merged |
 | `feature/lsp` | `ichor lsp` and a VS Code extension | merged, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | merged, needs a timing run |
-| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks, `replay --trace` and `--step` | merged 2026-12-27 except `replay --step`, work goes on here |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks, `replay --trace` and `--step` | merged 2026-12-27 except `replay --trace` and `--step`, work goes on here |
 
 Checked on 2026-12-27 on `lsp-1clsbo`, with `replay --step` in `ichor`: `tsc` clean, 1851 tests passed and 0 failed, 157 documentation
 samples passed, the concurrency tests clean under AddressSanitizer, the concurrency tests clean under
