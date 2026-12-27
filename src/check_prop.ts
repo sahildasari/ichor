@@ -1,8 +1,9 @@
 // `prop` items (SPEC.md §11): parameter types and ranges, `assume`, and which types can be
 // generated at all. The C side is emit_prop.ts.
 
-import type { Span } from "./diag.ts";
+import type { Label, Span } from "./diag.ts";
 import type * as A from "./ast.ts";
+import { addDeriving, showHint } from "./suggest.ts";
 import type { Checker, BodyCx } from "./check.ts";
 import { resolveType } from "./check_types.ts";
 import { checkEscapes } from "./check_closure.ts";
@@ -33,7 +34,7 @@ export function checkProp(cx: Checker, t: TestInfo, ast: Extract<A.Item, { kind:
           "E0602",
           `\`${typeStr(type)}\` does not implement \`Show\`, needed to print a counterexample`,
           p.type.span,
-          "add `deriving Show`",
+          showHint(type),
         );
       }
       params.push({ type, range: p.range === null ? null : checkRange(cx, type, p.range) });
@@ -205,13 +206,12 @@ export function variantOrder(t: EnumType): VariantInfo[] {
 }
 
 /** Why values of `type` cannot be generated; null if they can. */
-export function whyNotArbitrary(type: Type): { why: string; help: string } | null {
+export function whyNotArbitrary(type: Type): { why: string; help: Label } | null {
   if (!hasTrait(type, "Arbitrary")) {
     const t = prune(type);
-    const derivable = t.k === "struct" || t.k === "enum";
     return {
       why: `\`${typeStr(t)}\` does not implement \`Arbitrary\``,
-      help: derivable ? "add `deriving Arbitrary`" : "there is no generator for this type",
+      help: t.k === "struct" || t.k === "enum" ? { label: "add `deriving Arbitrary`", fix: addDeriving(t.decl, "Arbitrary") } : "there is no generator for this type",
     };
   }
   const all = reachable([type]);

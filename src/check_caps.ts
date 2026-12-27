@@ -10,6 +10,7 @@
 
 import type { Span } from "./diag.ts";
 import type * as A from "./ast.ts";
+import { didYouMean } from "./suggest.ts";
 import { checkLooseArg } from "./check_closure.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
 import { checkArgs, checkOverlap } from "./check_call.ts";
@@ -125,7 +126,7 @@ export function ifaceCall(cx: Checker, iface: InterfaceInfo, name: A.Ident, args
   const method = iface.methods.get(name.name);
   if (!method) {
     for (const a of args) checkLooseArg(cx, a);
-    cx.error("E0201", `interface \`${iface.name}\` has no method \`${name.name}\``, name.span);
+    cx.error("E0201", `interface \`${iface.name}\` has no method \`${name.name}\``, name.span, didYouMean(name.name, iface.methods.keys()));
     return cx.errorExpr(span);
   }
   const checked = checkArgs(cx, method.params, args, span, what);

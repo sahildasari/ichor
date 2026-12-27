@@ -32,7 +32,7 @@ All of these are merged into `main` (2026-12-27).
 | `feature/json` | `std/json.ic`: parse, encode, errors with line and column | complete, needs review |
 | `feature/lsp` | `ichor lsp` and a VS Code extension | complete, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | tested, needs a timing run |
-| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, new video script | complete |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, `ichor fix`, the course and its exercises, `docs/about.md`, new video script | complete |
 
 Checked on 2026-12-26 on `feature/fast-lines`, which contains all of the above: `tsc` clean, 1637 tests
 passed and 0 failed, the same programs clean under AddressSanitizer and UndefinedBehaviorSanitizer,
@@ -71,7 +71,7 @@ that before adding language features.
    `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
    first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
    the README and `site/src/poster.png`.
-6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions.
+6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 6 are done.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed

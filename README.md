@@ -79,6 +79,7 @@ bin/ichor run examples/hello.ic
 | `ichor replay FILE REC` | repeat that run exactly, crash included, without touching any file |
 | `ichor audit FILE [--allow LIST]` | list the files, network addresses, clock, environment and randomness a program can reach |
 | `ichor add ADDRESS` | use a package from a Git repository, after showing what it can reach |
+| `ichor fix FILE [--write]` | show, or make, the changes that the errors suggest, such as a misspelled name corrected |
 | `ichor explain CODE` | explain an error such as `E0401`, with an example and a fix |
 | `ichor emit-c FILE` | print the generated C |
 

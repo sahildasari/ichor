@@ -2,6 +2,7 @@
 
 import { f32FromDecimal } from "./f32.ts";
 import type * as A from "./ast.ts";
+import { didYouMean } from "./suggest.ts";
 import type { Checker } from "./check.ts";
 import { resolvePath, instNominal } from "./check_expr.ts";
 import { evalConst } from "./consteval.ts";
@@ -229,7 +230,7 @@ class PatCx {
       const f = fields.find((x) => x.name === fp.name.name);
       const sub: A.Pattern = fp.pat ?? { kind: "PBind", span: fp.name.span, name: fp.name };
       if (!f) {
-        cx.error("E0305", `${what} has no field \`${fp.name.name}\``, fp.name.span);
+        cx.error("E0305", `${what} has no field \`${fp.name.name}\``, fp.name.span, didYouMean(fp.name.name, fields.map((x) => x.name)));
         this.check(sub, ERROR);
         continue;
       }

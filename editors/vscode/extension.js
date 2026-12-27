@@ -221,6 +221,29 @@ function activate(context) {
         return new vscode.Location(vscode.Uri.parse(r.uri), toRange(r.range));
       },
     }),
+    vscode.languages.registerCodeActionsProvider(
+      LANGUAGE,
+      {
+        async provideCodeActions(doc, range) {
+          const at = (p) => ({ line: p.line, character: p.character });
+          const r = await client.request("textDocument/codeAction", {
+            textDocument: { uri: doc.uri.toString() },
+            range: { start: at(range.start), end: at(range.end) },
+            context: { diagnostics: [] },
+          });
+          return (r ?? []).map((a) => {
+            const action = new vscode.CodeAction(a.title, vscode.CodeActionKind.QuickFix);
+            action.isPreferred = a.isPreferred === true;
+            action.edit = new vscode.WorkspaceEdit();
+            for (const [uri, edits] of Object.entries(a.edit?.changes ?? {})) {
+              for (const e of edits) action.edit.replace(vscode.Uri.parse(uri), toRange(e.range), e.newText);
+            }
+            return action;
+          });
+        },
+      },
+      { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
+    ),
     vscode.languages.registerCompletionItemProvider(
       LANGUAGE,
       {
@@ -249,6 +272,7 @@ function activate(context) {
         textDocument: {
           hover: { contentFormat: ["markdown"] },
           definition: {},
+          codeAction: {},
           completion: { completionItem: { snippetSupport: false } },
         },
       },

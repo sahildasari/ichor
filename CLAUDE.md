@@ -20,23 +20,25 @@ unimplementable, fix `SPEC.md` in the same change and say so in your report.
 ```
 bin/ichor            launcher (node src/main.ts "$@")
 src/                 the compiler, TypeScript
-  main.ts            CLI: run | build | check | test | emit-c
+  main.ts            CLI: run | build | check | fix | test | emit-c
   lexer.ts parser.ts ast.ts            front end (whole grammar of SPEC.md)
   resolve.ts types.ts check*.ts        names, types, traits, effects, errors
   derive_json.ts                       the impl that `deriving Json` stands for, written as Ichor source
   own.ts                               ownership / borrow checking, drop placement
   emit*.ts                             C code generation
-  lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, hover, definition, completion
+  lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, quick fixes, hover, definition, completion
   frontend.ts files.ts                 load + parse + check as one call; the only file access it has (the website replaces it)
   toml.ts manifest.ts                  ichor.toml and ichor.lock
   packages.ts permissions.ts           installed packages: hashes, and what each may reach (SPEC.md §4)
   add.ts git.ts                        `ichor add`: the only code of the compiler that goes online
   diag.ts                              diagnostics (codes from SPEC.md §13)
+  fix.ts                               `ichor fix`: applies the changes that diagnostics carry, checking after each
   explain.ts                           `ichor explain`: prints the entry in docs/diagnostics.md
 runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic
 tests/
   run.mjs            test driver:  node tests/run.mjs [path-substring-filter]
+  cli/fix.mjs        the cases for `ichor fix`: each kind of change, before and after
   cli/packages.mjs   the cases for packages; their Git repositories are made on the spot by run.mjs
   net/server.mjs     the local HTTP(S) server for the `net: true` cases of tests/cli/cases.mjs
   browser.mjs        the website's copy of the checker against the compiler's; run it after changing what frontend.ts imports

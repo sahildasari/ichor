@@ -1,7 +1,7 @@
 // Checking of literals, names, operators, tuples and field access.
 
 import { f32FromDecimal } from "./f32.ts";
-import type { Span } from "./diag.ts";
+import type { Label, Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
 import { typeRefOf, requireBounds } from "./check_types.ts";
@@ -567,7 +567,7 @@ export const exprHandlers: ExprHandlers = {
       const f = t.decl.fields.find((x) => x.name === e.name.name);
       if (f) return { kind: "Field", obj, field: f, type: fieldTypeIn(t, f), span: e.span };
       if (t.decl.methods.has(e.name.name)) {
-        cx.error("E0305", `\`${e.name.name}\` is a method of \`${t.decl.name}\`; call it with \`()\``, e.name.span);
+        cx.error("E0305", `\`${e.name.name}\` is a method of \`${t.decl.name}\`; call it with \`()\``, e.name.span, { label: "", swap: { from: e.name.name, to: `${e.name.name}()` } });
         return cx.errorExpr(e.span);
       }
     }
@@ -582,8 +582,8 @@ const FUTURE_NAMES: Record<string, string> = {
 };
 
 /** For a field that does not exist: a similar field, or the method of that name. */
-function memberHint(t: Type, name: string): string {
-  if (findBuiltinMethod(t, name) !== null && !name.startsWith("__")) return `\`${name}\` is a method; call it with \`()\``;
+function memberHint(t: Type, name: string): Label {
+  if (findBuiltinMethod(t, name) !== null && !name.startsWith("__")) return { label: `\`${name}\` is a method; call it with \`()\``, swap: { from: name, to: `${name}()` } };
   return t.k === "struct" ? didYouMean(name, [...t.decl.fields.map((f) => f.name), ...t.decl.methods.keys()]) : "";
 }
 

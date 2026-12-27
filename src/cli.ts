@@ -5,6 +5,7 @@
 //   ichor replay FILE REC           run it again with the same input, clock, files, ...
 //   ichor build FILE [-o OUT] [--release] [--recordable]
 //   ichor check FILE                type-check only
+//   ichor fix FILE [--write]        make the changes that the errors suggest
 //   ichor test [FILE|DIR] [-k TEXT] [--seed N] [--cases N]
 //   ichor audit FILE [--allow LIST] what the program can reach outside itself
 //   ichor add [ADDRESS|NAME] [--rev TAG] [--allow LIST]   packages; the only command that goes online
@@ -19,8 +20,8 @@
 
 import { writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, chmodSync, readdirSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { copyFileSync, chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { constants as osConstants, machine } from "node:os";
 import { InternalError, fileProblem, renderDiagnostic } from "./diag.ts";
 import type { Diagnostics } from "./diag.ts";
@@ -30,6 +31,7 @@ import { auditProgram, notAllowed, renderAudit } from "./audit.ts";
 import { usesTasks } from "./emit_task.ts";
 import { BuildError, SetupError, buildExecutable, checkFile, generateC, hostMethods, parseFile, version } from "./driver.ts";
 import { codeOf, explain } from "./explain.ts";
+import { fixAll, renderChanges } from "./fix.ts";
 import { runLsp } from "./lsp.ts";
 
 const USAGE = `ichor ${version()} - the Ichor compiler
@@ -41,6 +43,8 @@ usage:
   ichor build FILE [-o OUT] [--release]    produce an executable
         [--recordable]                     that records when ICHOR_RECORD=REC is set
   ichor check FILE                         check a program without building it
+  ichor fix FILE                           show the changes that its errors suggest, such as a
+        [--write]                          misspelled name corrected; with --write make them
   ichor test [FILE|DIR] [-k TEXT]          run the tests of a file or directory
         [--cases N] [--seed N]             property tests: cases to try, random seed
   ichor audit FILE                         list what a program can reach: files, network, ...
@@ -106,10 +110,11 @@ interface Args {
   record: string | null;
   recordable: boolean;
   rev: string | null;
+  write: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false, rev: null };
+  const a: Args = { positional: [], rest: [], out: null, release: false, filter: null, testMode: false, seed: null, cases: null, allow: null, record: null, recordable: false, rev: null, write: false };
   for (let i = 0; i < argv.length; i++) {
     const s = argv[i]!;
     const value = (): string => {
@@ -127,6 +132,7 @@ function parseArgs(argv: string[]): Args {
     else if (s === "--rev") a.rev = value();
     else if (s === "--record") a.record = value();
     else if (s === "--recordable") a.recordable = true;
+    else if (s === "--write") a.write = true;
     else if (s === "--test") a.testMode = true;
     else if (s === "--seed") a.seed = count(s, value(), 0n, (1n << 64n) - 1n);
     else if (s === "--cases") a.cases = count(s, value(), 1n, 1_000_000_000n);
@@ -165,6 +171,37 @@ function cmdAudit(a: Args): number {
   err(renderAudit({ accesses: extra, unused: [] }));
   err(`error: ${what.toLowerCase().replace("this", "the")} can reach ${extra.length} thing${extra.length === 1 ? "" : "s"} that \`--allow\` does not cover\n`);
   return 1;
+}
+
+const counted = (n: number, what: string): string => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** `ichor fix`: status 0 if no error is left, or none would be with `--write`. */
+function cmdFix(a: Args): number {
+  const path = oneFile(a, "fix");
+  const fe = checkFile(path, "test");
+  if (fe.file === null || fe.ast === null || fe.program === null) {
+    report(fe.diags); // it cannot be read, or not be parsed
+    return 1;
+  }
+  const before = fe.file.text;
+  const r = fixAll(fe, (text) => checkFile(path, "test", new Map([[resolve(path), text]])));
+  out(renderChanges(path, before, r.text));
+  for (const { fix, why } of r.refused) {
+    const at = fix.span.file.lineCol(fix.span.start);
+    out(`not done: ${path}:${at.line}:${at.col}: ${fix.title}\n  ${why}\n`);
+  }
+  if (r.count === 0) out(r.left === 0 ? "no errors\n" : "nothing to change\n");
+  else if (a.write) {
+    try {
+      const bom = readFileSync(path).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
+      writeFileSync(path, (bom ? "\ufeff" : "") + r.text);
+    } catch (e) {
+      throw new SetupError(`cannot write \`${path}\`: ${fileProblem(e)}`);
+    }
+    out(`${counted(r.count, "change")} written to ${path}\n`);
+  } else out(`${counted(r.count, "change")}, not written yet: ichor fix ${path} --write\n`);
+  if (r.left > 0) out(`${counted(r.left, "error")} left for you: ichor check ${path}\n`);
+  return r.left > 0 ? 1 : 0;
 }
 
 /** The value of `--seed` / `--cases`: a decimal integer in range. */
@@ -292,6 +329,8 @@ function main(argv: string[]): number {
       report(fe.diags);
       return fe.diags.hasErrors() ? 1 : 0;
     }
+    case "fix":
+      return cmdFix(a);
     case "audit":
       return cmdAudit(a);
     case "explain": {
@@ -375,7 +414,7 @@ try {
   } else if (e instanceof InternalError) {
     err(`internal compiler error: ${e.message}\n`);
     if (e.span) {
-      err(renderDiagnostic({ severity: "error", code: "E0000", message: "while compiling this", span: e.span, label: "" }));
+      err(renderDiagnostic({ severity: "error", code: "E0000", message: "while compiling this", span: e.span, label: "", fix: null }));
     }
     err((e.stack ?? "") + "\n");
     process.exitCode = 101;

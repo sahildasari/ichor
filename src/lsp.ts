@@ -234,6 +234,31 @@ function programFor(doc: Doc): { program: Program; path: string } | null {
   return { program: res.program, path: m?.file.path ?? doc.path };
 }
 
+/** The changes that `ichor fix` would try, for the diagnostics in the range asked about. */
+function quickFixes(doc: Doc, params: any): unknown[] {
+  const only: unknown = params.context?.only;
+  if (Array.isArray(only) && !only.some((k) => k === "" || k === "quickfix")) return [];
+  const from = offsetAt(doc, params.range.start.line, params.range.start.character);
+  const to = offsetAt(doc, params.range.end.line, params.range.end.character);
+  const out = new Map<string, unknown>();
+  for (const [root, r] of results) {
+    for (const d of r.diags.list) {
+      if (d.fix === null || d.span === null || d.span.start > to || d.span.end < from) continue;
+      if (resolve(d.span.file.path) !== doc.path || d.fix.span.file !== d.span.file) continue;
+      const { title, span, text } = d.fix;
+      const range = { start: posAt(span.file, span.start), end: posAt(span.file, span.end) };
+      out.set(`${span.start}:${span.end}:${text}`, {
+        title,
+        kind: "quickfix",
+        isPreferred: true,
+        diagnostics: [toLsp(d, root)!.diag],
+        edit: { changes: { [params.textDocument.uri]: [{ range, newText: text }] } },
+      });
+    }
+  }
+  return [...out.values()];
+}
+
 function handleRequest(method: string, params: any): unknown {
   flushDirty(); // answer about the latest text, not the last debounced check
   switch (method) {
@@ -243,6 +268,7 @@ function handleRequest(method: string, params: any): unknown {
           textDocumentSync: 1, // full: the client sends the whole document on each change
           hoverProvider: true,
           definitionProvider: true,
+          codeActionProvider: { codeActionKinds: ["quickfix"] },
           completionProvider: { triggerCharacters: ["."], resolveProvider: false },
         },
         serverInfo: { name: "ichor", version: version() },
@@ -283,6 +309,10 @@ function handleRequest(method: string, params: any): unknown {
       const prefix = doc.text.slice(offsetOfLine(doc, line), off);
       const items = completionAt(pp.program, mod, pp.path, off, doc.text, prefix);
       return { isIncomplete: false, items };
+    }
+    case "textDocument/codeAction": {
+      const doc = docFor(params.textDocument.uri);
+      return doc === null ? [] : quickFixes(doc, params);
     }
     default:
       throw Object.assign(new Error(`no such method ${method}`), { lspCode: -32601 });

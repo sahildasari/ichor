@@ -6,7 +6,7 @@ Syntax highlighting and a language server for Ichor source files. The only file 
 
 `ichor lsp` is the language server (`src/lsp.ts`): JSON-RPC over standard input and output.
 It checks open documents like `ichor check` — unsaved text included — and publishes the
-diagnostics, and answers hover (types and signatures), go to definition and completion
+diagnostics, offers the changes of `ichor fix` as quick fixes, and answers hover (types and signatures), go to definition and completion
 (names in scope, fields, methods). It keeps running on half-typed code. The tests in
 `tests/lsp/` drive it over stdio; `docs/cli.md` has the user-facing description.
 
@@ -58,7 +58,7 @@ palette.
 ### The language server
 
 With the extension installed, opening an `.ic` file activates `extension.js`, which starts
-`ichor lsp` and speaks LSP to it: diagnostics appear as you type, hover shows types and
+`ichor lsp` and speaks LSP to it: diagnostics appear as you type, Ctrl+. offers a fix where there is one, hover shows types and
 signatures, F12 jumps to a definition, and Ctrl+Space (or `.`) completes names, fields and
 methods. Server messages are in the "Ichor" output channel.
 

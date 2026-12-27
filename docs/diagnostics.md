@@ -18,6 +18,7 @@ The wording of the message and the notes may change between versions; the code d
 Warnings use `warning[W....]` and never fail the build.
 
 `ichor explain E0401` prints the entry for a code in the terminal.
+For misspelled names and a few other errors, [`ichor fix`](cli.md#fixing-errors) can make the change.
 
 | Range | Area |
 |---|---|

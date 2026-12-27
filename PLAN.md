@@ -11,12 +11,10 @@ the test that proves it is finished.
 | 3 | [Networking as a permission](#3-networking-as-a-permission) | done | |
 | 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
-| 6 | [`ichor fix`](#6-ichor-fix) | small to medium | nothing |
+| 6 | [`ichor fix`](#6-ichor-fix) | done | |
 | 7 | [Replay for programs with tasks](#7-replay-for-programs-with-tasks) | large, uncertain | written design |
 | 8 | [Step backward through a crash](#8-step-backward-through-a-crash) | large | written design |
 | 9 | [Calling C libraries](#9-calling-c-libraries) | large | written design, decision C |
-
-Item 6 depends on nothing above it, so it can fill a gap between larger ones.
 
 ## Decisions for the owner
 
@@ -106,20 +104,17 @@ unknown members, no indented output, no tuples above three.
 
 ## 6. `ichor fix`
 
-**Goal:** the compiler makes the change it already suggests.
+**Done 2026-12-27.** `ichor fix FILE [--write]` (`SPEC.md` §13, `src/fix.ts`), and the same changes as quick
+fixes in the editor. `tests/cli/fix.mjs` has each kind before and after, with a second run that changes nothing.
 
-**Today:** `src/suggest.ts` finds "did you mean `name`?", but a diagnostic carries it only as text.
+- It corrects misspelled names and names from other languages, and adds a missing `()`, `deriving` or
+  `import std.json`.
+- After each change the program is checked again. One that leads to a new error is not made, and the reason is
+  shown.
+- `.clone()`, `uses` and `deriving Copy` are never added: the first can hide a cost, the second grants a
+  permission, the third changes what passing a value means.
 
-1. Add an optional fix to `Diagnostic` in `src/diag.ts`: a place and its replacement text.
-2. Fill it in where there is one clear answer. Start with misspelled names.
-3. `ichor fix FILE` shows the changes, `--write` applies them. If the result has a new error, write
-   nothing.
-4. Offer the same fixes in the editor through `ichor lsp`.
-
-Never add `.clone()` or a new `uses` automatically. The first can hide a cost, the second grants a
-permission, and both should be a person's choice.
-
-**Done when:** every kind of fix has a before and after test, and running it twice changes nothing more.
+**Left over:** no change to a file that does not parse, or to a module that the file imports.
 
 ## 7. Replay for programs with tasks
 

@@ -5,9 +5,10 @@
 // other in cycles: names first, then scopes, then signatures, and bodies last.
 
 import { checkProp } from "./check_prop.ts";
-import type { Span } from "./diag.ts";
+import type { Fix, Span } from "./diag.ts";
 import { Diagnostics } from "./diag.ts";
 import type * as A from "./ast.ts";
+import { didYouMean, showHint } from "./suggest.ts";
 import { Checker } from "./check.ts";
 import type { CheckOptions } from "./check.ts";
 import { resolveType } from "./check_types.ts";
@@ -455,7 +456,7 @@ class Decls {
             cx.error("E0203", `cannot import \`${name.name}\`: its enum \`${vs[0]!.owner.name}\` is private to module \`${tm.name}\``, name.span, "mark the enum `pub`");
             continue;
           }
-          cx.error("E0203", `import not found: module \`${tm.name}\` has no item \`${name.name}\``, name.span);
+          cx.error("E0203", `import not found: module \`${tm.name}\` has no item \`${name.name}\``, name.span, didYouMean(name.name, [...tm.items].filter(([, i]) => i.pub).map(([n]) => n)));
           continue;
         }
         if (!found.pub && tm !== mod) {
@@ -799,7 +800,7 @@ class Decls {
     const cx = this.cx;
     const json = [...this.loaded.imports.values()].find((m) => m.name === "std.json");
     if (json === undefined) {
-      cx.error("E0201", "`deriving Json` needs the module `std.json`", at.span, "add `import std.json`");
+      cx.error("E0201", "`deriving Json` needs the module `std.json`", at.span, { label: "add `import std.json`", fix: addImport(at.span.file, cx.mod.ast, "std.json") });
       return;
     }
     if (decl.kind === "enum" && decl.variants.length === 0) {
@@ -1020,9 +1021,27 @@ class Decls {
           "E0602",
           `\`${typeStr(e)}\` does not implement \`Show\`, needed to report an error that escapes \`main\``,
           main.ast.errors[i]?.span ?? main.span,
-          "add `deriving Show`",
+          showHint(e),
         );
       }
     });
   }
+}
+
+/** `import NAME` on a line of its own: after the other imports, else below the comment that opens the file. */
+function addImport(file: Span["file"], ast: A.Module, name: string): Fix {
+  const { text } = file;
+  const last = ast.items.filter((i) => i.kind === "Import").at(-1);
+  let at = 0;
+  if (last !== undefined) {
+    const end = text.indexOf("\n", last.span.end);
+    at = end < 0 ? text.length : end + 1;
+  } else {
+    // a comment with an empty line under it is about the file, not about its first item
+    const header = /^(?:\/\/.*\n)+\r?\n/.exec(text);
+    if (header !== null) at = header[0].length;
+  }
+  const newline = text.includes("\r\n") ? "\r\n" : "\n";
+  const line = `import ${name}${newline}`;
+  return { title: `Add \`import ${name}\``, span: { file, start: at, end: at }, text: last === undefined ? line + newline : line };
 }

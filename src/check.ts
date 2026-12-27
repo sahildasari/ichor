@@ -11,7 +11,7 @@
 //   check_task.ts     group / spawn / gather / first, and data-race freedom
 // Each module exports a table of handlers keyed by AST node kind; they are merged below.
 
-import type { Span } from "./diag.ts";
+import type { Label, Span } from "./diag.ts";
 import { Diagnostics, ice } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { TExpr, TStmt, LocalVar } from "./tast.ts";
@@ -33,7 +33,7 @@ import { exprHandlers as errorHandlers } from "./check_errors.ts";
 import { exprHandlers as capHandlers } from "./check_caps.ts";
 import { stmtHandlers } from "./check_stmt.ts";
 import { resolveType } from "./check_types.ts";
-import { conversionHint, didYouMean } from "./suggest.ts";
+import { addDeriving, conversionHint, didYouMean } from "./suggest.ts";
 import { checkOwnership } from "./own.ts";
 import "./builtins_coll.ts"; // registers the List/Map/Set/Box built-ins
 import "./builtins_conc.ts"; // registers the Channel/Mutex/Atomic built-ins
@@ -158,7 +158,7 @@ export class Checker {
     this.opts = opts;
   }
 
-  error(code: string, message: string, span: Span, label = ""): void {
+  error(code: string, message: string, span: Span, label: Label = ""): void {
     this.diags.error(code, message, span, label);
   }
 
@@ -283,7 +283,6 @@ export class Checker {
     const key = `${trait}|${typeStr(t)}`;
     if (this.reportedBounds.has(key)) return;
     this.reportedBounds.add(key);
-    const derivable = t.k === "struct" || t.k === "enum";
     this.error(
       "E0602",
       trait === "Num"
@@ -293,11 +292,11 @@ export class Checker {
       t.k === "param"
         ? `add the bound \`${t.name}: ${trait}\``
         : user !== null
-          ? derivable && user.name === "JsonType" && user.module.name === "std.json"
-            ? "add `deriving Json`"
+          ? (t.k === "struct" || t.k === "enum") && user.name === "JsonType" && user.module.name === "std.json"
+            ? { label: "add `deriving Json`", fix: addDeriving(t.decl, "Json") }
             : `there is no \`impl ${trait} for ${typeStr(t)}\``
-          : derivable && trait !== "Num"
-            ? `add \`deriving ${trait}\``
+          : (t.k === "struct" || t.k === "enum") && trait !== "Num"
+            ? { label: `add \`deriving ${trait}\``, fix: addDeriving(t.decl, trait) }
             : "",
     );
   }

@@ -7,6 +7,7 @@
 | `ichor replay FILE REC` | run the program again with everything as it was recorded |
 | `ichor build FILE [-o OUT] [--release] [--recordable]` | produce an executable |
 | `ichor check FILE` | check types, ownership and errors without building |
+| `ichor fix FILE [--write]` | show the changes that the errors suggest, or make them ([more](#fixing-errors)) |
 | `ichor test [FILE\|DIR] [-k TEXT]` | run the `test` and `prop` blocks of a file, or of every `.ic` file below a directory |
 | `ichor audit FILE [--allow LIST]` | list what the program can reach outside itself: files, the network, the clock, the environment, randomness, the console ([more](#auditing-a-program)) |
 | `ichor add ADDRESS [--rev TAG] [--allow LIST]` | use a package from a Git repository. Shows what it can reach and asks ([packages](packages.md)). The only command that goes online |
@@ -14,7 +15,7 @@
 | `ichor explain CODE` | what an error such as `E0401` means, with an example and the usual fix |
 | `ichor emit-c FILE [--test]` | print the generated C |
 | `ichor parse FILE` | print the syntax tree as JSON |
-| `ichor lsp [FILE]` | language server for editors: errors as you type, hover, go to definition, completion |
+| `ichor lsp [FILE]` | language server for editors: errors as you type, quick fixes, hover, go to definition, completion |
 | `ichor --version`, `ichor help` | |
 
 ## Options
@@ -22,6 +23,7 @@
 | Option | For | Meaning |
 |---|---|---|
 | `--release` | `build`, `run`, `test` | optimise: `gcc -O3` with link-time optimisation. Slower to build. Checks stay on |
+| `--write` | `fix` | change the file instead of only showing the changes |
 | `--recordable` | `build` | an executable that records when `ICHOR_RECORD=REC` is set |
 | `--rev TAG` | `add` | this tag or full commit instead of the newest version |
 | `--allow LIST` | `audit`, `add` | what may be reached, such as `Console,Fs.read` |
@@ -29,6 +31,34 @@
 | `-k TEXT` | `test` | only the tests whose name contains `TEXT` |
 | `--cases N` | `test` | how many inputs each `prop` tries |
 | `--seed N` | `test` | repeat a run of the property tests; a failure prints its seed |
+
+## Fixing errors
+
+Where an error has one clear answer, `ichor fix` can make the change. It only shows them at first:
+
+```
+$ ichor fix sum.ic
+sum.ic:3
+  -     println(totl)
+  +     println(total)
+1 change, not written yet: ichor fix sum.ic --write
+```
+
+It corrects misspelled names, replaces names from other languages (`String` by `str`, `Vec` by `List`), and adds a
+missing `()`, `deriving` or `import std.json`. The program is checked again after each change. If one leads to a new
+error it is not made, and you see the reason:
+
+```
+not done: sum.ic:4:13: Change `size` to `seize`
+  it would lead to E0301: type mismatch: expected `str`, found `{integer}`
+```
+
+Read the changes before you write them. The closest name is a guess, and a program that compiles can still do the
+wrong thing. Some changes are always left to you: `.clone()` costs a copy, `uses` grants a permission, and
+`deriving Copy` changes what passing a value means. A file that does not parse is not changed, and
+neither is any other file of the program.
+
+The exit status is 0 if no error is left, or would be left with `--write`, and 1 otherwise.
 
 ## Auditing a program
 
@@ -112,6 +142,7 @@ protocol editors use. It is not meant to be run by hand; the VS Code extension i
 
 - checks every open `.ic` file like `ichor check` does, including text you have not saved,
   and reports the same diagnostics;
+- quick fixes offer the changes that [`ichor fix`](#fixing-errors) would try, one at a time;
 - hover shows a signature or a type; go to definition jumps to the declaration;
 - completion offers names in scope, fields and methods (triggered by `.`);
 - it survives half-typed code: a file that does not parse gets a diagnostic, and the

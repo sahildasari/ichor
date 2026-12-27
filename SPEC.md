@@ -1143,10 +1143,17 @@ too, so encode the parts, not the whole address.
   Programs that start tasks (§11) are rejected by all three.
   `ichor explain CODE` — print what an error code means, with an example and the usual fix; exit
   status 1 if there is no such code.
+  `ichor fix FILE [--write]`: show the changes to `FILE` that its errors suggest, and with `--write` make them:
+  a name with one closest match corrected, a name of another language replaced by its only counterpart, a missing `()`,
+  `deriving` or `import std.json` added. Tests are checked as well and `main` is optional. A change is made only if the
+  program then has fewer errors and no new one, except errors that further changes remove. So a second run changes nothing. It
+  changes no other file, nothing in a file with a syntax error, and never adds `.clone()`, `uses` or `deriving Copy`.
+  Exit status 0 if no error is left, or none would be with `--write`; else 1.
   `ichor parse FILE` — print the syntax tree as JSON. `ichor lsp [FILE]` — a language
   server for editors: JSON-RPC (the Language Server Protocol) over standard input and
   output. Open documents are checked like `ichor check`, unsaved text included, and the
-  server answers hover, go-to-definition and completion from the typed tree; it keeps
+  server answers hover, go-to-definition and completion from the typed tree, and offers the changes of `ichor fix`
+  as quick fixes, without checking the program after them; it keeps
   running on incomplete code and reports problems as diagnostics. `ichor --version`,
   `ichor help`.
   `run` and `test` accept `--release` too.

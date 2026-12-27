@@ -242,6 +242,31 @@ export default [
     },
   },
   {
+    name: "quick_fixes",
+    files: { "fix.ic": "fn main() {}\n" },
+    run: async (s) => {
+      const text = `struct P { x: i64 }\nfn main() {\n    let total = 1\n    println(totl)\n    println(P { x: 1 })\n    let y: i64 = true\n}\n`;
+      s.didOpen("fix.ic", text);
+      const textDocument = { uri: s.uri("fix.ic") };
+      const ask = (part, context = { diagnostics: [] }) => {
+        const at = s.posOf(text, part);
+        return s.request("textDocument/codeAction", { textDocument, range: { start: at, end: at }, context });
+      };
+      const [name, ...more] = await ask("totl");
+      assert(more.length === 0 && name.title === "Change `totl` to `total`" && name.kind === "quickfix", JSON.stringify(name));
+      const [edit] = name.edit.changes[textDocument.uri];
+      const at = s.posOf(text, "totl");
+      assert(edit.newText === "total" && edit.range.start.line === at.line && edit.range.start.character === at.character && edit.range.end.character === at.character + 4, JSON.stringify(edit));
+      assert(name.diagnostics[0].code === "E0201", JSON.stringify(name.diagnostics));
+      // the change can be elsewhere in the file than the error
+      const [show] = await ask("P { x: 1 }");
+      const [add] = show.edit.changes[textDocument.uri];
+      assert(add.newText === " deriving Show" && add.range.start.line === 0 && add.range.start.character === 19, JSON.stringify(show));
+      assert((await ask("true")).length === 0, "a fix for a type mismatch");
+      assert((await ask("totl", { diagnostics: [], only: ["refactor"] })).length === 0, "a quick fix where only refactorings were asked for");
+    },
+  },
+  {
     name: "packages",
     files: (() => {
       const pack = { "ichor.toml": 'name = "p"\n', "lib.ic": 'pub fn f() uses Fs { Fs.remove("x") else () }\n' };

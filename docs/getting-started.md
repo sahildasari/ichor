@@ -95,7 +95,7 @@ in both.
 ## Colours and errors in your editor
 
 The VS Code extension in [`editors/`](../editors/README.md) gives syntax highlighting and
-starts `ichor lsp`, the language server: errors as you type, hover for types and
+starts `ichor lsp`, the language server: errors as you type with quick fixes, hover for types and
 signatures, go to definition and completion. There are also syntax files for Vim.
 
 ## Where to go next
@@ -106,3 +106,4 @@ signatures, go to definition and completion. There are also syntax files for Vim
 - [Recipes](recipes.md) has short programs for everyday jobs.
 - [Ownership](ownership.md) explains the rules that will reject your code first.
 - When the compiler reports a code such as `E0401`, run `ichor explain E0401`.
+- For a misspelled name, `ichor fix FILE` shows the correction, and `ichor fix FILE --write` makes it.

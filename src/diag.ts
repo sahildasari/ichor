@@ -61,6 +61,33 @@ export interface Diagnostic {
   message: string;
   span: Span | null;
   label: string;
+  /** the change that `ichor fix` and the editor offer, where there is one clear answer */
+  fix: Fix | null;
+}
+
+/** Text to put in place of `span`, which is empty for an insertion. */
+export interface Fix {
+  title: string;
+  span: Span;
+  text: string;
+}
+
+/** What to print beside the carets, with the change it stands for: the name `swap.from` at the start of the error's place becomes `swap.to`, or `fix`. */
+export interface Hint {
+  label: string;
+  swap?: { from: string; to: string };
+  fix?: Fix | null;
+}
+export type Label = string | Hint;
+
+function fixOf(hint: Hint, span: Span | null): Fix | null {
+  if (hint.fix) return hint.fix;
+  if (hint.swap === undefined || span === null) return null;
+  const { from, to } = hint.swap;
+  // generated code has the place of what it was generated for: there the name is not in the text
+  if (!span.file.text.startsWith(from, span.start) || /[A-Za-z0-9_]/.test(span.file.text[span.start + from.length] ?? "")) return null;
+  const title = to === `${from}()` ? "Add `()`" : `Change \`${from}\` to \`${to}\``;
+  return { title, span: { ...span, end: span.start + from.length }, text: to };
 }
 
 export class Diagnostics {
@@ -84,12 +111,13 @@ export class Diagnostics {
     this.seen = new Set(s.seen);
   }
 
-  error(code: string, message: string, span: Span | null, label = ""): void {
-    this.add({ severity: "error", code, message, span, label });
+  error(code: string, message: string, span: Span | null, label: Label = ""): void {
+    const hint = typeof label === "string" ? { label } : label;
+    this.add({ severity: "error", code, message, span, label: hint.label, fix: fixOf(hint, span) });
   }
 
   warn(code: string, message: string, span: Span | null, label = ""): void {
-    this.add({ severity: "warning", code, message, span, label });
+    this.add({ severity: "warning", code, message, span, label, fix: null });
   }
 
   /** "not implemented yet" for constructs that parse but have no semantics in this version. */

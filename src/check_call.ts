@@ -4,7 +4,7 @@
 // Conversions (`T(x)`, `T.wrap(x)`, ...) are in check_conv.ts.
 
 import { checkAssume } from "./check_prop.ts";
-import type { Span } from "./diag.ts";
+import type { Label, Span } from "./diag.ts";
 import type * as A from "./ast.ts";
 import type { Checker, ExprHandlers } from "./check.ts";
 import { typeRefOf, resolveType, requireKey } from "./check_types.ts";
@@ -375,7 +375,7 @@ function structFields(
     const valueExpr: A.Expr = init.value ?? { kind: "Name", span: init.name.span, name: init.name.name, typeArgs: null };
     if (!f) {
       cx.checkExpr(valueExpr, null);
-      cx.error("E0306", `${what} has no field \`${init.name.name}\``, init.name.span, "unknown field");
+      cx.error("E0306", `${what} has no field \`${init.name.name}\``, init.name.span, didYouMean(init.name.name, fields.map((f) => f.name), "unknown field"));
       continue;
     }
     if (seen.has(f.name)) {
@@ -592,7 +592,7 @@ function methodNames(cx: Checker, t: Type): string[] {
   return names;
 }
 
-function staticHint(decl: NominalInfo, name: string): string {
+function staticHint(decl: NominalInfo, name: string): Label {
   if (decl.kind === "struct" && decl.fields.length === 0 && findAnyMethod(name) !== null) {
     return `\`${decl.name}\` names the type here; to call a method on the value, bind it first: \`let x = ${decl.name}\``;
   }

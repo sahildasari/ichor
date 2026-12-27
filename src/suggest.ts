@@ -3,7 +3,8 @@
 // whether a program is accepted.
 
 import type { Checker } from "./check.ts";
-import type { Type } from "./types.ts";
+import type { Fix, Hint, Label } from "./diag.ts";
+import type { NominalInfo, Type } from "./types.ts";
 import { prune, isIntLike, isFloatLike } from "./types.ts";
 import { BUILTIN_FNS } from "./builtins.ts";
 
@@ -25,20 +26,28 @@ function distance(a: string, b: string): number {
   return prev[b.length]!;
 }
 
-/** "did you mean `x`?" if a candidate is a likely misspelling, else `otherwise`. */
-export function didYouMean(name: string, candidates: Iterable<string>, otherwise = ""): string {
+/** "did you mean `x`?" if a candidate is a likely misspelling, else `otherwise`. Only the one closest candidate is also a fix. */
+export function didYouMean(name: string, candidates: Iterable<string>, otherwise = ""): Label {
   let best: string | null = null;
+  let tied = false;
   let score = Math.max(1, Math.floor(name.length / 3)) + 1;
   const lower = name.toLowerCase();
   for (const c of candidates) {
-    if (c.startsWith("__") || c === name || Math.abs(c.length - name.length) >= score) continue;
-    const d = c.toLowerCase() === lower ? 0 : distance(lower, c.toLowerCase());
+    if (c.startsWith("__") || c === name || c === best || Math.abs(c.length - name.length) > score) continue;
+    let d = c.toLowerCase() === lower ? 0 : distance(lower, c.toLowerCase());
+    // of `point` and `Point`, the one with the same kind of first letter is closer to `pount`
+    if (d > 0 && /^[A-Z]/.test(c) !== /^[A-Z]/.test(name)) d += 0.5;
     if (d < score && (d === 0 || d * 2 < name.length)) {
       best = c;
       score = d;
+      tied = false;
+    } else if (d === score && best !== null) {
+      tied = true;
     }
   }
-  return best === null ? otherwise : `did you mean \`${best}\`?`;
+  if (best === null) return otherwise;
+  const label = `did you mean \`${best}\`?`;
+  return tied ? label : { label, swap: { from: name, to: best } };
 }
 
 const ELSEWHERE_NAMES: Record<string, string> = {
@@ -71,15 +80,43 @@ const ELSEWHERE_TYPES: Record<string, string> = {
   Optional: "write `T?` or `Option<T>`",
 };
 
+/** Of the names above, those that have exactly one counterpart here. */
+const SAME_AS: Record<string, string> = {
+  True: "true", False: "false", this: "self",
+  usize: "u64", isize: "i64", double: "f64", string: "str", String: "str", boolean: "bool",
+  Vec: "List", Array: "List", HashMap: "Map", Dict: "Map", HashSet: "Set", Optional: "Option",
+};
+
+function elsewhere(table: Record<string, string>, name: string): Hint | null {
+  if (!Object.hasOwn(table, name)) return null;
+  const label = table[name]!;
+  return Object.hasOwn(SAME_AS, name) ? { label, swap: { from: name, to: SAME_AS[name]! } } : { label };
+}
+
+/** `deriving X` added to the declaration of a type. */
+export function addDeriving(decl: NominalInfo, trait: string): Fix | null {
+  // `Copy` changes what passing a value means, so that is for a person to decide
+  if (trait === "Copy") return null;
+  const at = { ...decl.ast.span, start: decl.ast.span.end };
+  return { title: `Add \`deriving ${trait}\` to \`${decl.name}\``, span: at, text: decl.ast.deriving.length > 0 ? `, ${trait}` : ` deriving ${trait}` };
+}
+
+/** For a type that has to implement `Show`. */
+export function showHint(t0: Type): Label {
+  const t = prune(t0);
+  return { label: "add `deriving Show`", fix: t.k === "struct" || t.k === "enum" ? addDeriving(t.decl, "Show") : null };
+}
+
 /** For an unknown variable or function. */
-export function nameHint(cx: Checker, name: string): string {
-  if (Object.hasOwn(ELSEWHERE_NAMES, name)) return ELSEWHERE_NAMES[name]!;
+export function nameHint(cx: Checker, name: string): Label {
+  const known = elsewhere(ELSEWHERE_NAMES, name) ?? (/^[A-Z]/.test(name) ? elsewhere(ELSEWHERE_TYPES, name) : null);
+  if (known !== null) return known;
   const all = [...cx.localNames(), ...cx.mod.scope.keys(), ...[...cx.mod.imports.keys()].filter((k) => !k.startsWith("$")), ...BUILTIN_FNS.keys()];
   return didYouMean(name, all, "not found in this scope");
 }
 
 /** For an unknown struct or variant. */
-export function variantHint(cx: Checker, name: string): string {
+export function variantHint(cx: Checker, name: string): Label {
   const names: string[] = [];
   for (const [n, item] of cx.mod.scope) {
     if (item.kind === "struct" || item.kind === "enum") names.push(n);
@@ -94,8 +131,9 @@ const TYPE_NAMES = [
 ];
 
 /** For an unknown type. */
-export function typeHint(cx: Checker, name: string): string {
-  if (Object.hasOwn(ELSEWHERE_TYPES, name)) return ELSEWHERE_TYPES[name]!;
+export function typeHint(cx: Checker, name: string): Label {
+  const known = elsewhere(ELSEWHERE_TYPES, name);
+  if (known !== null) return known;
   const items = [...cx.mod.scope].filter(([, i]) => i.kind !== "fn" && i.kind !== "const").map(([n]) => n);
   return didYouMean(name, [...cx.typeParams.keys(), ...items, ...TYPE_NAMES]);
 }
