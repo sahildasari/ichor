@@ -28,7 +28,7 @@ node tests/step.mjs             # after touching src/emit* or the recorder; also
 
 ## Branches
 
-**Work on `lsp-1clsbo`.** All of it was merged into `main` on 2026-12-27; `git log origin/main..lsp-1clsbo` lists
+**Work on `lsp-1clsbo`.** All of it was merged into `main` on 2026-12-28; `git log origin/main..lsp-1clsbo` lists
 what came after. A further merge needs the owner's go-ahead.
 
 | Branch | Content | State |
@@ -38,7 +38,7 @@ what came after. A further merge needs the owner's go-ahead.
 | `feature/lsp` | `ichor lsp` and a VS Code extension | merged, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | merged, needs a timing run |
 | `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks, `replay --trace` and `--step` | merged 2026-12-27 |
-| | after that: the website runs programs (`src/emit_js*.ts`, `runtime/js/rt.js`, `site/src/play/`) | not merged |
+| | after that: the website runs programs (`src/emit_js*.ts`, `runtime/js/rt.js`, `site/src/play/`) | merged 2026-12-28, work goes on here |
 
 Checked on 2026-12-27 on `lsp-1clsbo`, with tasks in `replay --trace` and `--step`: `tsc` clean, 1863 tests passed and 0 failed, 158 documentation
 samples passed, the concurrency tests clean under AddressSanitizer, the concurrency tests clean under
