@@ -1,6 +1,6 @@
 # Handoff
 
-Written 2026-12-26, last updated 2026-12-27, for the agent that continues this work on another machine. `CLAUDE.md` holds
+Written 2026-12-26, last updated 2026-12-28, for the agent that continues this work on another machine. `CLAUDE.md` holds
 the working rules and `SPEC.md` the contract; this file holds the state and the plan. Update it as
 things change, and delete it before the repository becomes public.
 
@@ -17,6 +17,8 @@ node tests/run.mjs              # add -j N, or part of a path to filter
 node tests/docs.mjs             # compiles and runs the samples in README and docs
 node site/build.mjs             # builds the website and checks its links
 node tests/browser.mjs          # the website's checker against the compiler, 15 s
+node tests/js.mjs               # programs as JavaScript, as the website runs them, 7 s; after changing what the language does too
+node tests/play.mjs             # the page in Chromium, 40 s; needs Playwright, which npm install does not bring
 node tests/run.mjs --asan       # after touching runtime/ or src/emit*: skips tests/cli
 ICHOR_SANITIZE=1 node tests/run.mjs cli/
 node tests/run.mjs --tsan conc
@@ -35,12 +37,16 @@ what came after. A further merge needs the owner's go-ahead.
 | `feature/json` | `std/json.ic`: parse, encode, errors with line and column | merged |
 | `feature/lsp` | `ichor lsp` and a VS Code extension | merged, extension never run in VS Code |
 | `feature/fast-lines` | faster `split`, `lines` and `find` | merged, needs a timing run |
-| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks, `replay --trace` and `--step` | merged 2026-12-27, work goes on here |
+| `lsp-1clsbo` | `examples/hunt`, `ichor explain`, the course and its exercises, `docs/about.md`, `Net`, `ichor add`, `ichor fix`, the checker on the website, exact JSON numbers, replay for programs with tasks, `replay --trace` and `--step` | merged 2026-12-27 |
+| | after that: the website runs programs (`src/emit_js*.ts`, `runtime/js/rt.js`, `site/src/play/`) | not merged |
 
 Checked on 2026-12-27 on `lsp-1clsbo`, with tasks in `replay --trace` and `--step`: `tsc` clean, 1863 tests passed and 0 failed, 158 documentation
 samples passed, the concurrency tests clean under AddressSanitizer, the concurrency tests clean under
 ThreadSanitizer, `node tests/replay.mjs` exact in all three builds. `node tests/step.mjs` found 764 programs the same, 39 of them with tasks, also
 under AddressSanitizer (those with tasks also under ThreadSanitizer), and 14906 values of variables equal to what `dbg` prints.
+
+On 2026-12-28, with programs running on the website: `tsc` clean, 1863 tests passed and 0 failed, 239 command-line tests clean under the
+sanitizers, 158 documentation samples passed, `tests/browser.mjs`, `tests/js.mjs` and `tests/play.mjs` without problems.
 
 **Do not merge or build on `std-json` and `lsp`, or pull requests 1 and 2.** They hold the same
 work, but were pushed from a local history that contains private voice recordings and large video

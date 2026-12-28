@@ -26,6 +26,7 @@ src/                 the compiler, TypeScript
   derive_json.ts                       the impl that `deriving Json` stands for, written as Ichor source
   own.ts                               ownership / borrow checking, drop placement
   emit*.ts                             C code generation (emit_step.ts: only for `replay --trace` and `--step`)
+  emit_js*.ts                          JavaScript generation, only for the website, which runs programs in the browser
   step.ts input.ts                     the session of `replay --step`; reading a line that is typed
   lsp.ts lsp_features.ts               language server (`ichor lsp`): diagnostics, quick fixes, hover, definition, completion
   frontend.ts files.ts                 load + parse + check as one call; the only file access it has (the website replaces it)
@@ -36,6 +37,7 @@ src/                 the compiler, TypeScript
   fix.ts                               `ichor fix`: applies the changes that diagnostics carry, checking after each
   explain.ts                           `ichor explain`: prints the entry in docs/diagnostics.md
 runtime/             C runtime linked into every program (ic_*.h / ic_*.c)
+  js/rt.js           the same for the programs that the website runs
 std/                 standard library written in Ichor (std/*.ic), prelude in std/prelude.ic
 tests/
   run.mjs            test driver:  node tests/run.mjs [path-substring-filter]
@@ -46,6 +48,8 @@ tests/
   replay.mjs         records and replays programs with tasks (design/replay-tasks.md); also --asan, --tsan, --measure
   step.mjs           replays the test programs with `--trace`, reads their variables, and compares (design/step-back.md); also --asan, --tsan, --measure
   browser.mjs        the website's copy of the checker against the compiler's; run it after changing what frontend.ts imports
+  js.mjs             runs the test programs as JavaScript and expects the same; run it after changing emit_js*.ts, rt.js or what the language does
+  play.mjs           uses the website's page in Chromium; needs Playwright, which this project does not install
   run/<area>/        must compile and run; expected stdout in the sibling `NAME.out` file
   reject/<area>/     must fail to compile; first line `//! error: E0401` (optionally `E0401 @LINE`)
   panic/<area>/      must compile, then panic: first line `//! panic: <substring of stderr>`; exit status 70

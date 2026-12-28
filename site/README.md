@@ -18,7 +18,7 @@ node site/serve.mjs --base /ichor/     # the same below a path, as GitHub Pages 
 | benchmark numbers, the shrinking steps | `site/src/data.json` |
 | status, and the notes under the benchmarks | the marked blocks in `README.md` |
 | video | `video` in `config.json`: an `https:` address, a file of this repository, or empty for no trailer |
-| the page that checks programs | the front end in `src/`, `std/`, `site/src/play/`, put together by `site/lib/play.mjs` |
+| the page that checks and runs programs | the front end and `emit_js*.ts` in `src/`, `runtime/js/rt.js`, `std/`, `site/src/play/`, put together by `site/lib/play.mjs` |
 | search | built from the documentation, `site/src/docs.js` |
 | programs on the landing page | `site/src/samples.mjs` |
 | their output | `site/src/captured.json`, recorded from `bin/ichor` |
@@ -31,6 +31,17 @@ node site/build.mjs
 ```
 
 Never edit `captured.json` by hand.
+
+## The sandbox
+
+The page `play/` compiles a program to JavaScript and runs it in a worker, inside a frame with
+`sandbox="allow-scripts"` and a content policy without any address (`src/play/sandbox.js`). The program cannot
+reach the page, storage or the network. It is stopped after 30 seconds or a million characters of output. A link
+made by the page holds the whole program behind the `#`, which browsers do not send to the server; opening it
+does not run it.
+
+`node tests/play.mjs` checks this in Chromium. If the server that hosts the site sends a content policy of its
+own, it has to allow `blob:` scripts and workers and inline scripts for `play/`, because the frame inherits it.
 
 ## Settings
 

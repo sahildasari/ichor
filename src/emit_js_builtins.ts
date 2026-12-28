@@ -141,7 +141,7 @@ const TABLE: Record<string, Make> = {
   "List.with_capacity": (a) => `(${a[0]}, [])`,
   "List.__filled": (a, cx) => `$filled(${a.join(", ")}, ${cloneFn(cx.f.g, cx.made[0]!)})`,
   "List.len": (a) => `${a[0]}.length`,
-  "List.push": (a) => `${a[0]}.push(${a[1]})`,
+  "List.push": (a) => `$push(${a[0]}, ${a[1]})`,
   "List.insert": (a, cx) => `$insert(${a.join(", ")}, ${cx.loc})`,
   "List.remove": (a, cx) => `$remove(${a.join(", ")}, ${cx.loc})`,
   "List.clear": (a) => `(${a[0]}.length = 0)`,

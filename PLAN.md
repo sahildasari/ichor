@@ -7,7 +7,7 @@ the test that proves it is finished.
 | # | Item | Size | Needs first |
 |---|---|---|---|
 | 1 | [Small gaps](#1-small-gaps) | done | |
-| 2 | [Try it in the browser](#2-try-it-in-the-browser) | checking done, running programs large | people using the page |
+| 2 | [Try it in the browser](#2-try-it-in-the-browser) | **done 2026-12-28** | |
 | 3 | [Networking as a permission](#3-networking-as-a-permission) | done | |
 | 4 | [Packages with permissions](#4-packages-with-permissions) | done | |
 | 5 | [Automatic JSON](#5-automatic-json) | done | |
@@ -49,15 +49,19 @@ files in memory. `node tests/browser.mjs` lets both check every program under `t
 `exercises/` and compares the whole text of the messages. Tried in Chromium only, not in Firefox or
 Safari. A browser's small stack cannot check a sum of 3000 terms; the page says so.
 
-**Left: running programs.** The page shows recorded output for unchanged examples and runs nothing.
+**Done 2026-12-28: running programs.** The page makes JavaScript of the checked program (`src/emit_js*.ts`,
+`runtime/js/rt.js`) and runs it in a sandbox: a frame with an origin of its own whose content policy forbids every
+request, and in it a worker that can be stopped. No server, nothing to download beyond the page.
 
-Running edited programs needs gcc. Options:
-- a server that compiles and runs strangers' code: quickest, but costs money and must be isolated;
-- a C compiler inside the browser: no server, but a large download;
-- an interpreter for the checked program: small and safe, but a second implementation to keep
-  identical to the first.
+- It is a second implementation, so `node tests/js.mjs` runs the test programs, the examples and the solutions of the
+  exercises through it and expects what the compiled ones give: the same for 825 of 846. The other 21 use `prop` (18),
+  need the network or a real disk, or overflow a stack that is larger here.
+- `node tests/play.mjs` uses the page in Chromium: examples, typed input, endless loops, output and memory, and
+  twelve attempts to get out of the sandbox. Not tried in Firefox or Safari.
+- Known gap: a program whose many small lists fill several gigabytes can end the whole tab where the browser does not
+  give the frame a process of its own. The text is kept and is there again after a reload.
 
-Choose once people use the page.
+**Left, if people ask:** `prop` tests, programs of several files, reading files that the visitor gives.
 
 ## 3. Networking as a permission
 

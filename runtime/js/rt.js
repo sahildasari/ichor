@@ -442,8 +442,17 @@ function $check(xs, i, loc) {
 function $ref_at(xs, i, loc) {
   return new $Ref(xs, $check(xs, i, loc));
 }
+/**
+ * The most elements that a list or a map grows to. A browser may answer a program without memory by
+ * ending the whole page, so a loop that never stops adding has to end before that.
+ */
+const $MOST = 8_000_000;
+const $full = () => $panic(`out of memory: in the browser a list or a map holds at most ${$MOST} elements`, "runtime");
+const $push = (xs, v) => {
+  if (xs.push(v) > $MOST) $full();
+};
 function $filled(n, v, clone) {
-  if (n > 4294967295) $panic("list too large", "runtime");
+  if (n > $MOST) $full();
   const out = [];
   if (n > 0) for (let i = 1; i < n; i++) out.push(clone(v));
   if (n > 0) out.push(v);
@@ -452,6 +461,7 @@ function $filled(n, v, clone) {
 function $insert(xs, i, v, loc) {
   if (i > xs.length) $oob("insert index out of range", i, xs.length, loc);
   xs.splice(i, 0, v);
+  if (xs.length > $MOST) $full();
 }
 function $remove(xs, i, loc) {
   if (!(i < xs.length)) $oob("remove index out of range", i, xs.length, loc);
@@ -468,6 +478,7 @@ function $swap_at(xs, i, j, loc) {
   xs[j] = t;
 }
 function $extend(xs, ys) {
+  if (xs.length + ys.length > $MOST) $full();
   for (let i = 0; i < ys.length; i++) xs.push(ys[i]);
 }
 /** The new contents of a list (or tuple) that somebody else holds. */
@@ -514,13 +525,19 @@ class $Map {
   entry(k, v) {
     const key = this.key === null ? k : this.key(k);
     let e = this.m.get(key);
-    if (e === undefined) this.m.set(key, (e = { k, v }));
+    if (e === undefined) {
+      if (this.m.size >= $MOST) $full();
+      this.m.set(key, (e = { k, v }));
+    }
     return e;
   }
   put(k, v) {
     const key = this.key === null ? k : this.key(k);
     const e = this.m.get(key);
-    if (e === undefined) this.m.set(key, { k, v });
+    if (e === undefined) {
+      if (this.m.size >= $MOST) $full();
+      this.m.set(key, { k, v });
+    }
     else e.v = v;
   }
   /** As a `Set`: was the key new? */
@@ -562,6 +579,7 @@ class $HMap {
     const h = this.hash(k);
     let bucket = this.buckets.get(h);
     if (bucket === undefined) this.buckets.set(h, (bucket = []));
+    if (this.all.size >= $MOST) $full();
     for (const e of bucket) if (this.eq(e.k, k)) return e;
     const e = { k, v };
     bucket.push(e);
@@ -877,7 +895,6 @@ function $add_atomic(a, b) {
 function* $sleep(ms) {
   const me = $cur;
   if (me.cancelled) return;
-  $flush();
   $outside++;
   const wake = () => {
     clearTimeout(timer);
@@ -894,7 +911,6 @@ let $lineBefore = Promise.resolve();
 function* $read_line() {
   const me = $cur;
   let line;
-  $flush();
   $outside++;
   $lineBefore = $lineBefore.then(() => $host.readLine()).then((l) => {
     line = l;
@@ -917,22 +933,9 @@ function $exit(status) {
   throw new $Exit(status);
 }
 
-const $pending = { out: "", since: 0 };
-function $flush() {
-  if ($pending.out === "") return;
-  const text = $pending.out;
-  $pending.out = "";
-  $host.out($dec(text));
-}
-function $print(s) {
-  if ($pending.out === "") $pending.since = Date.now();
-  $pending.out += s;
-  if ($pending.out.length > 16384 || Date.now() - $pending.since > 30) $flush();
-}
-function $eprint(s) {
-  $flush();
-  $host.err($dec(s));
-}
+// Printed text goes out at once, so that none is lost when the program is stopped: gathering is up to the host.
+const $print = (s) => $host.out($dec(s));
+const $eprint = (s) => $host.err($dec(s));
 
 function $random_u64() {
   const a = new Uint32Array(2);
@@ -1058,7 +1061,6 @@ async function $start(main) {
       }
     })(),
   );
-  $flush();
   if (end instanceof $Exit) return end.status;
   if (end !== null) {
     $eprint(`panic: ${end.text}\n  at ${end.loc}\n`);
@@ -1082,8 +1084,7 @@ async function $test(tests) {
         if (typeof r === "string") why = r;
       })(),
     );
-    $flush();
-    Object.assign($host, real);
+      Object.assign($host, real);
     $ready.items.length = $ready.at = 0;
     if (end instanceof $Failed) why = `${end.text}\n  at ${end.loc}`;
     else if (end instanceof $Exit) why = `the test called exit(${end.status})`;

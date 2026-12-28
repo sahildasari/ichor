@@ -310,7 +310,12 @@ article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edg
 .intro p { max-width: 52em }
 .intro .menu { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; max-width: none }
 .menu label { font-weight: 700 }
-.menu select { font: 500 17px/1.2 Text, sans-serif; color: var(--ink); background: var(--cream); border: var(--rule) solid var(--ink); border-radius: 0; padding: 8px 10px; max-width: 100% }
+.menu select { font: 500 17px/1.2 Text, sans-serif; color: var(--ink); background: var(--cream); border: var(--rule) solid var(--ink); border-radius: 0; padding: 8px 10px; width: 22em; max-width: 100% }
+.menu .main { background: var(--ink); color: var(--yellow) }
+.intro details { max-width: 52em; margin-top: 6px }
+.intro summary { cursor: pointer; font-weight: 700 }
+.intro ul { margin: 8px 0 0 1.2em }
+.menu .more { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-left: auto }
 .menu button:disabled { opacity: .4; pointer-events: none }
 .edit { position: relative; background: var(--cream); min-height: 0 }
 .edit pre, .edit textarea { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: 18px var(--edge); font: 400 15px/24px Code, "JetBrains Mono", ui-monospace, monospace; font-variant-ligatures: none; letter-spacing: 0; tab-size: 4; white-space: pre; overflow: auto }
@@ -332,6 +337,14 @@ article h1 { background: var(--ochre); padding: clamp(32px, 6vw, 88px) var(--edg
 .found .code button:hover, .found a:hover { background: var(--yellow); color: var(--ink) }
 .found .message { color: var(--cream); font-size: 19px; line-height: 1.35 }
 .found summary { cursor: pointer; font-weight: 700; padding: 10px 0 4px }
+#ran { border-top: var(--rule) solid var(--yellow); margin-top: 22px; padding-top: 16px }
+#ran .term { margin: 0; padding: 0; border: 0; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere }
+#ran h3 { margin-top: 20px }
+#ask { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
+#ask label { flex-basis: 100%; font-weight: 700 }
+#ask button { border-color: var(--yellow) }
+#ask input { flex: 1 1 12em; min-width: 0; font: 400 16px/1.4 Code, monospace; color: var(--ink); background: var(--cream); border: 0; border-radius: 0; padding: 8px 10px }
+[hidden] { display: none !important }
 .found details p, .found details ul { margin-top: .8em }
 .found pre { white-space: pre; overflow-x: auto; margin-top: .8em; padding: 12px 14px; border: 1px solid var(--ochre); --str: var(--cream); --com: var(--mustard) }
 
