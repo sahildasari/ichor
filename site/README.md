@@ -9,6 +9,11 @@ node site/serve.mjs                    # http://localhost:4173/
 node site/serve.mjs --base /ichor/     # the same below a path, as GitHub Pages serves a project
 ```
 
+## Putting it online
+
+`vercel.json` in the top folder tells Vercel how to build it. Import the repository there and leave every setting as it is.
+Each push to `main` then updates the site.
+
 ## Where the content comes from
 
 | On the site | Source |
