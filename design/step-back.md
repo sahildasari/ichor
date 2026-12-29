@@ -1,6 +1,6 @@
 # Design: stepping backward through a crash
 
-Written 2026-12-27 for item 8 of [`PLAN.md`](../PLAN.md). **All four stages are built**: `--trace`, `--step`, `last`, and tasks.
+Written 2026-12-27. **All four stages are built**: `--trace`, `--step`, `last`, and tasks.
 
 **Goal:** a crash caused by a value that was set much earlier can be traced to that line from the recording alone.
 

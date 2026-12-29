@@ -5,5 +5,5 @@ node_modules/
 .claude/
 __pycache__/
 /site/dist/
-# The video, its script and the voice recordings stay off GitHub.
+# video sources are kept elsewhere
 /media/

@@ -1,6 +1,6 @@
 # Design: recording and replaying programs with tasks
 
-Written 2026-12-27 for item 7 of [`PLAN.md`](../PLAN.md), and built the same day: `ichor` records and replays programs with
+Written 2026-12-27 and built the same day: `ichor` records and replays programs with
 tasks (`SPEC.md` §13). Sections 1 to 8 are the design as it was written, sections 9 to 13 say what came out and what differed.
 
 **Goal:** a program that fails now and then because of timing fails identically on every replay of one

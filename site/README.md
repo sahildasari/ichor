@@ -16,7 +16,8 @@ node site/serve.mjs --base /ichor/     # the same below a path, as GitHub Pages 
 | documentation | `docs/*.md` and `SPEC.md` |
 | example programs and their output | `examples/`, `examples/expected/`, the table in `examples/README.md` |
 | benchmark numbers, the shrinking steps | `site/src/data.json` |
-| status, and the notes under the benchmarks | the marked blocks in `README.md` |
+| status | the marked block in `README.md` |
+| the notes under the benchmarks | the marked block in `bench/README.md` |
 | video | `video` in `config.json`: an `https:` address, a file of this repository, or empty for no trailer |
 | the page that checks and runs programs | the front end and `emit_js*.ts` in `src/`, `runtime/js/rt.js`, `std/`, `site/src/play/`, put together by `site/lib/play.mjs` |
 | search | built from the documentation, `site/src/docs.js` |

@@ -8,8 +8,8 @@ You need Node 26 or newer and gcc. Ichor is developed and tested on x86-64 Linux
 other systems are untested. The compiler has no other dependencies and runs from a checkout.
 
 ```sh
-git clone https://github.com/sahildasari/ichor-lang.git
-cd ichor-lang
+git clone https://github.com/sahildasari/ichor.git
+cd ichor
 export PATH="$PWD/bin:$PATH"     # add this line to your shell profile to keep it
 ichor --version
 ```

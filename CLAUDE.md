@@ -1,5 +1,7 @@
 # Ichor — working rules for every agent
 
+`CONTRIBUTING.md` is the introduction for people: setup, where to look, which checks to run.
+
 Ichor is a new programming language. `SPEC.md` is the contract: read the sections that cover
 your task before writing code or tests. If you find the spec wrong, ambiguous or
 unimplementable, fix `SPEC.md` in the same change and say so in your report.
@@ -57,7 +59,7 @@ tests/
   parse/<area>/      must parse (`ichor parse`); an optional sibling `NAME.ast` is the expected AST JSON
   spec/{run,reject,panic,itest}/<area>/   same four kinds, written from SPEC.md by independent authors
   found/{run,reject,panic,itest}/<area>/  regression tests for bugs found by reviewers
-  known_failing/<area>.txt                tests not passing yet: one repo-relative path per line, then `# reason`
+  known_failing/<area>.txt                (create it if needed) tests not passing yet: one repo-relative path per line, then `# reason`
 ```
 A test case is a file `NAME.ic`, or a directory `NAME/` holding `main.ic` (plus other modules
 it imports, and `main.out` for run tests). Directives are the first line of the entry file.
@@ -65,7 +67,7 @@ it imports, and `main.out` for run tests). Directives are the first line of the 
 examples/            example programs; run and tested by tests/cli/cases.mjs
 exercises/           one per lesson of docs/learn.md; must fail as they are, solutions/ must pass
 docs/                user documentation
-design/              designs of things not built yet; not user documentation
+design/              how the harder parts work and why; not user documentation
 ```
 
 ## Rules
@@ -96,4 +98,6 @@ design/              designs of things not built yet; not user documentation
    the compiler only for `ichor add`, which the owner allowed on 2026-12-27. `build`, `run`'s compile
    step, `check`, `test` and every other command never do. Tests talk to
    `tests/net/server.mjs` on this machine at most.
-8. Keep compiler errors in the `error[E....]` format of SPEC.md §13 — tests match on the code.
+8. **READMEs.** Every folder that people browse has a short one in plain words; test areas are covered by the README above
+   them. A new file or folder goes into its folder's README in the same change.
+9. Keep compiler errors in the `error[E....]` format of SPEC.md §13 — tests match on the code.
