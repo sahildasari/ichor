@@ -14,6 +14,7 @@ import { esc, highlight } from './lib/ichor.mjs'
 import { landing } from './lib/landing.mjs'
 import { render } from './lib/markdown.mjs'
 import { exercises, mistakes, playPage, writeChecker } from './lib/play.mjs'
+import { articleLd, canonical, describeMarkdown, llmsTxt, origin, robotsTxt, sitemapXml, websiteLd } from './lib/seo.mjs'
 import { markSvg, shell } from './lib/shell.mjs'
 
 const SITE = dirname(fileURLToPath(import.meta.url))
@@ -31,7 +32,7 @@ const config = JSON.parse(read('site/config.json'))
 const data = JSON.parse(read('site/src/data.json'))
 const captured = JSON.parse(read('site/src/captured.json'))
 const version = JSON.parse(read('package.json')).version
-const site = { ...config, repo: config.repo.replace(/\/$/, ''), version }
+const site = { ...config, url: (config.url || '').replace(/\/$/, ''), repo: config.repo.replace(/\/$/, ''), version }
 if (captured.version !== version) console.warn(`warning: site/src/captured.json is from ${captured.version}, the compiler is ${version}: run node site/tools/capture.mjs`)
 const repoFile = path => site.repo ? `${site.repo}/blob/main/${path}` : null
 
@@ -46,6 +47,7 @@ const hosted = /^https:/.test(config.video)
 const mp4 = join(ROOT, config.video)
 const video = !config.video ? null : hosted ? { src: config.video, poster: 'media/poster.png', length: config.videoLength } : { file: basename(mp4), poster: 'poster.jpg', length: duration(readFileSync(mp4)), size: `${(statSync(mp4).size / 1e6).toFixed(1)} MB` }
 if (video && hosted) copyFileSync(join(ROOT, config.poster), join(DIST, 'media', 'poster.png'))
+if (!existsSync(join(DIST, 'media', 'poster.png')) && existsSync(join(ROOT, config.poster))) copyFileSync(join(ROOT, config.poster), join(DIST, 'media', 'poster.png'))
 if (video && !hosted) {
 video.src = 'media/' + video.file
 copyFileSync(mp4, join(DIST, 'media', video.file))
@@ -80,9 +82,10 @@ const fromReadme = (md, folder = '') => render(md, { link: h => /^(https?:|#)/.t
 const benchText = block('BENCH', read('bench/README.md')).split(/\n\n+/).filter(p => /^(Array bounds|The largest|Reading 100|Measured on)/.test(p)).join('\n\n')
 
 const home = landing({ captured, data, status: fromReadme(block('STATUS', readme)), bench: fromReadme(benchText, 'bench'), video, site })
+const homeDescription = 'Ichor is a compiled, memory-safe systems language without a garbage collector or lifetime annotations. A function’s signature says what can go wrong and what it may touch.'
 put('index.html', shell({
   title: 'Ichor, a memory-safe systems language', page: 'landing', root: '', site, script: true, body: home.body,
-  description: 'Ichor is a compiled, memory-safe systems language without a garbage collector or lifetime annotations. A function’s signature says what can go wrong and what it may touch.',
+  description: homeDescription, path: 'index.html', ld: origin(site) ? websiteLd(site, homeDescription) : null,
 }))
 
 // --- documentation -----------------------------------------------------------------------------
@@ -112,8 +115,12 @@ function docPage({ out, name, title, heading = title, html, toc = [], prev, next
     return `${group ? `<li class="group">${group}</li>` : ''}<li><a href="${id === 'index' ? './' : id + '.html'}"${here ? ' aria-current="page"' : ''}>${label}</a>${inner}</li>`
   }).join('')
   const step = (p, word) => p ? `<a href="${p[0]}.html"><small>${word}</small>${p[1]}</a>` : '<span></span>'
+  const section = page === 'docs' ? 'docs' : 'examples'
+  const crumbs = [{ name: 'Ichor', path: 'index.html' }, { name: page === 'docs' ? 'Documentation' : 'Examples', path: `${section}/index.html` }]
+  if (name !== 'index') crumbs.push({ name: title, path: out })
   put(out, shell({
-    title: `${title}, Ichor`, description, root: '../', page, site, script: page === 'docs' ? ['search-index.js', 'docs.js'] : false,
+    title: `${title}, Ichor`, description, root: '../', page, site, script: page === 'docs' ? ['search-index.js', 'docs.js'] : false, path: out,
+    ld: origin(site) ? articleLd(site, { title: `${title}, Ichor`, description, path: out, crumbs }) : null,
     body: `<div class="book"><nav class="side" aria-label="${page === 'docs' ? 'Documentation' : 'Examples'}">${page === 'docs' ? SEARCH : ''}<ul>${items}</ul></nav>
 <article><h1>${heading}</h1><div class="text">${html}</div>
 <nav class="turn" aria-label="Previous and next">${step(prev, 'Previous')}${step(next, 'Next')}</nav></article></div>`,
@@ -131,11 +138,13 @@ DOCS.forEach(([name, label], i) => {
     const body = plain(h ? part.slice(h[0].length) : part)
     if (h || body) entries.push([label, h ? plain(h[2]) : label, `${name}.html${h ? '#' + h[1] : ''}`, body.slice(0, 3000)])
   }
+  const source = name === 'spec' ? read('SPEC.md') : read('docs', name + '.md')
   docPage({ out: `docs/${name}.html`, name, title: label, heading: esc(r.title), html: r.html, toc: r.toc, prev: DOCS[i - 1], next: DOCS[i + 1], page: 'docs', list: DOCS,
-    description: `${label}: documentation of the Ichor programming language.` })
+    description: describeMarkdown(source, name === 'cli' ? 'Commands, options, exit status and environment variables of the Ichor compiler.' : `${label}: documentation of the Ichor programming language.`) })
 })
 const index = render(read('docs/README.md'), { link: docLink })
-docPage({ out: 'docs/index.html', name: 'index', title: 'Documentation', html: index.html, page: 'docs', list: DOCS, next: DOCS[0], description: 'Documentation of the Ichor programming language.' })
+docPage({ out: 'docs/index.html', name: 'index', title: 'Documentation', html: index.html, page: 'docs', list: DOCS, next: DOCS[0],
+  description: 'Documentation of the Ichor programming language: what it is, how to learn it, and the reference.' })
 
 // --- examples ------------------------------------------------------------------------------------
 
@@ -175,8 +184,16 @@ const groups = [
   ['Mistakes to fix', mistakes(read('docs/diagnostics.md'))],
 ]
 put('play/index.html', shell({
-  title: 'Try Ichor', page: 'play', root: '../', site, script: ['play.js'], body: playPage({ groups, reasons, modules: writeChecker(join(DIST, 'play')) }),
-  description: 'Write and run Ichor programs in the browser, without installing anything.',
+  title: 'Try Ichor in the browser', page: 'play', root: '../', site, script: ['play.js'], body: playPage({ groups, reasons, modules: writeChecker(join(DIST, 'play')) }),
+  description: 'Write and run Ichor programs in the browser, without installing anything.', path: 'play/index.html',
+  ld: origin(site) ? articleLd(site, { title: 'Try Ichor in the browser', description: 'Write and run Ichor programs in the browser, without installing anything.', path: 'play/index.html',
+    crumbs: [{ name: 'Ichor', path: 'index.html' }, { name: 'Try it', path: 'play/index.html' }] }) : null,
+}))
+
+put('404.html', shell({
+  title: 'Page not found, Ichor', page: 'docs', root: './', site, path: '404.html', robots: 'noindex,follow',
+  description: 'This address is not a page of the Ichor website.',
+  body: `<article><h1>Page not found</h1><div class="text"><p>This address is not a page of the Ichor website.</p><p><a href="./">Home</a>, <a href="docs/">documentation</a>, <a href="examples/">examples</a>, <a href="play/">try it</a>.</p></div></article>`,
 }))
 
 // --- assets ----------------------------------------------------------------------------------------
@@ -187,6 +204,20 @@ writeFileSync(join(DIST, 'assets/search-index.js'), 'const INDEX = ' + JSON.stri
 for (const f of readdirSync(join(SITE, 'src/fonts')).filter(f => f !== 'README.md')) copyFileSync(join(SITE, 'src/fonts', f), join(DIST, 'assets', f))
 writeFileSync(join(DIST, 'assets/mark.svg'), markSvg('#1d1404', '#ffcb05') + '\n')
 writeFileSync(join(DIST, '.nojekyll'), '')
+if (origin(site)) {
+  const listed = [...pages.keys()].filter(p => p !== '404.html').sort()
+  writeFileSync(join(DIST, 'robots.txt'), robotsTxt(site))
+  writeFileSync(join(DIST, 'sitemap.xml'), sitemapXml(site, listed))
+  writeFileSync(join(DIST, 'llms.txt'), llmsTxt(site, [
+    ['index.html', 'Ichor', 'what the language is, how to run it, and answers to common questions'],
+    ['docs/index.html', 'Documentation', 'guides, the course and the reference'],
+    ['docs/about.html', 'What Ichor is', 'the problem, the design, guarantees and limits'],
+    ['docs/getting-started.html', 'Getting started', 'install Ichor and run a first program'],
+    ['docs/learn.html', 'Learn Ichor', 'twelve lessons with exercises'],
+    ['examples/index.html', 'Examples', 'complete programs with their output'],
+    ['play/index.html', 'Try it', 'check and run a program in the browser'],
+  ]))
+}
 
 // --- link check -------------------------------------------------------------------------------------
 
@@ -201,7 +232,9 @@ for (const [path, html] of pages) {
     else if (hash && !pages.get(to)?.includes(`id="${hash}"`)) problems.push(`${path}: ${href} has no such heading`)
   }
   const own = hosted ? html.replaceAll(`src="${config.video}"`, '') : html
-  if (/<(script|link|img|source|video|iframe)[^>]+(src|href)="https?:/.test(own)) problems.push(`${path}: loads something from another host`)
+  const loaded = own.replace(/<link rel="canonical" href="https?:[^"]*">/g, '')
+  if (/<(script|link|img|source|video|iframe)[^>]+(src|href)="https?:/.test(loaded)) problems.push(`${path}: loads something from another host`)
+  if (origin(site) && path !== '404.html' && !html.includes(`<link rel="canonical" href="${canonical(site, path)}">`)) problems.push(`${path}: missing canonical URL`)
 }
 if (problems.length) { console.error(problems.join('\n')); process.exit(1) }
 console.log(`${pages.size} pages in site/dist/`)

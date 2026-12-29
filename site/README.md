@@ -26,6 +26,7 @@ Each push to `main` then updates the site.
 | video | `video` in `config.json`: an `https:` address, a file of this repository, or empty for no trailer |
 | the page that checks and runs programs | the front end and `emit_js*.ts` in `src/`, `runtime/js/rt.js`, `std/`, `site/src/play/`, put together by `site/lib/play.mjs` |
 | search | built from the documentation, `site/src/docs.js` |
+| titles, sitemap, social cards | `site/lib/seo.mjs`, `site/config.json` (`url`) |
 | programs on the landing page | `site/src/samples.mjs` |
 | their output | `site/src/captured.json`, recorded from `bin/ichor` |
 
@@ -51,9 +52,14 @@ own, it has to allow `blob:` scripts and workers and inline scripts for `play/`,
 
 ## Settings
 
-`site/config.json`. `repo` is the public address of the repository. While it is empty, the
-links that need it are left out. `posterAt` is the second of the trailer used as its still
-(needs `ffmpeg` at build time; without it the build uses `poster`).
+`site/config.json`. `url` is the public address of the site, used for canonical links, the
+sitemap, social cards and `llms.txt`. `repo` is the public address of the repository. While it
+is empty, the links that need it are left out. `posterAt` is the second of the trailer used as
+its still (needs `ffmpeg` at build time; without it the build uses `poster`).
+
+The build writes `robots.txt`, `sitemap.xml` and `llms.txt` into `site/dist/`. Each page has a
+title, a description, Open Graph and Twitter tags, and JSON-LD. The front page also has a
+Questions section whose answers come from the documentation.
 
 ## Fonts
 
