@@ -26,15 +26,26 @@
 
 ## Try it
 
-You need Linux, [Node 26+](https://nodejs.org) and gcc.
+On Ubuntu, Debian, Zorin OS or Linux Mint, paste this into a terminal. Skip step 1 or 2 if you have those already.
 
 ```sh
+# 1. git, curl and gcc
+sudo apt update && sudo apt install -y git curl build-essential
+
+# 2. Node 26
+curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
+source ~/.nvm/nvm.sh
+nvm install 26
+
+# 3. Ichor
 git clone https://github.com/sahildasari/ichor.git
 cd ichor
 echo "export PATH=\"$PWD/bin:\$PATH\"" >> ~/.bashrc    # lets you type ichor in any folder
 source ~/.bashrc
 ichor run examples/hello.ic
 ```
+
+On another Linux, install git, curl and gcc with its own package manager.
 
 If you use zsh, write `~/.zshrc` in place of `~/.bashrc`. If you move the folder, run the `echo` line again from its new place.
 

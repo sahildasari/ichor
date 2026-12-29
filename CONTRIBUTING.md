@@ -4,7 +4,7 @@ Everything you need to make your first change. You do not have to understand the
 
 ## Set up
 
-You need x86-64 Linux, Node 26+ and gcc (tested with 13). Some tests also use `git`, `openssl` and `libcurl.so.4`.
+You need x86-64 Linux, Node 26+ and gcc (tested with 13); the [README](README.md#try-it) shows how to install them. Some tests also use `git`, `openssl` and `libcurl.so.4`.
 
 ```sh
 git clone https://github.com/sahildasari/ichor.git

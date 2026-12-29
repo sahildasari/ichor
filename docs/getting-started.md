@@ -7,13 +7,26 @@ From nothing to a small tested program.
 You need Node 26 or newer and gcc. Ichor is developed and tested on x86-64 Linux with gcc 13;
 other systems are untested. The compiler has no other dependencies and runs from a checkout.
 
+On Ubuntu, Debian, Zorin OS or Linux Mint this installs everything. Skip step 1 or 2 if you have those already.
+
 ```sh
+# 1. git, curl and gcc
+sudo apt update && sudo apt install -y git curl build-essential
+
+# 2. Node 26
+curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
+source ~/.nvm/nvm.sh
+nvm install 26
+
+# 3. Ichor
 git clone https://github.com/sahildasari/ichor.git
 cd ichor
-echo "export PATH=\"$PWD/bin:\$PATH\"" >> ~/.bashrc    # ~/.zshrc if you use zsh
+echo "export PATH=\"$PWD/bin:\$PATH\"" >> ~/.bashrc    # lets you type ichor in any folder
 source ~/.bashrc
 ichor --version
 ```
+
+If you use zsh, write `~/.zshrc` in place of `~/.bashrc`.
 
 ## A first program
 
