@@ -11,6 +11,11 @@
 <a href="package.json"><img alt="runtime dependencies: 0" src="https://img.shields.io/badge/runtime_dependencies-0-ffcb05?style=flat-square&labelColor=1d1404"></a>
 <a href="LICENSE"><img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-ffcb05?style=flat-square&labelColor=1d1404"></a>
 
+<a href="src/README.md"><img alt="compiler: TypeScript" src="https://img.shields.io/badge/compiler-TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white"></a>
+<a href="runtime/README.md"><img alt="runtime: C11" src="https://img.shields.io/badge/runtime-C11-00599c?style=flat-square&logo=c&logoColor=white"></a>
+<a href="std/README.md"><img alt="standard library: Ichor" src="https://img.shields.io/badge/standard_library-Ichor-ffcb05?style=flat-square"></a>
+<a href="site/README.md"><img alt="website: JavaScript" src="https://img.shields.io/badge/website-JavaScript-f7df1e?style=flat-square&logo=javascript&logoColor=f7df1e"></a>
+
 [Get started](docs/getting-started.md) · [Learn it](docs/learn.md) · [Docs](docs/README.md) · [Examples](examples/README.md) · [Contribute](CONTRIBUTING.md)
 
 [![Watch the Ichor demo](site/src/poster.png)](https://cdn.hackclub.com/01a2bec5-8062-7906-a4fc-6e499727bdeb/ichor-demo%281%29.mp4)
@@ -26,8 +31,12 @@ You need Linux, [Node 26+](https://nodejs.org) and gcc.
 ```sh
 git clone https://github.com/sahildasari/ichor.git
 cd ichor
-bin/ichor run examples/hello.ic
+echo "export PATH=\"$PWD/bin:\$PATH\"" >> ~/.bashrc    # lets you type ichor in any folder
+source ~/.bashrc
+ichor run examples/hello.ic
 ```
+
+If you use zsh, write `~/.zshrc` in place of `~/.bashrc`. If you move the folder, run the `echo` line again from its new place.
 
 ## What it looks like
 

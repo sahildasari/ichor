@@ -10,7 +10,8 @@ other systems are untested. The compiler has no other dependencies and runs from
 ```sh
 git clone https://github.com/sahildasari/ichor.git
 cd ichor
-export PATH="$PWD/bin:$PATH"     # add this line to your shell profile to keep it
+echo "export PATH=\"$PWD/bin:\$PATH\"" >> ~/.bashrc    # ~/.zshrc if you use zsh
+source ~/.bashrc
 ichor --version
 ```
 
