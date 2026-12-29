@@ -12,9 +12,9 @@ control flow, and an explanation with an example for every compiler error.
 [Get started](docs/getting-started.md) ·
 [Learn it in twelve lessons](docs/learn.md)
 
-[![Ichor demo video](site/src/poster.png)](https://cdn.hackclub.com/01a2b44d-7b2c-753d-9a18-c29f4eb8576f/ichor-demo.mp4)
+[![Ichor demo video](site/src/poster.png)](https://cdn.hackclub.com/01a2bec5-8062-7906-a4fc-6e499727bdeb/ichor-demo%281%29.mp4)
 
-[Watch the demo](https://cdn.hackclub.com/01a2b44d-7b2c-753d-9a18-c29f4eb8576f/ichor-demo.mp4) (2:12, with sound).
+[Watch the demo](https://cdn.hackclub.com/01a2bec5-8062-7906-a4fc-6e499727bdeb/ichor-demo%281%29.mp4) (4:35, with sound).
 
 ## A first look
 

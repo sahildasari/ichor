@@ -76,15 +76,13 @@ that before adding language features.
    messages for braces in strings, and the three gaps of `PLAN.md` item 1. Still awkward, in the order it hurt:
    - fields cannot be moved out of an owned local one at a time; the struct has to be destructured;
    - the generic matcher is 4 to 6.5 times slower than GNU grep; a lazily built automaton would help.
-5. **The new video.** Rewritten for people who have never coded: 32 lines, all scenes built, waiting for the
-   owner's voice. They live in `media/`, which is not in git; the owner got
-   a zip of it on 2026-12-27. Line 30 is out of date in the script and on screen: `ichor add` and `Net` exist now. The owner has a new
-   wording: "Ichor is new. There's no Mac version yet, and you won't find many packages to download." When the recordings are in `media/voice/`, run
-   `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The site and the README show the
-   first video until then; afterwards change `video` and `videoLength` in `site/config.json`, the link in
-   the README and `site/src/poster.png`.
-6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 and 3 to 8 are done, item 2 in
-   part (the page checks programs, it does not run them). Item 9, calling C libraries, was rejected by the owner.
+5. **The new video** is done: 4:35, 32 lines in the owner's voice, linked from the site and the README. Its sources
+   and recordings live in `media/`, which is not in git. The owner found the part about memory confusing,
+   but fine for now (it may be the three pictures in a row: boxes, a key, a flask). To change a line, put the new recording in `media/voice/`, run
+   `python3 media/soundtrack.py --fit`, then `python3 media/render.py`. The owner uploads the result; then change
+   `video` and `videoLength` in `site/config.json`, the link in the README and `site/src/poster.png`.
+6. **Then follow `PLAN.md`:** nine additions in order of importance, with steps and open decisions. Items 1 to 8 are done, but for
+   what `PLAN.md` lists as open under 2 and 8. Item 9, calling C libraries, was rejected by the owner.
    Not in it: generic traits, macOS.
 
 Not now: a central package registry (there are hardly any packages), a self-hosted compiler, or more speed
