@@ -18,10 +18,7 @@
 
 [Get started](docs/getting-started.md) · [Learn it](docs/learn.md) · [Docs](docs/README.md) · [Examples](examples/README.md) · [Contribute](CONTRIBUTING.md)
 
-[![Watch the Ichor demo](docs/demo.webp)](https://cdn.hackclub.com/01a2bec5-8062-7906-a4fc-6e499727bdeb/ichor-demo%281%29.mp4)
-
-[Play the whole video](https://cdn.hackclub.com/01a2bec5-8062-7906-a4fc-6e499727bdeb/ichor-demo%281%29.mp4) (4:35, with sound)
-
+https://github.com/user-attachments/assets/d6228f7a-9d4f-4a26-9669-b86b61bb2be7
 </div>
 
 ## Try it
