@@ -1,6 +1,7 @@
 // The parts every page shares: head, top bar, footer, the mark.
 
 import { esc } from './ichor.mjs'
+import { canonical, imageUrl, jsonLd, origin } from './seo.mjs'
 
 // The drop of the trailer, as a polygon, with a lowercase i cut out of it.
 const DROP = Array.from({ length: 72 }, (_, i) => {
@@ -11,7 +12,7 @@ export const markSvg = (ink, ground, attrs = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 0 72 100" ${attrs}><polygon points="${DROP}" fill="${ink}"/>` +
   `<path d="M45 35h10v10H45zM45 54h10v30H45z" fill="${ground}"/></svg>`
 
-export function shell({ title, description, root, page, site, body, script }) {
+export function shell({ title, description, root, page, site, body, script, path, robots = 'index,follow', ld }) {
   const nav = [
     ['language', 'Language', root + '#ownership'],
     ['speed', 'Speed', root + '#speed'],
@@ -22,6 +23,25 @@ export function shell({ title, description, root, page, site, body, script }) {
     ...(site.repo ? [['source', 'Source', site.repo]] : []),
   ]
   const home = root || './'
+  const url = path ? canonical(site, path) : ''
+  const image = imageUrl(site)
+  const seo = origin(site) ? `
+<link rel="canonical" href="${esc(url)}">
+<meta name="robots" content="${esc(robots)}">
+<meta property="og:type" content="${page === 'landing' ? 'website' : 'article'}">
+<meta property="og:site_name" content="Ichor">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${esc(url)}">
+<meta property="og:image" content="${esc(image)}">
+<meta property="og:image:alt" content="Ichor">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${esc(image)}">
+${ld ? jsonLd(ld) : ''}` : `
+<meta name="robots" content="${esc(robots)}">`
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -30,7 +50,7 @@ export function shell({ title, description, root, page, site, body, script }) {
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#ffcb05">
-<link rel="icon" href="${root}assets/mark.svg" type="image/svg+xml">
+<link rel="icon" href="${root}assets/mark.svg" type="image/svg+xml">${seo}
 <link rel="preload" href="${root}assets/inter-display-black.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}assets/style.css">
 </head>

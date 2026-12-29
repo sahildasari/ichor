@@ -6,7 +6,8 @@
 |---|---|
 | `landing.mjs` | the front page |
 | `play.mjs` | the page that checks and runs programs |
-| `shell.mjs` | what every page shares: top bar, footer, logo |
+| `shell.mjs` | what every page shares: top bar, footer, logo, titles and social tags |
+| `seo.mjs` | canonical addresses, sitemap, robots, `llms.txt` and structured data |
 | `markdown.mjs` | web pages out of the Markdown in `docs/` |
 | `ichor.mjs` | coloured Ichor code and compiler output |
 

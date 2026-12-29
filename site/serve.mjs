@@ -14,7 +14,8 @@ const arg = (name, or) => process.argv.includes(name) ? process.argv[process.arg
 const port = +arg('--port', 4173)
 const base = `/${arg('--base', '/').replace(/^\/|\/$/g, '')}/`.replace('//', '/')
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' }
+  '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8' }
 
 createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)

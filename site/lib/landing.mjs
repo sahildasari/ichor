@@ -2,6 +2,7 @@
 // number and the shrinking trace from site/src/data.json, and the status text from README.md.
 
 import { esc, highlight, spans, terminal } from './ichor.mjs'
+import { faqHtml } from './seo.mjs'
 import { DIAL_OPS, SAMPLES } from '../src/samples.mjs'
 
 const DOCS = 'docs/'
@@ -41,7 +42,7 @@ export function landing({ captured, data, status, bench, video, site }) {
 <p class="ver"><b>${esc(captured.version)}</b> An early release. The language can still change. <a href="#status">What works and what does not</a></p>
 </div>
 <p class="go"><a class="main" href="${DOCS}learn.html">Learn Ichor</a><a href="${DOCS}about.html">What it is</a><a href="${DOCS}">Docs</a>${site.repo ? `<a href="${esc(site.repo)}">Source</a>` : ''}</p>
-<h1 aria-label="Ichor">${[...'ICHOR'].map((c, i) => `<span aria-hidden="true"><i style="--i:${i}">${c}</i></span>`).join('')}</h1>
+<h1><span class="sr">Ichor, a memory-safe systems language</span>${[...'ICHOR'].map((c, i) => `<span aria-hidden="true"><i style="--i:${i}">${c}</i></span>`).join('')}</h1>
 </section>
 `
   const row = (src, note) => `<div class="part"><dt><code>${highlight(src).replace(/<\/?span[^>]*>/g, '')}</code></dt><dd>${note}</dd></div>`
@@ -258,6 +259,8 @@ ${site.repo ? `<pre class="sh" tabindex="0"><code><span class="l">git clone ${es
 
   const statusHtml = section('status', 'yellow', 'Status', `<div class="cols">${status}</div>`)
 
+  const questions = section('questions', 'mustard', 'Questions', faqHtml())
+
   const from = [
     ['Koka', 'https://koka-lang.github.io/', 'capability passing'],
     ['Effekt', 'https://effekt-lang.org/', 'capability passing'],
@@ -271,7 +274,7 @@ ${site.repo ? `<pre class="sh" tabindex="0"><code><span class="l">git clone ${es
 <table class="from"><caption>It also draws on</caption><tbody>${from.map(([n, u, w]) => `<tr><th scope="row"><a href="${u}">${n}</a></th><td>${w}</td></tr>`).join('')}</tbody></table>
 </div>`)
 
-  return { css: css.join('\n') + '\n', body: hero + signature + trailer + ownership + errors + capabilities + props + tasksHtml + dial + cOut + speed + run + statusHtml + origins +
+  return { css: css.join('\n') + '\n', body: hero + signature + trailer + ownership + errors + capabilities + props + tasksHtml + dial + cOut + speed + run + statusHtml + questions + origins +
     '<div class="sr" role="status" id="say"></div><noscript><style>.run,.knob input{display:none}</style></noscript>' }
 }
 

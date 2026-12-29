@@ -65,7 +65,7 @@ section { background: var(--ground); color: var(--fg); padding: clamp(56px, 7.5v
 /* With this tracking the five letters are 2.969 em wide, starting .031 em in, and the capitals are
    .735 em high. They stand on the ink field below; what is lower than its edge is cut off. */
 .hero h1 { container-type: inline-size; margin: clamp(36px, 5vw, 76px) 0 -1px; line-height: 0; white-space: nowrap }
-.hero h1 > span { display: inline-block; font-size: calc(100cqw / 2.969); height: .735em; line-height: 1; letter-spacing: -.035em; vertical-align: top; translate: -.031em 0 }
+.hero h1 > span:not(.sr) { display: inline-block; font-size: calc(100cqw / 2.969); height: .735em; line-height: 1; letter-spacing: -.035em; vertical-align: top; translate: -.031em 0 }
 .hero h1 i { display: block; font-style: normal; margin-top: -.129em }
 
 .go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(24px, 3vw, 44px) }
@@ -248,6 +248,11 @@ table { border-collapse: collapse; text-align: left; width: 100% }
 .steps .term { margin-top: 0; margin-bottom: 14px }
 .tools { margin-top: clamp(36px, 4vw, 64px); border-top: var(--rule) solid var(--yellow); padding-top: 14px }
 .tools dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--gap); margin-bottom: 20px }
+.faq { max-width: 52em }
+.faq > div { padding: 14px 0; border-top: var(--rule) solid var(--ink) }
+.faq > div:first-child { border-top: 0; padding-top: 0 }
+.faq dt { font: 900 clamp(22px, 2.2vw, 32px)/1.15 Display, sans-serif; letter-spacing: -.02em }
+.faq dd { margin: .45em 0 0; max-width: 46em }
 #origins h2 { text-transform: none }
 .split { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: var(--gap) }
 .split .say p { font-size: clamp(17px, 1.4vw, 21px) }
