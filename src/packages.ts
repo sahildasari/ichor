@@ -8,12 +8,14 @@ import { basename, dirname, join } from "node:path";
 import type { Diagnostics, Span } from "./diag.ts";
 import { SourceFile, fileProblem } from "./diag.ts";
 import { readSourceText, shownPath } from "./files.ts";
-import type { Lock, Manifest } from "./manifest.ts";
+import type { Dependency, Lock, Manifest } from "./manifest.ts";
 import { readLock, readManifest } from "./manifest.ts";
+import { hostMethods } from "./driver.ts";
 import type { FoundPackage, PackageSet } from "./modules.ts";
 import { projectRoot } from "./modules.ts";
 
 export const PACKAGES = join(".ichor", "packages");
+let knownPermissions: ReadonlyMap<string, string[]> | null = null;
 export type Files = Map<string, Uint8Array>;
 
 /** The same for the same names and contents, whatever the order. */
@@ -73,16 +75,15 @@ export interface Installed {
 export function packageSet(of: Installed, diags: Diagnostics): PackageSet {
   const checked = new Map<string, Manifest | null>();
   /** The manifest of an installed package, once its files are known to be the locked ones. */
-  const open = (name: string, span: Span | null): Manifest | null => {
-    const known = checked.get(name);
-    if (known !== undefined) return known;
-    checked.set(name, null);
+  const open = (name: string, span: Span | null, wanted: Dependency | undefined): Manifest | null => {
     const locked = of.lock.get(name);
-    const wanted = of.manifest.dependencies.get(name);
     if (locked === undefined || (wanted !== undefined && (wanted.git !== locked.git || wanted.rev !== locked.rev))) {
       diags.error("E0205", `the package \`${name}\` in \`ichor.toml\` is not the one in \`ichor.lock\``, span, "run `ichor add`");
       return null;
     }
+    const known = checked.get(name);
+    if (known !== undefined) return known;
+    checked.set(name, null);
     const dir = join(of.dir, name);
     if (!existsSync(dir)) {
       diags.error("E0205", `the package \`${name}\` is not installed`, span, "run `ichor add` to download it");
@@ -99,7 +100,7 @@ export function packageSet(of: Installed, diags: Diagnostics): PackageSet {
       return null;
     }
     const file = readFileFor(join(dir, "ichor.toml"), diags);
-    const manifest = file === null ? null : readManifest(file, diags);
+    const manifest = file === null ? null : readManifest(file, diags, (knownPermissions ??= hostMethods()));
     checked.set(name, manifest);
     return manifest;
   };
@@ -107,9 +108,11 @@ export function packageSet(of: Installed, diags: Diagnostics): PackageSet {
     entryPackage: of.entryPackage,
     onlyPackages: of.all === true,
     find(from: string | null, name: string, span: Span): FoundPackage {
-      const known = from === null ? (of.all ? of.lock : of.manifest.dependencies) : open(from, span)?.dependencies;
-      if (!known?.has(name)) return "none";
-      return open(name, span) === null ? "broken" : { dir: join(of.dir, name) };
+      const wanted = from === null ? (of.all ? of.lock : of.manifest.dependencies).get(name) : open(from, span, of.manifest.dependencies.get(from))?.dependencies.get(name);
+      if (wanted === undefined) return "none";
+      // The project's explicit version wins over the versions its packages ask for (see
+      // `ichor add`). Once that override is removed, however, this requester decides.
+      return open(name, span, of.manifest.dependencies.get(name) ?? wanted) === null ? "broken" : { dir: join(of.dir, name) };
     },
     allowed: (name) => of.manifest.permissions.get(name) ?? [],
   };
@@ -120,7 +123,7 @@ export function openPackages(entryPath: string, diags: Diagnostics): PackageSet 
   const { root, entryPackage } = projectOf(entryPath);
   const file = readFileFor(join(root, "ichor.toml"), diags);
   if (file === null) return null;
-  const manifest = readManifest(file, diags);
+  const manifest = readManifest(file, diags, (knownPermissions ??= hostMethods()));
   if (manifest.dependencies.size === 0) return null;
   const lock = readFileFor(join(root, "ichor.lock"), diags);
   return packageSet({ manifest, lock: lock === null ? new Map() : readLock(lock, diags), dir: join(root, PACKAGES), entryPackage }, diags);

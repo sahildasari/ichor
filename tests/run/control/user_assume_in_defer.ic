@@ -1,0 +1,13 @@
+fn assume(inout out: List<str>, own label: str) {
+    out.push(label)
+}
+
+fn main() {
+    var out: List<str> = []
+    { defer assume(&out, "function") }
+    {
+        let assume = assume
+        defer assume(&out, "local")
+    }
+    println(out.join(","))
+}

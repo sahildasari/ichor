@@ -86,10 +86,10 @@ function dependency(d: Record<string, string>, problem: Problem, e?: TomlEntry):
   if (bad !== null) problem(bad, e);
 }
 
-export function readManifest(file: SourceFile, diags: Diagnostics): Manifest {
+export function readManifest(file: SourceFile, diags: Diagnostics, known?: ReadonlyMap<string, string[]>): Manifest {
   const m: Manifest = { file, name: null, version: null, dependencies: new Map(), permissions: new Map() };
   read(file, diags, (sections, problem) => {
-    for (const [section, { entries }] of sections) {
+    for (const [section, { entries, start }] of sections) {
       if (section === "") {
         const top = strings("`ichor.toml`", entries, [], ["name", "version"], problem);
         m.name = top?.name ?? null;
@@ -112,12 +112,19 @@ export function readManifest(file: SourceFile, diags: Diagnostics): Manifest {
         }
       } else if (section === "permissions") {
         for (const [name, e] of entries) {
-          if (Array.isArray(e.value)) m.permissions.set(name, e.value);
-          else problem(`write \`${name} = ["Fs.read"]\``, e);
+          if (Array.isArray(e.value)) {
+            m.permissions.set(name, e.value);
+            for (const permission of e.value) {
+              const [iface, method, more] = permission.split(".");
+              const methods = known?.get(iface!);
+              if (known !== undefined && (!methods || more !== undefined || (method !== undefined && !methods.includes(method)))) {
+                problem(`there is no permission \`${permission}\` to give to \`${name}\`; there is ${[...known.keys()].join(", ")}, or a method such as \`Fs.read\``, e);
+              }
+            }
+          } else problem(`write \`${name} = ["Fs.read"]\``, e);
         }
       } else {
-        const header = file.text.indexOf(`[${section}]`);
-        problem(`\`ichor.toml\` has no section \`[${section}]\``, { value: "", start: Math.max(header, 0), end: Math.max(header, 0) + section.length + 2 });
+        problem(`\`ichor.toml\` has no section \`[${section}]\``, { value: "", start, end: start + section.length + 2 });
       }
     }
   });

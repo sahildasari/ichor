@@ -286,4 +286,29 @@ export default [
       assert(d.code === "E0513" && d.message.includes("Fs.remove"), JSON.stringify(note.params));
     },
   },
+  {
+    name: "invalid_positions",
+    files: { "a.ic": "fn main() { let total = 1; println(totl) }\n" },
+    run: async s => {
+      const invalid = async (method, params) => {
+        let error = null;
+        try { await s.request(method, params); } catch (e) { error = String(e); }
+        assert(error?.includes("-32602"), `${method} did not return InvalidParams: ${error}`);
+      };
+      const text = "fn main() { let total = 1; println(totl) }\n";
+      s.didOpen("a.ic", text);
+      const textDocument = { uri: s.uri("a.ic") };
+      for (const position of [{ line: 0.5, character: 0 }, { line: -1, character: 0 }, {}]) {
+        for (const method of ["textDocument/hover", "textDocument/definition", "textDocument/completion"]) {
+          await invalid(method, { textDocument, position });
+        }
+      }
+      await invalid("textDocument/codeAction", { textDocument, range: { start: {}, end: {} }, context: {} });
+      await invalid("textDocument/codeAction", {
+        textDocument, range: { start: { line: 0, character: 35 }, end: { line: 0, character: 15 } }, context: {},
+      });
+      const normal = await s.request("textDocument/hover", { textDocument, position: s.posOf(text, "total =") });
+      assert(normal?.contents?.value?.includes("i64"), "a valid position still gives hover");
+    },
+  },
 ];

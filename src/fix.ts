@@ -156,17 +156,48 @@ export function fixAll(fe: Frontend, check: Check): Fixed {
 export function renderChanges(path: string, before: string, after: string): string {
   const old = before.split(/\r?\n/);
   const now = after.split(/\r?\n/);
-  // Fixes change text within a line, except that one import may be added, on lines of its own.
-  const added = now.length - old.length;
-  const from = added > 0 ? now.findIndex((line, j) => line !== old[j] && /^import /.test(line)) : -1;
+  let first = 0;
+  while (first < old.length && first < now.length && old[first] === now[first]) first++;
+  let oldEnd = old.length;
+  let newEnd = now.length;
+  while (oldEnd > first && newEnd > first && old[oldEnd - 1] === now[newEnd - 1]) {
+    oldEnd--;
+    newEnd--;
+  }
+  // LCS preserves the order of unchanged imports and locates actual insertions.
+  const shared = Array.from({ length: newEnd - first + 1 }, () => new Array<number>(oldEnd + 1).fill(0));
+  for (let j = newEnd - 1; j >= first; j--) {
+    const row = shared[j - first]!;
+    for (let i = oldEnd - 1; i >= first; i--) {
+      row[i] = now[j] === old[i] ? shared[j - first + 1]![i + 1]! + 1 : Math.max(shared[j - first + 1]![i]!, row[i + 1]!);
+    }
+  }
+  const parts: { kind: "same" | "remove" | "add"; old: number; now: number }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < oldEnd || j < newEnd) {
+    if (i < oldEnd && j < newEnd && old[i] === now[j]) parts.push({ kind: "same", old: i++, now: j++ });
+    else if (j === newEnd || (i < oldEnd && shared[j - first]![i + 1]! >= shared[j - first + 1]![i]!)) parts.push({ kind: "remove", old: i++, now: j });
+    else parts.push({ kind: "add", old: i, now: j++ });
+  }
   let out = "";
-  for (let j = 0; j < now.length; j++) {
-    if (from >= 0 && j >= from && j < from + added) {
-      out += `${path}:${j + 1}\n  + ${now[j]}`.trimEnd() + "\n";
+  for (let at = 0; at < parts.length;) {
+    if (parts[at]!.kind === "same") {
+      at++;
       continue;
     }
-    const was = old[from >= 0 && j >= from ? j - added : j];
-    if (was !== now[j]) out += `${path}:${j + 1}\n  - ${was}\n  + ${now[j]}\n`;
+    const start = at;
+    while (at < parts.length && parts[at]!.kind !== "same") at++;
+    const removed = parts.slice(start, at).flatMap((p) => p.kind === "remove" ? [p.old] : []);
+    const added = parts.slice(start, at).flatMap((p) => p.kind === "add" ? [p.now] : []);
+    const paired = Math.min(removed.length, added.length);
+    for (let n = 0; n < paired; n++) out += `${path}:${added[n]! + 1}\n  - ${old[removed[n]!]}\n  + ${now[added[n]!]}\n`;
+    if (paired < removed.length || paired < added.length) {
+      const position = Math.max(1, Math.min(now.length, (added[paired] ?? parts[start]!.now + paired) + 1));
+      out += `${path}:${position}\n`;
+      for (const line of removed.slice(paired)) out += `  - ${old[line]}\n`;
+      for (const line of added.slice(paired)) out += `  + ${now[line]}\n`;
+    }
   }
   return out;
 }

@@ -8,8 +8,9 @@
     "ichor": "bin/ichor"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "node tests/run.mjs"
+    "test": "node tests/run.mjs && npm run test:unit",
+    "test:unit": "node --experimental-test-module-mocks --test tests/cli/add_io.test.mjs tests/cli/safety.test.mjs tests/cli/fix_preview.test.mjs site/lib/media.test.mjs",
+    "typecheck": "tsc --noEmit"
   },
   "license": "MIT",
   "devDependencies": {

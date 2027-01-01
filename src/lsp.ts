@@ -88,6 +88,13 @@ function offsetAt(doc: Doc, line: number, character: number): number {
   return Math.min(doc.text.length, Math.max(start, Math.min(start + Math.max(0, character), end)));
 }
 
+/** Reject malformed coordinates instead of letting NaN select an unrelated syntax node. */
+function checkPosition(p: any): void {
+  if (p === null || typeof p !== "object" || !Number.isSafeInteger(p.line) || p.line < 0 || !Number.isSafeInteger(p.character) || p.character < 0) {
+    throw Object.assign(new Error("position must have non-negative integer line and character"), { lspCode: -32602 });
+  }
+}
+
 function offsetOfLine(doc: Doc, line: number): number {
   return starts(doc)[line] ?? doc.text.length;
 }
@@ -240,6 +247,7 @@ function quickFixes(doc: Doc, params: any): unknown[] {
   if (Array.isArray(only) && !only.some((k) => k === "" || k === "quickfix")) return [];
   const from = offsetAt(doc, params.range.start.line, params.range.start.character);
   const to = offsetAt(doc, params.range.end.line, params.range.end.character);
+  if (from > to) throw Object.assign(new Error("a range cannot end before it starts"), { lspCode: -32602 });
   const out = new Map<string, unknown>();
   for (const [root, r] of results) {
     for (const d of r.diags.list) {
@@ -260,6 +268,11 @@ function quickFixes(doc: Doc, params: any): unknown[] {
 }
 
 function handleRequest(method: string, params: any): unknown {
+  if (["textDocument/hover", "textDocument/definition", "textDocument/completion"].includes(method)) checkPosition(params.position);
+  if (method === "textDocument/codeAction") {
+    checkPosition(params.range?.start);
+    checkPosition(params.range?.end);
+  }
   flushDirty(); // answer about the latest text, not the last debounced check
   switch (method) {
     case "initialize":
@@ -453,8 +466,8 @@ function dispatch(msg: any): void {
       try {
         result = handleRequest(msg.method, msg.params ?? {});
       } catch (e) {
-        if ((e as { lspCode?: number }).lspCode === -32601) {
-          respondError(msg.id, -32601, `method not found: ${msg.method}`);
+        if ((e as { lspCode?: number }).lspCode === -32601 || (e as { lspCode?: number }).lspCode === -32602) {
+          respondError(msg.id, (e as { lspCode: number }).lspCode, (e as Error).message);
           return;
         }
         log(`${msg.method} failed: ${(e as Error).stack ?? e}`);

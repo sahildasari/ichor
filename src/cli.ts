@@ -20,7 +20,7 @@
 
 import { writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, chmodSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { constants as osConstants, machine } from "node:os";
 import { InternalError, fileProblem, renderDiagnostic } from "./diag.ts";
@@ -362,7 +362,18 @@ function main(argv: string[]): number {
       const exe = compile(file, "run", a.release, a.recordable);
       if (exe === null) return 1;
       const out = a.out ?? basename(file).replace(/\.ic$/, "");
-      if (out === file) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
+      // An existing output may name the source through a symlink, hard link, or `./`.
+      const sourcePath = realpathSync(file);
+      let outputPath = resolve(out);
+      try {
+        outputPath = realpathSync(out);
+      } catch { /* a new output has no real path yet */ }
+      if (resolve(file) === outputPath || sourcePath === outputPath) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
+      const destination = statSync(out, { throwIfNoEntry: false });
+      if (destination !== undefined) {
+        const source = statSync(file);
+        if (destination.dev === source.dev && destination.ino === source.ino) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
+      }
       try {
         copyFileSync(exe, out);
         chmodSync(out, 0o755);
@@ -384,7 +395,7 @@ function main(argv: string[]): number {
       if (a.rest.length > 0) throw new UsageError("`ichor replay` takes no arguments for the program: they are in the recording");
       if (a.trace !== null && a.step) throw new UsageError("use either `--trace` or `--step`");
       const special = a.trace !== null || a.step;
-      if (special !== null && a.release) throw new UsageError(`\`${special}\` has a build of its own; leave out \`--release\``);
+      if (special && a.release) throw new UsageError("a replay with `--trace` or `--step` has a build of its own; leave out `--release`");
       const sources = new Map<string, string>();
       const exe = compile(file, "run", a.release, true, special, sources);
       if (exe === null) return 1;

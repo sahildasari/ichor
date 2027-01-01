@@ -13,6 +13,8 @@ export interface TomlEntry {
 
 export interface TomlSection {
   entries: Map<string, TomlEntry>;
+  /** the text of its header, if any */
+  start: number;
   /** where the next entry goes: after the last one, or after the header */
   end: number;
 }
@@ -74,6 +76,8 @@ export function parseToml(text: string): Map<string, TomlSection> {
       if (c === undefined || c === "\n") return fail("this string has no end", from, at);
       at++;
       if (c === quote) return out;
+      const code = c.codePointAt(0)!;
+      if ((code < 0x20 && c !== "\t" && c !== "\n") || code === 0x7f) fail("a string has an unescaped control character", at - 1);
       if (c !== "\\" || quote === "'") {
         out += c;
         continue;
@@ -81,7 +85,9 @@ export function parseToml(text: string): Map<string, TomlSection> {
       const e = text[at++] ?? "";
       const hex = e === "u" ? /^[0-9A-Fa-f]{4}/.exec(text.slice(at)) : null;
       if (hex !== null) {
-        out += String.fromCharCode(parseInt(hex[0], 16));
+        const code = parseInt(hex[0], 16);
+        if (code >= 0xd800 && code <= 0xdfff) fail("a unicode escape is a UTF-16 surrogate, not a Unicode character", at - 2, at + 4);
+        out += String.fromCharCode(code);
         at += 4;
       } else if (e in ESCAPES) out += ESCAPES[e]!;
       else fail(`unknown escape \`\\${e}\``, at - 2, at);
@@ -113,8 +119,9 @@ export function parseToml(text: string): Map<string, TomlSection> {
         entry(table);
         skip(false);
         if (text[at] === ",") {
-          at++;
+          const comma = at++;
           skip(false);
+          if (text[at] === "}") fail("an inline table cannot end with a comma", comma);
         } else if (text[at] !== "}") fail("expected `,` or `}`");
       }
       at++;
@@ -134,7 +141,7 @@ export function parseToml(text: string): Map<string, TomlSection> {
   };
 
   if (text[0] === "\ufeff") at = 1;
-  const top: TomlSection = { entries: new Map(), end: at };
+  const top: TomlSection = { entries: new Map(), end: at, start: at };
   const sections = new Map([["", top]]);
   let current = top;
   for (;;) {
@@ -148,7 +155,7 @@ export function parseToml(text: string): Map<string, TomlSection> {
       if (text[at] !== "]") fail("expected `]`");
       at++;
       if (sections.has(name)) fail(`the section \`[${name}]\` is there twice`, from, at);
-      current = { entries: new Map(), end: at };
+      current = { entries: new Map(), end: at, start: from };
       sections.set(name, current);
     } else {
       entry(current.entries);

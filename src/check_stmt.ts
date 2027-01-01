@@ -9,6 +9,7 @@ import { isIrrefutable } from "./exhaust.ts";
 import { checkCase } from "./check_decl.ts";
 import { hasOperator } from "./check_traits.ts";
 import type { TExpr } from "./tast.ts";
+import { childExprs } from "./tast.ts";
 import type { LocalVar } from "./tast.ts";
 import type { Type } from "./types.ts";
 import { prune, unify, typeStr, isNumeric, isIntLike, BOOL, STR, UNIT } from "./types.ts";
@@ -112,7 +113,7 @@ export const stmtHandlers: StmtHandlers = {
 
   Defer(cx, s) {
     const expr = cx.checkExpr(s.expr, null, true);
-    const jump = findJump(s.expr);
+    const jump = findJump(expr);
     if (jump !== null) {
       cx.error("E0307", `\`${jump}\` cannot leave a \`defer\``, s.expr.span);
     }
@@ -131,30 +132,10 @@ export const stmtHandlers: StmtHandlers = {
  * A deferred expression runs while its scope is being left, so it must not jump out itself.
  * Finds a `return`/`break`/`continue` that would do so (loops inside the defer may be left).
  */
-function findJump(e: A.Expr, inLoop = false): string | null {
-  const sub = (x: A.Expr | null, loop = inLoop): string | null => (x ? findJump(x, loop) : null);
-  const block = (b: A.Block, loop = inLoop): string | null => {
-    for (const st of b.stmts) {
-      let r: string | null = null;
-      switch (st.kind) {
-        case "Let":
-          r = sub(st.init, loop) ?? (st.else ? block(st.else, loop) : null);
-          break;
-        case "Assign":
-          r = sub(st.target, loop) ?? sub(st.value, loop);
-          break;
-        case "ExprStmt":
-        case "Defer":
-          r = sub(st.expr, loop);
-          break;
-        case "Assert":
-          r = sub(st.cond, loop) ?? sub(st.message, loop);
-          break;
-      }
-      if (r) return r;
-    }
-    return null;
-  };
+function findJump(e: TExpr, inLoop = false): string | null {
+  // `assume` has been resolved and lowered by check_prop.ts; a same-named user function is a Call.
+  if (e.kind === "Builtin" && e.def.id === "__discard") return "assume";
+  const sub = (x: TExpr | null, loop = inLoop): string | null => (x ? findJump(x, loop) : null);
   switch (e.kind) {
     case "Return":
       return "return";
@@ -166,37 +147,28 @@ function findJump(e: A.Expr, inLoop = false): string | null {
       return "raise";
     case "Question":
       return "?";
-    case "Block":
-      return block(e);
-    case "If":
-      return sub(e.cond) ?? block(e.then) ?? sub(e.else);
-    case "Match":
-      return sub(e.scrut) ?? e.arms.map((a) => sub(a.guard) ?? sub(a.body)).find((x) => x) ?? null;
     case "While":
-      return sub(e.cond) ?? block(e.body, true);
+      return sub(e.cond) ?? sub(e.body, true);
+    case "WhileLet":
+      return sub(e.scrut) ?? sub(e.body, true);
     case "Loop":
-      return block(e.body, true);
-    case "For":
-      return sub(e.iter) ?? block(e.body, true);
-    case "Call":
-      if (e.callee.kind === "Name" && e.callee.name === "assume") return "assume";
-      return sub(e.callee) ?? e.args.map((a) => sub(a)).find((x) => x) ?? null;
-    case "Field":
-    case "TupleIndex":
-      return sub(e.obj);
-    case "Unary":
-    case "Ref":
-      return sub(e.operand);
-    case "Binary":
-      return sub(e.lhs) ?? sub(e.rhs);
-    case "Tuple":
-    case "List":
-      return e.elems.map((a) => sub(a)).find((x) => x) ?? null;
-    case "StructLit":
-      return e.fields.map((f) => sub(f.value)).find((x) => x) ?? sub(e.base);
-    case "StrLit":
-      return e.parts.map((p) => (typeof p === "string" ? null : sub(p))).find((x) => x) ?? null;
+      return sub(e.body, true);
+    case "ForRange":
+      return sub(e.lo) ?? sub(e.hi) ?? sub(e.body, true);
+    case "ForEach":
+      return sub(e.iter) ?? sub(e.body, true);
+    case "Closure":
+    case "Spawn":
+    case "Gather":
+    case "First":
+      // These bodies have their own return boundary. Invalid returns in gather/first are
+      // rejected by the task checker, while a spawned task may return normally.
+      return null;
     default:
+      for (const child of childExprs(e)) {
+        const jump = sub(child);
+        if (jump !== null) return jump;
+      }
       return null;
   }
 }
