@@ -363,17 +363,24 @@ function main(argv: string[]): number {
       if (exe === null) return 1;
       const out = a.out ?? basename(file).replace(/\.ic$/, "");
       // An existing output may name the source through a symlink, hard link, or `./`.
-      const sourcePath = realpathSync(file);
-      let outputPath = resolve(out);
-      try {
-        outputPath = realpathSync(out);
-      } catch { /* a new output has no real path yet */ }
-      if (resolve(file) === outputPath || sourcePath === outputPath) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
-      const destination = statSync(out, { throwIfNoEntry: false });
-      if (destination !== undefined) {
-        const source = statSync(file);
-        if (destination.dev === source.dev && destination.ino === source.ino) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
-      }
+      const aliasesSource = (() => {
+        try {
+          const source = statSync(file);
+          const destination = statSync(out, { throwIfNoEntry: false });
+          const sourcePath = realpathSync(file);
+          let outputPath = resolve(out);
+          try {
+            outputPath = realpathSync(out);
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; // a new output has no real path yet
+          }
+          return resolve(file) === outputPath || sourcePath === outputPath ||
+            (destination !== undefined && destination.dev === source.dev && destination.ino === source.ino);
+        } catch (e) {
+          throw new SetupError(`cannot write \`${out}\`: ${fileProblem(e)}`);
+        }
+      })();
+      if (aliasesSource) throw new UsageError("the output would overwrite the source file; use `-o OUT`");
       try {
         copyFileSync(exe, out);
         chmodSync(out, 0o755);

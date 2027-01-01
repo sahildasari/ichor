@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import { renderChanges } from "../../src/fix.ts";
 
 test("fix preview keeps inserted imports aligned with their old lines", () => {
@@ -10,6 +11,21 @@ test("fix preview pairs line replacements and insertions at the same location", 
   assert.equal(renderChanges("a.ic", "one\ntwo\n", "three\none\ntwo\n"), "a.ic:1\n  + three\n");
   assert.equal(renderChanges("a.ic", "one\n", "three\nfour\n"), "a.ic:1\n  - one\n  + three\na.ic:2\n  + four\n");
   assert.equal(renderChanges("a.ic", "one\ntwo\n", "one\n"), "a.ic:2\n  - two\n");
+});
+
+test("distant edits in a large file keep the preview's memory bounded", () => {
+  const expected = "a.ic:3\n  - line 3\n  + changed first\na.ic:201\n  + import c\na.ic:3999\n  - line 3998\n  + changed last\n";
+  const script = `import { renderChanges } from ${JSON.stringify(new URL("../../src/fix.ts", import.meta.url).href)};
+const before = Array.from({ length: 4000 }, (_, i) => \`line \${i + 1}\`);
+const after = [...before];
+after[2] = "changed first";
+after[3997] = "changed last";
+after.splice(200, 0, "import c");
+process.stdout.write(renderChanges("a.ic", before.join("\\n") + "\\n", after.join("\\n") + "\\n"));`;
+  // The old full-matrix allocator was killed by this 32 MiB heap limit.
+  const result = spawnSync(process.execPath, ["--max-old-space-size=32", "--input-type=module", "--eval", script], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  assert.equal(result.stdout, expected);
 });
 
 test("fix preview handles repeated-line edits", () => {

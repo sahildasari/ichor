@@ -36,6 +36,21 @@ test("build -o protects the source through path and link aliases", async t => {
   }
 });
 
+test("build -o reports output filesystem errors without touching the source", () => {
+  const dir = fs.mkdtempSync(join(process.cwd(), ".test-build-"));
+  try {
+    fs.writeFileSync(join(dir, "a.ic"), SOURCE);
+    fs.symlinkSync("loop", join(dir, "loop"));
+    const result = ichor(dir, "build", "a.ic", "-o", "loop");
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^error: cannot write `loop`: /);
+    assert.doesNotMatch(result.stderr, /internal compiler error/);
+    assert.equal(fs.readFileSync(join(dir, "a.ic"), "utf8"), SOURCE);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("ordinary replay accepts --release", () => {
   const dir = fs.mkdtempSync(join(process.cwd(), ".test-replay-"));
   try {
@@ -52,4 +67,3 @@ test("ordinary replay accepts --release", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
