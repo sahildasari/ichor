@@ -140,6 +140,27 @@ export const packages = [
     ],
   },
   {
+    // Removing a root override does not change what the remaining package requested.
+    name: "packages_transitive_lock",
+    repos: {
+      deep: [
+        { tag: "v1.0.0", files: { "ichor.toml": toml("deep"), "lib.ic": "pub fn value() -> i64 { 1 }\n" } },
+        { tag: "v2.0.0", files: { "ichor.toml": toml("deep"), "lib.ic": "pub fn value() -> i64 { 2 }\n" } },
+      ],
+      top: [{ tag: "v1.0.0", files: { "ichor.toml": toml("top", `[dependencies]\n${dep("deep", "v1.0.0")}`), "lib.ic": "import deep\npub fn value() -> i64 { deep.value() }\n" } }],
+    },
+    files: { "main.ic": "import top\nfn main() { println(top.value()) }\n" },
+    args: ["add", at("top")], status: 0,
+    then: [
+      { files: { "ichor.toml": `[dependencies]\n${dep("top", "v2.0.0")}` }, args: ["check", ".ichor/packages/top/lib.ic"], status: 1, stderr: /error\[E0205\]: the package `top` in `ichor\.toml` is not the one in `ichor\.lock`/ },
+      { files: { "ichor.toml": `[dependencies]\n${dep("top", "v1.0.0")}` }, args: ["add", at("deep"), "--rev", "v2.0.0"], status: 0 },
+      { args: ["run", "main.ic"], status: 0, stdout: "2\n" },
+      { files: { "ichor.toml": `[dependencies]\n${dep("top", "v1.0.0")}` }, args: ["check", "main.ic"], status: 1, stderr: /^error\[E0205\]: the package `deep` in `ichor\.toml` is not the one in `ichor\.lock`/ },
+      { args: ["add"], status: 0 },
+      { args: ["run", "main.ic"], status: 0, stdout: "1\n" },
+    ],
+  },
+  {
     name: "packages_imports", repos: { textkit: [V1] }, files: { "main.ic": MAIN, "textkit/words.ic": COUNTS }, args: ADD_V1, status: 0,
     then: [
       { args: ["check", "main.ic"], status: 1, stderr: /^error\[E0204\]: `textkit\.words` is both a file of this project and part of the package `textkit`\n/ },
@@ -220,6 +241,16 @@ export const packages = [
   badToml("dependency", '[dependencies]\np = "1.0"\nq = { git = "https://a.test/q" }\nr = { git = "https://a.test/r", rev = "../x" }\n', /write `p = \{ git[\s\S]*needs `rev`[\s\S]*`\.\.\/x` is not the name of a tag/),
   badToml("number", "version = 1\n", /^error\[E0205\]: expected a string, a list of strings or a table/),
   { name: "packages_unknown_permission", files: { "ichor.toml": '[permissions]\np = ["Fs.open"]\n' }, args: ["add"], status: 1, stderr: /^error\[E0205\]: there is no permission `Fs\.open` to give to `p`/ },
+  {
+    name: "packages_check_unknown_permission", repos: one({ "ichor.toml": toml("p"), "lib.ic": "" }),
+    files: { "main.ic": "import p\nfn main() {}\n" }, args: ADD_P, status: 0,
+    then: [{ files: { "ichor.toml": `[dependencies]\n${dep("p", "v1.0.0")}[permissions]\np = ["Fs.open"]\n` }, args: ["check", "main.ic"], status: 1, stderr: /^error\[E0205\]: there is no permission `Fs\.open` to give to `p`/ }],
+  },
+  badToml("inline_table_comma", '[dependencies]\np = { git = "https://a.test/p", rev = "v1", }\n', /an inline table cannot end with a comma/),
+  badToml("basic_control", 'name = "a\x00b"\n', /a string has an unescaped control character/),
+  badToml("literal_control", "name = 'a\x7fb'\n", /a string has an unescaped control character/),
+  badToml("unicode_surrogate", 'name = "bad\\uD800"\n', /unicode escape is a UTF-16 surrogate/),
+  badToml("spaced_section", 'name = "a"\n[ nope ]\n', /^error\[E0205\]: `ichor\.toml` has no section `\[nope\]`\n --> ichor\.toml:2:1\n/),
 
   {
     // `ichor audit` of a file without `main`

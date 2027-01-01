@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, r
 import { dirname, join, resolve } from "node:path";
 import type { Audit } from "./audit.ts";
 import { auditPackage, notAllowed, renderAudit } from "./audit.ts";
-import { Diagnostics, SourceFile } from "./diag.ts";
+import { Diagnostics, SourceFile, fileProblem } from "./diag.ts";
 import { checkFile, hostMethods } from "./driver.ts";
 import { shownPath } from "./files.ts";
 import { FetchError, fetchPackage, newestRev } from "./git.ts";
@@ -41,15 +41,26 @@ export interface AddOptions {
 }
 
 export function add(o: AddOptions): number {
+  try {
+    return addInProject(o);
+  } catch (e) {
+    if (e instanceof AddError) throw e;
+    if (e !== null && typeof e === "object" && "code" in e && typeof e.code === "string") {
+      throw new AddError(`cannot update the project packages: ${fileProblem(e)}`);
+    }
+    throw e;
+  }
+}
+
+function addInProject(o: AddOptions): number {
   const root = projectRoot(resolve("main.ic"));
   const tomlPath = join(root, "ichor.toml");
   const installed = join(root, PACKAGES);
   const diags = new Diagnostics();
   const file = readFileFor(tomlPath, diags) ?? new SourceFile(shownPath(tomlPath), "");
-  const manifest = readManifest(file, diags);
+  const manifest = readManifest(file, diags, hostMethods());
   const lockFile = readFileFor(join(root, "ichor.lock"), diags);
   const lock: Lock = lockFile === null ? new Map() : readLock(lockFile, diags);
-  checkNames(manifest, diags);
   if (diags.hasErrors()) {
     o.report(diags);
     return 1;
@@ -110,21 +121,8 @@ export function add(o: AddOptions): number {
       return 1;
     }
 
-    rmSync(installed, { recursive: true, force: true });
-    if (packs.size > 0) renameSync(staging, installed);
-    if (packs.size > 0 || lockFile !== null) writeFileSync(join(root, "ichor.lock"), renderLock(next));
-    let text = existsSync(tomlPath) ? readFileSync(tomlPath, "utf8") : "";
-    for (const [name, d] of manifest.dependencies) {
-      const old = readManifest(new SourceFile("", text), new Diagnostics()).dependencies.get(name);
-      if (old?.git !== d.git || old.rev !== d.rev) text = setEntry(text, "dependencies", name, `{ git = ${quote(d.git)}, rev = ${quote(d.rev)} }`);
-    }
-    for (const name of manifest.permissions.keys()) if (!permissions.has(name)) text = setEntry(text, "permissions", name, null);
-    for (const [name, list] of permissions) {
-      const had = manifest.permissions.get(name) ?? [];
-      if (list.length === had.length && list.every((p, i) => p === had[i])) continue;
-      text = setEntry(text, "permissions", name, list.length === 0 ? null : `[${list.map(quote).join(", ")}]`);
-    }
-    if (text !== (existsSync(tomlPath) ? readFileSync(tomlPath, "utf8") : "")) writeFileSync(tomlPath, text);
+    const text = renderToml(tomlPath, manifest, permissions);
+    install(root, installed, staging, packs.size, lockFile?.text ?? null, existsSync(tomlPath) ? file.text : null, renderLock(next), text);
     o.out(packs.size === 0 ? "The project uses no packages.\n" : `${packs.size} ${packs.size === 1 ? "package is" : "packages are"} ready.\n`);
     return 0;
   } finally {
@@ -134,18 +132,51 @@ export function add(o: AddOptions): number {
   }
 }
 
-/** Every permission named in `ichor.toml` has to exist. */
-function checkNames(m: Manifest, diags: Diagnostics): void {
-  const known = hostMethods();
-  for (const [name, list] of m.permissions) {
-    for (const p of list) {
-      const [iface, method, more] = p.split(".");
-      const methods = known.get(iface!);
-      if (!methods || more !== undefined || (method !== undefined && !methods.includes(method))) {
-        diags.error("E0205", `there is no permission \`${p}\` to give to \`${name}\`; there is ${[...known.keys()].join(", ")}, or a method such as \`Fs.read\``, null);
-      }
-    }
+function renderToml(tomlPath: string, manifest: Manifest, permissions: ReadonlyMap<string, string[]>): string {
+  let text = existsSync(tomlPath) ? readFileSync(tomlPath, "utf8") : "";
+  for (const [name, d] of manifest.dependencies) {
+    const old = readManifest(new SourceFile("", text), new Diagnostics()).dependencies.get(name);
+    if (old?.git !== d.git || old.rev !== d.rev) text = setEntry(text, "dependencies", name, `{ git = ${quote(d.git)}, rev = ${quote(d.rev)} }`);
   }
+  for (const name of manifest.permissions.keys()) if (!permissions.has(name)) text = setEntry(text, "permissions", name, null);
+  for (const [name, list] of permissions) {
+    const had = manifest.permissions.get(name) ?? [];
+    if (list.length === had.length && list.every((p, i) => p === had[i])) continue;
+    text = setEntry(text, "permissions", name, list.length === 0 ? null : `[${list.map(quote).join(", ")}]`);
+  }
+  return text;
+}
+
+/** Exchange the installed packages for the checked ones, without losing the old project on a write error. */
+function install(root: string, installed: string, staging: string, packages: number, oldLock: string | null, oldToml: string | null, lock: string, toml: string): void {
+  const backup = join(dirname(installed), `old-${process.pid}`);
+  const hadInstalled = existsSync(installed);
+  let failed = false;
+  if (hadInstalled) renameSync(installed, backup);
+  try {
+    if (packages > 0) renameSync(staging, installed);
+    if (packages > 0 || oldLock !== null) writeFileSync(join(root, "ichor.lock"), lock);
+    if (toml !== (oldToml ?? "")) writeFileSync(join(root, "ichor.toml"), toml);
+  } catch (e) {
+    failed = true;
+    const why = fileProblem(e);
+    try {
+      rmSync(installed, { recursive: true, force: true });
+      if (hadInstalled) renameSync(backup, installed);
+      restore(join(root, "ichor.lock"), oldLock);
+      restore(join(root, "ichor.toml"), oldToml);
+    } catch (recovery) {
+      throw new AddError(`cannot update the project packages: ${why}; restoring the previous files also failed: ${fileProblem(recovery)}`);
+    }
+    throw new AddError(`cannot update the project packages: ${why}; the previous files were kept.`);
+  } finally {
+    if (!failed) rmSync(backup, { recursive: true, force: true });
+  }
+}
+
+function restore(path: string, text: string | null): void {
+  if (text === null) rmSync(path, { force: true });
+  else writeFileSync(path, text);
 }
 
 function online<T>(address: string, f: () => T): T {
@@ -170,7 +201,7 @@ function opened(p: Omit<Pack, "manifest">): Pack {
   const toml = p.files.get("ichor.toml");
   if (toml === undefined) throw new AddError(`${where} is not a package: it has no \`ichor.toml\``);
   const diags = new Diagnostics();
-  const manifest = readManifest(new SourceFile("ichor.toml", Buffer.from(toml).toString("utf8")), diags);
+  const manifest = readManifest(new SourceFile("ichor.toml", Buffer.from(toml).toString("utf8")), diags, hostMethods());
   if (diags.hasErrors()) throw new AddError(`the \`ichor.toml\` of ${where} is wrong\n${diags.render()}`);
   if (manifest.name === null) throw new AddError(`${where} is not a package: its \`ichor.toml\` has no \`name\``);
   return { ...p, manifest };

@@ -10,5 +10,6 @@
 | `seo.mjs` | canonical addresses, sitemap, robots, `llms.txt` and structured data |
 | `markdown.mjs` | web pages out of the Markdown in `docs/` |
 | `ichor.mjs` | coloured Ichor code and compiler output |
+| `media.mjs` | MP4 durations, shared with its unit tests |
 
 [How the website works](../README.md)

@@ -12,6 +12,7 @@ import { basename, dirname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { esc, highlight } from './lib/ichor.mjs'
 import { landing } from './lib/landing.mjs'
+import { duration } from './lib/media.mjs'
 import { render } from './lib/markdown.mjs'
 import { exercises, mistakes, playPage, writeChecker } from './lib/play.mjs'
 import { articleLd, canonical, describeMarkdown, llmsTxt, origin, robotsTxt, sitemapXml, websiteLd } from './lib/seo.mjs'
@@ -58,14 +59,6 @@ if (still.status !== 0) {
   copyFileSync(join(ROOT, config.poster), join(DIST, 'media', video.poster))
 }
 video.poster = 'media/' + video.poster
-}
-
-/** Length of an MP4 from its movie header, as "1 min 19 s". */
-function duration(b) {
-  const at = b.indexOf('mvhd') + 4
-  const long = b[at] === 1
-  const s = long ? Number(b.readBigUInt64BE(at + 24)) / b.readUInt32BE(at + 20) : b.readUInt32BE(at + 16) / b.readUInt32BE(at + 12)
-  return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`
 }
 
 // --- landing page ----------------------------------------------------------------------------

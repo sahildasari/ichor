@@ -153,20 +153,112 @@ export function fixAll(fe: Frontend, check: Check): Fixed {
 }
 
 /** The lines that differ, as `-` and `+` with the line number of the new text. */
+interface LinePart {
+  kind: "same" | "remove" | "add";
+  old: number;
+  now: number;
+}
+
+/** LCS lengths for the old range with every prefix of the new range. */
+function lcsLengths(old: string[], oldStart: number, oldEnd: number, now: string[], newStart: number, newEnd: number, backwards = false): Uint32Array {
+  let previous = new Uint32Array(newEnd - newStart + 1);
+  let current = new Uint32Array(previous.length);
+  for (let n = 0; n < oldEnd - oldStart; n++) {
+    const i = backwards ? oldEnd - 1 - n : oldStart + n;
+    current[0] = 0;
+    for (let j = 1; j < previous.length; j++) {
+      const at = backwards ? newEnd - j : newStart + j - 1;
+      current[j] = old[i] === now[at] ? previous[j - 1]! + 1 : Math.max(previous[j]!, current[j - 1]!);
+    }
+    [previous, current] = [current, previous];
+  }
+  return previous;
+}
+
+/** Align the changed middle in bounded memory, including distant edits in a large file. */
+function alignLines(old: string[], oldStart: number, oldEnd: number, now: string[], newStart: number, newEnd: number): LinePart[] {
+  const parts: LinePart[] = [];
+  while (oldStart < oldEnd && newStart < newEnd && old[oldStart] === now[newStart]) {
+    parts.push({ kind: "same", old: oldStart++, now: newStart++ });
+  }
+  const trailing: LinePart[] = [];
+  while (oldStart < oldEnd && newStart < newEnd && old[oldEnd - 1] === now[newEnd - 1]) {
+    trailing.push({ kind: "same", old: --oldEnd, now: --newEnd });
+  }
+  if (oldStart === oldEnd || newStart === newEnd) {
+    while (oldStart < oldEnd) parts.push({ kind: "remove", old: oldStart++, now: newStart });
+    while (newStart < newEnd) parts.push({ kind: "add", old: oldStart, now: newStart++ });
+    return parts.concat(trailing);
+  }
+  const oldCount = oldEnd - oldStart;
+  const newCount = newEnd - newStart;
+  // The divide-and-conquer path below uses two LCS rows at each level instead
+  // of a whole-file matrix. Small alignments retain their compact direct path.
+  if (oldCount * newCount <= 65_536) {
+    const shared = Array.from({ length: newCount + 1 }, () => new Uint32Array(oldCount + 1));
+    for (let j = newEnd - 1; j >= newStart; j--) {
+      for (let i = oldEnd - 1; i >= oldStart; i--) {
+        const row = shared[j - newStart]!;
+        const next = shared[j - newStart + 1]!;
+        row[i - oldStart] = old[i] === now[j] ? next[i - oldStart + 1]! + 1 : Math.max(next[i - oldStart]!, row[i - oldStart + 1]!);
+      }
+    }
+    let i = oldStart;
+    let j = newStart;
+    while (i < oldEnd || j < newEnd) {
+      if (i < oldEnd && j < newEnd && old[i] === now[j]) parts.push({ kind: "same", old: i++, now: j++ });
+      else if (j === newEnd || (i < oldEnd && shared[j - newStart]![i - oldStart + 1]! >= shared[j - newStart + 1]![i - oldStart]!)) parts.push({ kind: "remove", old: i++, now: j });
+      else parts.push({ kind: "add", old: i, now: j++ });
+    }
+    return parts.concat(trailing);
+  }
+  const middle = oldStart + (oldCount >> 1);
+  // Hirschberg reconstruction: split the old side and choose the new split with
+  // the longest LCS. Linear memory keeps large previews from being killed by the OS.
+  const left = lcsLengths(old, oldStart, middle, now, newStart, newEnd);
+  const right = lcsLengths(old, middle, oldEnd, now, newStart, newEnd, true);
+  let split = newStart;
+  let best = -1;
+  for (let j = 0; j <= newCount; j++) {
+    const score = left[j]! + right[newCount - j]!;
+    if (score > best) {
+      best = score;
+      split = newStart + j;
+    }
+  }
+  return [...alignLines(old, oldStart, middle, now, newStart, split), ...alignLines(old, middle, oldEnd, now, split, newEnd)];
+}
+
 export function renderChanges(path: string, before: string, after: string): string {
   const old = before.split(/\r?\n/);
   const now = after.split(/\r?\n/);
-  // Fixes change text within a line, except that one import may be added, on lines of its own.
-  const added = now.length - old.length;
-  const from = added > 0 ? now.findIndex((line, j) => line !== old[j] && /^import /.test(line)) : -1;
+  let first = 0;
+  while (first < old.length && first < now.length && old[first] === now[first]) first++;
+  let oldEnd = old.length;
+  let newEnd = now.length;
+  while (oldEnd > first && newEnd > first && old[oldEnd - 1] === now[newEnd - 1]) {
+    oldEnd--;
+    newEnd--;
+  }
+  const parts = alignLines(old, 0, oldEnd, now, 0, newEnd);
   let out = "";
-  for (let j = 0; j < now.length; j++) {
-    if (from >= 0 && j >= from && j < from + added) {
-      out += `${path}:${j + 1}\n  + ${now[j]}`.trimEnd() + "\n";
+  for (let at = 0; at < parts.length;) {
+    if (parts[at]!.kind === "same") {
+      at++;
       continue;
     }
-    const was = old[from >= 0 && j >= from ? j - added : j];
-    if (was !== now[j]) out += `${path}:${j + 1}\n  - ${was}\n  + ${now[j]}\n`;
+    const start = at;
+    while (at < parts.length && parts[at]!.kind !== "same") at++;
+    const removed = parts.slice(start, at).flatMap((p) => p.kind === "remove" ? [p.old] : []);
+    const added = parts.slice(start, at).flatMap((p) => p.kind === "add" ? [p.now] : []);
+    const paired = Math.min(removed.length, added.length);
+    for (let n = 0; n < paired; n++) out += `${path}:${added[n]! + 1}\n  - ${old[removed[n]!]}\n  + ${now[added[n]!]}\n`;
+    if (paired < removed.length || paired < added.length) {
+      const position = Math.max(1, Math.min(now.length, (added[paired] ?? parts[start]!.now + paired) + 1));
+      out += `${path}:${position}\n`;
+      for (const line of removed.slice(paired)) out += `  - ${old[line]}\n`;
+      for (const line of added.slice(paired)) out += `  + ${now[line]}\n`;
+    }
   }
   return out;
 }
